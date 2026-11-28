@@ -196,7 +196,7 @@ if (s) {
     } finally { await page.close(); }
   });
 
-  test('the View button in row 2 counts the active filters (Issue #1863)', async () => {
+  test('the View button in row 2 counts the changed sections (Issues #1863, #1924)', async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     try {
       s.weave.tableView(`${tasks.id}/Standard`, { filters: { Stage: ['Open'] } });
@@ -204,7 +204,7 @@ if (s) {
       const view = page.locator('#main .view-header .head-bar .table-view-btn');
       await view.waitFor();
       assert.equal((await view.locator('.view-count').textContent()).trim(), '1');
-      assert.match(await view.getAttribute('aria-label'), /1 filter on/);
+      assert.match(await view.getAttribute('aria-label'), /1 section changed/);
     } finally {
       s.weave.tableView(`${tasks.id}/Standard`, { filters: {} });
       await page.close();

@@ -2965,6 +2965,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
 .table-control-popover .vp-levels { padding: 4px 6px; }
 .table-control-popover .vp-add-level { margin: 6px 6px 0; width: calc(100% - 12px); }
 .table-control-popover :is(.vp-hint, .vp-limit, .vp-links, .vp-note) { margin-left: 6px; margin-right: 6px; }
+.table-view-btn .view-count[hidden] { display: none; }
 .table-view-btn .view-count { min-width: 16px; height: 16px; padding: 0 4px; display: inline-grid; place-items: center; border-radius: var(--wv-radius-pill); font-size: var(--fs-meta); font-weight: 700; line-height: 1; color: var(--tblr-primary-fg, #fff); background: var(--tblr-primary); }
 @media (min-width: 720px) {
   .crumb-actions .table-view-btn > .view-btn-chev { display: none; }

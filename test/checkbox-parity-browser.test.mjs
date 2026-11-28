@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch } from './lib/browser.mjs';
+import { launch, eventually } from './lib/browser.mjs';
 import { openPane } from './lib/view-pane.mjs';
 
 let jobs;
@@ -143,11 +143,13 @@ if (s) {
       await page.goto(`${base}/#/table/${jobs.id}`, { waitUntil: 'networkidle' });
       await openPane(page, 'filters');
       const open = page.locator('#view-pane').getByRole('checkbox', { name: 'Open', exact: true });
+      const badge = () => page.evaluate(() => Number(document.querySelector('#main .table-view-btn .view-count:not([hidden])')?.textContent ?? 0));
+      const before = await badge();
       await open.check();
-      await page.waitForFunction(() => document.querySelector('#main .table-view-btn .view-count')?.textContent === '1');
+      await page.waitForFunction((n) => document.querySelector('#main .table-view-btn .view-count:not([hidden])')?.textContent === String(n), before + 1);
       assert.equal(await page.locator('#view-pane .filter-chip:has(input:checked)').count(), 1);
       await open.uncheck();
-      await page.waitForFunction(() => !document.querySelector('#main .table-view-btn .view-count'));
+      assert.equal(await eventually(badge, before), before, 'unticking gives the Filters section back');
     } finally { await page.close(); }
   });
 

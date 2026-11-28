@@ -5253,15 +5253,14 @@ function tableViewButton(ref) {
     const name = ref.db.view?.name || 'Standard';
     const pending = btn.wvActive;
     btn.wvActive = null;
-    const n = VP.activeFilters(pending ? { ...ref.db.view, filters: pending } : ref.db.view);
+    const db = pending ? { ...ref.db, view: { ...ref.db.view, filters: pending } } : ref.db;
+    const n = Object.keys(PANE_SECTIONS).filter((key) => paneChanged(db, key)).length;
     btn.querySelector('.table-control-label').textContent = name;
     let badge = btn.querySelector('.view-count');
-    if (!n) badge?.remove();
-    else {
-      if (!badge) btn.append(badge = el('span', { class: 'view-count', 'aria-hidden': 'true' }));
-      badge.textContent = String(n);
-    }
-    btn.setAttribute('aria-label', `View: ${name}` + (n ? `, ${n} filter${n === 1 ? '' : 's'} on` : ''));
+    if (!badge) btn.append(badge = el('span', { class: 'view-count', 'aria-hidden': 'true' }));
+    badge.hidden = !n;
+    badge.textContent = n ? String(n) : '';
+    btn.setAttribute('aria-label', `View: ${name}` + (n ? `, ${n} section${n === 1 ? '' : 's'} changed` : ''));
     btn.title = btn.getAttribute('aria-label');
     if (!dockCoversScreen.matches) btn.setAttribute('aria-expanded', String(viewPane.open));
   };

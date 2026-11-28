@@ -148,7 +148,7 @@ if (s) {
         await page.waitForFunction(() => [...document.querySelectorAll('.wv-grid .col-label')].map((h) => h.textContent.trim()).join(',') === 'Name,Status');
       });
       clean(m, 'view switch');
-      assert.equal(await page.getAttribute('.table-view-btn', 'aria-label'), 'View: Narrow', 'the view button names the view on screen');
+      assert.equal(await page.getAttribute('.table-view-btn', 'aria-label'), 'View: Narrow, 1 section changed', 'the view button names the view on screen and counts its hidden fields (Issue #1924)');
       assert.equal(await page.locator('#view-pane .view-tab.active .view-name').textContent(), 'Narrow');
     } finally { await page.close(); }
   });

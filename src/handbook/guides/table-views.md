@@ -9,7 +9,7 @@ The header has two rows. Row 1 is the breadcrumb and **Copy permalink**. Row 2 s
 | Control | What it does |
 | --- | --- |
 | **Search** | Narrows this table by name, public id or text. Click the visible search box or press **/** when not editing. When the header runs short of room, beside a docked record for example, the box folds to its magnifier; click the magnifier to open the box again. A box that holds a query stays open. It searches all pages, combines with filters and preserves sorting. **Escape** clears the search. **⌘K / Ctrl+K** remains workspace search. |
-| **View** | Opens the View pane beside the table, and closes it again. Its badge counts the active filters, deleted records included. Closing the pane gives the table the full width. |
+| **View** | Opens the View pane beside the table, and closes it again. Its badge counts the sections that differ from the system default (Filters, Sort, Group, Fields and Display), the same sections whose headers turn blue in the pane. Closing the pane gives the table the full width. |
 | **New** | Adds a record to this table. On a phone the round **+** button at the foot of the screen does the same. |
 
 ## The View pane
