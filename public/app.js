@@ -2175,7 +2175,8 @@ function restoreGridFocus({ now = false } = {}) {
 
 
 function searchPicker({ anchor = null, title = '', placeholder: given = null, options, currentId = null, onPick, multi = null, clearId = null, grid = false, groups = false, custom = null }) {
-  document.querySelector('.chip-pop')?.remove();
+  const host = anchor?.closest?.('.table-control-popover') ?? null;
+  [...document.querySelectorAll('.chip-pop')].find((p) => p !== host)?.remove();
   const core = globalThis.pickerCore;
   if (grid) currentId = window.weaveIconRegistry?.canonical(currentId) ?? currentId;
   let st = core.blank({
@@ -5232,7 +5233,7 @@ function tableControlPopover(anchor, db, className, rows, { selector = `.${[...a
   document.body.append(pop);
   trigger().setAttribute('aria-expanded', 'true');
   position();
-  off = dismissOutside({ inside: (t) => pop.contains(t) || (!!t.closest?.(selector) && t.closest(selector).closest('#main, #dock') === home), close: () => pop.remove() });
+  off = dismissOutside({ inside: (t) => pop.contains(t) || !!t.closest?.('.picker-pop') || (!!t.closest?.(selector) && t.closest(selector).closest('#main, #dock') === home), close: () => pop.remove() });
   window.addEventListener('resize', position);
   pop.querySelector('.view-tab.active .view-name,.seg-opt.on,.eye-row:not(label),.eye-row > input,.filter-chip:not(label),.filter-chip > input,.chip-pop-row:not(label)')?.focus({ preventScroll: true });
   return pop;
