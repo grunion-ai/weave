@@ -2,6 +2,14 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.196 (2026-11-30)
+
+- A Compact board card now shows the record name and the first three card fields as chips on one wrapped row, so Compact is a short kanban card again instead of every field at a tighter padding; Comfortable and Spacious still list every field, and switching density redraws the cards in place (Issue #1930).
+- No gating test holds a wall-clock reading under a millisecond bound any more: the fifteen assertions Issue #1768 named count the work, assert event order, or are dropped where a count beside them already holds the behaviour, and a source scan keeps new ones out (Issue #1768).
+- On a phone the Sort and Group sheets stay open while you pick each level field, so the field picker opens on top of the sheet and the sheet redraws with the new level instead of closing after every pick; the Σ Rollups hint in the phone Views sheet sits on its own line under its label (Issue #1929).
+- Clicking away from an untouched **+ Add view** or **Duplicate** name box now drops the row instead of creating the view; Enter still creates, and a click away after you change the name still creates it (Issue #1920).
+- The table and board keep a 480 px floor beside the View pane: opening the pane in a window under 1200 px hides a tray shown by hand, and a tray shown after the pane opens floats the pane over the table instead of squeezing it (Issue #1925).
+
 ## v0.4.195 (2026-11-27)
 
 - On a board the View pane offers only controls the board draws: Σ Rollups, Subtotals and Per column give way to the line "Σ Rollups show in the Table layout.", Fit, Card shape and Uneven cards appear only when the table has a cover field and Picture is on, and a third group level on side-by-side columns says that it groups the Table layout only (Issue #1916).
