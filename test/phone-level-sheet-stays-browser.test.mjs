@@ -16,8 +16,7 @@ const s = await launch('phone level sheet stays', (weave) => {
 if (s) {
   const { base, browser, list, id } = s;
   const engines = [];
-  const webkit = await engineOf('webkit');
-  if (webkit && IPHONE) engines.push([`webkit ${PHONE}`, webkit, IPHONE]);
+  engines.push([`webkit ${PHONE}`, await engineOf('webkit'), IPHONE]);
   engines.push(['chromium 390x844 touch', browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]);
 
   const reset = (page) => page.evaluate(async (tid) => {
