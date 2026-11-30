@@ -1,0 +1,1 @@
+- On a phone the Sort and Group sheets stay open while you pick each level field, so the field picker opens on top of the sheet and the sheet redraws with the new level instead of closing after every pick; the Σ Rollups hint in the phone Views sheet sits on its own line under its label (Issue #1929).
