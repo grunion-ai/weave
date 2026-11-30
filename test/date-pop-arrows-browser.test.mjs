@@ -97,4 +97,37 @@ if (s) {
       });
     }
   }
+
+  for (const engine of ['chromium', 'webkit']) {
+    for (const [field, theme] of [['Due', 'dark'], ['Window', 'light']]) {
+      test(`on a phone held sideways the ${field} popover fits the 390 px tall screen and scrolls to its last day row and footer (${engine}, ${theme}, Issue #1855)`, async () => {
+        const b = engine === 'webkit' ? await engineOf('webkit') : browser;
+        if (!b) return;
+        const page = await b.newPage({ viewport: { width: 844, height: 390 }, isMobile: engine === 'chromium', hasTouch: true, colorScheme: theme });
+        try {
+          page.setDefaultTimeout(8000);
+          await page.goto(`${base}/#/table/${sprints.id}?e=${fresh()}`, { waitUntil: 'networkidle' });
+          await page.evaluate((t) => document.documentElement.setAttribute('data-bs-theme', t), theme);
+          const pick = page.locator(`#dock .fieldrow[data-field="${field}"] .date-pick-btn`);
+          await pick.waitFor();
+          await pick.tap();
+          await painted(page, '.date-pop .date-pop-head', { timeout: 8000 });
+          const m = await page.evaluate(() => {
+            const pop = document.querySelector('.date-pop');
+            const box = pop.getBoundingClientRect();
+            pop.scrollTop = pop.scrollHeight;
+            const inner = pop.getBoundingClientRect();
+            const cut = [...pop.querySelectorAll('.date-day, .date-pop-link')].filter((n) => {
+              const r = n.getBoundingClientRect();
+              return r.bottom > Math.min(inner.bottom, innerHeight) + 0.5;
+            }).map((n) => n.textContent.trim());
+            return { top: box.top, bottom: box.bottom, vh: innerHeight, cut, theme: document.documentElement.dataset.bsTheme };
+          });
+          assert.equal(m.theme, theme);
+          assert.ok(m.top >= 0 && m.bottom <= m.vh, `the popover [${m.top}, ${m.bottom}] sits inside the ${m.vh} px tall screen`);
+          assert.deepEqual(m.cut, [], 'scrolled to its end, the popover shows every day number and footer link whole');
+        } finally { await page.close(); }
+      });
+    }
+  }
 }
