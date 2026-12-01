@@ -2089,7 +2089,7 @@ function relearnRows(pop, next, refocus = null) {
 }
 
 function holdToConfirm(label, onConfirm, {
-  holdingLabel = 'Hold to confirm…', rowClass = 'dropdown-item', icon = null, hint = null,
+  holdingLabel = 'Hold to confirm…', rowClass = 'dropdown-item', icon = null, hint = null, onShort = null,
 } = {}) {
   const fill = el('span', { class: 'hold-fill' });
   const text = el('span', { class: 'hold-label' }, label);
@@ -2114,14 +2114,19 @@ function holdToConfirm(label, onConfirm, {
     if (sweep) sweep.finished.then(() => finish(thisPress), () => {});
     else setTimeout(() => finish(thisPress), sweepMs());
   };
+  let went = false;
   const stop = () => {
+    const short = armed && !went;
     armed = false;
+    went = false;
     btn.classList.remove('holding');
     text.textContent = label;
+    if (short) onShort?.();
   };
   const finish = (thisPress) => {
     setTimeout(async () => {
       if (!armed || press !== thisPress) return;
+      went = true;
       stop();
       await onConfirm();
     }, 80);
@@ -2137,8 +2142,8 @@ function holdToConfirm(label, onConfirm, {
   return btn;
 }
 
-function holdIcon(icon, title, onConfirm, { rowClass, label = title } = {}) {
-  const btn = holdToConfirm('', onConfirm, { rowClass, holdingLabel: '' });
+function holdIcon(icon, title, onConfirm, { rowClass, label = title, onShort = null } = {}) {
+  const btn = holdToConfirm('', onConfirm, { rowClass, holdingLabel: '', onShort });
   btn.classList.remove('text-danger');
   btn.insertBefore(lucideEl(icon, 'wv-icon hold-icon'), btn.querySelector('.hold-label'));
   btn.setAttribute('aria-label', label);
@@ -4618,6 +4623,15 @@ function nextViewName(db, base = 'View') {
   for (let n = 2; ; n++) if (!taken.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
 }
 let viewEdit = null;
+async function putViewBack(dbId, name, spec, position, reopen) {
+  let made;
+  try { made = await api('PATCH', `/tables/${dbId}/views/${encodeURIComponent(name)}`, { ...spec, position }); }
+  catch (err) { toast(err.message, true); return; }
+  await loadSchema();
+  if (!reopen) return showDatabase(dbId);
+  const hash = `#/table/${dbId}/view/${made.id}`;
+  if (location.hash === hash) await showDatabase(dbId, made.id); else location.hash = hash;
+}
 function viewStrip(db) {
   const cur = db.view;
   const views = db.views ?? [];
@@ -4674,21 +4688,35 @@ function viewStrip(db) {
     const grip = el('button', { class: 'view-grip', type: 'button', 'aria-label': `Reorder ${v.name}`, title: 'Drag to reorder; Alt+↑ / Alt+↓ to move' }, lucideEl('grip-vertical'));
     const name = el('a', { class: 'view-name', href: viewHref(db, v), draggable: 'false', ...(active ? { 'aria-current': 'true' } : {}) }, v.name);
     name.addEventListener('click', (e) => { if (active) e.preventDefault(); });
-    const act = (cls, icon, label, run) => el('button', { class: `view-act ${cls}`, type: 'button', 'aria-label': `${label} ${v.name}`, title: label, onclick: run }, lucideEl(icon));
-    const del = holdIcon('trash-2', 'Hold to delete', async () => {
-      try { await api('DELETE', at(v.id)); } catch (err) { toast(err.message, true); return; }
-      await loadSchema();
-      if (cur?.id !== v.id) return showDatabase(db.id);
-      const bare = `#/table/${db.id}`;
-      if (location.hash === bare) showDatabase(db.id, null); else location.hash = bare;
-    }, { rowClass: 'view-act view-del', label: `Hold to delete ${v.name}` });
+    const act = (cls, icon, label, run, { disabled = false, title = label } = {}) => el('button', {
+      class: `view-act ${cls}`, type: 'button', 'aria-label': `${label} ${v.name}`, title,
+      disabled: disabled ? '' : undefined, onclick: run,
+    }, lucideEl(icon));
+    const sole = views.length === 1;
+    const del = sole
+      ? act('view-del', 'trash-2', 'Delete', null, { disabled: true, title: `${v.name} is the only view of this table, which keeps at least one` })
+      : holdIcon('trash-2', 'Hold to delete', async () => {
+        const spec = { ...v };
+        delete spec.id;
+        delete spec.name;
+        const onScreen = !!cur && !cur.blank && cur.id === v.id;
+        try { await api('DELETE', at(v.id)); } catch (err) { toast(err.message, true); return; }
+        await loadSchema();
+        if (!onScreen) await showDatabase(db.id);
+        else {
+          const bare = `#/table/${db.id}`;
+          if (location.hash === bare) await showDatabase(db.id, null); else location.hash = bare;
+        }
+        toast(`Deleted ${v.name}`, false, { label: 'Undo', run: () => putViewBack(db.id, v.name, spec, i, onScreen) });
+      }, { rowClass: 'view-act view-del', label: `Hold to delete ${v.name}`, onShort: () => toast(`Hold the trash to delete ${v.name}`, false, null, { key: 'view-del-hold' }) });
+    const openFirst = i === 0 ? null : act('view-first-btn', 'arrow-up', 'Open first', () => move(v, 0, '.view-name'));
     const row = el('div', { class: 'view-tab view-row' + (active ? ' active' : ''), role: 'listitem', dataset: { view: v.id } },
       grip, name,
       i === 0 ? el('span', { class: 'view-first', title: 'This view opens with the table' }, 'Opens first') : null,
       el('span', { class: 'view-acts' },
         act('view-rename-btn', 'pencil', 'Rename', () => edit({ mode: 'rename', id: v.id, name: v.name, orig: v.name })),
         act('view-dup-btn', 'copy', 'Duplicate', () => edit({ mode: 'dup', after: v.id, from: v.id, position: i + 1, name: nextViewName(db, v.name) })),
-        del),
+        openFirst, del),
       el('span', { class: 'view-check', 'aria-hidden': 'true' }, active ? '✓' : ''));
     RO().guard(grip);
     grip.addEventListener('pointerdown', (e) => {

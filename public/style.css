@@ -2386,11 +2386,13 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
 .table-view-popover .view-tab.active .view-first, #view-pane .view-tab.active .view-first { color: var(--tblr-primary); background: color-mix(in oklab, var(--tblr-primary) 12%, transparent); }
 .table-view-popover .view-acts, #view-pane .view-acts { display: inline-flex; gap: 2px; opacity: 0; transition: opacity .1s; }
 .table-view-popover .view-row:focus-within .view-acts, #view-pane .view-row:focus-within .view-acts { opacity: 1; }
+.table-view-popover .view-row.active .view-acts, #view-pane .view-row.active .view-acts { opacity: 1; }
 @media (hover: hover) { .table-view-popover .view-row:hover .view-acts, #view-pane .view-row:hover .view-acts { opacity: 1; } }
 .table-view-popover .view-act, #view-pane .view-act { border: 0; background: none; color: var(--tblr-secondary); border-radius: var(--wv-radius-control); padding: 4px; display: grid; place-items: center; width: auto; }
 .table-view-popover .view-act svg, #view-pane .view-act svg, .table-view-popover .view-act .wv-icon, #view-pane .view-act .wv-icon { width: 14px; height: 14px; }
-.table-view-popover .view-act:hover, #view-pane .view-act:hover { background: var(--wv-pill-hover, rgba(0,0,0,.05)); color: var(--tblr-body-color); }
-.table-view-popover .view-del:hover, #view-pane .view-del:hover, .table-view-popover .view-del.holding, #view-pane .view-del.holding { color: var(--tblr-danger); }
+.table-view-popover .view-act:hover:not(:disabled), #view-pane .view-act:hover:not(:disabled) { background: var(--wv-pill-hover, rgba(0,0,0,.05)); color: var(--tblr-body-color); }
+.table-view-popover .view-act:disabled, #view-pane .view-act:disabled { opacity: .4; cursor: default; }
+.table-view-popover .view-del:hover:not(:disabled), #view-pane .view-del:hover:not(:disabled), .table-view-popover .view-del.holding, #view-pane .view-del.holding { color: var(--tblr-danger); }
 .table-view-popover .view-check, #view-pane .view-check { width: 14px; flex: none; text-align: center; font-size: var(--fs-grid); }
 .table-view-popover .view-edit, #view-pane .view-edit { padding: 2px 4px; background: color-mix(in oklab, var(--tblr-primary) 6%, transparent); }
 .table-view-popover .view-name-input, #view-pane .view-name-input { --wv-edit-pad: 2px 8px; --wv-edit-fs: var(--fs-grid); flex: 1; min-width: 0; height: 28px; color: var(--tblr-body-color); }
