@@ -8,6 +8,15 @@ try {
   ({ DatabaseSync } = await import('node:sqlite'));
 } catch {}
 
+function requireSqlite() {
+  if (!DatabaseSync) {
+    throw new WeaveError(
+      `weave requires Node >= 22.16 — node:sqlite is missing in ${process.version}. `
+      + 'Upgrade Node (24 LTS recommended) and retry.', 'invalid');
+  }
+  return DatabaseSync;
+}
+
 export class WeaveError extends Error {
   constructor(message, code = 'weave-error') {
     super(message);
@@ -239,11 +248,7 @@ export class Store {
   }
 
   #open() {
-    if (!DatabaseSync) {
-      throw new WeaveError(
-        `weave requires Node >= 22.16 — node:sqlite is missing in ${process.version}. `
-        + 'Upgrade Node (24 LTS recommended) and retry.', 'invalid');
-    }
+    requireSqlite();
     const existed = existsSync(this.path);
     let db;
     try {
@@ -343,116 +348,80 @@ export class Store {
     return state;
   }
 
-  #memAudit = [];
+  #logs() {
+    if (this.#db) return this.#db;
+    if (this.path) this.#open();
+    else {
+      this.#db = new (requireSqlite())(':memory:');
+      this.#db.exec(SCHEMA);
+    }
+    return this.#db;
+  }
 
   audit(entry) {
-    if (!this.#db) { this.#memAudit.push({ seq: this.#memAudit.length + 1, ...entry }); return; }
-    this.#db.prepare('INSERT INTO audit_log (at, actor, action, detail) VALUES (?, ?, ?, ?)')
+    this.#logs().prepare('INSERT INTO audit_log (at, actor, action, detail) VALUES (?, ?, ?, ?)')
       .run(entry.at, entry.actor, entry.action, JSON.stringify(entry.detail ?? {}));
   }
 
-  #memUndo = [];
-
   pushUndo(entry) {
     const actor = entry.actor ?? null;
-    if (!this.#db) {
-      this.#memUndo.push(entry);
-      const mine = this.#memUndo.filter((u) => (u.actor ?? null) === actor);
-      if (mine.length > UNDO_CAP) this.#memUndo.splice(this.#memUndo.indexOf(mine[0]), 1);
-      return;
-    }
-    this.#db.prepare('INSERT INTO undo_log (json, actor) VALUES (?, ?)').run(JSON.stringify(entry), actor);
-    this.#db.prepare(`DELETE FROM undo_log WHERE actor IS ? AND seq <=
+    const db = this.#logs();
+    db.prepare('INSERT INTO undo_log (json, actor) VALUES (?, ?)').run(JSON.stringify(entry), actor);
+    db.prepare(`DELETE FROM undo_log WHERE actor IS ? AND seq <=
       (SELECT seq FROM undo_log WHERE actor IS ? ORDER BY seq DESC LIMIT 1 OFFSET ?)`).run(actor, actor, UNDO_CAP);
   }
 
   popUndo(actor = null) {
-    if (!this.#db) {
-      const at = this.#memUndo.findLastIndex((u) => (u.actor ?? null) === actor);
-      return at < 0 ? null : this.#memUndo.splice(at, 1)[0];
-    }
-    const row = this.#db.prepare('SELECT seq, json FROM undo_log WHERE actor IS ? ORDER BY seq DESC LIMIT 1').get(actor);
+    const db = this.#logs();
+    const row = db.prepare('SELECT seq, json FROM undo_log WHERE actor IS ? ORDER BY seq DESC LIMIT 1').get(actor);
     if (!row) return null;
-    this.#db.prepare('DELETE FROM undo_log WHERE seq = ?').run(row.seq);
+    db.prepare('DELETE FROM undo_log WHERE seq = ?').run(row.seq);
     return JSON.parse(row.json);
   }
 
   listUndo({ limit = 20, actor = null } = {}) {
-    if (!this.#db) return this.#memUndo.filter((u) => (u.actor ?? null) === actor).slice(-limit).reverse();
-    return this.#db.prepare('SELECT json FROM undo_log WHERE actor IS ? ORDER BY seq DESC LIMIT ?').all(actor, limit)
+    return this.#logs().prepare('SELECT json FROM undo_log WHERE actor IS ? ORDER BY seq DESC LIMIT ?').all(actor, limit)
       .map((r) => JSON.parse(r.json));
   }
 
-  #memRevs = [];
-  #memRevSeq = 0;
-
   pushDocRevision({ entityId, fieldId, at, actor = null, text, restoredFrom = null }) {
-    const len = text.length;
-    if (!this.#db) {
-      const row = { seq: ++this.#memRevSeq, entityId, fieldId, at, actor, text, len, restoredFrom };
-      this.#memRevs.push(row);
-      const mine = this.#memRevs.filter((r) => r.entityId === entityId && r.fieldId === fieldId);
-      if (mine.length > DOC_REVISION_CAP) {
-        const drop = new Set(mine.slice(0, mine.length - DOC_REVISION_CAP).map((r) => r.seq));
-        this.#memRevs = this.#memRevs.filter((r) => !drop.has(r.seq));
-      }
-      return { seq: row.seq };
-    }
-    const { lastInsertRowid } = this.#db.prepare('INSERT INTO doc_revisions (entity_id, field_id, at, actor, text, len, restored_from) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(entityId, fieldId, at, actor, text, len, restoredFrom);
-    this.#db.prepare(`DELETE FROM doc_revisions WHERE entity_id = ? AND field_id = ? AND seq NOT IN
+    const db = this.#logs();
+    const { lastInsertRowid } = db.prepare('INSERT INTO doc_revisions (entity_id, field_id, at, actor, text, len, restored_from) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(entityId, fieldId, at, actor, text, text.length, restoredFrom);
+    db.prepare(`DELETE FROM doc_revisions WHERE entity_id = ? AND field_id = ? AND seq NOT IN
       (SELECT seq FROM doc_revisions WHERE entity_id = ? AND field_id = ? ORDER BY seq DESC LIMIT ?)`)
       .run(entityId, fieldId, entityId, fieldId, DOC_REVISION_CAP);
     return { seq: Number(lastInsertRowid) };
   }
 
   replaceDocRevision(seq, { at, text }) {
-    if (!this.#db) {
-      const row = this.#memRevs.find((r) => r.seq === seq);
-      if (row) Object.assign(row, { at, text, len: text.length });
-      return;
-    }
-    this.#db.prepare('UPDATE doc_revisions SET at = ?, text = ?, len = ? WHERE seq = ?').run(at, text, text.length, seq);
+    this.#logs().prepare('UPDATE doc_revisions SET at = ?, text = ?, len = ? WHERE seq = ?').run(at, text, text.length, seq);
   }
 
   listDocRevisions(entityId, fieldId, { limit = 50 } = {}) {
-    if (!this.#db) {
-      return this.#memRevs.filter((r) => r.entityId === entityId && r.fieldId === fieldId)
-        .slice(-limit).reverse().map(({ seq, at, actor, len, restoredFrom }) => ({ seq, at, actor, len, restoredFrom }));
-    }
-    return this.#db.prepare('SELECT seq, at, actor, len, restored_from AS restoredFrom FROM doc_revisions WHERE entity_id = ? AND field_id = ? ORDER BY seq DESC LIMIT ?')
+    return this.#logs().prepare('SELECT seq, at, actor, len, restored_from AS restoredFrom FROM doc_revisions WHERE entity_id = ? AND field_id = ? ORDER BY seq DESC LIMIT ?')
       .all(entityId, fieldId, limit);
   }
 
   getDocRevision(entityId, fieldId, seq) {
-    if (!this.#db) {
-      const r = this.#memRevs.find((x) => x.seq === seq && x.entityId === entityId && x.fieldId === fieldId);
-      return r ? { seq: r.seq, at: r.at, actor: r.actor, len: r.len, restoredFrom: r.restoredFrom, text: r.text } : null;
-    }
-    return this.#db.prepare('SELECT seq, at, actor, len, restored_from AS restoredFrom, text FROM doc_revisions WHERE seq = ? AND entity_id = ? AND field_id = ?')
+    return this.#logs().prepare('SELECT seq, at, actor, len, restored_from AS restoredFrom, text FROM doc_revisions WHERE seq = ? AND entity_id = ? AND field_id = ?')
       .get(seq, entityId, fieldId) ?? null;
   }
 
   deleteDocRevisions(entityId) {
-    if (!this.#db) { this.#memRevs = this.#memRevs.filter((r) => r.entityId !== entityId); return; }
-    this.#db.prepare('DELETE FROM doc_revisions WHERE entity_id = ?').run(entityId);
+    this.#logs().prepare('DELETE FROM doc_revisions WHERE entity_id = ?').run(entityId);
   }
 
-  #memFileStorage = new Map();
-
   getFileStorage(fileId) {
-    if (!this.#db) return this.#memFileStorage.get(fileId) ?? null;
-    return this.#db.prepare('SELECT at, json FROM file_storage WHERE file_id = ?').get(fileId) ?? null;
+    return this.#logs().prepare('SELECT at, json FROM file_storage WHERE file_id = ?').get(fileId) ?? null;
   }
 
   setFileStorage(fileId, { at, json }) {
-    if (!this.#db) { this.#memFileStorage.set(fileId, { at, json }); return; }
-    this.#db.prepare('INSERT INTO file_storage (file_id, at, json) VALUES (?, ?, ?) ON CONFLICT(file_id) DO UPDATE SET at = excluded.at, json = excluded.json').run(fileId, at, json);
+    this.#logs().prepare('INSERT INTO file_storage (file_id, at, json) VALUES (?, ?, ?) ON CONFLICT(file_id) DO UPDATE SET at = excluded.at, json = excluded.json').run(fileId, at, json);
   }
 
   deleteFileStorage(fileId) {
-    if (!this.#db) { this.#memFileStorage.delete(fileId); return; }
-    this.#db.prepare('DELETE FROM file_storage WHERE file_id = ?').run(fileId);
+    this.#logs().prepare('DELETE FROM file_storage WHERE file_id = ?').run(fileId);
   }
 
   siblingNames(blobId) {
@@ -481,22 +450,12 @@ export class Store {
   }
 
   setAuditDetail(seq, detail) {
-    if (!this.#db) {
-      const row = this.#memAudit.find((r) => r.seq === seq);
-      if (row) row.detail = structuredClone(detail);
-      return;
-    }
-    this.#db.prepare('UPDATE audit_log SET detail = ? WHERE seq = ?').run(JSON.stringify(detail ?? {}), seq);
+    this.#logs().prepare('UPDATE audit_log SET detail = ? WHERE seq = ?').run(JSON.stringify(detail ?? {}), seq);
   }
 
   listAudit({ limit = 100, offset = 0, actions = null } = {}) {
-    if (!this.#db) {
-      const rows = this.#memAudit.slice().reverse().filter((r) => !actions || actions.includes(r.action));
-      return rows.slice(offset, limit < 0 ? undefined : offset + limit)
-        .map((r) => ({ ...r, detail: structuredClone(r.detail ?? {}) }));
-    }
     const where = actions?.length ? ` WHERE action IN (${actions.map(() => '?').join(', ')})` : '';
-    return this.#db.prepare(`SELECT seq, at, actor, action, detail FROM audit_log${where} ORDER BY seq DESC LIMIT ? OFFSET ?`)
+    return this.#logs().prepare(`SELECT seq, at, actor, action, detail FROM audit_log${where} ORDER BY seq DESC LIMIT ? OFFSET ?`)
       .all(...(where ? actions : []), limit, offset)
       .map((r) => ({ ...r, detail: JSON.parse(r.detail ?? '{}') }));
   }
@@ -587,7 +546,7 @@ export class Store {
   }
 
   changedExternally() {
-    if (!this.#db) return false;
+    if (!this.path || !this.#db) return false;
     const v = this.#pragmaDataVersion();
     const changed = v !== this.#dataVersion;
     this.#dataVersion = v;
@@ -595,14 +554,14 @@ export class Store {
   }
 
   maxPublicId(dbId) {
-    if (!this.#db) return 0;
+    if (!this.path || !this.#db) return 0;
     const row = this.#db.prepare(`SELECT MAX(COALESCE((SELECT MAX(public_id) FROM entities WHERE db_id = ?), 0),
       COALESCE((SELECT json_extract(json, '$.publicIdCounter') FROM tables WHERE id = ?), 0)) AS n`).get(dbId, dbId);
     return Number(row?.n ?? 0);
   }
 
   reload(state = null) {
-    if (!this.#db) return null;
+    if (!this.path || !this.#db) return null;
     return (state && this.#snapshot(() => this.#applyJournal(state))) || this.#loadState();
   }
 
