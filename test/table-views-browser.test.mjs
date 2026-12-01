@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launch, styleOf } from './lib/browser.mjs';
 import { openPane, openViews } from './lib/view-pane.mjs';
+import { hold, releaseEarly } from './lib/hold.mjs';
 
 let jobs;
 const s = await launch('table view strip', (weave) => {
@@ -47,13 +48,6 @@ if (s) {
   const waitOrder = async (page, want) => {
     await ensureViews(page);
     await page.waitForFunction((w) => JSON.stringify([...document.querySelectorAll('.view-strip .view-row .view-name')].map((t) => t.textContent.trim())) === JSON.stringify(w), want);
-  };
-  const hold = async (page, locator, ms = 1400) => {
-    const box = await locator.boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.waitForTimeout(ms);
-    await page.mouse.up();
   };
   const rows = (page) => page.$$eval('.wv-grid tbody tr.entity-row', (rs) => rs.length);
   const heads = (page) => page.$$eval('.wv-grid thead th .col-label', (hs) => hs.map((h) => h.textContent.trim()));
@@ -128,7 +122,7 @@ if (s) {
       assert.equal(await acts.evaluate((n) => getComputedStyle(n).opacity), '0', 'the row buttons rest hidden');
       await tab(page, 'A').hover();
       await page.waitForFunction(() => getComputedStyle(document.querySelectorAll('.view-strip .view-row')[1].querySelector('.view-acts')).opacity === '1');
-      assert.deepEqual(await acts.locator('button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label'))), ['Rename A', 'Duplicate A', 'Hold to delete A']);
+      assert.deepEqual(await acts.locator('button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label'))), ['Rename A', 'Duplicate A', 'Open first A', 'Hold to delete A']);
       await page.mouse.move(5, 5);
       await tab(page, 'A').locator('.view-name').focus();
       assert.equal(await styleOf(acts, 'opacity', '1'), '1', 'keyboard focus shows them too');
@@ -332,24 +326,73 @@ if (s) {
     } finally { reset(); await page.close(); }
   });
 
-  test('Delete is a hold on the row button; the last view cannot go', async () => {
+  test('Delete stays a hold, a click says to hold it, and the toast puts the view back with its spec (Issue #1919)', async () => {
+    reset();
+    weave.tableView(`${jobs.id}/A`, { from: 'blank', filters: { Status: ['Done'] }, sort: [{ field: 'Owner', dir: 'desc' }], fields: ['Name', 'Owner'] });
+    weave.tableView(`${jobs.id}/B`, { from: 'blank' });
+    const page = await open(`#/table/${jobs.id}/view/${idOf('A')}`);
+    try {
+      await releaseEarly(tab(page, 'B').locator('.view-del'));
+      await page.waitForSelector('.wv-toast-msg:text-matches("Hold the trash to delete B")');
+      assert.deepEqual(order(), ['Standard', 'A', 'B'], 'a press that lets go is not a hold, and it answers instead of going quiet');
+      await page.click('.wv-toast .wv-toast-close');
+      await hold(tab(page, 'A').locator('.view-del'));
+      await waitOrder(page, ['Standard', 'B']);
+      assert.deepEqual(order(), ['Standard', 'B'], 'the hold deletes');
+      assert.equal((await tabs(page)).find((t) => t.active).name, 'Standard', 'deleting the view on screen opens the first');
+      await page.waitForSelector('.wv-toast .wv-toast-action');
+      assert.match(await page.locator('.wv-toast .wv-toast-msg').first().textContent(), /Deleted A/, 'the toast names the view it deleted');
+      await page.click('.wv-toast .wv-toast-action:text-is("Undo")');
+      await waitOrder(page, ['Standard', 'A', 'B']);
+      const back = weave.tableView(`${jobs.id}/A`);
+      assert.deepEqual(order(), ['Standard', 'A', 'B'], 'Undo puts it back at its own place');
+      assert.deepEqual(back.filters, { Status: ['Done'] }, 'Undo restores the filter');
+      assert.deepEqual(back.sort, [{ field: 'Owner', dir: 'desc' }], 'Undo restores the sort');
+      assert.deepEqual(back.fields, ['Name', 'Owner'], 'Undo restores the columns');
+      assert.equal((await tabs(page)).find((t) => t.active).name, 'A', 'Undo reopens the view that was on screen');
+    } finally { reset(); await page.close(); }
+  });
+
+  test('the only view of a table cannot be deleted: the button is disabled and a press says nothing (Issue #1919)', async () => {
+    reset();
+    const page = await open();
+    try {
+      const del = tab(page, 'Standard').locator('.view-del');
+      assert.equal(await del.isDisabled(), true, 'the sole view keeps a disabled trash');
+      assert.match(await del.getAttribute('title'), /only view/, 'the title says why');
+      await del.click({ force: true });
+      await page.waitForTimeout(300);
+      assert.equal(await page.locator('.wv-toast').count(), 0, 'no toast, and no API wording on screen');
+      assert.deepEqual(order(), ['Standard'], 'the last view stays');
+    } finally { reset(); await page.close(); }
+  });
+
+  test('Open first is a row action: one click moves the view to the top of the strip (Issue #1919)', async () => {
+    reset();
+    weave.tableView(`${jobs.id}/A`, { from: 'blank' });
+    const page = await open();
+    try {
+      assert.equal(await tab(page, 'Standard').locator('.view-first-btn').count(), 0, 'the view that already opens first has no such button');
+      const up = tab(page, 'A').locator('.view-first-btn');
+      assert.equal(await up.getAttribute('aria-label'), 'Open first A');
+      await up.click();
+      await waitOrder(page, ['A', 'Standard']);
+      assert.deepEqual(order(), ['A', 'Standard'], 'the click saved the order');
+      assert.equal(await tab(page, 'A').locator('.view-first').count(), 1, 'the caption follows it to the top');
+      assert.equal(await tab(page, 'A').locator('.view-first-btn').count(), 0, 'and the button goes with the move');
+    } finally { reset(); await page.close(); }
+  });
+
+  test('at rest the row on screen shows its own buttons, and the other rows do not (Issue #1919)', async () => {
     reset();
     weave.tableView(`${jobs.id}/A`, { from: 'blank' });
     const page = await open(`#/table/${jobs.id}/view/${idOf('A')}`);
     try {
-      await tab(page, 'A').hover();
-      await tab(page, 'A').locator('.view-del').click();
-      await page.waitForTimeout(300);
-      assert.deepEqual(order(), ['Standard', 'A'], 'a click is not a hold');
-      await tab(page, 'A').hover();
-      await hold(page, tab(page, 'A').locator('.view-del'));
-      await waitOrder(page, ['Standard']);
-      assert.deepEqual(order(), ['Standard']);
-      assert.equal((await tabs(page)).find((t) => t.active).name, 'Standard', 'deleting the view on screen opens the first');
-      await tab(page, 'Standard').hover();
-      await hold(page, tab(page, 'Standard').locator('.view-del'));
-      await page.waitForFunction(() => /at least one view/.test(document.body.textContent));
-      assert.deepEqual(order(), ['Standard'], 'the last view stays');
+      await page.mouse.move(5, 5);
+      const active = tab(page, 'A').locator('.view-acts');
+      const other = tab(page, 'Standard').locator('.view-acts');
+      assert.equal(await styleOf(active, 'opacity', '1'), '1', 'the active row rests with its buttons shown');
+      assert.equal(await other.evaluate((n) => getComputedStyle(n).opacity), '0', 'a row that is not on screen still rests hidden');
     } finally { reset(); await page.close(); }
   });
 
