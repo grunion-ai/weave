@@ -76,9 +76,10 @@ stale data.
   diff, so a long document edited often holds up to that many copies.
 - `audit_log` has no cap.
 
-A `Store` with no path (an in-memory workspace, as most tests create) keeps
-audit, undo, revisions and file storage in arrays and maps on the store, with
-the same caps.
+A `Store` with no path (an in-memory workspace, as most tests create) opens a
+SQLite `:memory:` database with the same schema on first use of audit, undo,
+revisions or file storage, so it runs the same queries and caps as a `.db`.
+`test/store.test.mjs` runs one contract suite against both.
 
 ## Attachment bytes
 

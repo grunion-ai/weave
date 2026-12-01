@@ -332,7 +332,7 @@ export function createWorkspaceHub(defaultWeave, { workspaces = {}, walled = fal
         w.state.meta.name = name;
         w.save();
       }
-      if (instances.has(w.state.meta.name)) { w.store.close?.(); continue; }
+      if (instances.has(w.state.meta.name)) { w.store.close(); continue; }
       added.push({ w, path: dbPath });
     }
     try {
@@ -341,7 +341,7 @@ export function createWorkspaceHub(defaultWeave, { workspaces = {}, walled = fal
         detachHubRegistry(defaultWeave, [...instances.values(), ...added.map(x => x.w)].filter(w => w !== defaultWeave));
       }
     } catch (error) {
-      for (const { w } of added) w.store.close?.();
+      for (const { w } of added) w.store.close();
       throw error;
     }
     for (const { w, path } of added) {
@@ -444,7 +444,7 @@ export function createWorkspaceHub(defaultWeave, { workspaces = {}, walled = fal
       }
       w.auditWorkspace('workspace-deleted', name, actor);
       const path = w.store.path;
-      w.store.close?.();
+      w.store.close();
       instances.delete(name);
       if (path) {
         adoptedPaths.delete(path);
@@ -499,13 +499,13 @@ export function createWorkspaceHub(defaultWeave, { workspaces = {}, walled = fal
       const w = new Weave({ path: target });
       w.localKeyAccess = false;
       if (from && w.state.meta.registry === 'hub') {
-        w.store.close?.();
+        w.store.close();
         for (const suffix of ['', '-wal', '-shm']) rmSync(target + suffix, { force: true });
         throw new WeaveError('Restore the full legacy hub backup and migrate its registry before importing this workspace', 'invalid');
       }
       const twin = from && [...instances.entries()].find(([, x]) => x.state.meta.id === w.state.meta.id);
       if (twin) {
-        w.store.close?.();
+        w.store.close();
         for (const suffix of ['', '-wal', '-shm']) rmSync(target + suffix, { force: true });
         throw new WeaveError(`This archive's workspace is already here as '${twin[0]}'`, 'conflict');
       }
@@ -552,7 +552,7 @@ export function createWorkspaceHub(defaultWeave, { workspaces = {}, walled = fal
       return [...instances.entries()];
     },
     close() {
-      for (const w of instances.values()) w.store.close?.();
+      for (const w of instances.values()) w.store.close();
       return instances.size;
     },
   };

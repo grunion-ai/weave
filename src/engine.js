@@ -2259,7 +2259,7 @@ export class Weave {
   }
 
   maybeRefresh() {
-    if (!this.store.changedExternally?.()) return false;
+    if (!this.store.changedExternally()) return false;
     this.#buildProven = null;
     const loaded = this.store.reload(this.state);
     if (loaded) {
@@ -11693,7 +11693,7 @@ export class Weave {
     let entities = 0;
     for (const e of Object.values(this.state.entities)) if (!e.deletedAt) entities += 1;
     const fileBytes = this.#fileBytes();
-    return { entities, fileBytes, fileLimitBytes: workspaceFileMaxBytes(), sizeBytes: (this.store.sizeBytes?.() ?? 0) + fileBytes };
+    return { entities, fileBytes, fileLimitBytes: workspaceFileMaxBytes(), sizeBytes: (this.store.sizeBytes() ?? 0) + fileBytes };
   }
 
   #blobPath(id) {

@@ -1,0 +1,1 @@
+- A workspace with no file path now keeps its audit log, undo, document revisions and file storage in a SQLite `:memory:` database, so tests and production run the same queries and caps (Issue #1664).
