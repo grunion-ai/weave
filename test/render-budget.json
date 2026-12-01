@@ -22,6 +22,10 @@
     "html-intro-row|phone": 6
   },
   "raised": {
-    "phone-open-row|phone": "Issue #1059: the record now paints from the list row in its own frame and the entity request fills it in a second, so the journey writes the DOM in two more frames; measured 7 (runs 6 to 8) on macOS WebKit, budget set as that median plus a quarter and one frame"
+    "phone-open-row|phone": "Issue #1059: the record now paints from the list row in its own frame and the entity request fills it in a second, so the journey writes the DOM in two more frames; measured 7 (runs 6 to 8) on macOS WebKit, budget set as that median plus a quarter and one frame",
+    "darwin|type-doc|phone": "Issue #1089: macOS WebKit paints a frame per keystroke in this journey while the Linux runner coalesces them, so the same 35 characters read 41 to 44 frames on a Mac against 9 to 11 on the gate (budgets run 46706760435 at bc898b41 read fastest 9 median 11 runs 9,11,11); set as the largest local median of 43 plus a quarter and one frame. Every other phone cell reads the same count on both platforms, so both run the WebKit handset engine."
+  },
+  "platform": {
+    "darwin|type-doc|phone": 55
   }
 }
