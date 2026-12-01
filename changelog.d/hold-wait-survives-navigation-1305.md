@@ -1,1 +1,0 @@
-- The browser test helper for hold-to-confirm buttons now waits for the hold to clear by a marker selector instead of an element handle, so a hold whose confirm navigates the page (deleting the current workspace) no longer times out the suite; this ends the flakes in the last-workspace delete and the host-workspace rail delete cases (Issues #1305, #1781).

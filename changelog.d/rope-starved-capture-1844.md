@@ -1,1 +1,0 @@
-- The page loader's long-task browser case now tells a starved screencast (no frame captured late in the task) from a rope that stopped, repeats a starved try up to three times, and fails only on a measured stop or three starved tries with a message that says so (Issue #1844).

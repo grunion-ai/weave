@@ -1,4 +1,0 @@
-- The view rows in the View pane now show their Rename, Duplicate, Open first and Delete buttons at rest on the view that is open, instead of only on hover, so the row no longer reads as broken on a first look (Issue #1919).
-- A click on a view's trash now says to hold it, and the hold that deletes the view ends in a toast whose Undo puts the view back at its own place with its columns, filter and sort (Issue #1919).
-- A table's only view keeps a disabled trash button that says why, so the delete no longer offers itself and then answers with API wording (Issue #1919).
-- Open first is a row action: one click moves a view to the top of the strip, which until now took a drag or Alt+Arrow (Issue #1919).
