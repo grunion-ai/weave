@@ -2,6 +2,16 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.197 (2026-12-01)
+
+- The browser test helper for hold-to-confirm buttons now waits for the hold to clear by a marker selector instead of an element handle, so a hold whose confirm navigates the page (deleting the current workspace) no longer times out the suite; this ends the flakes in the last-workspace delete and the host-workspace rail delete cases (Issues #1305, #1781).
+- The render budget now judges a platform against its own entry, so a journey whose frame count splits between the Linux runner and a developer Mac no longer fails locally while passing in CI; the reading line names the engine and platform it measured (Issue #1089).
+- The page loader's long-task browser case now tells a starved screencast (no frame captured late in the task) from a rope that stopped, repeats a starved try up to three times, and fails only on a measured stop or three starved tries with a message that says so (Issue #1844).
+- The view rows in the View pane now show their Rename, Duplicate, Open first and Delete buttons at rest on the view that is open, instead of only on hover, so the row no longer reads as broken on a first look (Issue #1919).
+- A click on a view's trash now says to hold it, and the hold that deletes the view ends in a toast whose Undo puts the view back at its own place with its columns, filter and sort (Issue #1919).
+- A table's only view keeps a disabled trash button that says why, so the delete no longer offers itself and then answers with API wording (Issue #1919).
+- Open first is a row action: one click moves a view to the top of the strip, which until now took a drag or Alt+Arrow (Issue #1919).
+
 ## v0.4.196 (2026-11-30)
 
 - A Compact board card now shows the record name and the first three card fields as chips on one wrapped row, so Compact is a short kanban card again instead of every field at a tighter padding; Comfortable and Spacious still list every field, and switching density redraws the cards in place (Issue #1930).
