@@ -270,7 +270,7 @@ each one moves only in the change that earns the move.
 | `test/flicker-fixed.json` | `test/flicker-gate-browser.test.mjs` | Fixed flicker fingerprints that must stay gone (Flicker loop) |
 | `test/onboarding-steps.json` | `test/onboarding-gate-browser.test.mjs` | Pages, sign-ins, consents and clicks per profile. It never goes up, and a run that got shorter lowers it in the same change |
 | `test/radius-baseline.json` | `test/radius-scale.test.mjs` | Raw `border-radius` values per stylesheet that are not a `--wv-radius-*` step, `0`, `inherit` or `50%` (DESIGN.md, Corners). A count above its entry fails, and so does one below it until the entry is lowered (Feature #385) |
-| `test/render-budget.json` | `test/render-budget-browser.test.mjs` | Renders per journey, read on the trend lane (Render budget) |
+| `test/render-budget.json` | `test/render-budget-browser.test.mjs` | Renders per journey, read on the trend lane, with a `platform[...]` entry where one platform's frames split differently (Render budget) |
 | `test/space-baseline.json` | `test/space-scale.test.mjs` | Per stylesheet, the padding, margin, gap and inset declarations with an odd pixel value and the raw pixel values off the spacing scale (DESIGN.md, Spacing). Odd values are 0 in the app stylesheets. A count above its entry fails, and so does one below it until the entry is lowered (Feature #386) |
 | `test/touch-baseline.json` | `test/phone-touch-baseline-browser.test.mjs` | Phone hit areas under 44 px per platform. A recorded one may not shrink, and a new one is held to 44 px (Issue #1712) |
 | `test/touch-held.json` | `test/phone-touch-targets-browser.test.mjs` | Offenders of the held touch states, one entry per hold in `test/lib/states.mjs` (State catalog) |
@@ -1060,6 +1060,16 @@ trend note in the trend lane, not a red gate.
 Batch the writes, or raise the budget with a new reason under
 `raised["<journey|cell>"]`, which `test/render-budget.test.mjs` checks against
 `HEAD^1`.
+
+A journey whose frames split differently on one platform takes its own entry in
+`platform["<platform>|<journey|cell>"]`, which that platform judges instead of
+the Linux number while every other platform keeps it. Each entry carries its
+reason under `raised["<platform>|<journey|cell>"]`, holding the readings on both
+platforms, and the reading line names the engine and platform it measured so a
+count far from the gate's says where it came from. `type-doc|phone` is the one
+entry today: macOS WebKit paints a frame per keystroke where the Linux runner
+coalesces them, so the journey reads 41 to 44 frames on a Mac against 9 to 11 on
+the gate (Issue #1089).
 
 ## Cut-off loop
 
