@@ -4,10 +4,12 @@ export async function hold(locator, { timeout = 10000 } = {}) {
   const handle = await locator.elementHandle();
   const box = await handle.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await handle.evaluate((n) => { n.dataset.heldByTest = ''; });
   await page.mouse.down();
   await page.waitForFunction((n) => n.classList.contains('holding'), handle, { timeout });
-  await page.waitForFunction((n) => !n.isConnected || !n.classList.contains('holding'), handle, { timeout });
+  await page.waitForFunction(() => !document.querySelector('[data-held-by-test].holding'), null, { timeout });
   await page.mouse.up();
+  await handle.evaluate((n) => { delete n.dataset.heldByTest; }).catch(() => {});
 }
 
 export async function releaseEarly(locator, { at = 0.5, timeout = 10000 } = {}) {
