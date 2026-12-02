@@ -73,7 +73,7 @@ for (const c of matrixCases(s, world, SCENARIOS)) test(...c);
 const html = (status) => ({ status, contentType: 'text/html', body: `<html><body><h1>${status}</h1></body></html>` });
 const json = (status, body) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
-if (s) test('a record save or read that meets a restart, a full disk or a bug says which (Issues #1413, #1416)', async () => {
+if (s) test('a record save or read that meets a restart, a full disk or a bug says which (Issues #1413, #1416, #1418)', async () => {
   const context = await s.browser.newContext();
   const page = await context.newPage();
   try {
@@ -91,6 +91,8 @@ if (s) test('a record save or read that meets a restart, a full disk or a bug sa
     };
     assert.equal(await said('PATCH', html(502)), 'The weave server is restarting, so nothing was saved. Try again in a minute.');
     assert.equal(await said('GET', html(503)), 'The weave server is restarting. Try again in a minute.');
+    assert.equal(await said('PATCH', html(504)), 'The weave server took too long to answer. Refresh the page to see whether your change saved, and make it again if not.');
+    assert.equal(await said('GET', html(504)), 'The weave server took too long to answer. Try again in a minute.');
     assert.equal(await said('GET', json(500, { error: 'Internal error (request 9f8e7d6c)', code: 'internal', id: '9f8e7d6c' })), 'The weave server hit a bug. Include error 9f8e7d6c when you report it to whoever runs your weave.');
     assert.equal(await said('PATCH', json(507, { error: 'The weave server is out of storage, so nothing was saved. Ask whoever runs your weave to add storage.', code: 'storage-full' })), 'The weave server is out of storage, so nothing was saved. Ask whoever runs your weave to add storage.');
     assert.equal(await said('PATCH', json(500, { error: 'Internal error (request 9f8e7d6c)', code: 'internal', id: '9f8e7d6c' })), 'The weave server hit a bug, so nothing was saved. Include error 9f8e7d6c when you report it to whoever runs your weave.');

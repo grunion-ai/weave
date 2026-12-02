@@ -130,7 +130,6 @@ test('the page loads upload-core before app.js', () => {
 test('the api() fallback names the cause and the next step (Issue #1413)', () => {
   assert.equal(U.statusText(502, 'GET'), 'The weave server is restarting. Try again in a minute.');
   assert.equal(U.statusText(503, 'PATCH'), 'The weave server is restarting, so nothing was saved. Try again in a minute.');
-  assert.equal(U.statusText(504, 'POST'), 'The weave server is restarting, so nothing was saved. Try again in a minute.');
   assert.equal(U.statusText(507, 'PATCH'), 'The weave server is out of storage, so nothing was saved. Ask whoever runs your weave to add storage.');
   assert.equal(U.statusText(500, 'PATCH', 'ab12cd34'), 'The weave server hit a bug, so nothing was saved. Include error ab12cd34 when you report it to whoever runs your weave.');
   assert.equal(U.statusText(500, 'GET', 'ab12cd34'), 'The weave server hit a bug. Include error ab12cd34 when you report it to whoever runs your weave.');
@@ -140,6 +139,16 @@ test('the api() fallback names the cause and the next step (Issue #1413)', () =>
   assert.equal(U.serverError(500, 'Internal error (request ab12cd34)'), null, 'a 500 body gives way to the approved message');
   assert.equal(U.serverError(507, 'The weave server is out of storage'), null);
   assert.equal(U.serverError(400, 'Name is required'), 'Name is required');
+});
+
+test('a 504 says the server took too long and never says whether the save landed (Issue #1418)', () => {
+  const write = 'The weave server took too long to answer. Refresh the page to see whether your change saved, and make it again if not.';
+  for (const method of ['POST', 'PATCH', 'PUT', 'DELETE']) {
+    const said = U.statusText(504, method);
+    assert.equal(said, write);
+    assert.doesNotMatch(said, /nothing was saved|not saved|restarting/);
+  }
+  assert.equal(U.statusText(504, 'GET'), 'The weave server took too long to answer. Try again in a minute.');
 });
 
 test('a workspace at 80% or more of its file limit gets a quiet line naming what it holds and may hold', () => {
