@@ -1,1 +1,0 @@
-- A read that meets a server bug no longer says "nothing was saved": a failed `GET` now gets its own wording, naming the bug and the request id, while writes keep theirs (Issue #1416).

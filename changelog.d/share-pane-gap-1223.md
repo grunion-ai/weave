@@ -1,1 +1,0 @@
-- The Share pane keeps a 16px gap to the table and to a docked record, the same gap the View pane keeps, where it read 8px on the table side ([[Issue#1223]]).

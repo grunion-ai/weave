@@ -1,1 +1,0 @@
-- Shadows and stacking read from tokens: three elevation steps (`--wv-shadow-1` to `--wv-shadow-3`) that `--wv-panel-shadow`, `--wv-pop-shadow` and `--wv-lift-shadow` now alias, and a `--wv-z-*` ladder every `z-index` in the app names, both held by a ratcheted gate ([[Issue#1864]]).

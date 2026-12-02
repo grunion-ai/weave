@@ -1,1 +1,0 @@
-- A long code line in a document scrolls inside its own block in the activity diff view, so the record dock no longer scrolls sideways while the activity pane is open ([[Issue#1315]]).

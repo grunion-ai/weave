@@ -2,6 +2,15 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.198 (2026-12-02)
+
+- A long code line in a document scrolls inside its own block in the activity diff view, so the record dock no longer scrolls sideways while the activity pane is open ([[Issue#1315]]).
+- Shadows and stacking read from tokens: three elevation steps (`--wv-shadow-1` to `--wv-shadow-3`) that `--wv-panel-shadow`, `--wv-pop-shadow` and `--wv-lift-shadow` now alias, and a `--wv-z-*` ladder every `z-index` in the app names, both held by a ratcheted gate ([[Issue#1864]]).
+- A read that meets a server bug no longer says "nothing was saved": a failed `GET` now gets its own wording, naming the bug and the request id, while writes keep theirs (Issue #1416).
+- A save that gets a 504 no longer says the weave server is restarting or that nothing was saved: it says the server took too long to answer and asks you to refresh and check whether the change landed, and a read that gets a 504 says the server took too long (Issue #1418).
+- The Share pane keeps a 16px gap to the table and to a docked record, the same gap the View pane keeps, where it read 8px on the table side ([[Issue#1223]]).
+- A workspace with no file path now keeps its audit log, undo, document revisions and file storage in a SQLite `:memory:` database, so tests and production run the same queries and caps (Issue #1664).
+
 ## v0.4.197 (2026-12-01)
 
 - The browser test helper for hold-to-confirm buttons now waits for the hold to clear by a marker selector instead of an element handle, so a hold whose confirm navigates the page (deleting the current workspace) no longer times out the suite; this ends the flakes in the last-workspace delete and the host-workspace rail delete cases (Issues #1305, #1781).
