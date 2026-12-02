@@ -48,6 +48,14 @@ export function rulesFor(selector, css = CSS) {
   return out;
 }
 
+const LAYER = Object.fromEntries([...STYLE.matchAll(/--wv-z-([\w-]+):\s*(-?\d+)/g)].map((m) => [m[1], Number(m[2])]));
+export const zIndex = (v) => {
+  const s = String(v ?? '').trim().replace(/\s*!important$/, '');
+  const m = s.match(/^var\(--wv-z-([\w-]+)(?:,[^)]*)?\)$/);
+  if (m) { assert.ok(m[1] in LAYER, `no --wv-z-${m[1]} in the ladder`); return LAYER[m[1]]; }
+  return s === '' || s === 'auto' ? 0 : Number(s);
+};
+
 const STEP = Object.fromEntries([...CSS.matchAll(/--fs-([a-z0-9]+):\s*([\d.]+px)/g)].map((m) => [m[1], m[2]]));
 export const px = (v) => Number.parseFloat(String(v).trim().replace(/^var\(--fs-([a-z0-9]+)\)/, (m, k) => STEP[k] ?? m));
 

@@ -253,7 +253,7 @@ by name instead of holding its shard to the job cap (Issue #1817).
 
 ### Ledgers
 
-Eighteen JSON files in `test/` hold what a gate tolerates or expects today, and
+Twenty JSON files in `test/` hold what a gate tolerates or expects today, and
 each one moves only in the change that earns the move.
 
 | Ledger | Gate | Rule |
@@ -271,6 +271,8 @@ each one moves only in the change that earns the move.
 | `test/onboarding-steps.json` | `test/onboarding-gate-browser.test.mjs` | Pages, sign-ins, consents and clicks per profile. It never goes up, and a run that got shorter lowers it in the same change |
 | `test/radius-baseline.json` | `test/radius-scale.test.mjs` | Raw `border-radius` values per stylesheet that are not a `--wv-radius-*` step, `0`, `inherit` or `50%` (DESIGN.md, Corners). A count above its entry fails, and so does one below it until the entry is lowered (Feature #385) |
 | `test/render-budget.json` | `test/render-budget-browser.test.mjs` | Renders per journey, read on the trend lane, with a `platform[...]` entry where one platform's frames split differently (Render budget) |
+| `test/shadow-baseline.json` | `test/shadow-scale.test.mjs` | Hand-set drop shadows left per stylesheet, the ones that take neither a `--wv-shadow-*` step nor a ring's own value (DESIGN.md, Elevation & Depth). A count above its entry fails, and so does one below it until the entry is lowered (Issue #1864) |
+| `test/z-baseline.json` | `test/z-layer-scale.test.mjs` | Raw `z-index` values per stylesheet, zero in every sheet, and the depth of the `--wv-z-*` ladder (DESIGN.md, Elevation & Depth). A raw value fails, and a ladder deeper than its entry fails, so layers only merge (Issue #1864) |
 | `test/space-baseline.json` | `test/space-scale.test.mjs` | Per stylesheet, the padding, margin, gap and inset declarations with an odd pixel value and the raw pixel values off the spacing scale (DESIGN.md, Spacing). Odd values are 0 in the app stylesheets. A count above its entry fails, and so does one below it until the entry is lowered (Feature #386) |
 | `test/touch-baseline.json` | `test/phone-touch-baseline-browser.test.mjs` | Phone hit areas under 44 px per platform. A recorded one may not shrink, and a new one is held to 44 px (Issue #1712) |
 | `test/touch-held.json` | `test/phone-touch-targets-browser.test.mjs` | Offenders of the held touch states, one entry per hold in `test/lib/states.mjs` (State catalog) |

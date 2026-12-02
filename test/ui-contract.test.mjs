@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { ROOT, APP, HTML, CSS, rulesFor, px, fnBody, read } from './lib/source.mjs';
+import { ROOT, APP, HTML, CSS, rulesFor, px, fnBody, read, zIndex } from './lib/source.mjs';
 const SETTINGS_VIEW = read('public/settings-view.js');
 
 
@@ -10,7 +10,7 @@ test('#ws-rail carries a positive z-index so #main never paints over it', () => 
   const rail = rulesFor('#ws-rail');
   assert.ok(['relative', 'sticky'].includes(rail.position), `rail is positioned — with its z-index it is a stacking context, got ${rail.position}`);
   assert.ok(rail['z-index'], '#ws-rail must declare a z-index or #main paints over it');
-  assert.ok(px(rail['z-index']) > 0, `#ws-rail z-index must be > 0, got ${rail['z-index']}`);
+  assert.ok(zIndex(rail['z-index']) > 0, `#ws-rail z-index must be > 0, got ${rail['z-index']}`);
 });
 
 test('the floating show button leaves no rules behind (Issue #927)', () => {
@@ -1156,7 +1156,7 @@ test('dates: one smart control everywhere, a calendar popover with month/year gr
   assert.match(dlg, /dc\.defaultKind\(state\.default\)/, 'the default chooser: none / today() / specific');
   const HTML = readFileSync(join(ROOT, 'public/index.html'), 'utf8');
   assert.ok(HTML.indexOf('date-core.js') < HTML.indexOf('"/app.js"'));
-  assert.ok(px(rulesFor('.date-pop')['z-index']) >= px(rulesFor('.chip-pop')['z-index']), 'the popover stacks with the other popovers');
+  assert.ok(zIndex(rulesFor('.date-pop')['z-index']) >= zIndex(rulesFor('.chip-pop')['z-index']), 'the popover stacks with the other popovers');
 });
 
 test('field dialogs open in the right-hand tray and popovers stack above it', () => {
@@ -1164,8 +1164,8 @@ test('field dialogs open in the right-hand tray and popovers stack above it', ()
   assert.match(dlg, /\n  tray\(/, 'the field dialog is a tray, not a centered modal');
   const back = rulesFor('#tray-back');
   const pop = rulesFor('.chip-pop');
-  assert.ok(px(pop['z-index']) > px(back['z-index']), 'a picker opened inside the tray must render above it');
-  assert.ok(px(pop['z-index']) > px(rulesFor('#modal-back')['z-index']), 'and above the modal backdrop (the old nesting bug)');
+  assert.ok(zIndex(pop['z-index']) > zIndex(back['z-index']), 'a picker opened inside the tray must render above it');
+  assert.ok(zIndex(pop['z-index']) > zIndex(rulesFor('#modal-back')['z-index']), 'and above the modal backdrop (the old nesting bug)');
 });
 
 test('the type grid has both-theme styling via tabler tokens', () => {
@@ -1519,7 +1519,8 @@ test('the slash menu clamps under the record header instead of hiding its promot
   assert.match(fn, /maxHeight/, 'tall menus scroll');
   assert.match(fn, /hintFloor\(hint\)/, 'the clamp measures the pinned header, not the window edge');
   assert.match(fnBody('hintFloor'), /#dock \.view-header/, 'and the dock has its own header to clear');
-  assert.match(CSS, /\.vditor-hint \{[^}]*z-index: 9/, 'the menu outranks the record header (6) and the section head (5)');
+  const hint = zIndex(rulesFor('.vditor-hint')['z-index']);
+  assert.ok(hint > zIndex('var(--wv-z-pane-head)') && hint > zIndex('var(--wv-z-head-pin)'), 'the menu outranks the record header and the section head');
 });
 
 test('the slash link glyph is the interlocked chain, drawn from the inventory', async () => {
@@ -1830,7 +1831,7 @@ test('a record page save applies the entity it returned, and the grid repaints f
   assert.match(fnBody('renderEntityView'), /frame\(fresh\) !== frame\(entity\)\) return refresh\(\);/, 'a save that changes the name, face, cover or files still redraws the page');
 });
 
-const SOURCE_GREP_CEILING = { greps: 550, bodies: 173 };
+const SOURCE_GREP_CEILING = { greps: 549, bodies: 173 };
 
 test('the source greps only come down: a behaviour a browser suite proves loses its regex here', () => {
   const self = read('test/ui-contract.test.mjs');
