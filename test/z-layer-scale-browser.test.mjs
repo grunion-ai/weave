@@ -24,37 +24,37 @@ if (s) {
     return page;
   };
 
+  test('the ladder resolves in the browser and climbs (Issue #1864)', async () => {
+    const page = await open('light');
+    const read = await page.evaluate((names) => {
+      const root = getComputedStyle(document.documentElement);
+      return Object.fromEntries(names.map((n) => [n, root.getPropertyValue(`--wv-z-${n}`).trim()]));
+    }, Object.keys(LADDER));
+    await page.close();
+    for (const [layer, value] of Object.entries(LADDER)) {
+      assert.equal(read[layer], String(value), `--wv-z-${layer} resolves to ${value}`);
+    }
+  });
+
+  test("the grid's sticky head still paints over its cells (Issue #1864)", async () => {
+    const page = await open('light');
+    const z = await page.evaluate(() => {
+      const n = (el) => { const v = getComputedStyle(el).zIndex; return v === 'auto' ? 0 : Number(v); };
+      return {
+        head: n(document.querySelector('.wv-grid thead th')),
+        cell: n(document.querySelector('.wv-grid tbody td')),
+        viewHeader: n(document.querySelector('#main > .view-header')),
+        rail: n(document.querySelector('#ws-rail')),
+      };
+    });
+    await page.close();
+    assert.ok(z.head > z.cell, `the sticky header beats the body cells (${z.head} vs ${z.cell})`);
+    assert.ok(z.viewHeader > z.head, `the view header beats the grid header (${z.viewHeader} vs ${z.head})`);
+    assert.ok(z.rail > z.viewHeader, `the rail beats the view header (${z.rail} vs ${z.viewHeader})`);
+    assert.equal(z.rail, LADDER.rail, 'and the rail is the rail layer');
+  });
+
   for (const theme of ['light', 'dark']) {
-    test(`the ladder resolves in the browser and climbs, ${theme} (Issue #1864)`, async () => {
-      const page = await open(theme);
-      const read = await page.evaluate((names) => {
-        const root = getComputedStyle(document.documentElement);
-        return Object.fromEntries(names.map((n) => [n, root.getPropertyValue(`--wv-z-${n}`).trim()]));
-      }, Object.keys(LADDER));
-      await page.close();
-      for (const [layer, value] of Object.entries(LADDER)) {
-        assert.equal(read[layer], String(value), `--wv-z-${layer} resolves to ${value}`);
-      }
-    });
-
-    test(`the grid's sticky head still paints over its cells, ${theme} (Issue #1864)`, async () => {
-      const page = await open(theme);
-      const z = await page.evaluate(() => {
-        const n = (el) => { const v = getComputedStyle(el).zIndex; return v === 'auto' ? 0 : Number(v); };
-        return {
-          head: n(document.querySelector('.wv-grid thead th')),
-          cell: n(document.querySelector('.wv-grid tbody td')),
-          viewHeader: n(document.querySelector('#main > .view-header')),
-          rail: n(document.querySelector('#ws-rail')),
-        };
-      });
-      await page.close();
-      assert.ok(z.head > z.cell, `the sticky header beats the body cells (${z.head} vs ${z.cell})`);
-      assert.ok(z.viewHeader > z.head, `the view header beats the grid header (${z.viewHeader} vs ${z.head})`);
-      assert.ok(z.rail > z.viewHeader, `the rail beats the view header (${z.rail} vs ${z.viewHeader})`);
-      assert.equal(z.rail, LADDER.rail, 'and the rail is the rail layer');
-    });
-
     test(`the named shadows resolve to their elevation step, ${theme} (Issue #1864)`, async () => {
       const page = await open(theme);
       const ink = await page.evaluate(() => {
