@@ -3192,3 +3192,12 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
   .document-inline-options .doc-section-head { flex-wrap: wrap; }
   .document-inline-options .doc-anchor { opacity: .7; }
 }
+
+:where(a, button, input, select, textarea, summary, label, [role="button"]) { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+#modal, #cmdk-results, .picker-list, .tray-body, .chip-pop, .table-sort-popover > .table-sort-list, .phone-row-popover, .subtable-popover { overscroll-behavior: contain; }
+@media (hover: none) {
+  :where(.btn, .seg-opt, .nav-db, .wv-act-row):active { transform: scale(.97); filter: brightness(.96); }
+}
+@media (hover: none) and (prefers-reduced-motion: reduce) {
+  :where(.btn, .seg-opt, .nav-db, .wv-act-row):active { transform: none; }
+}

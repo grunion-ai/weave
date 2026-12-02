@@ -2384,7 +2384,7 @@ function anchorPop(pop, anchor) {
 
 function valuePop({ anchor = null, title = '', type = 'text', placeholder = '', apply = 'Apply', value = '', onApply }) {
   document.querySelector('.chip-pop')?.remove();
-  const input = el('input', { class: 'form-control form-control-sm', type, placeholder, enterkeyhint: 'done', value: value ?? '' });
+  const input = el('input', { class: 'form-control form-control-sm', type, placeholder, inputmode: type === 'number' ? 'decimal' : null, enterkeyhint: 'done', value: value ?? '' });
   const pop = el('div', { class: 'chip-pop picker-pop value-pop' },
     title ? el('div', { class: 'picker-title' }, title) : null,
     el('form', {
@@ -10821,7 +10821,7 @@ function wireSearchButton() {
 function paletteShell(opts) {
   const here = currentWsName();
   const placeholder = opts.placeholder ?? (here ? `Search ${here}` : 'Search');
-  const input = el('input', { id: 'cmdk-input', class: 'search-bare', autocomplete: 'off', spellcheck: 'false', placeholder, 'aria-label': placeholder });
+  const input = el('input', { id: 'cmdk-input', class: 'search-bare', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'go', placeholder, 'aria-label': placeholder });
   const row = el('div', { class: 'cmdk-inp' }, iconEl('lucide:search', 'wv-icon cmdk-ic'), input);
   const list = el('div', { id: 'cmdk-results', role: 'listbox', 'aria-label': 'Results' });
   const box = el('div', { id: 'cmdk' }, row, list);

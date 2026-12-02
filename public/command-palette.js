@@ -83,7 +83,7 @@ function openCommandK({
   };
   const back = shell?.back ?? el('div', { id: 'cmdk-back' });
   back.addEventListener('click', (e) => { if (e.target === back) dismiss(); });
-  const input = shell?.input ?? el('input', { id: 'cmdk-input', class: 'search-bare', autocomplete: 'off', spellcheck: 'false' });
+  const input = shell?.input ?? el('input', { id: 'cmdk-input', class: 'search-bare', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'go' });
   for (const [k, v] of Object.entries({ role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'cmdk-results', 'aria-autocomplete': 'list' })) input.setAttribute(k, v);
   input.placeholder = placeholder ?? (here ? `Search ${here}` : 'Search');
   input.setAttribute('aria-label', input.placeholder);

@@ -1,0 +1,1 @@
+- On phones, taps on links, buttons and fields no longer zoom the page or flash grey, buttons and segmented controls shrink slightly while pressed (held still under reduced motion), scrolling popups and the record tray keep their scroll from moving the page behind, number values open the decimal pad, and the command palette's return key reads Go.
