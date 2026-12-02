@@ -128,7 +128,19 @@ At 520px and below, shell padding becomes 20px, the page heading becomes 27px, a
 
 ## Elevation & Depth
 
-The page uses flat tonal surfaces and one-pixel borders. It has no shadows or decorative motion. The tinted overall summary and white or charcoal service panel establish hierarchy against the slate canvas.
+A surface that lifts off the canvas takes one of three steps, written `--wv-shadow-1` to `--wv-shadow-3` in the token block at the top of `public/style.css` (Issue #1864). Each step is one ink, `rgba(var(--wv-shade-rgb), a)`, so a theme changes the ink in one place and never the geometry.
+
+| Step | Shadow | Carries |
+| --- | --- | --- |
+| `--wv-shadow-1` | `0 1px 3px`, alpha .08 light and .35 dark | A resting surface against the canvas: panels, the sticky header, the skip link. `--wv-panel-shadow` is this step |
+| `--wv-shadow-2` | `0 8px 24px`, alpha .18 | A surface floating over the page: popovers, menus, the slash menu, the selection bubble. `--wv-pop-shadow` is this step |
+| `--wv-shadow-3` | `0 14px 30px` over `0 4px 10px`, alpha .16 and .12 light, .5 and .4 dark | A surface the pointer carries: a dragged row, column or chip. `--wv-lift-shadow` is this step |
+
+A box-shadow that draws a ring or a rule rather than depth, a focus ring, a selected chip's outline, a table cell's bottom hairline, is not elevation: it has no blur, or it is `inset`, and it keeps its own value. `test/shadow-scale.test.mjs` counts the hand-set drop shadows left per stylesheet in `test/shadow-baseline.json`, fifteen in `style.css` today, and the count may only fall; each one that comes down takes the nearest step.
+
+Stacking reads as one ladder. Every `z-index` in the app names a layer, `--wv-z-behind` through `--wv-z-toast`, declared in order on one line of the same token block, so the stack is read in one place instead of inferred from 36 hand-set numbers. The ladder runs in three bands: the content band (`behind`, `cell`, `raised`, `row-head`, `head`, `head-pin`, `pane-head`, `spill`, `tool`, `hint`) orders a grid's cells, its sticky heads and the popovers that spill out of a cell; the chrome band (`bubble`, `hot-strip`, `rail`, `pane`, `dock`, `fab`, `nav-scrim`, `peek`, `peek-rail`, `peek-phone`, `fullscreen`, `sheet`) orders the shell around the page, including the route loader, which shares the `peek` layer; and the overlay band (`skip`, `puck`, `tray`, `modal`, `share-pane`, `cmdk`, `tray-over-cmdk`, `readout`, `lift`, `tools`, `bug-fab`, `bar-dock`, `pop`, `toast`) orders everything that covers the app, with the slash menu's popover above the record header and the toast above all of it. A new element takes a layer that exists. `test/z-layer-scale.test.mjs` refuses a raw `z-index` and refuses a new stacking token of its own, and `test/z-baseline.json` holds the ladder's depth, which may only fall as later work merges two layers into one.
+
+The status page uses flat tonal surfaces and one-pixel borders. It has no shadows or decorative motion. The tinted overall summary and white or charcoal service panel establish hierarchy against the slate canvas.
 
 ## Shapes
 
