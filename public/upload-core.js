@@ -89,7 +89,8 @@
 
   function statusText(status, method, id) {
     const read = method === 'GET';
-    if ([502, 503, 504].includes(status)) return read ? 'The weave server is restarting. Try again in a minute.' : 'The weave server is restarting, so nothing was saved. Try again in a minute.';
+    if (status === 504) return read ? 'The weave server took too long to answer. Try again in a minute.' : 'The weave server took too long to answer. Refresh the page to see whether your change saved, and make it again if not.';
+    if ([502, 503].includes(status)) return read ? 'The weave server is restarting. Try again in a minute.' : 'The weave server is restarting, so nothing was saved. Try again in a minute.';
     if (status === 507) return 'The weave server is out of storage, so nothing was saved. Ask whoever runs your weave to add storage.';
     if (status >= 500) return `The weave server hit a bug${read ? '' : ', so nothing was saved'}. Include error ${errorId({ id, status })} when you report it to whoever runs your weave.`;
     return `The server refused the request (HTTP ${status})`;

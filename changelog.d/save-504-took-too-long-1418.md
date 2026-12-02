@@ -1,0 +1,1 @@
+- A save that gets a 504 no longer says the weave server is restarting or that nothing was saved: it says the server took too long to answer and asks you to refresh and check whether the change landed, and a read that gets a 504 says the server took too long (Issue #1418).
