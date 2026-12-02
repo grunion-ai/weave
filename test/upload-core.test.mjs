@@ -133,7 +133,9 @@ test('the api() fallback names the cause and the next step (Issue #1413)', () =>
   assert.equal(U.statusText(504, 'POST'), 'The weave server is restarting, so nothing was saved. Try again in a minute.');
   assert.equal(U.statusText(507, 'PATCH'), 'The weave server is out of storage, so nothing was saved. Ask whoever runs your weave to add storage.');
   assert.equal(U.statusText(500, 'PATCH', 'ab12cd34'), 'The weave server hit a bug, so nothing was saved. Include error ab12cd34 when you report it to whoever runs your weave.');
-  assert.equal(U.statusText(500, 'GET', 'ab12cd34'), 'The weave server hit a bug, so nothing was saved. Include error ab12cd34 when you report it to whoever runs your weave.');
+  assert.equal(U.statusText(500, 'GET', 'ab12cd34'), 'The weave server hit a bug. Include error ab12cd34 when you report it to whoever runs your weave.');
+  assert.equal(U.statusText(503, 'GET'), 'The weave server is restarting. Try again in a minute.');
+  assert.equal(U.statusText(500, 'GET'), 'The weave server hit a bug. Include error HTTP 500 when you report it to whoever runs your weave.');
   assert.equal(U.statusText(404, 'GET'), 'The server refused the request (HTTP 404)');
   assert.equal(U.serverError(500, 'Internal error (request ab12cd34)'), null, 'a 500 body gives way to the approved message');
   assert.equal(U.serverError(507, 'The weave server is out of storage'), null);
