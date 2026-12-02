@@ -1253,13 +1253,14 @@ button.wv-act-subject { border: 0; background: none; padding: 0; text-align: lef
 .wv-act-tray .btn { flex: none; gap: 4px; }
 .wv-act-tray .wv-act-cmp { flex: 1; min-width: 0; }
 .wv-act-tray .wv-act-cmp .picker-face { width: 100%; font-size: var(--fs-secondary); padding-block: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wv-act-view { display: grid; gap: 10px; padding: 2px 0 12px; }
+.wv-act-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 2px 0 12px; }
 .wv-act-view.top { margin: 0 0 14px; }
 .wv-act-row > .wv-act-view { grid-column: 2 / -1; margin: 6px 4px 2px 0; padding: 10px 12px; border-radius: var(--wv-radius-surface); background: var(--tblr-bg-surface); cursor: default; min-width: 0; }
 .wv-act-row > .wv-act-view .wv-act-card { padding: 0; background: none; }
 .wv-act-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--fs-secondary); }
-.wv-act-diff { font-size: var(--fs-doc); line-height: 1.6; display: grid; gap: 8px; }
+.wv-act-diff { font-size: var(--fs-doc); line-height: 1.6; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .wv-act-diff p { margin: 0; }
+.wv-act-diff :is(p, h4) { overflow-wrap: anywhere; }
 .wv-act-diff h4 { margin: 4px 0 0; font-size: var(--fs-h2); font-weight: 700; }
 .wv-act-diff ins { text-decoration: none; background: color-mix(in oklab, var(--tblr-success) 18%, transparent); border-radius: var(--wv-radius-chip); padding: 0 var(--wv-nudge); }
 .wv-act-diff del { background: color-mix(in oklab, var(--tblr-danger) 15%, transparent); color: color-mix(in oklab, var(--tblr-danger) 80%, var(--tblr-body-color)); border-radius: var(--wv-radius-chip); padding: 0 var(--wv-nudge); }
@@ -1267,7 +1268,7 @@ button.wv-act-subject { border: 0; background: none; padding: 0; text-align: lef
 .wv-act-diff .add { border-left: 3px solid var(--tblr-success); padding-left: 10px; }
 .wv-act-diff .rem { border-left: 3px solid var(--tblr-danger); padding-left: 10px; }
 .wv-act-diff .fold { font-size: var(--fs-secondary); color: var(--tblr-secondary); }
-.wv-act-diff .src { white-space: pre-wrap; }
+.wv-act-diff .src { white-space: pre-wrap; overflow-x: auto; }
 .wv-act-diff .src.code { font-family: var(--tblr-font-monospace); font-size: var(--fs-grid); line-height: 1.5; }
 .wv-act-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; padding: 10px 12px; border-radius: var(--wv-radius-surface); background: var(--tblr-bg-surface-secondary); font-size: var(--fs-body); max-width: 520px; }
 .wv-act-card b { font-weight: 600; }
