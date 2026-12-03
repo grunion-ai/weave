@@ -152,6 +152,8 @@ const withSecret = (w, id, ctx) => {
   return { ...w.readEntity(id, zoned(ctx)), ...(once?.invite ? { invite: { ...once.invite, url: inviteUrl(ctx?.origin ?? '', once.invite.code) } } : once ?? {}) };
 };
 const withoutAffected = ({ affected, ...row }) => row;
+const TRASH_HELD = 'This record is in the trash; the edit is held and shows once weave_restore_entity restores it.';
+const heldInTrash = (row) => (row?.deletedAt ? { ...row, hints: [...(row.hints ?? []), TRASH_HELD] } : row);
 const affectedAll = (w, ids, touched) => [...new Set([...ids, ...touched].flatMap((id) => w.affectedBy(id, touched)))];
 const nameKey = (v) => String(v ?? '').trim().toLowerCase();
 function refuseDuplicate(w, dbRef, input, ctx) {
@@ -1076,7 +1078,7 @@ export const COMMANDS = [
     http: { method: 'POST', path: '/api/entities/:entity/link', args: linkBody },
     run: (w, a, ctx) => {
       const { touched } = w.touching(() => w.link(a.entity, a.field, a.targets));
-      return { ...w.readEntity(a.entity, { viewerZone: ctx?.viewerZone }), affected: w.affectedBy(a.entity, touched) };
+      return { ...heldInTrash(w.readEntity(a.entity, { viewerZone: ctx?.viewerZone })), affected: w.affectedBy(a.entity, touched) };
     },
   },
   {
@@ -1163,7 +1165,7 @@ export const COMMANDS = [
       const expectedRevision = ctx?.expectedRevision ?? null;
       if (ctx?.door === 'mcp') checkAgentDocs(w, ctx, a.entity, a.values);
       const { touched } = w.touching(() => w.updateEntity(a.entity, a.values, { expectedRevision, ...zoned(ctx) }));
-      return { ...w.readEntity(a.entity, zoned(ctx)), affected: w.affectedBy(a.entity, touched) };
+      return { ...heldInTrash(w.readEntity(a.entity, zoned(ctx))), affected: w.affectedBy(a.entity, touched) };
     },
   },
   {
@@ -1172,7 +1174,7 @@ export const COMMANDS = [
     writes: 'entity', minRole: 'editor', annotations: REMOVE,
     tool: {
       name: 'weave_delete_entity',
-      description: 'Delete an entity. Recoverable by default — it moves to the trash keeping its id, public id and links. Pass hard: true to purge it irreversibly (relations are unlinked cleanly).',
+      description: 'Delete an entity. Recoverable by default — it moves to the trash keeping its id, public id and links; edits to it are held until weave_restore_entity. Pass hard: true to purge it irreversibly (relations are unlinked cleanly).',
       inputSchema: { type: 'object', properties: { entity: { type: 'string' }, hard: { type: 'boolean' } }, required: ['entity'] },
     },
     cli: { command: 'delete', positional: ['entity'], args: (a, flags, { entityRef }) => ({ entity: entityRef(a.entity, flags.db), hard: Boolean(flags.hard) }) },

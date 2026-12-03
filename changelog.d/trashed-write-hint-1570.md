@@ -1,0 +1,1 @@
+- Writes on a trashed record now say so: weave_update_entity, weave_link and the CLI and REST update answer with a hint that the edit is held until weave_restore_entity restores the record, and the weave_delete_entity description says the same ([[Issue#1570]]).
