@@ -11494,7 +11494,6 @@ const renderRouteSafely = () => Promise.resolve()
 function installPhoneBar() {
   const label = el('span', { class: 'phone-search-label' }, 'Search');
   const search = el('button', { class: 'phone-search wv-btn-xl', type: 'button', onclick: () => openPalette() }, lucideEl('search'), label);
-  const action = el('div', { class: 'phone-action' });
   const add = el('button', {
     class: 'phone-new wv-btn-xl wv-btn-square', type: 'button', hidden: '',
     onclick: () => {
@@ -11503,11 +11502,14 @@ function installPhoneBar() {
       else if (db) newRowTray(db);
     },
   }, lucideEl('plus'));
-  document.body.append(el('div', { class: 'phone-bar' }, search, action, add));
-  syncPhoneBar.parts = { label, search, action, add };
+  document.body.append(el('div', { class: 'phone-bar' }, search, add));
+  syncPhoneBar.parts = { label, search, add };
 }
 function phoneBarAction(node = null) {
-  syncPhoneBar.parts?.action.replaceChildren(...(node ? [node] : []));
+  const add = syncPhoneBar.parts?.add;
+  if (!add) return;
+  add.parentElement.querySelector(':scope > :is(.next-state-fab, .next-state-stack)')?.remove();
+  if (node) add.before(node);
 }
 const NEW_ROW_CHOICES = 3;
 const NEW_ROW_OPTIONS = 6;
