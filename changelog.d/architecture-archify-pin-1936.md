@@ -1,0 +1,1 @@
+- `node scripts/architecture.mjs` re-renders the architecture map again on a Mac with archify 3.3.4: Renderers moved so the Sign-in node no longer sits inside the shared core frame, and the script now refuses any archify other than the version pinned in `docs/architecture/archify.json` ([[Issue#1936]]).

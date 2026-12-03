@@ -45,3 +45,4 @@ graphify-out/cache/*
 # scripts/cutoff-sweep.mjs and scripts/collision-sweep.mjs default output
 cutoff-out/
 collision-out/
+docs/architecture/*.delivery*.json

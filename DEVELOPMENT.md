@@ -795,6 +795,9 @@ re-renders, and rewrites the region index `docs/regions.md` at the same commit.
 Releasing step 5 re-pins it too, so every tagged version carries a map of the
 code it shipped. archify is a dev tool, found at `$ARCHIFY` or
 `~/.claude/skills/archify/bin/archify.mjs`; weave never depends on it.
+`docs/architecture/archify.json` pins the archify version: the script refuses any
+other, `test/architecture-map.test.mjs` checks the HTML names that version, and an
+upgrade moves the pin in the same change that re-renders the map (Issue #1936).
 
 The map shows where the store sits. The rules a write path must keep (mark every
 changed record, one save per call, refresh before a read, the log caps, shared

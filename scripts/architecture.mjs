@@ -15,6 +15,14 @@ if (!existsSync(archify)) {
   process.exit(1);
 }
 
+const pinned = JSON.parse(readFileSync(join(root, 'docs', 'architecture', 'archify.json'), 'utf8')).version;
+const installedPath = join(dirname(archify), '..', 'package.json');
+const installed = existsSync(installedPath) ? JSON.parse(readFileSync(installedPath, 'utf8')).version : 'unknown';
+if (installed !== pinned) {
+  console.error(`archify ${installed} at ${archify} is not the pinned ${pinned}: install archify ${pinned}, or move the pin in docs/architecture/archify.json in the change that re-renders the map`);
+  process.exit(1);
+}
+
 const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
 const fail = (message) => {
   console.error(message);
