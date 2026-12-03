@@ -3424,12 +3424,13 @@ export class Weave {
       if (f.width != null) config.width = f.width;
       if (f.type !== 'view' && f.description != null) config.description = f.description;
       if (f.term != null) config.term = f.term;
+      if (as === 'relation' && f.subtable !== undefined) config.subtable = f.subtable;
       return config;
     };
     const DESCRIPTOR_KEYS = ['options', 'states', 'expression', 'via', 'viaTable', 'where', 'targetField', 'aggregate',
       'default', 'width', 'format', 'unit', 'currency', 'decimals', 'separator', 'accounting', 'display', 'scale', 'style', 'time', 'kind', 'multiple', 'types', 'depth',
       'grain', 'clock', 'zone', 'zoneName', 'pad', 'elapsed', 'term', 'link', 'state', 'description', 'fields', 'max', 'icon', 'preview', 'size', 'fit',
-      'literal', 'on', 'off', 'keystore', 'parts', 'shape', 'color'];
+      'literal', 'on', 'off', 'keystore', 'parts', 'shape', 'color', 'subtable'];
     const colorsOf = (full) => JSON.stringify((full ?? []).map((o) => ({ name: o.name, color: o.color ?? '' })));
     const fieldChanged = (fDoc, have) => {
       if (!have) return true;
@@ -3646,6 +3647,13 @@ export class Weave {
         }
         for (const { db, named } of created) {
           if (named?.type === 'formula') this.updateField(db.id, db.nameFieldId, { type: 'formula', config: configFromDescriptor(named) });
+        }
+        for (const { db, tDoc } of created) {
+          for (const f of tDoc.fields ?? []) {
+            if (f.type !== 'relation' || f.subtable == null) continue;
+            const field = this.findField(db, f.name);
+            if (field?.type === 'relation') this.updateField(db.id, field.id, { config: { subtable: f.subtable } });
+          }
         }
         for (const { db, tDoc } of created) {
           for (const f of tDoc.fields ?? []) {
