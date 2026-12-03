@@ -2,6 +2,14 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.200 (2026-12-03)
+
+- A gate test holds the field-type tables together: every type in `FIELD_TYPES` must be definable or a named exemption, carry a `TYPE_MIGRATIONS` entry or a named exemption, and keep its config through `describeSchema` then `applySchema` ([[Issue#1629]]).
+- The phone bottom bar keeps its search capsule on a record page and carries that record's next-state button in the same row, so the stand-in for ⌘K sits at the foot of every phone page the bar reaches and no button floats over the record ([[Issue#1400]]).
+- The phone row edit browser suite waits for its tap target to lay out and hold still, and waits on the table settling instead of a fixed 300 ms sleep, so the webkit iPhone 15 case no longer reads an empty box after the dock closes (Issue #1802).
+- The phone row whole chips browser suite waits for the frame that fits the chips before it reads them, so a late frame on a busy runner no longer reads the long relation chip before it leaves the row (Issue #1112).
+- The Railway guide tells the operator to set the health check path, timeout and restart policy on the service and to read the check back on the Deployments tab, because Railway recorded null for the deploy section of `railway.json` ([[Issue#473]]).
+
 ## v0.4.199 (2026-12-02)
 
 - `node scripts/architecture.mjs` re-renders the architecture map again on a Mac with archify 3.3.4: Renderers moved so the Sign-in node no longer sits inside the shared core frame, and the script now refuses any archify other than the version pinned in `docs/architecture/archify.json` ([[Issue#1936]]).

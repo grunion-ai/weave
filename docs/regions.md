@@ -1,8 +1,8 @@
 # Region index
 
-`public/app.js` (12,353 lines) and `src/engine.js` (12,365 lines) are too long to read whole. This page cuts each one into regions of at most 200 lines along its declarations and names what every region declares, so a change opens the right 200 lines first. The first table places each behaviour of the [grid map](grid.md) by line.
+`public/app.js` (12,360 lines) and `src/engine.js` (12,365 lines) are too long to read whole. This page cuts each one into regions of at most 200 lines along its declarations and names what every region declares, so a change opens the right 200 lines first. The first table places each behaviour of the [grid map](grid.md) by line.
 
-`node scripts/region-index.mjs` generates this page at commit [`856da02`](https://github.com/grunion-ai/weave/tree/856da02853ac1e407d8a06795e6fd2d648ee7a01), the commit the [architecture map](architecture/README.md) pins, so every line number is a line at that commit, and `node scripts/architecture.mjs` rewrites the page each time it re-pins the map. Code merged since the pin can shift a range by a few lines: `node scripts/region-index.mjs --now` prints these tables for your checkout. `test/region-index.test.mjs` fails when this page differs from what the script renders at the pin.
+`node scripts/region-index.mjs` generates this page at commit [`9ea9d57`](https://github.com/grunion-ai/weave/tree/9ea9d5778e76936e4fa51b314ab265093457c831), the commit the [architecture map](architecture/README.md) pins, so every line number is a line at that commit, and `node scripts/architecture.mjs` rewrites the page each time it re-pins the map. Code merged since the pin can shift a range by a few lines: `node scripts/region-index.mjs --now` prints these tables for your checkout. `test/region-index.test.mjs` fails when this page differs from what the script renders at the pin.
 
 ## Grid behaviours
 
@@ -21,7 +21,7 @@ A name with no file is in `public/app.js`, and "in" names the function a declara
 | A cell rests, opens and commits | `activateCell` 2605-2625, `openCellPicker` 2596-2603, `editorFor` 4201-4544 (344 lines, 2 regions below) |
 | A commit writes and the grid catches up | `renderTable` 6648-8130 (1,483 lines, 8 regions below), `patchRows` 7619-7647 in `renderTable`, `refreshView` 11054-11059, `undoPatch` 11029-11034, `bulkPatch` 5123-5127 |
 | A write in the docked pane reaches the row behind it | `surfaceBehind` 9654-9654 in `renderEntityView`, `tellSurface` 9655-9655 in `renderEntityView`, `docSaved` 9656-9660 in `renderEntityView` |
-| A new row is added and takes focus | `newRowTray` 11562-11656, `focusNewRow` 2686-2708, `focusGridRow` 11061-11065 |
+| A new row is added and takes focus | `newRowTray` 11569-11663, `focusNewRow` 2686-2708, `focusGridRow` 11061-11065 |
 | Focus and scroll survive a redraw | `rememberGridFocus` 2154-2163, `restoreGridFocus` 2165-2179, `keepScroll` 8759-8778 |
 | The keyboard moves the cursor | `public/grid-keymap.js` 1-106, `gridMoves` 5129-5136 |
 | A range is selected, copied and filled | `public/grid-range.js` 1-192, `public/selection-core.js` 1-62, `repaintRange` 6678-6678 in `renderTable`, `paintSelection` 6689-6708 in `renderTable` |
@@ -35,7 +35,7 @@ A name with no file is in `public/app.js`, and "in" names the function a declara
 | The view pane that configures all four | `renderViewPane` 5850-5919, `paneFilters` 5787-5807, `paneWrite` 5542-5553 |
 | Footer totals | `rollupCells` 5671-5673, `footStatLists` 5714-5739, `footRollupWrite` 5740-5765 |
 | A row becomes a card on a phone | `public/phone-row.js` 1-101, `phoneRowOf` 2913-2918, `phoneLeadEl` 2919-2930, `fitPhoneChipLines` 2939-2971 |
-| The phone action bar | `installPhoneBar` 11493-11506, `syncPhoneBar` 11657-11668 |
+| The phone action bar | `installPhoneBar` 11494-11507, `syncPhoneBar` 11664-11675 |
 | Which fields the card shows | `phoneRowPopover` 5436-5509 |
 | A related table on a record page | `relatedGrid` 10469-10593, `subtableOf` 10595-10603, `subtableChips` 10606-10614, `subtablePopover` 10616-10650 |
 
@@ -108,12 +108,12 @@ A name with no file is in `public/app.js`, and "in" names the function a declara
 | 10855-11053 | `relationTargets`, `linkSearch`, `gestures`, `GESTURE_CAP`, `UNDO_WINDOW`, `CLAIM_CAP`, `UNDO_REFUSED`, `keptLine`, `undoToast`, `undoKey`, `pendingClaims`, `looseIds`, `ENTITY_UNDO`, `BULK_UNDO`, `undoEntriesOf`, `newGesture`, `noteWrite`, `pinClaims`, `claimOwn`, `undoQueue`, `undoOwn`, `stepBackOwn`, `unlinkWithUndo`, `undoPatch`, `undoGesture` |
 | 11054-11246 | `refreshView`, `focusGridRow`, `KEY_SHEET_ANYWHERE`, `KEY_SHEET_TABLE`, `openKeySheet`, `LOADER_CYCLE_MS`, `LOADER_SHOW_AFTER_MS`, `LOADER_POSE_FROM`, `LOADER_POSE_TO`, `LOADER_EXIT_RATE`, `LOADER_HOLD_MS`, `LOADER_FADE_MS`, `SKELETON_SHOW_AFTER_MS`, `LOADER_CAPTION_AFTER_MS`, `LOADER_RETRY_AFTER_MS`, `LOADER_CAPTION_TEXT`, `LOADER_RETRY_LABEL`, `loading`, `initPageLoader`, `showPageLoader`, `paintLoaderWait`, `paintLoaderRetry`, `clearLoaderWait`, `hidePageLoader`, `stillLoader`, `ropeAnimations`, `settleLoader`, `keepLoader` |
 | 11247-11428 | `withPageLoader`, `gridWait`, `gridHold`, `markGridWait`, `paintGridWait`, `gridLoaderNode`, `placeGridLoader`, `showGridLoader`, `hideGridLoader`, `resetGridWait`, `paintSkeleton`, `skeleton`, `scheduleSkeleton`, `cancelSkeleton`, `syncDocTitle`, `renderRoute`, `rememberRoute`, `navDraw`, `navOwns` |
-| 11429-11561 | `dispatchRoute`, `paintRouteError`, `renderRouteSafely`, `installPhoneBar`, `NEW_ROW_CHOICES`, `NEW_ROW_OPTIONS`, `rowNoun`, `sheetGrip` |
-| 11562-11714 | `newRowTray`, `syncPhoneBar`, `ensureNavMenu`, `route`, `redock` |
-| 11715-11882 | `buildWsRail`, `wsSpec`, `servesBareRoot`, `bareRootWs`, `wsHref`, `wsApiPrefix`, `wsApi`, `wsLogoButton`, `uploadWorkspaceLogo`, `removeWorkspaceLogo`, `wireWsNew`, `tightShell`, `navPeekDwell`, `closeNavPeek`, `showNavCollapsed`, `setNavCollapsed` |
-| 11883-12072 | `wireNavCollapse`, `NAV_WIDTH`, `wireNavResize`, `NAV_KEY_OWNERS`, `wireNavHold`, `labelNavMenu` |
-| 12073-12220 | `navMenuButton`, `wireSkipLink`, `THEME_ICONS`, `THEME_LABELS`, `THEME_MEDIA`, `themePref`, `applyTheme`, `cycleTheme`, `wireTheme`, `syncSchema`, `bugGlyph`, `bugRecorder`, `bugDraft`, `installBugReporter`, `bugTrigger`, `closeBugPanel` |
-| 12221-12353 | `openBugPanel` |
+| 11429-11568 | `dispatchRoute`, `paintRouteError`, `renderRouteSafely`, `installPhoneBar`, `phoneBarAction`, `NEW_ROW_CHOICES`, `NEW_ROW_OPTIONS`, `rowNoun`, `sheetGrip` |
+| 11569-11721 | `newRowTray`, `syncPhoneBar`, `ensureNavMenu`, `route`, `redock` |
+| 11722-11889 | `buildWsRail`, `wsSpec`, `servesBareRoot`, `bareRootWs`, `wsHref`, `wsApiPrefix`, `wsApi`, `wsLogoButton`, `uploadWorkspaceLogo`, `removeWorkspaceLogo`, `wireWsNew`, `tightShell`, `navPeekDwell`, `closeNavPeek`, `showNavCollapsed`, `setNavCollapsed` |
+| 11890-12079 | `wireNavCollapse`, `NAV_WIDTH`, `wireNavResize`, `NAV_KEY_OWNERS`, `wireNavHold`, `labelNavMenu` |
+| 12080-12227 | `navMenuButton`, `wireSkipLink`, `THEME_ICONS`, `THEME_LABELS`, `THEME_MEDIA`, `themePref`, `applyTheme`, `cycleTheme`, `wireTheme`, `syncSchema`, `bugGlyph`, `bugRecorder`, `bugDraft`, `installBugReporter`, `bugTrigger`, `closeBugPanel` |
+| 12228-12360 | `openBugPanel` |
 
 ## src/engine.js
 
