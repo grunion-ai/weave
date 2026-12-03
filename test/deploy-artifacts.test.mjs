@@ -87,6 +87,19 @@ test('railway.json rebuilds the container only for a change the image itself car
   assert.deepEqual(cfg.build.watchPatterns, ['/Dockerfile', '/railway.json', '/src/supervisor.js'], 'workers reach production through the supervisor swap; only the image, its manifest and the supervisor redeploy the one-volume container');
 });
 
+test('the Railway guide has the operator set the health check on the service, since Railway recorded null for the railway.json deploy section (Issue #473)', () => {
+  const rw = guide('Deploy: Railway').doc;
+  const intro = rw.split('\n## ')[0];
+  assert.doesNotMatch(intro, /railway\.json[^.]*health check/, 'the intro no longer promises that railway.json alone sets the health check');
+  const step5 = rw.split('\n## 5. ')[1]?.split('\n## ')[0] ?? '';
+  assert.match(step5, /Healthcheck Path/, 'step 5 names the dashboard field');
+  assert.match(step5, /\/api\/health/);
+  assert.match(step5, /\b120\b/, 'step 5 gives the timeout');
+  assert.match(step5, /null/, 'step 5 says what Railway recorded for the file values');
+  assert.match(step5, /Deployments/, 'step 5 says where to read the check back');
+  assert.match(rw, /Settings → Deploy → Healthcheck Path/);
+});
+
 test('fly.toml runs one machine with a /data mount, the internal port from PORT, and a health check', () => {
   assert.match(FLY, /^\[\[?mounts\]?\]\n\s+source = "weave_data"\n\s+destination = "\/data"/m);
   assert.match(FLY, /^\[http_service\]\n(?:.*\n)*?\s+internal_port = 4400/m);
