@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, readLock } from '../../scripts/vendor-lock.mjs';
 
-const FIRST_PATCHED = '3.4.17';
+const FIRST_PATCHED = '3.4.18';
 const bundle = readFileSync(join(ROOT, 'public/vendor/mermaid.min.js'), 'utf8');
 const parts = (v) => v.split('.').map(Number);
 const atLeast = (v, floor) => {
@@ -13,7 +13,7 @@ const atLeast = (v, floor) => {
   return true;
 };
 
-test('the DOMPurify bundled in mermaid.min.js is past GHSA-55q2-fjhq-7xh7, GHSA-c6gr-qvv4-5v3f, GHSA-cg2g-xh64-v4q7 and GHSA-mrv2-3pqr-j5jr, and is the version the lock records', () => {
+test('the DOMPurify bundled in mermaid.min.js is past GHSA-55q2-fjhq-7xh7, GHSA-c6gr-qvv4-5v3f, GHSA-cg2g-xh64-v4q7, GHSA-mrv2-3pqr-j5jr and GHSA-qm7q-q8h9-jg8q, and is the version the lock records', () => {
   const banner = bundle.match(/DOMPurify (\d+\.\d+\.\d+)/)?.[1];
   const property = bundle.match(/\.version="(\d+\.\d+\.\d+)"/)?.[1];
   assert.ok(banner, 'mermaid.min.js carries the DOMPurify license banner');

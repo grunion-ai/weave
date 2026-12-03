@@ -9,17 +9,17 @@
       "files": [
         {
           "path": "public/vendor/mermaid.min.js",
-          "sha256": "c1ebcb8cde33e45e6e271a3b32c2cd5fbaa43b72e4e439f8ca7dabe8dfae985f"
+          "sha256": "714beeda7f5a5ec912a3c9f6d398811afd1860eb991e63707519a294b161c407"
         }
       ],
-      "build": "npm pack mermaid@11.17.2 (dist/mermaid.core.mjs, externals left to node_modules), installed fresh on 2026-10-22 with dompurify@3.4.17 pinned beside it (GHSA-c6gr-qvv4-5v3f, GHSA-cg2g-xh64-v4q7, GHSA-mrv2-3pqr-j5jr name 3.4.17 as the first fixed release), then bundled with esbuild 0.25.0: --bundle --minify --keep-names --platform=browser --format=iife --global-name=__esbuild_esm_mermaid_nm.mermaid --banner:js='\"use strict\";' --footer:js='globalThis[\"mermaid\"] = globalThis.__esbuild_esm_mermaid_nm[\"mermaid\"].default;'. The published dist/mermaid.min.js of every mermaid release through 12.2.0 still bundles an older DOMPurify."
+      "build": "npm pack mermaid@11.17.2 (dist/mermaid.core.mjs, externals left to node_modules), installed with npm --before=2026-10-23 (the 2026-10-22 resolution, which rebuilds the earlier 3.4.17 bundle byte for byte) and then dompurify@3.4.18 pinned beside it as the one changed package (GHSA-qm7q-q8h9-jg8q names 3.4.18 as the first fixed release), then bundled with esbuild 0.25.0: --bundle --minify --keep-names --platform=browser --format=iife --global-name=__esbuild_esm_mermaid_nm.mermaid --banner:js='\"use strict\";' --footer:js='globalThis[\"mermaid\"] = globalThis.__esbuild_esm_mermaid_nm[\"mermaid\"].default;'. The published dist/mermaid.min.js of every mermaid release through 12.2.0 still bundles an older DOMPurify."
     },
     {
       "name": "dompurify",
       "npm": "dompurify",
-      "version": "3.4.17",
+      "version": "3.4.18",
       "bundledIn": "mermaid",
-      "versionSource": ".version=\"3.4.17\" and the DOMPurify 3.4.17 banner inside mermaid.min.js",
+      "versionSource": ".version=\"3.4.18\" and the DOMPurify 3.4.18 banner inside mermaid.min.js",
       "files": []
     },
     {
