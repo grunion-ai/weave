@@ -1,6 +1,6 @@
 ---
-name: Weave status
-description: Existing Weave identity applied to the public service status surface.
+name: Weave
+description: Product-wide text, corner, spacing, button and elevation rules for weave, with the public status page's own palette, type and layout.
 colors:
   brand-blue: "#2563eb"
   canvas-light: "#eceff3"
@@ -37,11 +37,15 @@ rounded:
   day: "2px"
 ---
 
-# Design System: Weave status
+# Design System: Weave
 
 ## Overview
 
-The existing identity in `brand/README.md` remains the visual authority for Weave. `PRODUCT.md` records the product constraints. This document captures the implemented `/status` surface in `public/status.html`, `public/status.css`, and `public/status.js`; its layout choices apply to this surface.
+This is the design record for every weave surface. `brand/README.md` holds the identity: the rope mark, the wordmark, the palette and the Surfaces table every app colour comes from. `PRODUCT.md` records what the product is for.
+
+Five sections hold rules that every surface in the app follows, and a test holds the app to each one: Text, Corners, Spacing, Buttons and Elevation & Depth. The tokens they name sit in one block at the top of `public/style.css`.
+
+The front matter tokens and the Colors, Typography, Layout, Shapes and Components sections describe the public status page in `public/status.html`, `public/status.css` and `public/status.js`. The status page loads only `status.css`, so it keeps its own palette, type sizes and corners.
 
 The status page follows Kyle's Anthropic reference through a calm, narrow reading layout: current availability first, recorded uptime next, then incident updates. The lowercase weave name and horizontal rope mark retain the existing identity. Native HTML, CSS, and JavaScript keep the page independent of a component framework or build step.
 
