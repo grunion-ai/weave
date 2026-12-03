@@ -1,1 +1,0 @@
-- The phone row whole chips browser suite waits for the frame that fits the chips before it reads them, so a late frame on a busy runner no longer reads the long relation chip before it leaves the row (Issue #1112).
