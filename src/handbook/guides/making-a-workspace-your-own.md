@@ -119,6 +119,8 @@ The grid holds the rows in view plus a buffer of rows above and below, the buffe
 
 ⌘K (Ctrl+K on Windows and Linux) or the sidebar's search control opens the palette. A tag at the right of its `Search <workspace name>` box names the current workspace. An empty palette lists Recent: the last eight records and tables opened here, newest first, kept in this browser only. Typing searches this workspace (Issue #1308); another workspace you can open answers by name as a jump target, read from the rail. Matches are grouped with counts: Records (name or `#143` id), In documents (words in a document or text field, with an excerpt), Tables, then Spaces and views; empty groups are dropped. Each match shows a kind icon, its name with your text highlighted, any workflow state chip, and its location on the right (`Task #1`, `Product · table`).
 
+On a phone the search capsule at the foot of the page opens the same palette, and on a record page the next-state button sits beside it in that bar (Issue #1400).
+
 Linking a relation opens the same palette scoped to the relation's target tables (Issue #703): an empty box lists the linked records first, then the table's latest records, and `GET /api/search?tables=<id,...>` is the scoped search behind it.
 
 The footer lists the keys: `↑` and `↓` select, `Tab` and `Shift+Tab` jump between groups, `Return` opens and `Esc` closes. The copy button on the selected or hovered match copies its permalink. ⌘-click or middle-click opens a match in a new tab and leaves the palette open (Issue #382).

@@ -7,11 +7,29 @@ const s = await launch('phone bottom bar', (weave) => {
   const issues = weave.createTable({ space: 'Development', name: 'Issue' });
   for (let i = 0; i < 40; i++) weave.createEntity(issues, { name: `Issue ${i} with a name long enough to wrap on a phone` });
   const row = weave.createEntity(issues, { name: 'Docked one' });
-  return { tableId: issues.id, table: `#/table/${issues.id}`, docked: `#/table/${issues.id}?e=${row.id}` };
+  const tasks = weave.createTable({ space: 'Development', name: 'Task' });
+  weave.addField(tasks.id, {
+    name: 'State',
+    type: 'workflow',
+    config: {
+      states: [
+        { id: 'open', name: 'Open', category: 'not-started', default: true },
+        { id: 'in-progress', name: 'In Progress', category: 'in-progress' },
+        { id: 'done', name: 'Done', category: 'done' },
+      ],
+    },
+  });
+  const task = weave.createEntity(tasks.id, { name: 'Ship the bottom bar', doc: 'First line.\n' });
+  return {
+    tableId: issues.id,
+    table: `#/table/${issues.id}`,
+    docked: `#/table/${issues.id}?e=${row.id}`,
+    record: `#/entity/${task.id}`,
+  };
 });
 
 if (s) {
-  const { base, browser, tableId, table, docked } = s;
+  const { base, browser, tableId, table, docked, record } = s;
   const open = async (hash, { width, theme = 'light' } = {}) => {
     const page = width ? await browser.newPage({ viewport: { width, height: 844 } }) : await phonePage(await phoneBrowser());
     await page.addInitScript((t) => localStorage.setItem('weave-theme', t), theme);
@@ -31,6 +49,8 @@ if (s) {
       searchFill: getComputedStyle(document.querySelector('.phone-bar .phone-search') ?? document.body).backgroundColor,
       newShown: shown(document.querySelector('.phone-bar .phone-new')),
       newBtn: rect(document.querySelector('.phone-bar .phone-new')),
+      nextShown: shown(document.querySelector('.phone-bar .next-state-fab')),
+      nextBtn: rect(document.querySelector('.phone-bar .next-state-fab')),
       fab: shown(fab) ? rect(fab) : null, fabInset: inset,
       vw: innerWidth, vh: innerHeight,
     };
@@ -94,6 +114,45 @@ if (s) {
       await row.waitForSelector('#dock:not([hidden]) textarea.name-edit');
       assert.equal((await bar(row)).bar, false, 'a row page covers the bar');
     } finally { await row.close(); }
+  });
+
+  test('on a phone a record page keeps the search capsule and holds its next state in the same bar (Issue #1400)', async () => {
+    const page = await open(record);
+    try {
+      await page.waitForSelector('.phone-bar .next-state-fab');
+      const b = await bar(page);
+      assert.ok(b.bar, 'a record page keeps the bottom bar');
+      assert.ok(b.search.height >= 44, `the search capsule is ${b.search.height}px tall`);
+      assert.ok(b.vh - b.search.bottom >= 8 && b.vh - b.search.bottom <= 40, `it floats near the bottom edge (${b.vh - b.search.bottom}px up)`);
+      assert.equal(b.newShown, false, 'a record page shows no New button');
+      assert.ok(b.nextShown, 'the next state rides the bar');
+      assert.equal(await page.locator('.phone-bar .next-state-fab').textContent(), 'Move to In Progress');
+      assert.ok(b.nextBtn.left >= b.search.right, 'the next state sits right of the capsule');
+      assert.ok(Math.abs(b.nextBtn.bottom - b.search.bottom) <= 1, `both ride one bottom edge (${b.nextBtn.bottom} and ${b.search.bottom})`);
+      assert.equal(await page.locator('#main .next-state-fab').count(), 0, 'nothing floats over the page below the bar');
+    } finally { await page.close(); }
+  });
+
+  test('on a phone a dialog over a table leaves the bottom search in place (Issue #1400)', async () => {
+    const page = await open(table);
+    try {
+      await page.waitForSelector('.phone-bar .phone-search');
+      await page.keyboard.press('?');
+      await page.waitForSelector('#modal .key-sheet');
+      const b = await bar(page);
+      assert.ok(b.bar, 'the dialog leaves the bar up');
+      assert.ok(b.search.height >= 44, `the search capsule is ${b.search.height}px tall`);
+    } finally { await page.close(); }
+  });
+
+  test('on a phone the record bar steps aside for the writing bar (Issue #1400)', async () => {
+    const page = await open(record);
+    try {
+      await page.waitForSelector('.vditor-ir [contenteditable="true"]');
+      await page.tap('.vditor-ir .vditor-reset > p');
+      await page.waitForSelector('.doc-editor .vditor-toolbar.wv-bar-dock.wv-show');
+      assert.equal((await bar(page)).bar, false, 'the bar hides while the keyboard is up');
+    } finally { await page.close(); }
   });
 
   test('on a desktop there is no bottom bar and the bug button keeps its corner (Feature #268)', async () => {

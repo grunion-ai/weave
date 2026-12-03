@@ -9733,7 +9733,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     if (nextFab && fab && nextFab.outerHTML === fab.outerHTML) return;
     nextFab?.remove();
     nextFab = fab;
-    if (fab) mount.append(fab);
+    if (inPeek) { if (fab) mount.append(fab); } else phoneBarAction(fab);
   };
   if ((db?.fields ?? []).filter((x) => x.type === 'workflow').every((x) => holds(x.name))) drawFab();
   repaint(drawFab);
@@ -11428,6 +11428,7 @@ const navOwns = (gen) => navDraw === gen;
 
 function dispatchRoute() {
   navDraw += 1;
+  phoneBarAction();
   closeSharePanel?.();
   teardownDocEditors();
   dockClose();
@@ -11503,6 +11504,12 @@ function installPhoneBar() {
   }, lucideEl('plus'));
   document.body.append(el('div', { class: 'phone-bar' }, search, add));
   syncPhoneBar.parts = { label, search, add };
+}
+function phoneBarAction(node = null) {
+  const add = syncPhoneBar.parts?.add;
+  if (!add) return;
+  add.parentElement.querySelector(':scope > :is(.next-state-fab, .next-state-stack)')?.remove();
+  if (node) add.before(node);
 }
 const NEW_ROW_CHOICES = 3;
 const NEW_ROW_OPTIONS = 6;
