@@ -1,1 +1,0 @@
-- The vendored mermaid bundle carries DOMPurify 3.4.18, past advisory GHSA-qm7q-q8h9-jg8q, so the required security scan passes again ([[Issue#1946]]).
