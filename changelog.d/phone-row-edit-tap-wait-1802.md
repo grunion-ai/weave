@@ -1,0 +1,1 @@
+- The phone row edit browser suite waits for its tap target to lay out and hold still, and waits on the table settling instead of a fixed 300 ms sleep, so the webkit iPhone 15 case no longer reads an empty box after the dock closes (Issue #1802).
