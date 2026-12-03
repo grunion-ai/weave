@@ -63,6 +63,34 @@ test('every runtime module is named in the map', () => {
   assert.deepEqual(unnamed, [], 'new modules need a place on the map (a component source or a card line)');
 });
 
+test('the HTML was rendered by the archify version the map pins (Issue #1936)', () => {
+  const { version } = JSON.parse(readFileSync(join(DIR, 'archify.json'), 'utf8'));
+  assert.match(version, /^\d+\.\d+\.\d+$/);
+  assert.match(html, new RegExp(`<meta name="generator" content="archify ${version.replaceAll('.', '\\.')}">`));
+});
+
+test('no component sits wholly inside a boundary that does not wrap it (Issue #1936)', () => {
+  const box = (c) => ({ x0: c.pos[0], y0: c.pos[1], x1: c.pos[0] + c.size[0], y1: c.pos[1] + c.size[1] });
+  const byId = new Map(spec.components.map((c) => [c.id, box(c)]));
+  const swallowed = spec.boundaries.flatMap((b) => {
+    const members = b.wraps.map((id) => byId.get(id));
+    const frame = {
+      x0: Math.min(...members.map((m) => m.x0)),
+      y0: Math.min(...members.map((m) => m.y0)),
+      x1: Math.max(...members.map((m) => m.x1)),
+      y1: Math.max(...members.map((m) => m.y1)),
+    };
+    return spec.components
+      .filter((c) => !b.wraps.includes(c.id))
+      .filter((c) => {
+        const r = byId.get(c.id);
+        return r.x0 >= frame.x0 && r.y0 >= frame.y0 && r.x1 <= frame.x1 && r.y1 <= frame.y1;
+      })
+      .map((c) => `${c.id} inside ${b.label}`);
+  });
+  assert.deepEqual(swallowed, []);
+});
+
 test('the HTML was rendered from the JSON beside it', () => {
   assert.match(html, /<meta name="generator" content="archify [\d.]+">/);
   assert.ok(html.includes(`<title>${spec.meta.title} Diagram</title>`), 'HTML title differs from meta.title');
@@ -72,6 +100,6 @@ test('the HTML was rendered from the JSON beside it', () => {
   const cite = (id, s) => `${id} ${s.path}:${s.line ?? ''}`;
   const rendered = Object.entries(evidence.nodes).flatMap(([id, list]) => list.map((s) => cite(id, s)));
   assert.deepEqual(rendered.sort(), sources.map((s) => cite(s.id, s)).sort(), 'HTML cites different sources');
-  assert.deepEqual(embedded('archify-guided-views-data'), spec.meta.views, 'HTML carries different guided views');
+  assert.equal(spec.meta.views, undefined, 'archify 3 renders no guided views, so meta.views would sit in the JSON unseen');
   for (const c of spec.components) assert.ok(html.includes(`<title>${c.label} · `), `HTML has no node for ${c.id}`);
 });

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tempDir } from './lib/temp.mjs';
 
-function fixture() {
+function fixture({ archifyVersion = '3.3.4' } = {}) {
   const root = tempDir('weave-architecture-pin-');
   const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   for (const dir of ['scripts', 'docs/architecture', 'public', 'src']) mkdirSync(join(root, dir), { recursive: true });
@@ -15,7 +15,10 @@ function fixture() {
   writeFileSync(join(root, 'docs/grid.md'), '| Behaviour | Where |\n| --- | --- |\n| A cell commits | `commitCell` |\n');
   const specPath = join(root, 'docs/architecture/weave.architecture.json');
   writeFileSync(specPath, JSON.stringify({ meta: { repository: { revision: 'unchanged' } } }));
-  const archify = join(root, 'archify.mjs');
+  writeFileSync(join(root, 'docs/architecture/archify.json'), JSON.stringify({ version: '3.3.4' }));
+  mkdirSync(join(root, 'archify/bin'), { recursive: true });
+  writeFileSync(join(root, 'archify/package.json'), JSON.stringify({ name: 'archify', version: archifyVersion }));
+  const archify = join(root, 'archify/bin/archify.mjs');
   writeFileSync(archify, "import { writeFileSync } from 'node:fs'; writeFileSync(process.argv[5], 'rendered');");
   git('init', '-b', 'main');
   git('config', 'user.name', 'Architecture test');
@@ -39,6 +42,16 @@ test('architecture defaults to the shared main ancestor on a feature branch (Iss
   const result = f.run();
   assert.equal(result.status, 0, result.stderr);
   assert.equal(f.revision(), f.base);
+});
+
+test('an archify other than the pinned version is refused before the map changes (Issue #1936)', () => {
+  const f = fixture({ archifyVersion: '9.9.9' });
+  const result = f.run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /3\.3\.4/);
+  assert.match(result.stderr, /9\.9\.9/);
+  assert.equal(f.revision(), 'unchanged');
+  assert.equal(f.regions(), null);
 });
 
 test('a re-pin rewrites the region index at the same commit (Issue #1589)', () => {
