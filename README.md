@@ -477,7 +477,7 @@ README screenshots are regenerated with `node scripts/screenshots.mjs`.
 
 <!-- third-party:start (generated from security/vendor.lock.json by scripts/agent-docs.mjs) -->
 - [mermaid](https://github.com/mermaid-js/mermaid) 11.17.2, MIT © Knut Sveidqvist & contributors
-- [DOMPurify](https://github.com/cure53/DOMPurify) 3.4.17 (bundled inside mermaid), Apache-2.0 and MPL-2.0 © Cure53 and other contributors
+- [DOMPurify](https://github.com/cure53/DOMPurify) 3.4.18 (bundled inside mermaid), Apache-2.0 and MPL-2.0 © Cure53 and other contributors
 - [Vditor](https://github.com/Vanessa219/vditor) 3.11.3 (pruned: only the assets weave loads), MIT © B3log (full text in `public/vendor/vditor/LICENSE`)
 - [KaTeX](https://github.com/KaTeX/KaTeX) 0.18.11 (js + css + woff2 fonts + mhchem, inside Vditor), MIT © Khan Academy & contributors
 - [highlight.js](https://github.com/highlightjs/highlight.js) 11.7.0 (inside Vditor), BSD-3-Clause © Ivan Sagalaev & contributors
