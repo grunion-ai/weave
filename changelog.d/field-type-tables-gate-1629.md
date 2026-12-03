@@ -1,0 +1,1 @@
+- A gate test holds the field-type tables together: every type in `FIELD_TYPES` must be definable or a named exemption, carry a `TYPE_MIGRATIONS` entry or a named exemption, and keep its config through `describeSchema` then `applySchema` ([[Issue#1629]]).
