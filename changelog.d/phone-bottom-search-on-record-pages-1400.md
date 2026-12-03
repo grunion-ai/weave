@@ -1,1 +1,1 @@
-- The phone bottom bar keeps its search capsule on a record page and holds that record's next-state button beside it, so the search that stands in for ⌘K is at the foot of every phone page the bar reaches ([[Issue#1400]]).
+- The phone bottom bar keeps its search capsule on a record page and carries that record's next-state button in the same row, so the stand-in for ⌘K sits at the foot of every phone page the bar reaches and no button floats over the record ([[Issue#1400]]).
