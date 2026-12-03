@@ -312,8 +312,11 @@ key will accept **and what the choice looks like on screen**, so an agent pickin
 a color or an icon is reading rather than guessing. And the meta-model means the
 schema is data: the records of `System/Spaces`, `System/Tables` and
 `System/Fields` *are* the spaces, tables and fields, so an entity write on a
-registry record runs the same validation as the schema verb: a field's whole shape
-edits through its `Definition`, a table's column order through `Field Order`.
+registry record runs the same validation as the schema verb. A field's
+`Definition` edits the shape of the value types (text, number, select, date and
+the rest); relation, lookup, rollup, formula and view fields change through the
+schema verbs (`weave_update_field`, `weave_add_relation`). A table's column
+order edits through `Field Order`.
 The registry lives once, at the weave root (the default workspace): a
 `Workspaces` table holds one record per workspace the hub serves, every registry
 record carries a `Workspace` relation, and a record edit routes to the workspace that

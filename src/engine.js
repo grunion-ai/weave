@@ -5724,7 +5724,7 @@ export class Weave {
     if (!this.#sysField(tablesT, 'Sort')) this.addField(tablesT.id, { name: 'Sort', type: 'text' }).system = true;
     if (!this.#sysField(tablesT, 'Hide Rollups')) this.addField(tablesT.id, { name: 'Hide Rollups', type: 'checkbox' }).system = true;
     const fieldsT = this.#sysTable('fields')
-      ?? mkTable('Fields', 'fields', 'Every field of every table, as a record related to its table and carrying its definition. Creating a record creates the column; renaming it renames the column; editing its Definition changes the config; hard-deleting it deletes the column.');
+      ?? mkTable('Fields', 'fields', 'Every field of every table, as a record related to its table and carrying its definition. Creating a record creates the column; renaming it renames the column; editing its Definition changes the config of a value-type field, while relation, lookup, rollup, formula and view fields change through weave_update_field and weave_add_relation; hard-deleting it deletes the column.');
     if (!this.#sysField(fieldsT, 'Table')) {
       const { field, inverse } = this.addRelation(fieldsT.id, { name: 'Table', targetDb: tablesT.id, cardinality: 'many-to-one', inverseName: 'Fields' });
       field.system = true;
