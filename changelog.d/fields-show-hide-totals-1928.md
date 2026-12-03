@@ -1,0 +1,1 @@
+- Fields: the View pane count reads against every field and system column the list offers, Hide all keeps the name field, and a hidden column with totals stays in Per column under Hidden so they can be removed ([[Issue#1928]]).

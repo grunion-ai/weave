@@ -132,11 +132,11 @@ if (s) {
       const add = pop.getByRole('button', { name: 'New field', exact: true });
       assert.equal(await add.isVisible(), true);
       await pop.getByRole('button', { name: 'Hide all', exact: true }).click();
-      await page.waitForFunction(() => [...document.querySelectorAll('.table-field-row .eye-row')].every(row => row.matches(':has(input:checked), [aria-checked="true"]') === false));
-      assert.deepEqual(s.weave.tableView(table).views[0].fields, []);
+      await page.waitForFunction(() => [...document.querySelectorAll('.table-field-row .eye-row')].every(row => row.matches(':has(input:checked), [aria-checked="true"]') === (row.closest('.table-field-row').dataset.field === 'Name')));
+      assert.deepEqual(s.weave.tableView(table).views[0].fields, ['Name'], 'Hide all keeps the name field (Issue #1928)');
       await pop.locator('.table-field-row[data-field="Owner"] .eye-row').click();
       await page.waitForFunction(() => document.querySelector('.table-field-row[data-field="Owner"] .eye-row')?.matches(':has(input:checked), [aria-checked="true"]'));
-      assert.deepEqual(s.weave.tableView(table).views[0].fields, ['Owner']);
+      assert.deepEqual(s.weave.tableView(table).views[0].fields, ['Name', 'Owner']);
       assert.equal(await add.isVisible(), true);
       await add.click();
       await page.waitForSelector('#tray .tray-form');

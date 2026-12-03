@@ -5703,20 +5703,24 @@ function displayBlock(db, save) {
   if (!rollups) return out;
   out.push(el('div', { class: 'vp-line vp-subtotals' }, el('span', { class: 'view-layout-label' }, 'Subtotals'),
     keyedSeg(segCtl(VP.SUBTOTALS.map((id) => ({ id, label: VP.SUBTOTAL_LABELS[id] })), v.subtotals ?? 'all', (next) => save({ subtotals: next })), 'subtotals')));
-  const cols = visibleCols(db).filter((c) => footAggregatesFor(db, colField(db, c)).length);
-  if (cols.length) {
+  const totaled = (c) => footAggregatesFor(db, colField(db, c)).length;
+  const cols = visibleCols(db).filter(totaled);
+  const hidden = db.fields.map((f) => f.name).filter((c) => !cols.includes(c) && totaled(c));
+  if (cols.length || hidden.length) {
     const box = el('div', { class: 'vp-aggs' });
-    out.push(el('div', { class: 'eye-head' }, 'Per column'), box);
-    footStatLists(db, cols).then((lists) => box.replaceChildren(...lists)).catch((err) => toast(err.message, true));
+    const head = el('div', { class: 'eye-head' }, 'Per column');
+    out.push(head, box);
+    footStatLists(db, cols, hidden).then((lists) => { head.hidden = !lists.length; box.replaceChildren(...lists); }).catch((err) => toast(err.message, true));
   }
   return out;
 }
-async function footStatLists(db, cols) {
+async function footStatLists(db, cols, hidden = []) {
   const spacesT = registryTable('spaces');
   if (!spacesT) return [];
   let rollups = (await api('GET', `/tables/${db.id}/stats`)).rollups ?? [];
   const nameCol = db.fields.find((x) => x.role === 'name')?.name ?? 'Name';
-  return cols.map((col) => {
+  const stored = hidden.filter((col) => rollups.some((r) => (r.targetField ?? nameCol) === col && !r.where));
+  const list = (col) => {
     const box = el('div', { class: 'vp-agg', dataset: { col } });
     const have = (agg) => rollups.find((r) => (r.targetField ?? nameCol) === col && r.aggregate === agg && !r.where);
     const paint = () => box.replaceChildren(el('div', { class: 'vp-agg-name' }, col),
@@ -5735,7 +5739,8 @@ async function footStatLists(db, cols) {
     };
     paint();
     return box;
-  });
+  };
+  return [...cols.map(list), ...(stored.length ? [el('div', { class: 'eye-head vp-agg-hidden' }, 'Hidden'), ...stored.map(list)] : [])];
 }
 async function footRollupWrite(db, col, agg, on, cur, spacesT) {
   if (on && !cur) {
@@ -5772,9 +5777,14 @@ function paneValue(db, key) {
   }
   if (key === 'sort') return (gridSort(db) ?? []).map((s) => `${s.field} ${s.dir === 'desc' ? '↓' : '↑'}`).join(', ') || 'None';
   if (key === 'group') return (v.group ?? []).map((l) => l.field).join(listCore.SEP) || 'None';
-  if (key === 'fields') return `${visibleCols(db).length} of ${systemDefault(db).fields.length}`;
+  if (key === 'fields') return fieldsCount(db);
   const layout = v.layout === 'board' ? 'Board' : 'Table';
   return `${layout}, ${DENSITY_LABELS[gridDensity(db)]}${showsRollups(db) ? `, Σ ${({ all: 'every level', top: 'top level', none: 'grand total' })[v.subtotals ?? 'all']}` : ''}`;
+}
+function fieldsCount(db) {
+  const shown = visibleCols(db).length + (db.columns ? 0 : (db.systemFields ?? []).filter((n) => SYSTEM_COLS[n]).length);
+  const total = new Set([...db.fields.map((f) => f.name), ...Object.keys(SYSTEM_COLS)]).size;
+  return `${shown} of ${total}`;
 }
 function paneChanged(db, key) {
   const v = db.view ?? {};
@@ -6502,8 +6512,11 @@ function fieldVisibilityPopover(anchor, db, trashCount = 0, { redraw = null, row
     const previous = order.slice(0, order.indexOf(name)).reverse().find((n) => shown.includes(n));
     return { show: [name], ...(next ? { move: { field: name, before: next } } : previous ? { move: { field: name, after: previous } } : {}) };
   }, { hides: visibleCols(liveTable()).includes(name) ? name : null });
-  const showAll = (on) => write((t) => (db.view ? { fields: on ? [...order] : [] }
-    : { table: { hiddenFields: on ? [] : order.filter(isField), systemFields: on ? order.filter((n) => !isField(n)) : [] } }));
+  const showAll = (on) => write(() => {
+    const keep = raw().fields.find((f) => f.role === 'name')?.name;
+    if (db.view) return { fields: on ? [...order] : keep ? [keep] : [] };
+    return { table: { hiddenFields: on ? [] : order.filter((n) => isField(n) && n !== keep), systemFields: on ? order.filter((n) => !isField(n)) : [] } };
+  });
   const move = (from, target, after) => {
     if (from === target || db.view?.blank) return;
     order = order.filter((n) => n !== from);
