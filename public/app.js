@@ -9733,7 +9733,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     if (nextFab && fab && nextFab.outerHTML === fab.outerHTML) return;
     nextFab?.remove();
     nextFab = fab;
-    if (fab) mount.append(fab);
+    if (inPeek) { if (fab) mount.append(fab); } else phoneBarAction(fab);
   };
   if ((db?.fields ?? []).filter((x) => x.type === 'workflow').every((x) => holds(x.name))) drawFab();
   repaint(drawFab);
@@ -11428,6 +11428,7 @@ const navOwns = (gen) => navDraw === gen;
 
 function dispatchRoute() {
   navDraw += 1;
+  phoneBarAction();
   closeSharePanel?.();
   teardownDocEditors();
   dockClose();
@@ -11493,6 +11494,7 @@ const renderRouteSafely = () => Promise.resolve()
 function installPhoneBar() {
   const label = el('span', { class: 'phone-search-label' }, 'Search');
   const search = el('button', { class: 'phone-search wv-btn-xl', type: 'button', onclick: () => openPalette() }, lucideEl('search'), label);
+  const action = el('div', { class: 'phone-action' });
   const add = el('button', {
     class: 'phone-new wv-btn-xl wv-btn-square', type: 'button', hidden: '',
     onclick: () => {
@@ -11501,8 +11503,11 @@ function installPhoneBar() {
       else if (db) newRowTray(db);
     },
   }, lucideEl('plus'));
-  document.body.append(el('div', { class: 'phone-bar' }, search, add));
-  syncPhoneBar.parts = { label, search, add };
+  document.body.append(el('div', { class: 'phone-bar' }, search, action, add));
+  syncPhoneBar.parts = { label, search, action, add };
+}
+function phoneBarAction(node = null) {
+  syncPhoneBar.parts?.action.replaceChildren(...(node ? [node] : []));
 }
 const NEW_ROW_CHOICES = 3;
 const NEW_ROW_OPTIONS = 6;
