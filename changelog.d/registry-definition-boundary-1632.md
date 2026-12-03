@@ -1,1 +1,0 @@
-- README and the System/Fields table description now say which field shapes edit through `Definition` and which change through `weave_update_field` and `weave_add_relation` (Issue #1632).

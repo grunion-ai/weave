@@ -2,6 +2,13 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.199 (2026-12-02)
+
+- `node scripts/architecture.mjs` re-renders the architecture map again on a Mac with archify 3.3.4: Renderers moved so the Sign-in node no longer sits inside the shared core frame, and the script now refuses any archify other than the version pinned in `docs/architecture/archify.json` ([[Issue#1936]]).
+- CI browser installs recover when the cached apt packages refuse to install: apt repairs the half-installed packages before the mirror install, so `budgets` and `dev-soak` no longer go red on a cache built against a newer package index ([[Issue#1938]]).
+- DESIGN.md now names itself the product-wide design record: its front matter, title and Overview point to `brand/README.md` and the Text, Corners, Spacing, Buttons and Elevation rules every surface follows, and mark the colour, type, layout and component sections as the status page's own ([[Issue#1594]]).
+- README and the System/Fields table description now say which field shapes edit through `Definition` and which change through `weave_update_field` and `weave_add_relation` (Issue #1632).
+
 ## v0.4.198 (2026-12-02)
 
 - A long code line in a document scrolls inside its own block in the activity diff view, so the record dock no longer scrolls sideways while the activity pane is open ([[Issue#1315]]).
