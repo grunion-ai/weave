@@ -2,6 +2,13 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.201 (2026-12-03)
+
+- Applying a schema document (template install, space copy, schema import) keeps the subtable configured on a relation, both on tables it creates and on relations it edits ([[Issue#1939]]).
+- Fields: the View pane count reads against every field and system column the list offers, Hide all keeps the name field, and a hidden column with totals stays in Per column under Hidden so they can be removed ([[Issue#1928]]).
+- The vendored mermaid bundle carries DOMPurify 3.4.18, past advisory GHSA-qm7q-q8h9-jg8q, so the required security scan passes again ([[Issue#1946]]).
+- Writes on a trashed record now say so: weave_update_entity, weave_link and the CLI and REST update answer with a hint that the edit is held until weave_restore_entity restores the record, and the weave_delete_entity description says the same ([[Issue#1570]]).
+
 ## v0.4.200 (2026-12-03)
 
 - A gate test holds the field-type tables together: every type in `FIELD_TYPES` must be definable or a named exemption, carry a `TYPE_MIGRATIONS` entry or a named exemption, and keep its config through `describeSchema` then `applySchema` ([[Issue#1629]]).
