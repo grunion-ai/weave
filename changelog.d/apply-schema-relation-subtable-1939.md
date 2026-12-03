@@ -1,0 +1,1 @@
+- Applying a schema document (template install, space copy, schema import) keeps the subtable configured on a relation, both on tables it creates and on relations it edits ([[Issue#1939]]).

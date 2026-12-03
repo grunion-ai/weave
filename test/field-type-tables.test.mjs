@@ -65,8 +65,6 @@ function fixture(type) {
   return { w, name: w.addField(deal.id, { name: 'F', type, config }).name };
 }
 
-const LOST_ON_CREATE_ISSUE_1939 = { relation: ['subtable'] };
-
 const ID_KEYS = new Set(['id', 'url', 'targetDbId', 'targetDbIds', 'inverseFieldId', 'viaTableId']);
 const scrub = (v) => {
   if (Array.isArray(v)) return v.map(scrub);
@@ -82,9 +80,32 @@ for (const type of FIELD_TYPES) {
     assert.equal(before.type, type);
     const fresh = new Weave();
     fresh.applySchema(w.describeSchema().filter((s) => !s.system));
-    const lost = LOST_ON_CREATE_ISSUE_1939[type] ?? [];
-    const kept = (f) => Object.fromEntries(Object.entries(f).filter(([k]) => !lost.includes(k)));
-    assert.deepEqual(kept(scrub(fieldOf(fresh, name))), kept(before));
+    assert.deepEqual(scrub(fieldOf(fresh, name)), before);
     assert.deepEqual(w.applySchema(w.describeSchema()), [], 'and the same document applies to its source as a no-op');
   });
 }
+
+test('a relation subtable naming a computed field of its target survives applySchema on created tables (Issue #1939)', () => {
+  const w = new Weave();
+  w.createSpace({ name: 'Ops' });
+  const company = w.createTable({ space: 'Ops', name: 'Company' });
+  w.addField(company.id, { name: 'Size', type: 'number' });
+  w.addField(company.id, { name: 'Score', type: 'formula', config: { expression: 'Size * 2' } });
+  const deal = w.createTable({ space: 'Ops', name: 'Deal' });
+  const rel = w.addRelation(deal.id, { name: 'Company', targetDb: company.id, cardinality: 'many-to-one', inverseName: 'Deals' });
+  const subtable = { fields: ['Score', 'Size'], sort: [{ field: 'Score', dir: 'desc' }] };
+  w.updateField(deal.id, rel.field.id, { config: { subtable } });
+  const fresh = new Weave();
+  fresh.applySchema(w.describeSchema().filter((s) => !s.system));
+  assert.deepEqual(fieldOf(fresh, 'Company').subtable, subtable);
+});
+
+test('a subtable edited in the document lands on an existing relation, and a second apply is a no-op (Issue #1939)', () => {
+  const { w } = fixture('text');
+  const doc = w.describeSchema();
+  const subtable = { fields: ['Size'], sort: [{ field: 'Size', dir: 'asc' }] };
+  doc.find((s) => s.space === 'Ops').tables.find((t) => t.name === 'Deal').fields.find((f) => f.name === 'Company').subtable = subtable;
+  assert.deepEqual(w.applySchema(doc).filter((p) => p.action !== 'reorder-fields'), [{ action: 'update-field', subject: 'Ops/Deal.Company' }]);
+  assert.deepEqual(fieldOf(w, 'Company').subtable, subtable);
+  assert.deepEqual(w.applySchema(w.describeSchema()), []);
+});
