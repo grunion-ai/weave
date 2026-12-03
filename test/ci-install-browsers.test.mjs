@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { install, APT_CONF, ATTEMPTS, LOCK_WAIT_SECONDS } from '../scripts/ci/install-browsers.mjs';
 import { tempDir } from './lib/temp.mjs';
 
-function host({ satisfied = false, cacheInstalls = true, mirrorFails = 0, debs = [], cached = [], lockHeldFor = 0 } = {}) {
+function host({ satisfied = false, cacheInstalls = true, cacheBreaks = false, mirrorFails = 0, debs = [], cached = [], lockHeldFor = 0 } = {}) {
   const root = tempDir('weave-ci-install-');
   const cache = join(root, 'cache');
   const archives = join(root, 'archives');
@@ -14,7 +14,7 @@ function host({ satisfied = false, cacheInstalls = true, mirrorFails = 0, debs =
     mkdirSync(cache, { recursive: true });
     for (const name of cached) writeFileSync(join(cache, name), name);
   }
-  const state = { satisfied, mirrorCalls: 0, calls: [], lines: [], conf: null, lockHeldFor, waited: 0 };
+  const state = { satisfied, mirrorCalls: 0, calls: [], lines: [], conf: null, lockHeldFor, waited: 0, broken: false };
   const run = (cmd, args, input) => {
     const line = [cmd, ...args].join(' ');
     state.calls.push(line);
@@ -23,12 +23,16 @@ function host({ satisfied = false, cacheInstalls = true, mirrorFails = 0, debs =
     if (cmd === 'sudo' && args[0] === 'dpkg' && args[1] === '-i') {
       if (state.lockHeldFor > 0) return 2;
       if (cacheInstalls) state.satisfied = true;
+      if (!cacheInstalls && cacheBreaks) state.broken = true;
       return cacheInstalls ? 0 : 1;
     }
-    if (cmd === 'sudo' && args[0] === 'dpkg') return 0;
+    if (cmd === 'sudo' && args[0] === 'dpkg') return state.broken ? 1 : 0;
+    if (line === 'sudo apt-get update') return 0;
+    if (line === 'sudo apt-get --fix-broken install -y') { state.broken = false; return 0; }
     if (line.includes('install-deps --dry-run')) return state.satisfied ? 0 : 1;
     if (line.includes('install --with-deps')) {
       state.mirrorCalls += 1;
+      if (state.broken) return 1;
       if (state.mirrorCalls <= mirrorFails) return 1;
       for (const name of debs) writeFileSync(join(archives, name), name);
       state.satisfied = true;
@@ -103,6 +107,17 @@ test('a cache that leaves a dependency missing falls back to the mirror and repl
   assert.equal(state.mirrorCalls, 1);
   assert.deepEqual(readdirSync(cache), ['libnew_2.deb']);
   assert.ok(state.lines.some((line) => /dpkg could not install the cached packages/.test(line)));
+});
+
+test('a cache dpkg leaves half-installed is repaired with apt-get --fix-broken before the mirror install (Issue #1938)', () => {
+  const { state, options } = host({ cacheInstalls: false, cacheBreaks: true, cached: ['icu-devtools_74.2-1ubuntu3.2.deb', 'libicu-dev_74.2-1ubuntu3.2.deb'], debs: ['icu-devtools_74.2-1ubuntu3.1.deb'] });
+  const result = install(['chromium', 'webkit'], options);
+  assert.equal(result?.source, 'mirror', 'apt refuses every mirror attempt while libicu-dev sits unpacked against an icu-devtools the index does not carry (run 46992061900)');
+  assert.equal(state.mirrorCalls, 1);
+  const repair = state.calls.indexOf('sudo apt-get --fix-broken install -y');
+  assert.ok(repair > state.calls.findIndex((line) => line.startsWith('sudo dpkg -i')), 'the repair follows the failed cache install');
+  assert.ok(repair > state.calls.indexOf('sudo apt-get update'), 'the repair resolves against a fresh package index');
+  assert.ok(repair < state.calls.findIndex((line) => line.includes('install --with-deps')), 'the repair runs before the mirror install');
 });
 
 test('the mirror path retries, repairs dpkg between attempts and succeeds on the last one', () => {
