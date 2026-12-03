@@ -1,0 +1,1 @@
+- CI browser installs recover when the cached apt packages refuse to install: apt repairs the half-installed packages before the mirror install, so `budgets` and `dev-soak` no longer go red on a cache built against a newer package index ([[Issue#1938]]).
