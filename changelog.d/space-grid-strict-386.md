@@ -1,0 +1,1 @@
+- Every padding, margin, gap and inset in `style.css` and `chip.css` now sits on the 4 px grid: 436 hand-set values of 6, 10, 14, 18 and 22 px and the like moved to their nearest multiple of 4, preferring the multiple of 8 when a value fell halfway, and a test refuses a new one ([[Feature#386]]).
