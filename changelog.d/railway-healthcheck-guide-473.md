@@ -1,0 +1,1 @@
+- The Railway guide tells the operator to set the health check path, timeout and restart policy on the service and to read the check back on the Deployments tab, because Railway recorded null for the deploy section of `railway.json` ([[Issue#473]]).
