@@ -1,1 +1,0 @@
-- DESIGN.md now names itself the product-wide design record: its front matter, title and Overview point to `brand/README.md` and the Text, Corners, Spacing, Buttons and Elevation rules every surface follows, and mark the colour, type, layout and component sections as the status page's own ([[Issue#1594]]).

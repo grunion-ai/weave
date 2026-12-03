@@ -8,11 +8,11 @@
     "source": "github"
   },
   "websiteUrl": "https://weave.grunion.ai",
-  "version": "0.4.198",
+  "version": "0.4.199",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/grunion-ai/weave:0.4.198",
+      "identifier": "ghcr.io/grunion-ai/weave:0.4.199",
       "transport": {
         "type": "stdio"
       },
