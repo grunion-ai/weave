@@ -4091,13 +4091,17 @@ const filePanel = (() => {
   return { open, close, mounted, get isOpen() { return isOpen(); } };
 })();
 
-function labeledEditorFor(f, item, db, onSaved, { compact = false, fit = false, label, locked = false } = {}) {
+const NAMED_CONTROLS = 'input, select, textarea';
+const CELL_CONTROLS = 'input, button, select, textarea, a, [tabindex]';
+function labeledEditorFor(f, item, db, onSaved, { compact = false, fit = false, label, locked = false, tabStop = true } = {}) {
   const node = editorFor(f, item, db, onSaved, { compact, fit, locked });
   if (node instanceof Element) {
     const name = label ?? `${f.name}, ${item.name || `#${item.publicId}`}`;
-    for (const n of [node, node.wvEditor, ...node.querySelectorAll('*')].filter(Boolean)) {
-      if (n.matches('input, select, textarea') && !n.hasAttribute('aria-label') && !n.hasAttribute('aria-labelledby')) n.setAttribute('aria-label', name);
+    const controls = [node, ...node.querySelectorAll(CELL_CONTROLS)];
+    for (const n of [...controls, node.wvEditor].filter(Boolean)) {
+      if (n.matches(NAMED_CONTROLS) && !n.hasAttribute('aria-label') && !n.hasAttribute('aria-labelledby')) n.setAttribute('aria-label', name);
     }
+    if (!tabStop) for (const n of controls) if (n.matches(CELL_CONTROLS)) n.tabIndex = -1;
   }
   return node;
 }
@@ -6932,7 +6936,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     const td = el('td', {
       dataset: { ftype: f.type, field: f.name },
       class: (isNumCell(f, item) ? 'num' : '') + extra + kind,
-    }, cellBox(labeledEditorFor(f, item, db, onSaved, { compact: true, fit: true })));
+    }, cellBox(labeledEditorFor(f, item, db, onSaved, { compact: true, fit: true, tabStop: false })));
     const at = phone.chips.indexOf(f.name) + 1;
     if (at) { td.dataset.phoneChip = String(at); td.style.order = String(at); }
     return f.type === 'attachments'
@@ -6979,7 +6983,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
       }
     }
     for (const td of row.querySelectorAll(':scope > td[data-field]:not(.cell-nostop, .phone-only)')) td.tabIndex = 0;
-    for (const n of row.querySelectorAll('td :is(input, button, select, textarea, a, [tabindex])')) n.tabIndex = -1;
+    for (const n of row.querySelectorAll(`:scope > td:not([data-field]) :is(${CELL_CONTROLS})`)) n.tabIndex = -1;
     return row;
   };
 
@@ -7622,8 +7626,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
       if (td !== document.activeElement && td.contains(document.activeElement)) continue;
       const shown = (r) => JSON.stringify([r.fields?.[f.name] ?? null, db.system === 'integrations' && f.type === 'key' ? r.fields?.['Key Hint'] ?? null : null]);
       if (was && shown(was) === shown(item)) continue;
-      td.replaceChildren(cellBox(labeledEditorFor(f, item, db, onSaved, { compact: true, fit: true })));
-      for (const n of td.querySelectorAll(':is(input, button, select, textarea, a, [tabindex])')) n.tabIndex = -1;
+      td.replaceChildren(cellBox(labeledEditorFor(f, item, db, onSaved, { compact: true, fit: true, tabStop: false })));
     }
     for (const td of tr.querySelectorAll(':scope > td.sys-cell')) td.replaceChildren(cellBox(sysValue(td.dataset.sys, item)));
     const listName = tr.querySelector(':scope > td.pid-cell .list-name');
