@@ -2,6 +2,13 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.203 (2026-12-04)
+
+- Field dialog builds every full-width checkbox row with one checkRow helper, and option and state rows drop the leftover mousedown guard from the days rows were natively draggable (Issue #1688).
+- Grid cells: `labeledEditorFor` names the editor's inputs from one narrow `input, button, select, textarea, a, [tabindex]` query instead of listing every descendant with `querySelectorAll('*')`, and the same query takes those controls off the tab ring when the caller passes `tabStop: false`. `buildRow`'s second per-row pass now covers only the select, id and system cells, and the cell repaint path drops its own de-tab pass. Drawing a 300-row, 13-column table at 1600x900 made 754 `'*'` queries for 57 rows before and makes none after; nodes a row (107.67) and element listeners a row (54.79) are unchanged and now held by a budget ([[Issue#1694]]).
+- The vendored mermaid bundle carries DOMPurify 3.5.1, past advisory GHSA-hrxw-jjj6-2g2j, so the required security scan passes again ([[Issue#1947]]).
+- Phone list: opening a table measures every row's chip boxes first and hides the cells that do not fit in one pass after, so the fit forces about one layout per pass instead of one per hidden cell (on a 48-row phone list, 337 forced layouts before, 2 after). The CSS card override and `markClippedCells` are unchanged ([[Issue#1710]]).
+
 ## v0.4.202 (2026-12-03)
 
 - **The cover-under-header test waits for the doc before it scrolls the pane** (Issue #1903): `test/cover-under-header-browser.test.mjs` scrolled `#main` to 900 once the cover image had loaded. The record's doc renders only after Vditor's 3.7 MB `lute.min.js` runs, and until then the pane is 845 px tall in an 800 px window. A runner that took more than 500 ms to run that script reached network idle first, so the scroll clamped near 61 and the wait for `scrollTop > 400` timed out at 30 s (main run 45420303537, browser-2). `scrollPane` now waits until the pane can scroll 900 px before it scrolls. A new case hides the doc for 1.5 s after the cover settles and fails the old helper with the same timeout.
