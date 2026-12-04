@@ -1,0 +1,1 @@
+- Phone list: opening a table measures every row's chip boxes first and hides the cells that do not fit in one pass after, so the fit forces about one layout per pass instead of one per hidden cell (on a 48-row phone list, 337 forced layouts before, 2 after). The CSS card override and `markClippedCells` are unchanged ([[Issue#1710]]).
