@@ -1,0 +1,1 @@
+- Field dialog builds every full-width checkbox row with one checkRow helper, and option and state rows drop the leftover mousedown guard from the days rows were natively draggable (Issue #1688).
