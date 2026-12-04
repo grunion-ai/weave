@@ -16,7 +16,7 @@ test('every vendored file matches security/vendor.lock.json, and none is unliste
 test('the confirmed versions are pinned, and DOMPurify is its own entry inside mermaid', () => {
   const by = Object.fromEntries(readLock().libraries.map((l) => [l.name, l]));
   assert.equal(by.mermaid.version, '11.17.2');
-  assert.equal(by.dompurify.version, '3.4.18');
+  assert.equal(by.dompurify.version, '3.5.1');
   assert.equal(by.dompurify.bundledIn, 'mermaid');
   assert.equal(by.vditor.version, '3.11.3');
   assert.equal(by.katex.version, '0.18.11');
