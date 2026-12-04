@@ -6541,7 +6541,8 @@ function fieldVisibilityPopover(anchor, db, trashCount = 0, { redraw = null, row
     const g = (t.view?.group ?? []).findIndex((l) => l.field === name);
     if (g >= 0) return `Group ${g + 1}`;
     const k = (gridSort(t) ?? []).findIndex((x) => x.field === name);
-    return k >= 0 ? `Sort ${k + 1}` : null;
+    if (k >= 0) return `Sort ${k + 1}`;
+    return (t.view?.filters?.[name] ?? []).length ? 'Filter' : null;
   };
   const tagEl = (name) => { const t = tagOf(name); return t ? el('span', { class: 'vp-tag' }, t) : null; };
   const checkRow = (on, label, run, dataset = {}) => el('label', { class: 'chip-pop-row eye-row', dataset },

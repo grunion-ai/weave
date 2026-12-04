@@ -92,6 +92,21 @@ if (s) {
     } finally { await page.close(); }
   });
 
+  test('Fields tags a filtered field, so hiding it does not hide that it still filters', async () => {
+    write({ filters: { Severity: ['Low', 'High'], Area: ['Grid'] }, deleted: false, sort: [], group: [], layout: 'table', rollups: false, subtotals: 'all', hidden: ['Severity'] });
+    const page = await open('light', { height: 900 });
+    try {
+      await page.click('#main .table-view-btn');
+      await page.waitForSelector('#view-pane:not([hidden]) .vp-acc');
+      await page.click('#view-pane .vp-acc[data-section="fields"]');
+      await page.waitForSelector('#view-pane .table-field-row[data-field="Severity"]');
+      assert.equal(await page.locator('#view-pane .table-field-row[data-field="Severity"] input').isChecked(), false, 'Severity is hidden');
+      assert.equal(await page.textContent('#view-pane .table-field-row[data-field="Severity"] .vp-tag'), 'Filter', 'the hidden field still filters, and says so');
+      assert.equal(await page.textContent('#view-pane .table-field-row[data-field="Area"] .vp-tag'), 'Filter', 'a shown filtered field carries it too');
+      assert.equal(await page.locator('#view-pane .table-field-row[data-field="Status"] .vp-tag').count(), 0, 'an unfiltered field carries no tag');
+    } finally { await page.close(); }
+  });
+
   {
     const theme = 'light';
     test(`everything at once (${theme}): 5-level group, 3-level sort, filters and deleted rows; every Σ cell is the API's`, async () => {
