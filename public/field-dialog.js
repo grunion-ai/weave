@@ -1,5 +1,11 @@
 'use strict';
 
+function checkRow(label, on, flip, style = 'margin:4px 0 0') {
+  return el('label', { class: 'form-check full', style },
+    el('input', { type: 'checkbox', class: 'form-check-input', checked: on ? '' : undefined, onchange: (e) => flip(e.target.checked) }),
+    el('span', { class: 'form-check-label' }, label));
+}
+
 function dsection(label, ...kids) {
   return el('div', { class: 'dlg-sec full' }, el('div', { class: 'dlg-lbl' }, label), ...kids);
 }
@@ -24,9 +30,7 @@ function viewSection(db, dlg, redraw) {
     }
   };
   const bump = () => { clearTimeout(timer); timer = setTimeout(refreshPreview, 120); };
-  const sw = (key, label, hint) => el('label', { class: 'form-check full', style: 'margin:4px 0 0' },
-    el('input', { type: 'checkbox', class: 'form-check-input', checked: v[key] ? '' : undefined, onchange: (e) => { v[key] = e.target.checked; bump(); } }),
-    el('span', { class: 'form-check-label' }, label, hint ? el('span', { class: 'fx-hint' }, ` ${hint}`) : ''));
+  const sw = (key, label, hint) => checkRow([label, hint ? el('span', { class: 'fx-hint' }, ` ${hint}`) : ''], v[key], (on) => { v[key] = on; bump(); });
   const auto = v.fields == null;
   const eligible = viewCore.eligibleFields(db);
   const pick = el('div', { class: 'wv-view-fields' + (auto ? ' auto' : '') },
@@ -43,9 +47,8 @@ function viewSection(db, dlg, redraw) {
         }),
         el('span', { class: 'form-check-label' }, f.name, el('span', { class: 'wv-tag' }, f.type)));
     }));
-  const autoSw = el('label', { class: 'form-check full', style: 'margin:0 0 4px' },
-    el('input', { type: 'checkbox', class: 'form-check-input', checked: auto ? '' : undefined, onchange: (e) => { v.fields = e.target.checked ? null : []; redraw(); } }),
-    el('span', { class: 'form-check-label' }, 'The first few non-empty fields, in column order', el('span', { class: 'fx-hint' }, ' arranging the columns is the curation')));
+  const autoSw = checkRow(['The first few non-empty fields, in column order', el('span', { class: 'fx-hint' }, ' arranging the columns is the curation')],
+    auto, (on) => { v.fields = on ? null : []; redraw(); }, 'margin:0 0 4px');
   refreshPreview();
   return [
     dsection('How it will look', previewBox),
@@ -142,22 +145,20 @@ function optRowGrip(wrap, list, i, commit) {
   return grip;
 }
 
-function choiceListEditor(state, key, onChange, { noun, preview, controls, blank, onRow = () => {}, onAdd = () => {} }) {
+function choiceListEditor(state, key, onChange, { noun, preview, controls, blank, onAdd = () => {} }) {
   const wrap = el('div', { class: 'opt-list' });
   const commit = () => { draw(); onChange(); };
   const draw = () => {
     wrap.replaceChildren(
       ...state[key].map((x, i) => {
         const chip = preview(x);
-        const row = el('div', { class: 'opt-row' },
+        return el('div', { class: 'opt-row' },
           optRowGrip(wrap, () => state[key], i, (next) => { state[key] = next; commit(); }),
           iconButton(x.icon || null, (id) => { x.icon = id ?? ''; commit(); }),
           el('input', { class: 'opt-name', value: x.name, placeholder: noun, oninput: (e) => { x.name = e.target.value; chip.rename(x.name); onChange(); } }),
           ...controls(x, commit, i),
           chip,
           el('button', { type: 'button', class: 'opt-del', title: `Remove ${noun.toLowerCase()}`, onclick: () => { state[key].splice(i, 1); commit(); } }, '✕'));
-        onRow(row);
-        return row;
       }),
       el('button', {
         type: 'button', class: 'opt-add',
@@ -254,7 +255,6 @@ function stateListEditor(state, onChange) {
       return [pick, b];
     },
     blank: () => ({ name: '', category: 'in-progress' }),
-    onRow: (row) => { for (const ctl of row.querySelectorAll('input,button,.picker-wrap')) ctl.addEventListener('mousedown', (e) => e.stopPropagation()); },
     onAdd: (wrap) => wrap.querySelectorAll('.opt-name')[state.states.length - 1]?.focus(),
   });
 }
@@ -449,9 +449,8 @@ function dateCostumeControls(state, redraw, { type = 'date' } = {}) {
       onclick: () => { d.format = fmt; redraw(); },
     }, el('span', { class: 'date-format-id' }, fmt), el('span', { class: 'date-format-eg' }, dc.formatDate(todayIso, { ...costume, format: fmt, time: false })))))));
     if (['us', 'eu'].includes(d.format)) {
-      kids.push(el('label', { class: 'form-check full', style: 'margin:4px 0 0' },
-        el('input', { type: 'checkbox', class: 'form-check-input', checked: d.pad ? '' : undefined, onchange: (e) => { d.pad = e.target.checked; redraw(); } }),
-        el('span', { class: 'form-check-label' }, 'Zero-pad numerals ', el('span', { class: 'date-format-eg' }, dc.formatDate(todayIso, { ...costume, format: d.format, pad: true, time: false })))));
+      kids.push(checkRow(['Zero-pad numerals ', el('span', { class: 'date-format-eg' }, dc.formatDate(todayIso, { ...costume, format: d.format, pad: true, time: false }))],
+        d.pad, (on) => { d.pad = on; redraw(); }));
     }
   }
   if (d.time) {
@@ -474,9 +473,7 @@ function dateCostumeControls(state, redraw, { type = 'date' } = {}) {
     }
     kids.push(zoneSec);
     if (type === 'daterange') {
-      kids.push(el('label', { class: 'form-check full', style: 'margin:4px 0 0' },
-        el('input', { type: 'checkbox', class: 'form-check-input', checked: d.elapsed ? '' : undefined, onchange: (e) => { d.elapsed = e.target.checked; } }),
-        el('span', { class: 'form-check-label' }, 'Show elapsed time ', el('span', { class: 'date-format-eg' }, '09:15 – 17:40 · 8h 25m'))));
+      kids.push(checkRow(['Show elapsed time ', el('span', { class: 'date-format-eg' }, '09:15 – 17:40 · 8h 25m')], d.elapsed, (on) => { d.elapsed = on; }));
     }
   }
   return kids;
@@ -503,14 +500,10 @@ function numberCostumeControls(state, redraw, { label = 'Format', column = null 
     oninput: (e) => { n.decimals = e.target.value === '' ? null : Number(e.target.value); },
   })));
   if (n.format !== 'currency' && n.format !== 'compact') {
-    kids.push(el('label', { class: 'form-check full', style: 'margin:4px 0 0' },
-      el('input', { type: 'checkbox', class: 'form-check-input', checked: n.separator ? '' : undefined, onchange: (e) => { n.separator = e.target.checked; } }),
-      el('span', { class: 'form-check-label' }, 'Add 1,000 separator')));
+    kids.push(checkRow('Add 1,000 separator', n.separator, (on) => { n.separator = on; }));
   }
   if (n.format === 'currency') {
-    kids.push(el('label', { class: 'form-check full', style: 'margin:4px 0 0' },
-      el('input', { type: 'checkbox', class: 'form-check-input', checked: n.accounting ? '' : undefined, onchange: (e) => { n.accounting = e.target.checked; } }),
-      el('span', { class: 'form-check-label' }, 'Accounting negatives ', el('span', { class: 'date-format-eg' }, '($1,234.57)'))));
+    kids.push(checkRow(['Accounting negatives ', el('span', { class: 'date-format-eg' }, '($1,234.57)')], n.accounting, (on) => { n.accounting = on; }));
   }
   kids.push(...numberDisplayControls(n, redraw, column));
   return kids;
@@ -813,16 +806,10 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
         ], state.avatarShape ?? 'round', (v) => { state.avatarShape = v; })));
         kids.push(el('div', { class: 'modal-note full' }, 'The record\'s face on its chip, card and header. With no photo it shows initials on the name\'s colour. One per table.'));
       } else if (t === 'attachments') {
-        kids.push(el('label', { class: 'form-check full' },
-          el('input', { type: 'checkbox', class: 'form-check-input', checked: state.displayInline ? '' : undefined,
-            onchange: (e) => { state.displayInline = e.target.checked; if (state.files?.preview === 'intro') state.files.preview = 'inline'; drawCfg(); } }),
-          el('span', { class: 'form-check-label' }, 'Display inline')));
+        kids.push(checkRow('Display inline', state.displayInline, (on) => { state.displayInline = on; if (state.files?.preview === 'intro') state.files.preview = 'inline'; drawCfg(); }, null));
         kids.push(el('div', { class: 'modal-note full' }, 'Render content directly without a field heading. Editing controls remain under Field options. Position is set by the record body order.'));
         const files = state.files ?? (state.files = { preview: '', size: 'medium', fit: 'trim' });
-        kids.push(el('label', { class: 'form-check full', style: 'margin:4px 0 0' },
-          el('input', { type: 'checkbox', class: 'form-check-input', checked: state.multiple !== false ? '' : undefined,
-            onchange: (e) => { state.multiple = e.target.checked; if (state.multiple && ['cover', 'intro'].includes(files.preview)) files.preview = ''; drawCfg(); } }),
-          el('span', { class: 'form-check-label' }, 'Allow multiple files')));
+        kids.push(checkRow('Allow multiple files', state.multiple !== false, (on) => { state.multiple = on; if (state.multiple && ['cover', 'intro'].includes(files.preview)) files.preview = ''; drawCfg(); }));
         const previews = segCtl([
           { id: '', label: 'Unset', title: state.multiple !== false ? 'auto: pictures in a sheet, the rest as chips' : 'inline: the file in its viewer' },
           ...fieldDialogCore.ATTACHMENT_PREVIEWS.map((id) => ({ id, label: id })),
@@ -839,14 +826,10 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
             id, label: id, title: id === 'fill' ? 'Uniform cells, the file cropped to the cell' : 'The whole file, the cell trimmed to its shape',
           })), files.fit, (id) => { files.fit = id; })));
       } else if (t === 'text' && !(isEdit && existing.role === 'name')) {
-        kids.push(el('label', { class: 'form-check full', style: 'margin:4px 0 0' },
-          el('input', { type: 'checkbox', class: 'form-check-input', checked: state.literal ? '' : undefined, onchange: (e) => { state.literal = e.target.checked; } }),
-          el('span', { class: 'form-check-label' }, 'Literal ', el('span', { class: 'date-format-eg' }, 'show ', el('code', {}, '**marks**'), ' and ', el('code', {}, '`syntax`'), ' as typed, never dressed'))));
+        kids.push(checkRow(['Literal ', el('span', { class: 'date-format-eg' }, 'show ', el('code', {}, '**marks**'), ' and ', el('code', {}, '`syntax`'), ' as typed, never dressed')],
+          state.literal, (on) => { state.literal = on; }));
       } else if (t === 'document') {
-        kids.push(el('label', { class: 'form-check full' },
-          el('input', { type: 'checkbox', class: 'form-check-input', checked: state.displayInline ? '' : undefined,
-            onchange: (e) => { state.displayInline = e.target.checked; if (state.files?.preview === 'intro') state.files.preview = 'inline'; drawCfg(); } }),
-          el('span', { class: 'form-check-label' }, 'Display inline')));
+        kids.push(checkRow('Display inline', state.displayInline, (on) => { state.displayInline = on; if (state.files?.preview === 'intro') state.files.preview = 'inline'; drawCfg(); }, null));
         kids.push(el('div', { class: 'modal-note full' }, 'Render content directly without a field heading. Editing controls remain under Field options. Position is set by the record body order.'));
         kids.push(dsection('Kind', segCtl(fdc.DOCUMENT_KINDS, state.kind ?? 'markdown', (v) => { state.kind = v; })));
       } else if (t === 'key') {
