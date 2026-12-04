@@ -2943,28 +2943,29 @@ function fitPhoneChipLines(grid, only = null) {
   for (const [, cells] of rows) for (const td of cells) { td.classList.remove('list-hide', 'phone-count-only'); delete td.dataset.more; }
   fitChips(grid, only);
   if (!phone) return;
-  for (const [tr, cells] of rows) {
+  const plans = rows.map(([tr, cells]) => {
     const drawn = cells.filter((td) => td.getClientRects().length).sort((a, b) => Number(a.dataset.phoneChip) - Number(b.dataset.phoneChip));
-    if (!drawn.length) continue;
     const cut = drawn.filter((td) => [...td.querySelectorAll('.k-label')].some(overflowsX));
-    for (const td of cut) td.classList.add('list-hide');
-    const shown = drawn.filter((td) => !cut.includes(td));
-    if (!shown.length) {
-      cut[0].classList.replace('list-hide', 'phone-count-only');
-      cut[0].dataset.more = `+${cut.length}`;
-      continue;
-    }
-    const values = shown.map(foldValueCounters);
-    const box = tr.getBoundingClientRect();
-    const trStyle = getComputedStyle(tr);
-    const edge = box.right - (parseFloat(trStyle.paddingRight) || 0);
-    const floor = box.bottom - (parseFloat(trStyle.borderBottomWidth) || 0);
+    return { tr, cut, shown: drawn.filter((td) => !cut.includes(td)) };
+  }).filter((p) => p.cut.length || p.shown.length);
+  for (const p of plans) {
+    for (const td of p.cut) td.classList.add('list-hide');
+    if (!p.shown.length) {
+      p.cut[0].classList.replace('list-hide', 'phone-count-only');
+      p.cut[0].dataset.more = `+${p.cut.length}`;
+    } else p.values = p.shown.map(foldValueCounters);
+  }
+  const measured = plans.filter((p) => p.shown.length).map((p) => {
+    const box = p.tr.getBoundingClientRect();
+    const trStyle = getComputedStyle(p.tr);
+    return { ...p, edge: box.right - (parseFloat(trStyle.paddingRight) || 0), floor: box.bottom - (parseFloat(trStyle.borderBottomWidth) || 0), boxes: p.shown.map((td) => td.getBoundingClientRect()) };
+  });
+  for (const { shown, cut, values, edge, floor, boxes } of measured) {
+    const counted = cut.length || values.some(Boolean);
+    const fits = (n) => boxes[n - 1].bottom <= floor + 0.5 && ((n === shown.length && !counted) || boxes[n - 1].right + PHONE_MORE_W <= edge);
     let n = shown.length;
-    const fits = () => {
-      const r = shown[n - 1].getBoundingClientRect();
-      return r.bottom <= floor + 0.5 && ((n === shown.length && !cut.length && !values.some(Boolean)) || r.right + PHONE_MORE_W <= edge);
-    };
-    while (n > 1 && !fits()) shown[--n].classList.add('list-hide');
+    while (n > 1 && !fits(n)) n--;
+    for (const td of shown.slice(n)) td.classList.add('list-hide');
     const hidden = cut.length + shown.length - n + values.slice(0, n).reduce((a, b) => a + b, 0);
     if (hidden) shown[n - 1].dataset.more = `+${hidden}`;
   }
