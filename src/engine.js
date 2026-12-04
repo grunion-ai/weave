@@ -25,6 +25,7 @@ import { sharedGlobal } from './public-globals.js';
 import { workspaceName, workspaceSlug, nameFromFile, hostSlugRefusal } from './workspace-name.js';
 import { Store, WeaveError, writeFileDurable, streamToFileDurable } from './store.js';
 import { notSaved } from './errors.js';
+import { FILL_TYPES, EXPLAINED_OPTIONS_MAX, fillRuleValue, resolveFill, fillProblems, fillMessage, describeFill } from './field-hints.js';
 import { parseCron, dueBetween, nextEvery, diffItems, retryAfterMs, pollPrune, POLL_SLOWEST_DEFAULT, POLL_SLOWEST_MAX } from './schedule.js';
 import { DELIVERY_ATTEMPTS, DeliveryError, retryDelayMs, waitingReason, exhaustedReason, DELIVERIES_DESCRIPTION, DELIVERY_STATUSES, deliveryName, requestText, attemptsText, INBOUND_WINDOW_MS, ECHO_WINDOW_MS, ECHO_KEEP, claimKey, matchesEcho, sentValues, utcMinute, HOOK_BODY_MAX, HOOK_LOG_KEEP, hookKeyName, hookRefusal } from './delivery.js';
 import * as Shares from './shares.js';
@@ -1366,6 +1367,12 @@ function fieldDescriptionValue(raw) {
   return raw.trim();
 }
 
+function fieldFillValue(type, raw) {
+  const rule = fillRuleValue(raw, 'field');
+  if (rule && !FILL_TYPES.includes(type)) throw new WeaveError(`A fill rule sits on a ${FILL_TYPES.join(' or ')} field, not a ${type} field`, 'invalid');
+  return rule;
+}
+
 const CREATE_INPUT_KEYS = new Set(['values', 'name', 'doc', 'docs']);
 
 const BULK_OPS = ['set', 'link', 'move', 'rollup'];
@@ -2138,6 +2145,49 @@ export class Weave {
     return this.documentFields(db)[0] ?? null;
   }
 
+  #fillChoices(db) {
+    const out = [];
+    for (const fid of db.fieldOrder) {
+      const f = db.fields[fid];
+      if (!f || f.deletedAt) continue;
+      const states = f.type === 'workflow' ? f.config.states ?? [] : [];
+      const options = f.type === 'select' ? f.config.options ?? [] : [];
+      if (states.length) out.push({ field: f.name, kind: 'states', names: states.map((x) => x.name) });
+      else if (options.length && options.length <= EXPLAINED_OPTIONS_MAX) out.push({ field: f.name, kind: 'options', names: options.map((o) => o.name) });
+    }
+    return out;
+  }
+
+  tableDescriptionCheck(ref, { description = null, describe } = {}) {
+    const db = ref == null ? null : this.getTable(ref);
+    const rule = resolveFill(describe !== undefined ? fillRuleValue(describe, 'table') : db?.describe);
+    if (!rule || db?.system) return { rule: null, problems: [] };
+    const text = description != null ? String(description) : db?.description ?? '';
+    return { rule, problems: fillProblems(rule, text, { choices: db ? this.#fillChoices(db) : [] }), empty: !text.trim() };
+  }
+
+  fillCheck(ref, values = {}, { docs = {}, doc = null, name = null, create = false } = {}) {
+    const db = this.getTable(ref);
+    const ruled = db.fieldOrder.map((id) => db.fields[id]).filter((f) => f && !f.deletedAt && f.config?.fill);
+    if (!ruled.length) return [];
+    const sent = new Map();
+    const put = (key, v) => {
+      const f = this.findField(db, key);
+      if (f?.config?.fill && v !== undefined) sent.set(f.id, v == null ? '' : String(v));
+    };
+    for (const [k, v] of Object.entries(values ?? {})) put(k, v);
+    for (const [k, v] of Object.entries(docs ?? {})) put(k, v);
+    if (doc != null) { const f = this.descriptionField(db) ?? this.documentFields(db)[0]; if (f) put(f.id, doc); }
+    if (name != null && !sent.has(db.nameFieldId)) put(db.nameFieldId, name);
+    const out = [];
+    for (const f of ruled) {
+      if (!sent.has(f.id) && !create) continue;
+      const problems = fillProblems(f.config.fill, sent.get(f.id) ?? '');
+      if (problems.length) out.push({ field: f.name, rule: f.config.fill, problems });
+    }
+    return out;
+  }
+
   #oneSave(fn) {
     const engines = [...new Set([this, this.#reg])];
     for (const w of engines) w.#saveHold++;
@@ -2414,10 +2464,11 @@ export class Weave {
     return s;
   }
 
-  createTable({ space, name, description = '', icon = '' }) {
+  createTable({ space, name, description = '', icon = '', describe = null }) {
     this.#mayChange(this.getSpace(space).id, 'architect');
     const sp = this.getSpace(space);
     if (!name) throw new WeaveError('Table name is required', 'invalid');
+    const rule = fillRuleValue(describe, 'table');
     refuseReserved('table', name);
     const qualified = `${sp.name}/${name}`;
     this.#assertNameFree('Table', name, qualified, { spaceId: sp.id });
@@ -2428,6 +2479,7 @@ export class Weave {
       spaceId: sp.id,
       name,
       description,
+      ...(rule != null ? { describe: rule } : {}),
       icon: iconValue(icon),
       publicIdCounter: 0,
       nameFieldId: nameField.id,
@@ -2500,12 +2552,16 @@ export class Weave {
     this.#mayShape(ref);
     const db = this.getTable(ref);
     if (patch.name != null) refuseReserved('table', patch.name);
-    const shape = (t) => JSON.stringify([t.name, t.description ?? '', t.fieldOrder, t.position]);
+    const shape = (t) => JSON.stringify([t.name, t.description ?? '', t.describe ?? null, t.fieldOrder, t.position]);
     if (patch.position != null) checkPosition(patch.position);
     const was = shape(db);
     if (patch.name != null && db.system && patch.name !== db.name) throw new WeaveError(`Table '${db.name}' is part of the system registry and cannot be renamed`, 'invalid');
     if (patch.name != null) db.name = patch.name;
     if (patch.description != null) db.description = patch.description;
+    if (patch.describe !== undefined) {
+      const rule = fillRuleValue(patch.describe, 'table');
+      if (rule == null) delete db.describe; else db.describe = rule;
+    }
     if (patch.icon != null) db.icon = iconValue(patch.icon);
     if (patch.noun != null) {
       if (typeof patch.noun !== 'string') throw new WeaveError('A noun is a short string (e.g. "invoice")', 'invalid');
@@ -3428,6 +3484,7 @@ export class Weave {
       if (f.default !== undefined) config.default = f.default;
       if (f.width != null) config.width = f.width;
       if (f.type !== 'view' && f.description != null) config.description = f.description;
+      if (f.fill !== undefined) config.fill = f.fill;
       if (f.term != null) config.term = f.term;
       if (as === 'relation' && f.subtable !== undefined) config.subtable = f.subtable;
       return config;
@@ -3435,7 +3492,7 @@ export class Weave {
     const DESCRIPTOR_KEYS = ['options', 'states', 'expression', 'via', 'viaTable', 'where', 'targetField', 'aggregate',
       'default', 'width', 'format', 'unit', 'currency', 'decimals', 'separator', 'accounting', 'display', 'scale', 'style', 'time', 'kind', 'multiple', 'types', 'depth',
       'grain', 'clock', 'zone', 'zoneName', 'pad', 'elapsed', 'term', 'link', 'state', 'description', 'fields', 'max', 'icon', 'preview', 'size', 'fit',
-      'literal', 'on', 'off', 'keystore', 'parts', 'shape', 'color', 'subtable'];
+      'literal', 'on', 'off', 'keystore', 'parts', 'shape', 'color', 'subtable', 'fill'];
     const colorsOf = (full) => JSON.stringify((full ?? []).map((o) => ({ name: o.name, color: o.color ?? '' })));
     const fieldChanged = (fDoc, have) => {
       if (!have) return true;
@@ -3489,7 +3546,7 @@ export class Weave {
         if (db?.system) continue;
         if (!db) {
           act('create-table', qualified, () => this.#withoutFieldLog(() => {
-            db = this.createTable({ space: spDoc.space, name: tDoc.name, description: tDoc.description ?? '', icon: tDoc.icon ?? '' });
+            db = this.createTable({ space: spDoc.space, name: tDoc.name, description: tDoc.description ?? '', icon: tDoc.icon ?? '', describe: tDoc.describe ?? null });
             const described = (tDoc.fields ?? []).find((f) => f.role === 'description')
               ?? (tDoc.fields ?? []).find((f) => f.type === 'document' && f.name === 'Description');
             if (described) {
@@ -3519,6 +3576,7 @@ export class Weave {
         }
         const tPatch = {};
         if (tDoc.description != null && tDoc.description !== (db.description ?? '')) tPatch.description = tDoc.description;
+        if (tDoc.describe !== undefined && JSON.stringify(tDoc.describe) !== JSON.stringify(db.describe ?? null)) tPatch.describe = tDoc.describe;
         if (tDoc.icon != null && tDoc.icon !== (db.icon ?? '')) tPatch.icon = tDoc.icon;
         if (tDoc.noun != null && tDoc.noun !== (this.termOf(db).set ? this.termOf(db).singular : '')) tPatch.noun = tDoc.noun;
         const dv = this.#defaultViewConfig(db);
@@ -3756,26 +3814,26 @@ export class Weave {
     return { space: made, plan, skipped };
   }
 
-  build(spec, { dryRun = false, skipExistingRows = false } = {}) {
+  build(spec, { dryRun = false, skipExistingRows = false, enforceFill = false } = {}) {
     const viewer = viewerOf(this);
-    const proof = this.#buildProof(spec, { skipExistingRows, viewer });
+    const proof = this.#buildProof(spec, { skipExistingRows, viewer, enforceFill });
     const proven = !dryRun && proof != null && this.#buildProven === proof;
     this.#buildProven = null;
     if (!proven) {
       const copy = this.#buildCopy();
-      const tryOut = () => copy.#buildRun(spec, { keepGoing: true, skipExistingRows });
+      const tryOut = () => copy.#buildRun(spec, { keepGoing: true, skipExistingRows, enforceFill });
       const trial = viewer ? withViewers({ of: (w) => (w === copy ? viewer : undefined) }, tryOut) : tryOut();
       if (dryRun || trial.errors.length) {
         if (dryRun && !trial.errors.length) this.#buildProven = proof;
         return { ok: !trial.errors.length, ...(dryRun ? { dryRun: true } : {}), ...trial };
       }
     }
-    const run = this.#oneSave(() => this.#buildRun(spec, { keepGoing: false, skipExistingRows }));
+    const run = this.#oneSave(() => this.#buildRun(spec, { keepGoing: false, skipExistingRows, enforceFill }));
     return { ok: !run.errors.length, ...run };
   }
 
-  #buildProof(spec, { skipExistingRows, viewer }) {
-    try { return JSON.stringify([spec, skipExistingRows, viewer ?? null]); } catch { return null; }
+  #buildProof(spec, { skipExistingRows, viewer, enforceFill }) {
+    try { return JSON.stringify([spec, skipExistingRows, viewer ?? null, !!enforceFill]); } catch { return null; }
   }
 
   #buildCopy() {
@@ -3789,11 +3847,12 @@ export class Weave {
     return copy;
   }
 
-  #buildRun(spec, { keepGoing, skipExistingRows }) {
+  #buildRun(spec, { keepGoing, skipExistingRows, enforceFill = false }) {
     const created = { spaces: 0, tables: 0, fields: 0, relations: 0, rows: 0 };
     const existing = [];
     const ignored = [];
     const errors = [];
+    const hints = [];
     let halted = false;
     const fail = (path, err) => {
       if (halted) return;
@@ -3825,7 +3884,14 @@ export class Weave {
     };
     const computedMade = [];
     let computed = null;
-    const result = () => ({ created, existing, ignored, errors, ...(computed ? { computed } : {}) });
+    const result = () => ({ created, existing, ignored, errors, ...(computed ? { computed } : {}), ...(hints.length ? { hints } : {}) });
+    const filled = (path, subject, problems, strict) => {
+      if (!problems.length) return true;
+      const message = fillMessage(subject, problems);
+      if (strict && enforceFill) { fail(path, new WeaveError(message, 'invalid')); return false; }
+      hints.push(`${path}: ${message}`);
+      return true;
+    };
     if (!isObj(spec)) {
       fail('', new WeaveError('A build spec is an object: {workspace?, spaces: [{name, tables: [{name, fields, records}]}]}', 'invalid'));
       return result();
@@ -3852,16 +3918,18 @@ export class Weave {
       listAt(`${at}.tables`, sp.tables).forEach((t, j) => {
         const tAt = `${at}.tables[${j}]`;
         if (!isObj(t)) return fail(tAt, new WeaveError('A table is an object: {name, icon?, description?, fields?, records?, fieldOrder?, hidden?, sort?, automations?}', 'invalid'));
-        extra(tAt, t, ['name', 'icon', 'description', 'fields', 'records', 'rows', 'fieldOrder', 'hidden', 'sort', 'automations']);
+        extra(tAt, t, ['name', 'icon', 'description', 'describe', 'fields', 'records', 'rows', 'fieldOrder', 'hidden', 'sort', 'automations']);
         const tw = cosmetic(tAt, t, 'icon', iconValue);
         let db = t.name ? this.findTable(`${space.name}/${t.name}`) : null;
+        let made = false;
         if (db) existing.push(`table ${space.name}/${db.name}`);
         else {
-          db = step(tAt, () => this.createTable({ space: space.id, name: t.name, description: t.description ?? '', icon: tw.icon ?? '' }));
+          db = step(tAt, () => this.createTable({ space: space.id, name: t.name, description: t.description ?? '', icon: tw.icon ?? '', describe: t.describe ?? null }));
           if (!db) { if (t.name) failedTables.add(String(t.name).toLowerCase()); return undefined; }
           created.tables += 1;
+          made = true;
         }
-        tables.push({ at: tAt, spec: t.records === undefined ? t : { ...t, rows: t.records }, db, failed: new Set() });
+        tables.push({ at: tAt, spec: t.records === undefined ? t : { ...t, rows: t.records }, db, failed: new Set(), made });
         return undefined;
       });
       return undefined;
@@ -3969,6 +4037,8 @@ export class Weave {
           const f = relationOf(tb, key);
           (f && !resolves(f, v) ? rel : values)[key] = v;
         }
+        const unfilled = this.fillCheck(tb.db.id, values, { create: true });
+        if (!unfilled.every((u) => filled(`${at}.${u.field}`, `${this.qualifiedName(tb.db)}.${u.field}`, u.problems, u.rule.strict))) return undefined;
         const e = step(at, () => this.createEntity(tb.db.id, values));
         if (!e) return undefined;
         created.rows += 1;
@@ -4022,6 +4092,12 @@ export class Weave {
         created.automations = (created.automations ?? 0) + 1;
         return undefined;
       });
+    }
+
+    for (const tb of tables) {
+      if (!tb.made || halted) continue;
+      const { rule, problems, empty } = this.tableDescriptionCheck(tb.db.id);
+      if (!empty || rule?.strict) filled(`${tb.at}.description`, `Table ${this.qualifiedName(tb.db)} description`, problems, rule?.strict);
     }
 
     if (computedMade.length) {
@@ -6658,6 +6734,10 @@ export class Weave {
       const description = fieldDescriptionValue(config.description);
       if (description) field.config.description = description;
     }
+    if (config.fill != null) {
+      const fill = fieldFillValue(type, config.fill);
+      if (fill) field.config.fill = fill;
+    }
 
     db.fields[field.id] = field;
     placeField(db, field.id);
@@ -7024,6 +7104,10 @@ export class Weave {
       if ('description' in patch.config && field.type !== 'view') {
         const description = fieldDescriptionValue(patch.config.description);
         if (description) field.config.description = description; else delete field.config.description;
+      }
+      if ('fill' in patch.config && field.type !== 'view') {
+        const fill = fieldFillValue(field.type, patch.config.fill);
+        if (fill) field.config.fill = fill; else delete field.config.fill;
       }
       if (nextRecipe) {
         healthBefore = this.#formulaHealth(db, field);
@@ -12044,7 +12128,10 @@ export class Weave {
       ? [`${sp.name} (system registry, read one with concept): ${this.listTables(sp.id).map((db) => db.name).join(', ')}`]
       : [`${sp.name} v${counts.get(sp.id) ?? 0}:`, ...this.listTables(sp.id).map((db) => `  ${db.name}: ${this.#ontologyFields(db, label).join('; ') || '-'}`)]);
     const tables = spaces.reduce((n, sp) => n + this.listTables(sp.id).length, 0);
-    const outline = [`weave ontology: ${tables} tables in ${spaces.length} spaces, one line each. ${ONTOLOGY_LEGEND}`, ...spaces.flatMap(block), `etag ${etag}`].join('\n');
+    const described = spaces.flatMap((sp) => (sp.system ? [] : this.listTables(sp.id))).filter((db) => !this.#tableHidden(db));
+    const missing = described.filter((db) => this.tableDescriptionCheck(db.id).problems.length).length;
+    const rules = missing ? [`Descriptions: ${missing} of ${described.length} tables miss their rule (the standard: about 120 words in lines opening Purpose:, Ontology:, Relevance: and States:); concept shows what each misses.`] : [];
+    const outline = [`weave ontology: ${tables} tables in ${spaces.length} spaces, one line each. ${ONTOLOGY_LEGEND}`, ...spaces.flatMap(block), ...rules, `etag ${etag}`].join('\n');
     if (since == null || since === '') return outline;
     if (String(since) === etag) return `unchanged; etag ${etag}`;
     const then = seen.get(String(since));
@@ -12141,7 +12228,11 @@ export class Weave {
     const rows = this.#liveRowCounts().get(db.id) ?? 0;
     const sp = this.state.spaces[db.spaceId];
     const qualified = (t) => (!t ? '?' : this.#tableHidden(t) ? LOCKED_NAME : this.qualifiedName(t));
-    const lines = [`${this.qualifiedName(db)}: ${rows} record${rows === 1 ? '' : 's'}, space ${sp?.name ?? '?'} v${counts.get(db.spaceId) ?? 0}.${db.description ? ` ${db.description}` : ''}`, 'Fields:'];
+    const lines = [`${this.qualifiedName(db)}: ${rows} record${rows === 1 ? '' : 's'}, space ${sp?.name ?? '?'} v${counts.get(db.spaceId) ?? 0}.${db.description ? ` ${db.description}` : ''}`];
+    const { rule, problems } = this.tableDescriptionCheck(db.id);
+    if (rule) lines.push(`Description rule: ${describeFill(rule)}`);
+    if (problems.length) lines.push(`Description misses: ${problems.map((p) => p.text).join('; ')}.`);
+    lines.push('Fields:');
     for (const fid of db.fieldOrder) {
       const f = db.fields[fid];
       if (!f || f.type === 'view') continue;
@@ -12168,7 +12259,7 @@ export class Weave {
         const named = (id) => c.options?.find((o) => o.id === id)?.name ?? id;
         parts.push(`default ${f.type === 'select' || f.type === 'multiselect' ? [].concat(c.default).map(named).join(', ') : JSON.stringify(c.default)}`);
       }
-      lines.push(`- ${f.name}: ${parts.join('; ')}${c.description ? `. ${c.description}` : ''}`);
+      lines.push(`- ${f.name}: ${parts.join('; ')}${c.description ? `. ${c.description}` : ''}${c.fill ? `${c.description && /[.!?]$/.test(c.description) ? ' ' : '. '}Fill rule: ${describeFill(c.fill)}` : ''}`);
     }
     return lines.join('\n');
   }
@@ -12188,6 +12279,7 @@ export class Weave {
         name: db.name,
         url: this.permalink('table', db.id),
         description: db.description ?? '',
+        ...(db.describe !== undefined ? { describe: structuredClone(db.describe) } : {}),
         ...(db.system ? { system: db.system } : {}),
         ...(db.icon ? { icon: db.icon } : {}),
         ...(db.systemFields?.length ? { systemFields: [...db.systemFields] } : {}),
@@ -12207,6 +12299,7 @@ export class Weave {
           const out = { id: f.id, name: f.name, type: f.type };
           if (f.config.width) out.width = f.config.width;
           if (f.type !== 'view' && f.config.description) out.description = f.config.description;
+          if (f.config.fill) out.fill = structuredClone(f.config.fill);
           if (f.id === db.nameFieldId && f.config.term) out.term = { ...f.config.term };
           if (f.type === 'relation' && f.config.targetDbs) {
             const members = f.config.targetDbs.map((tid) => this.state.tables[tid]).filter(Boolean);
