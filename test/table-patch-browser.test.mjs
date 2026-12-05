@@ -149,7 +149,8 @@ if (s) {
       });
       clean(m, 'view switch');
       assert.equal(await page.getAttribute('.table-view-btn', 'aria-label'), 'View: Narrow', 'the view button names the view on screen');
-      assert.equal(await page.locator('#view-pane .view-tab.active .view-name').textContent(), 'Narrow');
+      assert.equal(await page.locator('#view-pane .vp-view-name').textContent(), 'Narrow');
+      assert.equal(await page.locator('#view-pane .vp-views').count(), 0, 'the pick closes the view list (Issue #1931)');
     } finally { await page.close(); }
   });
 

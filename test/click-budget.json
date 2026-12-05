@@ -8,7 +8,7 @@
     "scroll-grid|phone": 0,
     "edit-cell|desktop": 1,
     "open-row|desktop": 2,
-    "switch-view|desktop": 5,
+    "switch-view|desktop": 6,
     "type-doc|desktop": 1,
     "type-doc|phone": 1,
     "trash-undo|desktop": 4,
@@ -22,6 +22,6 @@
     "html-intro-row|phone": 0
   },
   "raised": {
-    "switch-view|desktop": "Feature #340 moved the view list from a popover into the View pane: the journey opens the pane, opens its view picker, picks two views and closes the pane, where the popover took a click to open before each pick"
+    "switch-view|desktop": "Issue #1931: picking a view closes the view list, so the second of the two picks reopens it, one click more than when the list stayed open. Feature #340 had moved the view list from a popover into the View pane: the journey opens the pane, opens its view picker, picks two views and closes the pane"
   }
 }
