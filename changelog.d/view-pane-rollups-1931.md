@@ -1,0 +1,1 @@
+- Turning Σ Rollups on over a table with no total yet shows the record count in the Σ row at once, Subtotals only shows once the view has a group, group headers keep their per-State breakdown with rollups on, and picking a view in the View pane closes the list ([[Issue#1931]]).
