@@ -103,4 +103,23 @@ if (s) {
     assert.deepEqual((await railOf(page)).length, 2);
     await page.close();
   });
+  test('a cache written under another identity draws no chip, and the answer fills the rail (Issue #1850)', async () => {
+    const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('weave-ws-rail', JSON.stringify({ who: 'someone-else', chips: [{ id: 'theirs', name: 'theirs', href: '/', bare: true, cls: 'ws-icon ws-letter hue-2', fallback: 'ws-letter hue-2', title: 'theirs', logo: null, letter: 'T' }] }));
+      } catch {}
+    });
+    const hold = await holdRail(page);
+    await page.goto(`${base}/`, { waitUntil: 'commit' });
+    await page.waitForFunction(() => !!document.querySelector('#ws-list'));
+    assert.match(await page.evaluate(() => document.cookie), /(?:^|; )wv_rail_id=[0-9a-f]{16}(?:;|$)/, 'the shell stamped an identity the boot script can read');
+    assert.equal(await page.locator(CHIP).count(), 0, 'the other identity\'s chip is never drawn');
+    assert.equal(await page.evaluate(() => window.weaveWsRail.painted), null, 'the boot drew nothing');
+    assert.equal((await wordmark(page))[0], '', 'nor named their workspace');
+    await hold.release();
+    await page.waitForFunction(() => document.querySelectorAll('#ws-list .ws-icon').length === 2);
+    assert.ok((await railOf(page)).every((c) => !c.startsWith('theirs ')), 'the answered rail is this identity\'s own');
+    await page.close();
+  });
 }

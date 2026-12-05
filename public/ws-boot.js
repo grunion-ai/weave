@@ -1,18 +1,29 @@
 (function (win) {
   const KEY = 'weave-ws-rail';
+  const WHO = 'wv_rail_id';
   const doc = win.document;
   const segment = (path) => (/^\/w\/([^/]+)/.exec(path) ?? [null, null])[1];
   const rail = {
     key: KEY,
     painted: null,
+    who() {
+      try {
+        const pair = doc.cookie.split('; ').find((c) => c.startsWith(`${WHO}=`));
+        return pair ? pair.slice(WHO.length + 1) || null : null;
+      } catch { return null; }
+    },
     read() {
+      const who = rail.who();
+      if (!who) return null;
       try {
         const held = JSON.parse(win.localStorage.getItem(KEY));
-        return Array.isArray(held?.chips) && held.chips.every((c) => c && typeof c.id === 'string' && typeof c.name === 'string') ? held.chips : null;
+        return held?.who === who && Array.isArray(held.chips) && held.chips.every((c) => c && typeof c.id === 'string' && typeof c.name === 'string') ? held.chips : null;
       } catch { return null; }
     },
     write(chips) {
-      try { win.localStorage.setItem(KEY, JSON.stringify({ chips })); } catch {}
+      const who = rail.who();
+      if (!who) return rail.forget();
+      try { win.localStorage.setItem(KEY, JSON.stringify({ who, chips })); } catch {}
     },
     forget() {
       try { win.localStorage.removeItem(KEY); } catch {}

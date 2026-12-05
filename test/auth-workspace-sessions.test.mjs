@@ -98,8 +98,9 @@ test('routes: each workspace holds its own session; signing out of one leaves th
     const bye = await b.call('POST', '/w/alpha/api/auth/logout');
     assert.equal(bye.status, 200);
     const cleared = bye.headers.getSetCookie();
-    assert.equal(cleared.length, 1, String(cleared));
+    assert.equal(cleared.length, 2, String(cleared));
     assert.match(cleared[0], new RegExp(`^${nameOf(s.alpha.w)}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0$`));
+    assert.equal(cleared[1], 'wv_rail_id=; SameSite=Lax; Path=/; Max-Age=0', 'the rail identity goes with the session (Issue #1850)');
     assert.equal(s.alpha.w.listSessions('kyle').length, 0, 'alpha\'s session is revoked on the server');
     assert.equal(s.beta.w.listSessions('kyle').length, 1);
     assert.equal((await b.call('GET', '/w/alpha/api/schema')).status, 401);
