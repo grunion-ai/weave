@@ -144,6 +144,24 @@ if (s) {
     });
   }
 
+  test('picking a view in the pane closes the view list (Issue #1931)', async () => {
+    write({ filters: {}, deleted: false, sort: [], group: [], layout: 'table', rollups: false, subtotals: 'all', hidden: [] });
+    weave.tableView(`${issue.id}/Picked 1931`, { fields: STANDARD_FIELDS });
+    const page = await open('light', { height: 900 });
+    try {
+      await page.click('#main .table-view-btn');
+      await page.click('#view-pane .vp-view-pick');
+      await page.waitForSelector('#view-pane .vp-views .view-strip');
+      await page.locator('#view-pane .view-strip .view-row').filter({ has: page.locator('.view-name', { hasText: /^Picked 1931$/ }) }).locator('.view-name').click();
+      await page.waitForFunction(() => document.querySelector('#view-pane .vp-view-name')?.textContent === 'Picked 1931');
+      assert.equal(await page.locator('#view-pane .vp-views').count(), 0, 'the list closed on the pick');
+      assert.equal(await page.getAttribute('#view-pane .vp-view-pick', 'aria-expanded'), 'false');
+    } finally {
+      await page.close();
+      weave.tableView(`${issue.id}/Picked 1931`, { delete: true });
+    }
+  });
+
   test('collapsing keeps the header and its subtotal; Collapse all gives a summary table; new group fields expand again', async () => {
     write({ ...EVERYTHING, group: [{ field: 'Area' }, { field: 'Severity' }], filters: {}, deleted: false, hidden: [] });
     const page = await open('light');

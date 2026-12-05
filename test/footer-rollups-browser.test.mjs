@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { launch } from './lib/browser.mjs';
 import { openPane } from './lib/view-pane.mjs';
 
-let sessions, wide, spacesT, quiet, scores;
+let sessions, wide, spacesT, quiet, scores, fresh;
 const s = await launch('grid footer reads space rollups', (weave) => {
   weave.createSpace({ name: 'Agent' });
   sessions = weave.createTable({ space: 'Agent', name: 'Sessions' });
@@ -30,6 +30,9 @@ const s = await launch('grid footer reads space rollups', (weave) => {
   weave.addField(scores, { name: 'Fit', type: 'rating', config: { max: 5 } });
   for (const [n, p, f] of [['x', 3, 4], ['y', 8, 2]]) weave.createEntity('Scores', { name: n, values: { Progress: p, Fit: f } });
   weave.updateTable(scores.id, { hideRollups: false });
+  fresh = weave.createTable({ space: 'Agent', name: 'Fresh' });
+  weave.addField(fresh, { name: 'Kind', type: 'select', config: { options: ['a', 'b'] } });
+  for (const [n, k] of [['f1', 'a'], ['f2', 'a'], ['f3', 'b']]) weave.createEntity('Fresh', { name: n, values: { Kind: k } });
 });
 
 if (s) {
@@ -231,6 +234,7 @@ if (s) {
     await page.waitForSelector('thead tr.wv-foot td.foot-cell.has-stats');
     assert.equal(await footCell(page, 'Cost').locator('.foot-val').innerText(), '3');
     assert.equal(weave.tableView(quiet.id).views[0].rollups, true, 'the opt-in is stored on the view, not the absence');
+    assert.ok(!spaceRollups().includes('Quiet · count'), 'a table with a stored total gains no default count');
     await page.keyboard.press('Escape');
     await page.reload({ waitUntil: 'load' });
     await page.waitForSelector('thead tr.wv-foot td.foot-cell.has-stats', { timeout: 10000 });
@@ -387,5 +391,23 @@ if (s) {
       await page.close();
       weave.tableView(`${sessions.id}/Scheduled 1911`, { delete: true });
     }
+  });
+
+  test('Rollups on over a table with no stored total shows the row count at once, and Subtotals waits for a group (Issue #1931)', async () => {
+    const page = await open(`/table/${fresh.id}`);
+    try {
+      await page.waitForSelector('.wv-grid tbody tr.entity-row');
+      await openPane(page, 'display');
+      await page.locator('#view-pane label[data-rollups]').click();
+      await page.waitForFunction(() => document.querySelector('thead tr.wv-foot td.foot-cell[data-col="Name"] .foot-val')?.textContent === '3');
+      assert.ok(spaceRollups().includes('Fresh · count'), `the switch stored a count of records: ${spaceRollups()}`);
+      await page.waitForSelector('#view-pane .vp-agg[data-col="Name"] .foot-row[data-agg="count"] input:checked');
+      assert.equal(await page.locator('#view-pane .vp-subtotals').count(), 0, 'no group, no Subtotals');
+      weave.tableView(`${fresh.id}/${weave.tableView(fresh.id).views[0].name}`, { group: [{ field: 'Kind' }] });
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForSelector('#main tr.group-head');
+      await openPane(page, 'display');
+      await page.waitForSelector('#view-pane .vp-subtotals');
+    } finally { await page.close(); }
   });
 }

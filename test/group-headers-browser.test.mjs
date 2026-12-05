@@ -61,7 +61,7 @@ if (s) {
     } finally { await page.close(); }
   });
 
-  test('rollups off: each header shows its count and the first ungrouped select breakdown; rollups on: the count only', async () => {
+  test('each header shows its count and the first ungrouped select breakdown, with rollups off and on (Issue #1931)', async () => {
     const v = view('Standard', { group: ['Severity', 'Area'], rollups: false, layout: null, collapsed: null });
     const page = await open(v, { height: 6000 });
     try {
@@ -73,7 +73,7 @@ if (s) {
       await page.reload({ waitUntil: 'networkidle' });
       await page.waitForSelector('#main tr.group-sum.grand');
       const on = await heads(page);
-      assert.ok(on.every((h) => h.summary === null), 'rollups on: the subtotal rows carry the numbers');
+      for (const h of on) assert.equal(h.summary ?? '', statusOf(h.key), `${h.key}: rollups on keeps the Status breakdown`);
       assert.ok(on.every((h) => /\d+ issues?/.test(h.text)));
     } finally { await page.close(); }
   });

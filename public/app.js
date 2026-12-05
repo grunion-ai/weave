@@ -4692,7 +4692,10 @@ function viewStrip(db) {
     const active = cur && !cur.blank && v.id === cur.id;
     const grip = el('button', { class: 'view-grip', type: 'button', 'aria-label': `Reorder ${v.name}`, title: 'Drag to reorder; Alt+↑ / Alt+↓ to move' }, lucideEl('grip-vertical'));
     const name = el('a', { class: 'view-name', href: viewHref(db, v), draggable: 'false', ...(active ? { 'aria-current': 'true' } : {}) }, v.name);
-    name.addEventListener('click', (e) => { if (active) e.preventDefault(); });
+    name.addEventListener('click', (e) => {
+      if (active) e.preventDefault();
+      else if (strip.closest('#view-pane')) viewPane.views = false;
+    });
     const act = (cls, icon, label, run, { disabled = false, title = label } = {}) => el('button', {
       class: `view-act ${cls}`, type: 'button', 'aria-label': `${label} ${v.name}`, title,
       disabled: disabled ? '' : undefined, onclick: run,
@@ -5704,10 +5707,13 @@ function displayBlock(db, save) {
     out.push(el('hr'), el('p', { class: 'vp-hint' }, 'Σ Rollups show in the Table layout.'));
     return out;
   }
-  out.push(el('hr'), paneSwitch({ label: 'Σ Rollups', hint: 'Totals for every group and the whole table', on: rollups, data: { rollups: '' }, onChange: (on) => save({ rollups: on }) }));
+  out.push(el('hr'), paneSwitch({ label: 'Σ Rollups', hint: 'Totals for every group and the whole table', on: rollups, data: { rollups: '' },
+    onChange: async (on) => { if (on && !db.view?.blank) await footDefaultCount(db); save({ rollups: on }); } }));
   if (!rollups) return out;
-  out.push(el('div', { class: 'vp-line vp-subtotals' }, el('span', { class: 'view-layout-label' }, 'Subtotals'),
-    keyedSeg(segCtl(VP.SUBTOTALS.map((id) => ({ id, label: VP.SUBTOTAL_LABELS[id] })), v.subtotals ?? 'all', (next) => save({ subtotals: next })), 'subtotals')));
+  if (v.group?.length) {
+    out.push(el('div', { class: 'vp-line vp-subtotals' }, el('span', { class: 'view-layout-label' }, 'Subtotals'),
+      keyedSeg(segCtl(VP.SUBTOTALS.map((id) => ({ id, label: VP.SUBTOTAL_LABELS[id] })), v.subtotals ?? 'all', (next) => save({ subtotals: next })), 'subtotals')));
+  }
   const totaled = (c) => footAggregatesFor(db, colField(db, c)).length;
   const cols = visibleCols(db).filter(totaled);
   const hidden = db.fields.map((f) => f.name).filter((c) => !cols.includes(c) && totaled(c));
@@ -5746,6 +5752,18 @@ async function footStatLists(db, cols, hidden = []) {
     return box;
   };
   return [...cols.map(list), ...(stored.length ? [el('div', { class: 'eye-head vp-agg-hidden' }, 'Hidden'), ...stored.map(list)] : [])];
+}
+function footDefaultCount(db) {
+  const spacesT = registryTable('spaces');
+  if (!spacesT) return eyeWrites;
+  eyeWrites = eyeWrites.then(async () => {
+    try {
+      const { rollups = [] } = await api('GET', `/tables/${db.id}/stats`);
+      if (rollups.some((r) => !r.where)) return;
+      await footRollupWrite(db, nameFieldOf(db)?.name ?? 'Name', 'count', true, null, spacesT);
+    } catch (err) { toast(err.message, true); }
+  });
+  return eyeWrites;
 }
 async function footRollupWrite(db, col, agg, on, cur, spacesT) {
   if (on && !cur) {
@@ -7034,7 +7052,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
           el('span', { class: 'group-head-field' }, level.f.name),
           listHeadingEl({ levels: grouping.levels }, n.level, n),
           el('span', { class: 'group-count' }, VP.nodeCount(n.rows, db.term)),
-          grouping.rollups ? null : groupSummaryEl(db, grouping.levels, n))));
+          groupSummaryEl(db, grouping.levels, n))));
   };
   const buildSumRow = (s) => {
     const grand = s.kind === 'grand';
