@@ -146,6 +146,8 @@ const LIMITS = { options: 10, failed: 5, slugs: 60, paint: 6, paintAll: 600, upl
 const START_TTL_MS = 30 * 60 * 1000;
 const RECENT_CAP = 50;
 const RECENT_NAME = /^[a-z0-9_.-]+$/;
+const RAIL_ID = 'wv_rail_id';
+const railIdentity = async (logins) => (await digest(JSON.stringify(['weave-rail', ...logins.map((l) => [l.issuer, l.subject]).sort()]))).slice(0, 16);
 const holdsLink = (w, kind, id) => {
   w.maybeRefresh();
   if (kind === 't') return !!w.findTable(id);
@@ -510,6 +512,13 @@ async function buildStartHelpers(c, fromRequest) {
     }
     return hit;
   };
+  const railLogins = async () => (oidc ? [...(ownSession(weave)?.identities ?? []), ...((await heldStart())?.logins ?? [])] : []);
+  const stampRail = async (hit) => {
+    const id = hit ? await railIdentity(await railLogins()) : null;
+    if (id && cookies[RAIL_ID] !== id) jar.push(`${RAIL_ID}=${id}; SameSite=Lax; Path=/; Max-Age=${Weave.SESSION_TTL_MS / 1000}${secureFlag(rx)}`);
+    return hit;
+  };
+  const clearRailId = () => `${RAIL_ID}=; SameSite=Lax; Path=/; Max-Age=0${secureFlag(rx)}`;
   const startCookies = ({ token, logins }) => [`wv_start=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${START_TTL_MS / 1000}${secureFlag(rx)}`, railCookie(findWorkspaces(logins).names)];
   const withCookies = (res, more) => ({ ...res, headers: { ...res.headers, 'Set-Cookie': [res.headers['Set-Cookie'] ?? []].flat().concat(more) } });
   if (path === '/' && baseDomain && oidc && !hostOrigin && !wsPrefix && ['GET', 'HEAD'].includes(rx.method)) {
@@ -546,7 +555,7 @@ async function buildStartHelpers(c, fromRequest) {
   let upload = null;
   const uploadToken = /^Bearer (wvu_[A-Za-z0-9_-]+)$/i.exec(authz ?? '')?.[1];
   return { next: {
-    startReturn, findWorkspaces, creationAdmission, heldStart, holdLogin, railCookie, clearRail, recent, stampRecent, startCookies, withCookies,
+    startReturn, findWorkspaces, creationAdmission, heldStart, holdLogin, railLogins, railCookie, clearRail, clearRailId, recent, stampRecent, stampRail, startCookies, withCookies,
     ownSession, docsToken, sessionOn, authz, uploadToken, oauth, upload,
   } };
 }
@@ -763,7 +772,7 @@ async function buildAccessHelpers(c, fromRequest) {
 }
 async function entityExportRoutes(c, fromRequest) {
   const { out, resolveMention, rx, serveStatic, share } = c;
-  const { linkPreview, path, shellMarker, stampRecent, weave, wsPrefix } = fromRequest;
+  const { linkPreview, path, shellMarker, stampRail, stampRecent, weave, wsPrefix } = fromRequest;
   const origin = SAME_ORIGIN;
   let m;
   if ((m = path.match(/^\/e\/([^/]+)\/doc(?:\/([^/]+?))?\.(md|mmd|html|pdf)$/))) {
@@ -825,7 +834,7 @@ async function entityExportRoutes(c, fromRequest) {
     const to = `${wsPrefix}/#/table/${m[1]}/new${q ? `?${q}` : ''}`;
     if (!serveStatic) return { status: 302, headers: { Location: to, 'Cache-Control': 'no-store' }, body: '' };
     const hit = serveStatic('/', rx, { head: `${preview.head}${shellMarker()}\n<meta name="weave-route" content="${metaAttr(to)}">\n<script src="/permalink.js"></script>` });
-    if (hit) return stampRecent({ ...hit, headers: { ...hit.headers, 'Cache-Control': 'no-store' } });
+    if (hit) return stampRail(stampRecent({ ...hit, headers: { ...hit.headers, 'Cache-Control': 'no-store' } }));
   }
   if ((m = path.match(/^\/(e|s|t)\/([^/]+)$/)) && !['GET', 'HEAD'].includes(rx.method)) {
     throw new WeaveError(`A permalink answers GET, not ${rx.method}`, 'not-found');
@@ -836,7 +845,7 @@ async function entityExportRoutes(c, fromRequest) {
     if (preview?.route && !serveStatic) return { status: 302, headers: { Location: preview.route }, body: '' };
     const jump = preview?.route ? `\n<meta name="weave-route" content="${metaAttr(preview.route)}">\n<script src="/permalink.js"></script>` : '';
     const hit = preview && serveStatic ? serveStatic('/', rx, { head: preview.head + shellMarker() + jump }) : null;
-    if (hit) return m?.[1] === 's' ? hit : stampRecent(hit);
+    if (hit) return m?.[1] === 's' ? hit : stampRail(stampRecent(hit));
   }
   return NEXT;
 }
@@ -1043,7 +1052,7 @@ async function authRoutes(c, fromRequest) {
     sessionCookie, sessionOn, starts, takeChallenge,
   } = c;
   const {
-    clearRail, cookies, findWorkspaces, heldStart, holdLogin, hostOrigin, hostSlug, ownSession, path, role, startCookies, startRoot, weave, withCookies,
+    clearRail, clearRailId, cookies, findWorkspaces, heldStart, holdLogin, hostOrigin, hostSlug, ownSession, path, role, startCookies, startRoot, weave, withCookies,
     wsPrefix,
   } = fromRequest;
   let m;
@@ -1214,7 +1223,7 @@ async function authRoutes(c, fromRequest) {
       const held = everywhere ? await heldStart() : null;
       if (held) starts.delete(held.key);
       const startEnds = everywhere ? [clearCookie('wv_start', rx), clearRail()] : [];
-      return out(200, { ok: true }, { 'Set-Cookie': [...[...names].map((n) => clearCookie(n, rx)), ...marks, ...startEnds], 'Cache-Control': 'no-store' });
+      return out(200, { ok: true }, { 'Set-Cookie': [...[...names].map((n) => clearCookie(n, rx)), ...marks, ...startEnds, clearRailId()], 'Cache-Control': 'no-store' });
     }
     if (route === 'GET /api/auth/me') {
       const account = who();
@@ -1637,7 +1646,7 @@ async function registeredAndSpaceRoutes(c, fromRequest) {
     actorForRequest, apexOrigin, baseDomain, body, byteRange, canOpen, cap, guarded, hostSuffix, hub, mailInvite, oidc, originFor, out, registered,
     remirror, roleOn, rx, scheme, share, useTemplateInto,
   } = c;
-  const { findWorkspaces, heldStart, member, ownSession, path, recent, role, startRoot, updateWorkspace, viewerZone, weave, wsPrefix } = fromRequest;
+  const { findWorkspaces, member, path, railLogins, recent, role, startRoot, updateWorkspace, viewerZone, weave, wsPrefix } = fromRequest;
   let m;
   if (registered?.cmd.http.serve) {
     const serveFile = (id) => {
@@ -1685,7 +1694,7 @@ async function registeredAndSpaceRoutes(c, fromRequest) {
     return registered.cmd.http.serve(registered.params, { serveFile, serveLogo });
   }
   if (registered) {
-    const logins = oidc ? [...(ownSession(weave)?.identities ?? []), ...((await heldStart())?.logins ?? [])] : [];
+    const logins = await railLogins();
     const registryCtx = {
       viewerZone, workspace: member.state.meta.id, cap, share, useTemplate: useTemplateInto, updateWorkspace, issuer: oidc?.issuer, remirror: () => remirror(weave), mailInvite, start: oidc ? `${startRoot}/start` : undefined,
       workspaces: {
@@ -1962,7 +1971,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
     }, { cookies, hostOrigin, path, weave, wsPrefix });
     if ('hit' in step3) return step3.hit;
     const {
-      startReturn, findWorkspaces, creationAdmission, heldStart, holdLogin, railCookie, clearRail, recent, stampRecent, startCookies, withCookies,
+      startReturn, findWorkspaces, creationAdmission, heldStart, holdLogin, railLogins, railCookie, clearRail, clearRailId, recent, stampRecent, stampRail, startCookies, withCookies,
       ownSession, docsToken, sessionOn, authz, uploadToken,
     } = step3.next;
     let { oauth, upload } = step3.next;
@@ -2070,7 +2079,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
     try {
       let m;
       {
-        const hit = await entityExportRoutes({ out, resolveMention, rx, serveStatic, share }, { linkPreview, path, shellMarker, stampRecent, weave, wsPrefix });
+        const hit = await entityExportRoutes({ out, resolveMention, rx, serveStatic, share }, { linkPreview, path, shellMarker, stampRail, stampRecent, weave, wsPrefix });
         if (hit !== NEXT) return hit;
       }
 
@@ -2155,7 +2164,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
           noteFailure, notFound, oidc, openSignup, originFor, out, outName, posthog, putChallenge, remirror, route, rx, scheme, secureFlag, session,
           sessionCookie, sessionOn, starts, takeChallenge,
         }, {
-          clearRail, cookies, findWorkspaces, heldStart, holdLogin, hostOrigin, hostSlug, ownSession, path, role, startCookies, startRoot, weave, withCookies,
+          clearRail, clearRailId, cookies, findWorkspaces, heldStart, holdLogin, hostOrigin, hostSlug, ownSession, path, role, startCookies, startRoot, weave, withCookies,
           wsPrefix,
         });
           if (hit !== NEXT) return hit;
@@ -2280,7 +2289,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
           const hit = await registeredAndSpaceRoutes({
           actorForRequest, apexOrigin, baseDomain, body, byteRange, canOpen, cap, guarded, hostSuffix, hub, mailInvite, oidc, originFor, out, registered,
           remirror, roleOn, rx, scheme, share, useTemplateInto,
-        }, { findWorkspaces, heldStart, member, ownSession, path, recent, role, startRoot, updateWorkspace, viewerZone, weave, wsPrefix });
+        }, { findWorkspaces, member, path, railLogins, recent, role, startRoot, updateWorkspace, viewerZone, weave, wsPrefix });
           if (hit !== NEXT) return hit;
         }
 
@@ -2291,7 +2300,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
 
       if (serveStatic) {
         const hit = serveStatic(path, rx);
-        if (hit) return path === '/' ? stampRecent(hit) : hit;
+        if (hit) return path === '/' ? await stampRail(stampRecent(hit)) : hit;
       }
       return notFound({ error: 'Not found', code: 'not-found' });
     } catch (err) {
