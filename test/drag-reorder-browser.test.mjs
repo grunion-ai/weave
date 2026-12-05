@@ -56,6 +56,31 @@ if (s) {
     } finally { await p.close(); }
   });
 
+  test('a drop on the centre of a row takes that row\'s slot, travelling up or down (Issue #1945)', async () => {
+    const fields = all.find((x) => x.name === 'Fields popover');
+    fields.reset();
+    const p = await page();
+    try {
+      await fields.open(p);
+      const hand = pointer(p);
+      await hand.press(await centre(fields.handle(p, 'Amount')));
+      await hand.nudge();
+      await hand.to(await centre(fields.target(p, 'Stage')), 4);
+      await hand.release();
+      await p.waitForFunction(() => !document.querySelector('.wv-reorder-lift, .wv-reorder-slot'));
+      await quiet(p);
+      assert.deepEqual(await fields.keys(p), ['Name', 'Owner', 'Amount', 'Stage'], 'one row pitch up moves the field up one slot');
+      await hand.press(await centre(fields.handle(p, 'Name')));
+      await hand.nudge();
+      await hand.to(await centre(fields.target(p, 'Owner')), 4);
+      await hand.release();
+      await p.waitForFunction(() => !document.querySelector('.wv-reorder-lift, .wv-reorder-slot'));
+      assert.deepEqual(await fields.keys(p), ['Owner', 'Name', 'Amount', 'Stage'], 'one row pitch down moves the field down one slot');
+      await p.waitForLoadState('networkidle');
+      assert.deepEqual(fields.saved(), ['Owner', 'Name', 'Amount', 'Stage'], 'and both moves are saved');
+    } finally { await p.close(); }
+  });
+
   test('prefers-reduced-motion keeps the placeholder and drops the scale and slide (Feature #282)', async () => {
     const fields = all.find((x) => x.name === 'Fields popover');
     fields.reset();
