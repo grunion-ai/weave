@@ -4,7 +4,7 @@ import { sharedGlobal } from './public-globals.js';
 import { WeaveError } from './store.js';
 import { nonNegativeInteger, errorBody } from './errors.js';
 import { Weave, ONTOLOGY, inviteUrl, SYSTEM_SORT_KEYS } from './engine.js';
-import { guided } from './field-hints.js';
+import { guided, fillMessage } from './field-hints.js';
 import { leaveWorkspace } from './forms.js';
 import { vocabularyView, FIELD_TYPE_VOCABULARY } from './vocabulary.js';
 
@@ -75,6 +75,23 @@ function spaceUpdate(w, a) {
   const patch = defined(rest);
   const sp = Object.keys(patch).length ? w.updateSpace(space, patch) : w.getSpace(space);
   return { ...sp, members: w.spaceMembers(sp.id) };
+}
+
+function fillGate(ctx, misses) {
+  const failed = misses.filter((m) => m.problems.length);
+  const refused = failed.filter((m) => m.rule?.strict && ctx?.door === 'mcp');
+  if (refused.length) throw new WeaveError(refused.map((m) => fillMessage(m.subject, m.problems)).join(' '), 'invalid');
+  return failed.map((m) => fillMessage(m.subject, m.problems));
+}
+const hinted = (result, hints) => (hints.length ? { ...result, hints: [...(result.hints ?? []), ...hints] } : result);
+const tableMiss = (name, { rule, problems, empty }) => ({ subject: `Table ${name} description`, rule, problems: empty && !rule?.strict ? [] : problems });
+function recordMisses(w, db, values, opts) {
+  const table = w.getTable(db);
+  return w.fillCheck(table.id, values, opts).map((u) => ({ subject: `${w.qualifiedName(table)}.${u.field}`, rule: u.rule, problems: u.problems }));
+}
+function docMisses(w, entity, ref, markdown) {
+  const f = markdown == null ? null : docFieldOf(w, entity, ref);
+  return f?.config?.fill ? recordMisses(w, w.getEntity(entity).dbId, {}, { docs: { [f.id]: markdown } }) : [];
 }
 
 function fieldUpdate(w, a) {
@@ -258,7 +275,7 @@ function checkAgentDocs(w, ctx, entity, values) {
 }
 const SET_DOC_TOOL = {
   name: 'weave_set_doc',
-  description: 'Write an entity document. mode "replace" (default) or "append". field picks a document field; omit for the default. A replace lands only on the text you last read with weave_get_doc or weave_get_entity, or on an empty document: otherwise nothing is written and the refusal names the current base. append needs no read.',
+  description: 'Write an entity document. mode "replace" (default) or "append". field picks a document field; omit for the default. A field with a fill rule (weave_schema fill) checks the whole text: a replace that misses it answers hints[] or, under a strict rule, is refused; an append only hints. A replace lands only on the text you last read with weave_get_doc or weave_get_entity, or on an empty document: otherwise nothing is written and the refusal names the current base. append needs no read.',
   inputSchema: { type: 'object', properties: { entity: { type: 'string' }, markdown: { type: 'string' }, mode: { type: 'string', enum: ['replace', 'append'] }, field: { type: 'string' }, base: { type: 'string', description: 'Replace only while the document still has this base, the one a write or a refusal answered' } }, required: ['entity', 'markdown'] },
 };
 const RECORDS = Symbol('records');
@@ -591,20 +608,26 @@ export const COMMANDS = [
   },
   {
     name: 'table.create',
-    engine: ['createTable'],
+    engine: ['createTable', 'tableDescriptionCheck'],
     writes: 'schema', minRole: 'architect', annotations: ADD, bound: true,
     tool: {
       name: 'weave_create_table',
       description: 'Create a table in a space (a Name text field and a Description document are added automatically). icon is `lucide:<name>` from weave_vocabulary.',
       inputSchema: {
         type: 'object',
-        properties: { space: { type: 'string' }, name: { type: 'string' }, description: { type: 'string' }, icon: { type: 'string' } },
+        properties: {
+          space: { type: 'string' }, name: { type: 'string' }, description: { type: 'string' }, icon: { type: 'string' },
+          describe: {},
+        },
         required: ['space', 'name'],
       },
     },
-    cli: { command: 'table', sub: 'create', positional: ['space', 'name'], flags: ['description', 'icon'] },
+    cli: { command: 'table', sub: 'create', positional: ['space', 'name'], flags: ['description', 'icon'], helpFlags: ['describe'], args: (a, flags, { json }) => ({ ...a, describe: json('describe') ?? undefined }) },
     http: { method: 'POST', path: '/api/tables', status: 201 },
-    run: (w, a) => guided(w, 'table', w.createTable({ space: a.space, name: a.name, description: a.description ?? '', icon: a.icon ?? '' })),
+    run: (w, a, ctx) => {
+      const hints = fillGate(ctx, [tableMiss(`${w.getSpace(a.space).name}/${a.name}`, w.tableDescriptionCheck(null, { description: a.description ?? '', describe: a.describe ?? null }))]);
+      return hinted(guided(w, 'table', w.createTable({ space: a.space, name: a.name, description: a.description ?? '', icon: a.icon ?? '', describe: a.describe ?? null })), hints);
+    },
   },
   {
     name: 'table.list',
@@ -617,15 +640,16 @@ export const COMMANDS = [
   },
   {
     name: 'table.update',
-    engine: ['updateTable'],
+    engine: ['updateTable', 'tableDescriptionCheck'],
     writes: 'schema', minRole: 'architect', annotations: EDIT,
     tool: {
       name: 'weave_update_table',
-      description: 'Change a table: name, description, icon (`lucide:<name>` from weave_vocabulary or a mark character; anything else is refused), noun (what one record is called — stored as the Name field\'s `term`; "invoice" makes the create action read "New invoice" and the puck count "3 invoices"), systemFields (Created At, Modified At, Created By, Modified By), fieldOrder (the schema order — every field exactly once; the grid\'s columns are per view, see weave_table_view), hideRollups (the Σ row of space rollups pinned under the field headers: off unless a table asks for it, so pass `false` to show it and `true` to put it away again), position (its place inside its space, 0 first; weave_move_table changes the space).',
+      description: 'Change a table: name, description (held to the table\'s description rule, which weave_ontology {concept} shows; the standard asks about 120 words in lines that open "Purpose:", "Ontology:" (its space, the tables it links to and what each link means), "Relevance:" (who relies on it and what it drives) and, once the table has a workflow or a select of 8 options or fewer, "States:" naming each one; a miss lands and answers hints[], a strict rule refuses it over MCP), describe (the rule: {words: 120 or [min, max], parts: ["Goal", {name, ask, when: "choices"}], choices, strict}; false for none, null for the standard; weave_create_table and weave_build take it too, and a text or document field takes config.fill {words, parts, strict} for its values), icon (`lucide:<name>` from weave_vocabulary or a mark character; anything else is refused), noun (what one record is called — stored as the Name field\'s `term`; "invoice" makes the create action read "New invoice" and the puck count "3 invoices"), systemFields (Created At, Modified At, Created By, Modified By), fieldOrder (the schema order — every field exactly once; the grid\'s columns are per view, see weave_table_view), hideRollups (the Σ row of space rollups pinned under the field headers: off unless a table asks for it, so pass `false` to show it and `true` to put it away again), position (its place inside its space, 0 first; weave_move_table changes the space).',
       inputSchema: {
         type: 'object',
         properties: {
           db: { type: 'string' }, name: { type: 'string' }, description: { type: 'string' },
+          describe: { description: 'The description rule {words, parts, choices, strict}; false for none, null for the standard' },
           icon: { type: 'string' }, noun: { type: 'string' },
           systemFields: { type: 'array', items: { type: 'string' } },
           fieldOrder: { type: 'array', items: { type: 'string' } },
@@ -638,7 +662,12 @@ export const COMMANDS = [
     },
     cli: { command: 'table', sub: 'update', positional: ['db'], flags: ['name', 'description', 'icon', 'noun', 'position'], args: (a, flags) => ({ ...a, ...(a.position != null ? { position: Number(a.position) } : {}), hiddenFields: list(flags.hidden), systemFields: list(flags.system), fieldOrder: list(flags.order), ...(flags['rollup-row'] != null ? { hideRollups: !['on', 'true', 'yes', '1', true].includes(flags['rollup-row']) } : {}) }) },
     http: { method: 'PATCH', path: '/api/tables/:db' },
-    run: (w, a) => { const { db, ...patch } = a; return w.updateTable(db, defined(patch)); },
+    run: (w, a, ctx) => {
+      const { db, ...patch } = a;
+      const asks = patch.description !== undefined || patch.describe !== undefined;
+      const hints = asks ? fillGate(ctx, [tableMiss(w.qualifiedName(w.getTable(db)), w.tableDescriptionCheck(db, { description: patch.description ?? null, describe: patch.describe }))]) : [];
+      return hinted(w.updateTable(db, defined(patch)), hints);
+    },
   },
   {
     name: 'table.view',
@@ -1100,7 +1129,7 @@ export const COMMANDS = [
   },
   {
     name: 'entity.create',
-    engine: ['createEntity'],
+    engine: ['createEntity', 'fillCheck'],
     writes: 'entity', minRole: 'editor', annotations: ADD,
     tool: {
       name: 'weave_create_entity',
@@ -1123,9 +1152,11 @@ export const COMMANDS = [
       const { dedupe, ...input } = a.input ?? { name: a.name, values: a.values, doc: a.doc, docs: a.docs };
       if (dedupe != null && typeof dedupe !== 'boolean') throw new WeaveError('dedupe takes true or false', 'invalid');
       if (dedupe) refuseDuplicate(w, a.db, input, ctx);
+      const { values, name, doc, docs, ...flat } = input;
+      const hints = fillGate(ctx, recordMisses(w, a.db, { ...flat, ...(values ?? {}) }, { docs, doc, name, create: true }));
       const made = w.createEntity(a.db, input, zoned(ctx));
       if (ctx?.door === 'mcp') noteAgentRead(w, ctx, made.id, w.documentFields(w.state.tables[made.dbId]));
-      return withSecret(w, made.id, ctx);
+      return hinted(withSecret(w, made.id, ctx), hints);
     },
   },
   {
@@ -1147,7 +1178,7 @@ export const COMMANDS = [
   },
   {
     name: 'entity.update',
-    engine: ['updateEntity', 'touching', 'affectedBy'],
+    engine: ['updateEntity', 'touching', 'affectedBy', 'fillCheck'],
     writes: 'entity', minRole: 'editor', annotations: EDIT,
     tool: {
       name: 'weave_update_entity',
@@ -1164,8 +1195,9 @@ export const COMMANDS = [
     run: (w, a, ctx) => {
       const expectedRevision = ctx?.expectedRevision ?? null;
       if (ctx?.door === 'mcp') checkAgentDocs(w, ctx, a.entity, a.values);
+      const hints = fillGate(ctx, recordMisses(w, w.getEntity(a.entity).dbId, a.values ?? {}, {}));
       const { touched } = w.touching(() => w.updateEntity(a.entity, a.values, { expectedRevision, ...zoned(ctx) }));
-      return { ...heldInTrash(w.readEntity(a.entity, zoned(ctx))), affected: w.affectedBy(a.entity, touched) };
+      return hinted({ ...heldInTrash(w.readEntity(a.entity, zoned(ctx))), affected: w.affectedBy(a.entity, touched) }, hints);
     },
   },
   {
@@ -1339,17 +1371,18 @@ export const COMMANDS = [
     cli: { command: 'doc', sub: 'set', positional: ['entity'], helpFlags: ['content', 'file', 'field'], args: docWriteArgs('set'), result: docWritten },
     http: {
       method: 'PUT', path: '/api/entities/:entity/doc', query: ['field'], args: docWriteBody,
-      result: (r, a, ctx, w) => ({ ok: true, base: w.docBase(a.entity, a.field ?? null) }),
+      result: (r, a, ctx, w) => ({ ok: true, base: w.docBase(a.entity, a.field ?? null), ...(r.hints ? { hints: r.hints } : {}) }),
       fail: (err, w, a, ctx) => (err?.code === 'stale' ? [412, { ...errorBody(err), entity: w.readEntity(a.entity, zoned(ctx)), base: w.docBase(a.entity, a.field ?? null) }] : null),
     },
     run: (w, a, ctx) => {
       const f = ctx?.door === 'mcp' && a.markdown != null ? docFieldOf(w, a.entity, a.field ?? null) : null;
+      const hints = fillGate(ctx, docMisses(w, a.entity, a.field ?? null, a.markdown));
       try {
         w.setDoc(a.entity, a.markdown, a.field ?? null, { base: a.base ?? (f ? agentBase(w, ctx, a.entity, f, a.markdown) : null) });
       } catch (err) {
         throw f && err?.code === 'stale' ? agentStale(w, a.entity, f, a.base != null || agentRead(w, ctx, a.entity, f) != null) : err;
       }
-      return { ok: true, length: w.getDoc(a.entity, a.field ?? null).length, ...(f ? { base: w.docBase(a.entity, f.id) } : {}) };
+      return hinted({ ok: true, length: w.getDoc(a.entity, a.field ?? null).length, ...(f ? { base: w.docBase(a.entity, f.id) } : {}) }, hints);
     },
   },
   {
@@ -1361,7 +1394,11 @@ export const COMMANDS = [
     actionArg: 'mode',
     cli: { command: 'doc', sub: 'append', positional: ['entity'], helpFlags: ['content', 'file', 'field'], args: docWriteArgs('append'), result: docWritten },
     http: { method: 'POST', path: '/api/entities/:entity/doc', query: ['field'], args: docWriteBody, result: docWritten },
-    run: (w, a) => { w.appendDoc(a.entity, a.markdown, a.field ?? null); return { ok: true, length: w.getDoc(a.entity, a.field ?? null).length }; },
+    run: (w, a) => {
+      w.appendDoc(a.entity, a.markdown, a.field ?? null);
+      const text = w.getDoc(a.entity, a.field ?? null);
+      return hinted({ ok: true, length: text.length }, fillGate(null, docMisses(w, a.entity, a.field ?? null, text)));
+    },
   },
   {
     name: 'doc.revisions',
@@ -1881,9 +1918,9 @@ export const COMMANDS = [
     },
     http: { method: 'POST', path: '/api/build', status: (built) => (built.ok ? 200 : 400) },
     toolArgs: bareSpec,
-    run: (w, a) => {
+    run: (w, a, ctx) => {
       const { spec, dryRun, skipExistingRows, ...bare } = a;
-      return w.build(spec ?? bare, { dryRun: Boolean(dryRun), skipExistingRows: Boolean(skipExistingRows) });
+      return w.build(spec ?? bare, { dryRun: Boolean(dryRun), skipExistingRows: Boolean(skipExistingRows), enforceFill: ctx?.door === 'mcp' });
     },
     toolResult: (built) => JSON.stringify(built),
   },

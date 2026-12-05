@@ -6,6 +6,8 @@ Free-form single-line string. Every table is born with one: `Name`, the entity's
 
 `default` — the value a new record starts with. `{ "name": "Title", "type": "text", "config": { "default": "Untitled" } }`
 
+`fill` — a rule for how the value is written, checked on every agent write: `words` (a target such as `40`, read as 75 to 125 percent of it, or a `[min, max]` range), `parts` (labels such as `["Why", "Next step"]`, each opening a line as `Why: ...`) and `strict`. A write that misses the rule lands and answers `hints`; with `strict: true` an agent's write over MCP is refused and names what is missing. `null` clears it, and a retype to another type drops it. `{ "name": "Why", "type": "text", "config": { "fill": { "words": [5, 30], "strict": true } } }`
+
 `literal` — `true` paints the characters as typed. A text cell normally dresses inline markdown (`**bold**` reads bold, `\`code\`` reads as code); a column that HOLDS syntax — a regex, a glob, a format string, the Showcase's Syntax column — opts out with `{ "literal": true }`, from the field dialog's **Literal** box or `--config '{"literal":true}'`.
 
 ## Usage
