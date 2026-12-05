@@ -1,0 +1,1 @@
+- Dropping a dragged field, column, card or row on the exact centre of another one now takes that item's slot whichever way you dragged, so a drag up by one row moves the item up one place instead of leaving it where it was ([[Issue#1945]]).

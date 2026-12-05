@@ -36,6 +36,17 @@ test('nearest picks the item under or closest to the pointer, in two dimensions 
   assert.equal(R.before(rects[3], 140, 10, 'x'), true, 'the left half lands before on a row of columns');
 });
 
+test('before breaks the tie at the exact midpoint toward where the drag came from (Issue #1945)', () => {
+  const r = { left: 0, right: 100, top: 30, bottom: 60, width: 100, height: 30 };
+  assert.equal(R.before(r, 50, 45, 'y', true), true, 'travelling up, the centre of a row lands above it');
+  assert.equal(R.before(r, 50, 45, 'y', false), false, 'travelling down, the centre of a row lands below it');
+  assert.equal(R.before(r, 50, 45, 'y'), false, 'with no direction the centre still lands below');
+  assert.equal(R.before(r, 50, 46, 'y', true), false, 'one pixel under the centre lands below even travelling up');
+  assert.equal(R.before(r, 50, 44, 'y', false), true, 'one pixel over the centre lands above even travelling down');
+  assert.equal(R.before(r, 50, 45, 'x', true), true, 'travelling left, the centre of a column lands before it');
+  assert.equal(R.before(r, 50, 45, 'x', false), false, 'travelling right, the centre of a column lands after it');
+});
+
 test('columnShift opens a gap the width of the dragged column and slides only the neighbours between (Feature #282)', () => {
   const widths = [100, 60, 80, 40];
   assert.deepEqual(R.columnShift({ widths, from: 3, to: 0 }), [40, 40, 40, 0], 'moving left pushes the passed columns right by its width');
