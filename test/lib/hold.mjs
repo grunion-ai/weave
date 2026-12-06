@@ -1,6 +1,6 @@
 export async function hold(locator, { timeout = 10000 } = {}) {
   const page = locator.page();
-  await locator.scrollIntoViewIfNeeded();
+  await locator.evaluate((n) => n.scrollIntoView({ block: 'center' }));
   const handle = await locator.elementHandle();
   const box = await handle.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

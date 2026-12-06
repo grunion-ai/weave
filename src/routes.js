@@ -1696,7 +1696,7 @@ async function registeredAndSpaceRoutes(c, fromRequest) {
   if (registered) {
     const logins = await railLogins();
     const registryCtx = {
-      viewerZone, workspace: member.state.meta.id, cap, share, useTemplate: useTemplateInto, updateWorkspace, issuer: oidc?.issuer, remirror: () => remirror(weave), mailInvite, start: oidc ? `${startRoot}/start` : undefined,
+      viewerZone, required: rx.header('x-weave-required') || null, workspace: member.state.meta.id, cap, share, useTemplate: useTemplateInto, updateWorkspace, issuer: oidc?.issuer, remirror: () => remirror(weave), mailInvite, start: oidc ? `${startRoot}/start` : undefined,
       workspaces: {
         list: () => {
           const includeDeleted = ['1', 'true'].includes(rx.searchParams.get('deleted') ?? '');

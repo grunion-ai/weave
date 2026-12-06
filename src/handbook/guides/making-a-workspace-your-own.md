@@ -272,6 +272,21 @@ weave field add Order "Due" date --description "When the invoice falls due; ISO 
 
 `{description: null}` clears it. The two view fields are the exception: on Chip and Card, `description` is the description **size** (none, small, medium, large), not a note.
 
+## Required fields
+
+weave refuses to create a record without a value for each **required** field. A field default counts as a value, and one refusal names every missing field. An edit that would empty a required field is refused too, though a record that already lacked the value still saves its other edits. weave checks the rule in the browser, REST API, CLI, forms, CSV import (which skips and reports the row) and MCP.
+
+A red asterisk marks each required field in the grid header, on the record page and in the new-record tray, where Create stays disabled until each is filled. Tick **Required** in the field tray, or use the CLI:
+
+```bash
+weave field update Task Description --config '{"required":true}'
+weave field update Task Description --config '{"required":false}'
+```
+
+`required: null` also clears it; `weave_schema` shows `required: true`. Text, number, date, url, email, select, multiselect, relation and document fields take it; other types ignore the key with a hint.
+
+Each person can switch enforcement off for their own browser in Settings; the fields stay marked. The REST header `X-Weave-Required: off` waives it per request. MCP has no waiver.
+
 ## Taking a field change back
 
 Saving a field in its tray shows a toast, `Qty updated`, with **Undo**. Undo puts the field's definition back the way it was before that save: its name, options and their colours, states, formula, format, default and description.

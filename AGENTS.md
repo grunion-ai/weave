@@ -371,6 +371,7 @@ and anything else is refused: an emoji is not an icon. The sections:
 | `viewKinds` | `table` |
 | `columnWidth` | 60px floor, 260px cap when unset; a set width is a floor as well as a ceiling |
 | `fieldDescription` | `config.description` on every field type but view: plain text the schema emits as the field's `description` |
+| `fieldRequired` | `config.required` on `text`, `number`, `date`, `url`, `email`, `select`, `multiselect`, `relation`, `document` fields: no record is created without a value, and no write may empty it |
 | `formulaFunctions` | `if`, `empty`, `contains`, `concat`, `upper`, `lower`, `trim`, `len`, `text`, `round`, `abs`, `min`, `max`, `number`, `sortby`, `today`, `now`, `days`, `dateadd`, `datediff`, `year`, `month`, `day` |
 | `formulaGroups` | `logic`, `text`, `number`, `date` |
 | `registries` | `System/Workspaces`: `Description`; `System/Spaces`: `Name`, `Description`; `System/Tables`: `Name`, `Description`, `Field Order`, `Hidden Fields`, `Filter`, `Sort`, `Hide Rollups`; `System/Fields`: `Name`, `Definition` |

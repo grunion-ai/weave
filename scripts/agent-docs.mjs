@@ -56,6 +56,7 @@ const VOCABULARY_ROWS = {
   dateStyleNeeds: (v) => Object.entries(v).map(([format, parts]) => `${code(format)} needs ${codes(parts)}`).join('; '),
   columnWidth: (v) => `${v.min}px floor, ${v.unsetCap}px cap when unset; a set width is a floor as well as a ceiling`,
   fieldDescription: (v) => `${code(`config.${v.key}`)} on every field type but view: plain text the schema emits as the field's ${code(v.key)}`,
+  fieldRequired: (v) => `${code(`config.${v.key}`)} on ${codes(v.types)} fields: no record is created without a value, and no write may empty it`,
 };
 
 function vocabularyRow(key, value) {

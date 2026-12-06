@@ -327,7 +327,7 @@ async function api(method, path, body, { signal, quiet = false, gesture = null }
     res = await fetch(WS_PREFIX + '/api' + path, {
       method,
       signal,
-      headers: { 'Content-Type': 'application/json', 'X-Weave-Zone': LOCAL_ZONE, ...(seen ? { 'If-Match': `"${seen}"` } : {}) },
+      headers: { 'Content-Type': 'application/json', 'X-Weave-Zone': LOCAL_ZONE, ...(requiredOff() ? { 'X-Weave-Required': 'off' } : {}), ...(seen ? { 'If-Match': `"${seen}"` } : {}) },
       body: payload,
       keepalive: (leaving || document.visibilityState === 'hidden')
         && new TextEncoder().encode(payload ?? '').length < 60_000,
@@ -621,7 +621,7 @@ function tray(title, bodyNodes, onSubmit, submitLabel = 'Create', { stay = false
     e.preventDefault();
     if (!stay && !holdSubmit(form)) return;
     try {
-      await onSubmit(new FormData(form));
+      await onSubmit(new FormData(form), form);
       if (!stay) close();
     } catch (err) {
       if (!err.shown) toast(err.message, true);
@@ -2580,13 +2580,25 @@ function fieldRoute(f, db) {
   return `${what}${f.via ? ` via ${f.via}` : ''}${table ? ` → ${table}` : ''}`;
 }
 
+const REQUIRED_PREF = 'weave-required';
+const requiredOff = () => WeavePrefs.read(REQUIRED_PREF) === 'off';
+const requiredMark = () => el('span', { class: 'field-mark field-required', title: 'Required: new records need it; edits cannot empty it' }, '*');
+function requiredAsks(db, given = {}) {
+  if (!db || db.system || requiredOff()) return [];
+  const name = nameFieldOf(db)?.name;
+  return db.fields.filter((f) => f.required && f.name !== name && f.default == null && !(f.name in given));
+}
+const requiredControls = (asks) => asks.map((f) => el('label', { class: 'new-row-field required-ask', dataset: { field: f.name } },
+  el('span', { class: 'new-row-label' }, fieldNameLabel(f)), prefillControl(f)));
+
 function fieldNameLabel(f, text = f?.name, db = null) {
+  const marks = f?.required ? [requiredMark()] : [];
   if (f?.type === 'relation') {
     const route = fieldRoute(f, db);
-    return route ? [text, el('span', { class: 'field-mark', title: route }, globalThis.weaveChipView.ROUTE_GLYPH)] : [text];
+    return route ? [text, el('span', { class: 'field-mark', title: route }, globalThis.weaveChipView.ROUTE_GLYPH), ...marks] : [text, ...marks];
   }
   const kind = COMPUTED_NAME_MARKS[f?.type];
-  if (!kind) return [text];
+  if (!kind) return [text, ...marks];
   return [text, el('span', {
     class: 'field-mark',
     title: fieldRoute(f, db) ?? `${kind} — computed from other values, not editable`,
@@ -3314,7 +3326,7 @@ async function duplicateEntity(db, id, opts = {}) {
   const row = await api('GET', `/entities/${id}`);
   const values = { ...row.fields };
   for (const f of db.fields) {
-    if (READONLY_FIELD_TYPES.includes(f.type) || f.type === 'document') delete values[f.name];
+    if (READONLY_FIELD_TYPES.includes(f.type) || (f.type === 'document' && !f.required)) delete values[f.name];
   }
   return api('POST', `/tables/${db.id}/entities`, { values }, opts);
 }
@@ -6221,6 +6233,7 @@ function drawDatabase(db, items, trashCount = 0, pager = null, list = null) {
       if (db.system === 'tables') return tableTray({ after: redraw });
       if (db.system === 'fields') return fieldTray(redraw);
       if (db.system === 'users') return newUserDialog(db, redraw);
+      if (requiredAsks(db, filterSeed(db)).length) return newRowTray(db);
       const seed = { name: db.system === 'spaces' ? 'New space' : '' };
       const inside = db.system ? {} : filterSeed(db);
       if (Object.keys(inside).length) seed.values = inside;
@@ -9803,7 +9816,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     const dl = kindDots('doc', f, () => ({ entity }), { title: `${f.name} downloads`, align: 'left', extraClass: 'doc-dl' });
 
     const body = el('div', { class: 'doc-section-body' }, host);
-    const nameEl = el('span', { class: 'doc-section-name' }, f.name);
+    const nameEl = el('span', { class: 'doc-section-name' }, f.name, f.required ? requiredMark() : null);
     let sourceBox = null;
     let docOpen = !!f.displayInline || !docSectionCollapse(id, f.name);
     const caret = foldCaret('Collapse section', id, f.name, [body], {
@@ -10247,16 +10260,22 @@ const activityPanel = (() => {
 })();
 
 function quickCreate(db) {
+  const asks = requiredAsks(db);
+  let named = true;
   if (computedName(db)) {
-    api('POST', `/tables/${db.id}/entities`, {})
-      .then(async (e) => { await loadSchema(); openEntity(e.id); })
-      .catch((err) => toast(err.message, true));
-    return;
+    named = false;
+    if (!asks.length) {
+      api('POST', `/tables/${db.id}/entities`, {})
+        .then(async (e) => { await loadSchema(); openEntity(e.id); })
+        .catch((err) => toast(err.message, true));
+      return;
+    }
   }
   tray(`New ${rowNoun(db)}`, [
-    el('input', { name: 'name', placeholder: 'Name', class: 'form-control' }),
-  ], async (fd) => {
-    const e = await api('POST', `/tables/${db.id}/entities`, { name: fd.get('name') });
+    named ? el('input', { name: 'name', placeholder: 'Name', class: 'form-control' }) : null,
+    ...requiredControls(asks),
+  ], async (fd, form) => {
+    const e = await api('POST', `/tables/${db.id}/entities`, { ...(named ? { name: fd.get('name') } : {}), values: prefillValues(form, asks) });
     await loadSchema();
     openEntity(e.id);
   });
@@ -10568,10 +10587,11 @@ async function relatedGrid(entity, f, onSaved) {
           class: 'add-entity-btn', type: 'button',
           onclick: () => tray(`New ${target.term.singular}`, [
             el('input', { name: 'name', placeholder: 'Name', class: 'form-control', required: '' }),
-          ], async (fd) => {
+            ...requiredControls(requiredAsks(target)),
+          ], async (fd, form) => {
             const name = fd.get('name').trim();
             if (!name) throw new Error(`Name the ${target.term.singular} first`);
-            const made = await api('POST', `/tables/${target.id}/entities`, { values: { Name: name } });
+            const made = await api('POST', `/tables/${target.id}/entities`, { values: { ...prefillValues(form, requiredAsks(target)), Name: name } });
             await link([made.id]);
             if (view.layout === 'board') { await dockEntity(target, made.id, { step: true }); $('#dock .name-edit')?.focus(); }
             else focusNewRow(made.id, { scope: '.related-block', select: true });
@@ -10911,9 +10931,9 @@ function linkSearch(f, { linked = [], commit }) {
       return {
         label: targets.length > 1 ? `+ New ${noun} in ${t.qualified}` : `+ New ${noun}`,
         run: (q) => new Promise((resolve) => {
-          tray(`New ${noun}`, [el('input', { name: 'name', placeholder: 'Name', class: 'form-control', value: q || '' })], async (fd) => {
+          tray(`New ${noun}`, [el('input', { name: 'name', placeholder: 'Name', class: 'form-control', value: q || '' }), ...requiredControls(requiredAsks(t))], async (fd, form) => {
             const name = (fd.get('name') ?? '').trim() || q || `New ${t.name}`;
-            const made = await api('POST', `/tables/${t.id}/entities`, { values: { Name: name } });
+            const made = await api('POST', `/tables/${t.id}/entities`, { values: { ...prefillValues(form, requiredAsks(t)), Name: name } });
             resolve({ kind: 'entity', id: made.id, publicId: made.publicId, name: made.name, db: made.db ?? t.qualified, url: `/e/${made.id}` });
           }, 'Create & link');
         }),
@@ -11616,10 +11636,13 @@ function newRowTray(start) {
     name: 'table', title: 'Table', value: db.id,
     options: tables.map((t) => ({ id: t.id, label: t.name, sub: t.space })),
   });
+  let asks = [];
   const choiceFields = () => {
     const hidden = new Set(db.hiddenFields ?? []);
-    return db.fields.filter((f) => (f.type === 'select' || f.type === 'multiselect') && !hidden.has(f.name) && (f.options ?? []).length && f.options.length <= NEW_ROW_OPTIONS).slice(0, NEW_ROW_CHOICES);
+    return db.fields.filter((f) => (f.type === 'select' || f.type === 'multiselect') && !asks.includes(f) && !hidden.has(f.name) && (f.options ?? []).length && f.options.length <= NEW_ROW_OPTIONS).slice(0, NEW_ROW_CHOICES);
   };
+  const asked = () => prefillValues(fieldsBox.closest('form'), asks);
+  const ready = () => !!name.value.trim() && asks.every((f) => f.name in asked());
   const choiceEl = (f) => {
     const many = f.type === 'multiselect';
     const seg = !many && f.options.length <= 3;
@@ -11650,7 +11673,7 @@ function newRowTray(start) {
     const text = name.value.trim();
     if (!text) return;
     const target = db;
-    const values = { ...filterSeed(target) };
+    const values = { ...filterSeed(target), ...asked() };
     for (const [k, v] of Object.entries(picked)) if (v !== undefined && !(Array.isArray(v) && !v.length)) values[k] = v;
     if (phone) {
       name.value = '';
@@ -11684,10 +11707,11 @@ function newRowTray(start) {
     const term = rowNoun(db);
     title.textContent = `New ${term}`;
     name.placeholder = `Name this ${term}`;
-    fieldsBox.replaceChildren(...choiceFields().map(choiceEl));
+    asks = requiredAsks(db, filterSeed(db));
+    fieldsBox.replaceChildren(...requiredControls(asks), ...choiceFields().map(choiceEl));
   };
   create.disabled = true;
-  name.addEventListener('input', () => { create.disabled = !name.value.trim(); });
+  for (const kind of ['input', 'change']) back.addEventListener(kind, () => { create.disabled = !ready(); });
   tablePick?.input.addEventListener('change', () => {
     db = tables.find((t) => t.id === tablePick.input.value) ?? db;
     picked = {};

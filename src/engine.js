@@ -32,7 +32,7 @@ import { ANONYMOUS, RANK, SPACE_ACCESS, viewerOf, viewerFor, spaceRole, workspac
 import { nearestIcons, nearestNames } from './vocabulary.js';
 import { evaluate, check as checkExpression, references as formulaReferences, renameReferences } from './formula.js';
 import { aggregate as aggregateValues, describeNumbers, histogram, distribution, NUMERIC_AGGREGATES } from './stats.js';
-import { FIELD_TYPE_VOCABULARY, VOCABULARY } from './vocabulary.js';
+import { FIELD_TYPE_VOCABULARY, REQUIRABLE_TYPES, VOCABULARY } from './vocabulary.js';
 import { FORMS_DESCRIPTION, ensureFormColumns, refuseOnDocs, adoptForms, normalizeFormValues } from './forms.js';
 import { TRIAL_STAGES } from './mail.js';
 import { INTEGRATIONS_DESCRIPTION, INTEGRATION_KEPT, ensureIntegrationColumns, integrationHost, integrationKeyName, isIntegrationKey, refuseIntegrationKey, cleanSecret, keyHint, redact, checkRequest, readCheck, unreachable, authHeader, INTEGRATION_METHODS, CHECK_TIMEOUT_MS, POLL_BUDGET_DEFAULT } from './integrations.js';
@@ -1365,6 +1365,17 @@ function fieldDescriptionValue(raw) {
   if (typeof raw !== 'string') throw new WeaveError('A field description is plain text', 'invalid');
   return raw.trim();
 }
+
+function requiredValue(raw) {
+  if (raw == null || raw === false) return false;
+  if (raw !== true) throw new WeaveError('required takes true or false', 'invalid');
+  return true;
+}
+const blank = (raw) => raw == null || (typeof raw === 'string' ? !raw.trim() : Array.isArray(raw) && !raw.length);
+const quoted = (names) => {
+  const q = names.map((n) => `'${n}'`);
+  return q.length > 1 ? `${q.slice(0, -1).join(', ')} and ${q.at(-1)}` : q[0];
+};
 
 const CREATE_INPUT_KEYS = new Set(['values', 'name', 'doc', 'docs']);
 
@@ -3423,6 +3434,7 @@ export class Weave {
       if (f.default !== undefined) config.default = f.default;
       if (f.width != null) config.width = f.width;
       if (f.type !== 'view' && f.description != null) config.description = f.description;
+      if (f.required !== undefined) config.required = f.required;
       if (f.term != null) config.term = f.term;
       if (as === 'relation' && f.subtable !== undefined) config.subtable = f.subtable;
       return config;
@@ -3430,7 +3442,7 @@ export class Weave {
     const DESCRIPTOR_KEYS = ['options', 'states', 'expression', 'via', 'viaTable', 'where', 'targetField', 'aggregate',
       'default', 'width', 'format', 'unit', 'currency', 'decimals', 'separator', 'accounting', 'display', 'scale', 'style', 'time', 'kind', 'multiple', 'types', 'depth',
       'grain', 'clock', 'zone', 'zoneName', 'pad', 'elapsed', 'term', 'link', 'state', 'description', 'fields', 'max', 'icon', 'preview', 'size', 'fit',
-      'literal', 'on', 'off', 'keystore', 'parts', 'shape', 'color', 'subtable'];
+      'literal', 'on', 'off', 'keystore', 'parts', 'shape', 'color', 'subtable', 'required'];
     const colorsOf = (full) => JSON.stringify((full ?? []).map((o) => ({ name: o.name, color: o.color ?? '' })));
     const fieldChanged = (fDoc, have) => {
       if (!have) return true;
@@ -3460,6 +3472,7 @@ export class Weave {
       ...(Array.isArray(fDoc.targetDbs) ? { targetDbs: fDoc.targetDbs } : { targetDb: fDoc.targetDb }),
       cardinality: cardinalityOf(fDoc),
       inverseName: fDoc.inverseField ?? undefined,
+      required: fDoc.required,
     });
     const DEFERRED = new Set(['relation', 'lookup', 'rollup', 'formula']);
     const created = [];
@@ -3899,10 +3912,10 @@ export class Weave {
           continue;
         }
         if (type === 'relation') {
-          const { to, cardinality, inverseName, ...rest } = config;
+          const { to, cardinality, inverseName, required, ...rest } = config;
           if (Object.keys(rest).length) ignored.push({ path: at, keys: Object.keys(rest) });
           const where = Array.isArray(to) ? { targetDbs: to.map(target) } : { targetDb: to == null ? undefined : target(to) };
-          if (step(at, () => this.addRelation(tb.db.id, { name, ...where, cardinality, inverseName }))) created.relations += 1;
+          if (step(at, () => this.addRelation(tb.db.id, { name, ...where, cardinality, inverseName, required }))) created.relations += 1;
           else tb.failed.add(name);
           continue;
         }
@@ -6651,6 +6664,7 @@ export class Weave {
       const description = fieldDescriptionValue(config.description);
       if (description) field.config.description = description;
     }
+    this.#setRequired(db, field, config.required);
 
     db.fields[field.id] = field;
     placeField(db, field.id);
@@ -6662,7 +6676,11 @@ export class Weave {
   }
 
   addRelation(dbRef, spec) {
-    return this.#oneSave(() => this.#addRelation(dbRef, spec));
+    return this.#oneSave(() => {
+      const made = this.#addRelation(dbRef, spec);
+      if (spec?.required) this.#withoutFieldLog(() => this.#updateField(dbRef, made.field.id, { config: { required: spec.required } }, null));
+      return made;
+    });
   }
 
   #addRelation(dbRef, { name, targetDb, targetDbs, cardinality = 'many-to-one', inverseName }) {
@@ -7018,6 +7036,7 @@ export class Weave {
         const description = fieldDescriptionValue(patch.config.description);
         if (description) field.config.description = description; else delete field.config.description;
       }
+      if ('required' in patch.config) this.#setRequired(db, field, patch.config.required);
       if (nextRecipe) {
         healthBefore = this.#formulaHealth(db, field);
         recipeBefore = this.#ontologyComputed(db, field, () => '');
@@ -7064,6 +7083,13 @@ export class Weave {
       if (migrated) this.#dropOlderSnapshots(field.id, logged.seq);
     } else if (!db.system) this.#audit('field-updated', { table: db.name, name: field.name, patch: Object.keys(patch) }, changed.length ? [...touchedBefore, ...this.#spacesTouching(db, field)] : null);
     return { field, counts: migrated?.counts ?? null };
+  }
+
+  #setRequired(db, field, raw) {
+    if (raw === undefined || !REQUIRABLE_TYPES.includes(field.type)) return;
+    if (!requiredValue(raw)) { delete field.config.required; return; }
+    if (db.system) throw new WeaveError(`${this.qualifiedName(db)} is part of the system registry and takes no required fields`, 'invalid');
+    field.config.required = true;
   }
 
   #orphanedChoices(db, field, idsBefore) {
@@ -7336,8 +7362,10 @@ export class Weave {
     const width = field.config.width;
     const term = field.id === db.nameFieldId ? field.config.term : undefined;
     const description = field.config.description;
+    const required = field.config.required && REQUIRABLE_TYPES.includes(toType);
     const dflt = isBoolType(from) && isBoolType(toType) ? field.config.default : undefined;
     field.config = nextConfig;
+    if (required) field.config.required = true;
     if (dflt !== undefined) field.config.default = dflt;
     if (width) field.config.width = width;
     if (description) field.config.description = description;
@@ -8098,6 +8126,15 @@ export class Weave {
         e.values[f.id] = this.#resolveDefault(f);
       }
     }
+    const missing = this.#holdsRequired(depth) ? this.#requiredFields(db).filter((f) => {
+      const sent = Object.entries(values).filter(([key]) => this.findField(db, key) === f).map(([, raw]) => raw);
+      return sent.length ? sent.every(blank) : blank(f.type === 'document' ? e.docs[f.id] : e.values[f.id]);
+    }) : [];
+    if (missing.length) {
+      db.publicIdCounter--;
+      const many = missing.length > 1;
+      throw new WeaveError(`${quoted(missing.map((f) => f.name))} ${many ? 'are' : 'is'} required on ${this.qualifiedName(db)}: send a value for ${many ? 'each' : 'it'}`, 'invalid');
+    }
     this.state.entities[e.id] = e;
     this.#indexRow(e);
     this.#logActivity(e, 'created', {});
@@ -8138,10 +8175,28 @@ export class Weave {
     return e;
   }
 
-  #checkValues(e, db, valuesByName) {
+  #requiredWaived = false;
+  waivingRequired(fn) {
+    const was = this.#requiredWaived;
+    this.#requiredWaived = true;
+    try { return fn(); } finally { this.#requiredWaived = was; }
+  }
+  #holdsRequired(depth = 0) { return !this.#requiredWaived && !depth; }
+  #requiredFields(db) {
+    return db.system ? [] : db.fieldOrder.map((id) => db.fields[id]).filter((f) => f?.config?.required && !f.deletedAt);
+  }
+  #keepRequired(e, db, field, next) {
+    if (!field.config?.required || db.system || !blank(next)) return;
+    const now = field.type === 'document' ? e.docs?.[field.id] : field.type === 'relation' ? this.#relationIds(e, field) : e.values[field.id];
+    if (blank(now)) return;
+    throw new WeaveError(`'${field.name}' is required on ${this.qualifiedName(db)} and cannot be emptied: send a value for it or leave it unchanged`, 'invalid');
+  }
+
+  #checkValues(e, db, valuesByName, { depth = 0, isCreate = false } = {}) {
     for (const [key, raw] of Object.entries(valuesByName)) {
       const field = this.findField(db, key);
       if (!field) throw fieldNotFound(key, db);
+      if (!isCreate && this.#holdsRequired(depth)) this.#keepRequired(e, db, field, raw);
       if (COMPUTED_TYPES.includes(field.type)) {
         throw new WeaveError(`Field '${field.name}' is computed (${field.type}) and cannot be written`, 'invalid');
       }
@@ -8172,7 +8227,7 @@ export class Weave {
   }
 
   #applyValues(e, db, valuesByName, { depth = 0, isCreate = false } = {}) {
-    this.#checkValues(e, db, valuesByName);
+    this.#checkValues(e, db, valuesByName, { depth, isCreate });
     const held = this.#holdRows(e, db, valuesByName);
     const after = [];
     try {
@@ -8492,6 +8547,7 @@ export class Weave {
     if (field.type !== 'relation') throw new WeaveError(`Field '${field.name}' is not a relation`, 'invalid');
     const removeIds = this.#normalizeRelationInput(field, targetRefs);
     const next = this.#relationIds(e, field).filter((id) => !removeIds.includes(id));
+    if (this.#holdsRequired()) this.#keepRequired(e, db, field, next);
     const before = this.#undoBefore(e, db, [field]);
     this.#setRelationValue(e, db, field, next);
     if (this.#undoChanged(e, before)) this.#recordUndo('update', e, { before });
@@ -9626,6 +9682,7 @@ export class Weave {
     const before = e.docs[f.id] ?? '';
     const after = compute(before, text);
     if (before === after) return e;
+    if (this.#holdsRequired() && !this.#restoring) this.#keepRequired(e, db, f, after);
     const prior = { at: e.updatedAt, by: e.modifiedBy };
     e.docs[f.id] = after;
     e.updatedAt = nowISO();
@@ -12200,6 +12257,7 @@ export class Weave {
           const out = { id: f.id, name: f.name, type: f.type };
           if (f.config.width) out.width = f.config.width;
           if (f.type !== 'view' && f.config.description) out.description = f.config.description;
+          if (f.config.required) out.required = true;
           if (f.id === db.nameFieldId && f.config.term) out.term = { ...f.config.term };
           if (f.type === 'relation' && f.config.targetDbs) {
             const members = f.config.targetDbs.map((tid) => this.state.tables[tid]).filter(Boolean);
