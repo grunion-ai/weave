@@ -1,0 +1,1 @@
+- `test/cloud-migrate.test.mjs` no longer fails when another test file migrates a workspace at the same moment. Its check that the migration scratch directory is gone now looks in a temporary directory of its own instead of the machine-wide one, where a parallel file's live migration left a `weave-migrate-*/data` directory that the check took for a leak ([[Issue#1851]]).
