@@ -36,7 +36,7 @@ async function open(page, id) {
 }
 
 if (s) {
-  const { base, browser } = s;
+  const { base, browser, server } = s;
   test('the dock builds the introduction once and its Fields section never moves after the introduction loads (Issue #1552)', async () => {
     const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
     try {
@@ -55,6 +55,52 @@ if (s) {
         await open(page, intro.other);
       }
     } finally {
+      await page.close();
+    }
+  });
+
+  test('the Fields section stays hidden while the introduction page is still arriving, so a half-parsed page never reveals it early (Issue #1887)', async () => {
+    const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    const [serve] = server.listeners('request');
+    let release;
+    const arrived = new Promise((resolve) => { release = resolve; });
+    server.removeAllListeners('request');
+    server.on('request', (req, res) => {
+      if (/\?view$/.test(req.url)) {
+        delete req.headers['accept-encoding'];
+        const end = res.end.bind(res);
+        res.end = (chunk, ...rest) => {
+          const bytes = Buffer.from(chunk);
+          const cut = bytes.indexOf('<p ');
+          res.write(bytes.subarray(0, cut));
+          arrived.then(() => end(bytes.subarray(cut), ...rest));
+          return res;
+        };
+      }
+      serve(req, res);
+    });
+    try {
+      await page.goto(`${base}/#/table/${intro.table}?e=${intro.other}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('#dock:not([hidden]) .fieldrow[data-field="Owner"]');
+      await watch(page, intro.row);
+      await page.click(`tr[data-eid="${intro.row}"] .open-link`);
+      await page.waitForSelector(`#dock[data-eid="${intro.row}"] .fieldrow[data-field="Owner"]`, { state: 'attached' });
+      await page.frameLocator('#dock .attachment-intro iframe').locator('h1').waitFor({ state: 'attached' });
+      await page.evaluate(() => new Promise((resolve) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(resolve)), 100)));
+      assert.deepEqual((await page.evaluate(() => window.__intro)).tops, [], 'the Fields section showed while the introduction was half parsed');
+      release();
+      await page.frameLocator('#dock .attachment-intro iframe').locator('p').last().waitFor();
+      await page.waitForSelector('#dock .attachment-intro iframe:not(.fit-pending)');
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const seen = await page.evaluate(() => window.__intro);
+      assert.equal(seen.frames, 1, `the introduction frame was built ${seen.frames} times`);
+      assert.equal(seen.tops.length, 1, `the Fields section showed at ${seen.tops.join(' then ')} px`);
+      const frame = await page.locator('#dock .attachment-intro iframe').boundingBox();
+      assert.ok(seen.tops[0] > frame.height, `the Fields section sits below the ${Math.round(frame.height)} px introduction`);
+    } finally {
+      release();
+      server.removeAllListeners('request');
+      server.on('request', serve);
       await page.close();
     }
   });
