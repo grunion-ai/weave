@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, existsSync, statSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, readFileSync, existsSync, statSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
@@ -57,7 +56,7 @@ async function storedArchive(c, identity = null) {
 const filesUnder = (dir) => readdirSync(dir, { recursive: true }).map((f) => join(dir, f)).filter((f) => statSync(f).isFile());
 
 test('POST /api/workspaces with from backup:<archive> creates the workspace from it, attachments included, and keeps no key', async () => {
-  const neighbour = mkdtempSync(join(tmpdir(), 'weave-migrate-'));
+  const neighbour = tmp('neighbour');
   mkdirSync(join(neighbour, 'data'));
   const sharedTmp = process.env.TMPDIR;
   const ownTmp = tmp('own-tmp');
@@ -91,7 +90,6 @@ test('POST /api/workspaces with from backup:<archive> creates the workspace from
     c.close();
     if (sharedTmp === undefined) delete process.env.TMPDIR;
     else process.env.TMPDIR = sharedTmp;
-    rmSync(neighbour, { recursive: true, force: true });
   }
 });
 
