@@ -3580,9 +3580,19 @@ function dressedText(md, input, { literal = false } = {}) {
   return dressed;
 }
 
-function dressedUrl(value, input) {
+function urlLinkEl(value) {
   const parts = globalThis.WeaveEditorLib.urlParts(value);
-  const dressed = el('span', { class: 'url-dressed', tabindex: 0, title: parts.href });
+  if (!parts) return null;
+  return el('a', {
+    class: 'url-link', href: parts.href,
+    target: parts.external ? '_blank' : null, rel: parts.external ? 'noopener' : null,
+    onclick: (e) => e.stopPropagation(),
+  }, el('span', { class: 'url-host' }, parts.host), el('span', { class: 'url-rest' }, parts.rest));
+}
+
+function dressedUrl(value, input) {
+  const link = urlLinkEl(value);
+  const dressed = el('span', { class: 'url-dressed', tabindex: 0, title: link.href });
   const edit = (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -3590,11 +3600,6 @@ function dressedUrl(value, input) {
     input.focus();
     input.select();
   };
-  const link = el('a', {
-    class: 'url-link', href: parts.href,
-    target: parts.external ? '_blank' : null, rel: parts.external ? 'noopener' : null,
-    onclick: (e) => e.stopPropagation(),
-  }, el('span', { class: 'url-host' }, parts.host), el('span', { class: 'url-rest' }, parts.rest));
   const pen = el('button', { class: 'url-edit', type: 'button', title: 'Edit the link', onclick: edit },
     iconEl('lucide:pencil', 'wv-icon'));
   dressed.append(link, pen);
@@ -4243,6 +4248,10 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
       box.append(el('span', { class: 'k k-more', title: `${all.length - shown.length} more — open the cell to see them` }, `+${all.length - shown.length}`), ' ');
     }
     return box;
+  }
+  if (farRel?.type === 'url') {
+    const links = (Array.isArray(val) ? val : [val]).map(urlLinkEl).filter(Boolean);
+    if (links.length) return el('span', { class: 'url-dressed url-lookup', title: `${f.name}: lookup, read-only` }, ...links);
   }
   if (READONLY_FIELD_TYPES.includes(f.type) && f.type !== 'document') {
     const text = fieldValueCell(val);

@@ -31,7 +31,7 @@ test('a scheme the browser would run, a bare word or an empty value stays a text
 });
 
 test('the cell is a real anchor that opens a new tab and never hands the opener over', () => {
-  const dressed = APP.slice(APP.indexOf('function dressedUrl('), APP.indexOf('function dressedUrl(') + 2500);
+  const dressed = APP.slice(APP.indexOf('function urlLinkEl('), APP.indexOf('function dressedUrl(') + 2500);
   assert.match(dressed, /target: parts\.external \? '_blank' : null/, 'only http(s) takes a new tab');
   assert.match(dressed, /rel: parts\.external \? 'noopener' : null/);
   assert.match(dressed, /class: 'url-dressed'/);

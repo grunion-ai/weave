@@ -1,0 +1,1 @@
+- A lookup whose target is a url field now draws each value as a link, the way rating, select and relation lookups keep their target's look. An http or https link opens in a new tab, a lookup shows no edit pencil because it is read-only, and a value that is not a URL stays text ([[Issue#1950]]).
