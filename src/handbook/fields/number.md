@@ -24,6 +24,8 @@ Finite numeric value. One type, four costumes — plain, currency, percent, and 
 
 A bar is 6px tall with round ends on an 80px track, the figure to its right; a ring is 16px; heat is a rounded tint behind the figure. A graphic column opens wide enough for its graphic and its widest figure; a width you drag is kept. Under `display` the tray's **Color** picker draws three swatches, each this field's graphic in that setting. The field's settings tray also draws a **Sample**: this column's own smallest, middle and largest figures in the chosen costume, measured against the chosen scale, so a bar on `column` shows what the column will look like. A column holding no numbers yet samples a quarter, three fifths and the whole of the scale instead, labelled as examples.
 
+`required` set to `true` means weave refuses to create a record without a value for this field, and refuses any write that would empty it. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.
+
 ## Usage
 
 ```bash

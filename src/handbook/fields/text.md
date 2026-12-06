@@ -8,6 +8,8 @@ Free-form single-line string. Every table is born with one: `Name`, the entity's
 
 `literal` — `true` paints the characters as typed. A text cell normally dresses inline markdown (`**bold**` reads bold, `\`code\`` reads as code); a column that HOLDS syntax — a regex, a glob, a format string, the Showcase's Syntax column — opts out with `{ "literal": true }`, from the field dialog's **Literal** box or `--config '{"literal":true}'`.
 
+`required` set to `true` means weave refuses to create a record without a value for this field, and refuses any write that would empty it. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.
+
 ## Usage
 
 ```bash

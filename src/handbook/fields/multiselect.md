@@ -6,6 +6,8 @@ Several choices from the same option shape as `select`; stored as an array of id
 
 Same as `select`: `options`, `default`.
 
+`required` set to `true` means weave refuses to create a record without a value for this field, and refuses any write that would empty it. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.
+
 ## Usage
 
 `{"Tags": ["alpha", "stable"]}` — a bare string becomes a one-element array. CSV import splits on `;`.

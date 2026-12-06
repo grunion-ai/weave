@@ -404,7 +404,7 @@ export const COMMANDS = [
     writes: 'schema', minRole: 'architect', annotations: REMOVE,
     tool: {
       name: 'weave_update_field',
-      description: 'Change a field: rename it, retype it (values are migrated; text to relation takes config:{targetDb, createMissing?} and links records by name), or edit its config. config keys ride their own lanes — width (px, 60 minimum, null resets to auto), description (plain text: what the value represents and how it is written; null clears; on a view field it is the description size instead), default (null clears), options/states (a full replacement), on/off (a toggle\'s state labels, one at a time), max/icon (a rating\'s scale and icon, one at a time), expression, and the costume keys for number, date, document and attachments. See weave_vocabulary for every legal value.',
+      description: 'Change a field: rename it, retype it (values are migrated; text to relation takes config:{targetDb, createMissing?} and links records by name), or edit its config. config keys ride their own lanes — width (px, 60 minimum, null resets to auto), description (plain text: what the value represents and how it is written; null clears; on a view field it is the description size instead), default (null clears), required (bool), options/states (a full replacement), on/off (a toggle\'s state labels, one at a time), max/icon (a rating\'s scale and icon, one at a time), expression, and the costume keys for number, date, document and attachments. See weave_vocabulary for every legal value.',
       inputSchema: { type: 'object', properties: { db: { type: 'string' }, field: { type: 'string' }, name: { type: 'string' }, type: { type: 'string' }, config: { type: 'object' } }, required: ['db', 'field'] },
     },
     cli: {
@@ -2291,7 +2291,8 @@ export function httpReply(w, hit, body, searchParams, ctx = {}) {
   let a;
   try {
     a = httpArgs(hit, body, searchParams, ctx);
-    const result = hit.cmd.run(w, a, ctx);
+    const run = () => hit.cmd.run(w, a, ctx);
+    const result = ctx.required === 'off' ? w.waivingRequired(run) : run();
     return { status: statusOf(hit.cmd.http.status, result, a), data: hit.cmd.http.result ? hit.cmd.http.result(result, a, ctx, w) : result, headers };
   } catch (err) {
     const failed = hit.cmd.http.fail?.(err, w, a, ctx);

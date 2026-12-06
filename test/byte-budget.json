@@ -229,8 +229,8 @@
       "br": 888
     },
     "/settings-view.js": {
-      "gzip": 3068,
-      "br": 2665
+      "gzip": 3395,
+      "br": 2951
     },
     "/setup-core.js": {
       "gzip": 1723,
@@ -282,7 +282,7 @@
     },
     "/style.css": {
       "gzip": 50325,
-      "br": 38980
+      "br": 39100
     },
     "/term-core.js": {
       "gzip": 1499,
@@ -322,6 +322,7 @@
     }
   },
   "raised": {
+    "/settings-view.js": "Feature #390 (required fields) added the Required fields card and its per-browser switch: served gzip 3,233 over 3,068, br 2,810 over 2,665. Budget set 5% above",
     "/ws-boot.js": "Issue #1850: the boot reads the server-stamped wv_rail_id cookie and draws a cached rail only when the cache was written under that same identity; measured 1104 gzip and 954 Brotli, budget set as that plus a twentieth",
     "/command-palette.js": "Issue #1060: openCommandK adopts the search sheet app.js paints on the tap, reusing its field, results list and focus hold; measured 3453 gzip and 3073 Brotli, budget set as that plus a twentieth",
     "/bug-core.js": "Issue #1708: the recorder keeps only its own fields per event kind and rebuilds each request path from the pathname and six allow-listed query names, so a search term never enters the buffer; measured 3465 gzip and 3028 Brotli, budget set as that plus a twentieth",
@@ -337,7 +338,7 @@
     "/space-home-core.js": "Feature #344: Kyle ruled the space home keys by table name, so the core gained rowsByTable and table labels: gzip 927 to 1,017, br 842 to 914, budget set 5% above. Feature #355: the core gained workspaceSections for the phone workspace launcher: gzip 1,068 budget to 1,179 served, br 960 to 1,065, budget set 5% above",
     "/start.js": "PR #693 (Issue #1334, Issue #1340) added the load-failure alert with Try again and the support link, and the logo that keeps the draft, on top of PR #613 sign-in door work: gzip 13,750, br 12,239. Budget set 5% above",
     "/starter-core.js": "Feature #244 added the Notes starter, the Months date and a grows note for agents on each featured starter: gzip 16,414, br 13,699. Budget set 5% above",
-    "/style.css": "The --wv-z-* ladder and the three --wv-shadow-* steps name every stacking layer and elevation in one token block (Issue #1864); the layer names cost more bytes than the 36 hand-set numbers they replace.",
+    "/style.css": "The --wv-z-* ladder and the three --wv-shadow-* steps name every stacking layer and elevation in one token block (Issue #1864); the layer names cost more bytes than the 36 hand-set numbers they replace. Feature #390 (required fields) added the required mark, its hint colour and the Settings card spacing: br 39,016 served.",
     "/term-core.js": "PR #520 (Issue #1262) added inverseName, the inverse relation name the engine and the field dialog share: served gzip 1,427 over the 1,362 budget, br 1,215 over 1,147. Budget set 5% above",
     "/upload-core.js": "Issue #1413 (upload error causes) added the restarting, storage-full and request-id failures, the retry waits and the generic-call strings: gzip 1,551 to 1,864, br 1,349 to 1,634 served. Budget set 5% above. Issue #1879 (near-full warning) added nearFull: 1,982 gzip and 1,740 br served, budget set 5% above",
     "/view-pane-core.js": "Feature #348 (PR #542) added crumbs, crumbText, breakdownField and breakdown for group headers: served gzip 2,950 over 2,727, br 2,677 over 2,469. Budget set 5% above",

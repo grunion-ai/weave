@@ -18,6 +18,8 @@ weave field add Workflow Script document --config '{"kind":"code"}'
 weave field update Task Description --name Notes   # still the description
 ```
 
+`required` set to `true` means weave refuses to create a record without a value for this field, and refuses any write that would empty it. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.
+
 ## Usage
 
 The description takes a column of its own and previews what it says: the first line, formatted — a heading as its words, bold as bold, never a hash or a pair of asterisks — and the first few lines when you hover it. A document that is not prose is named instead of flattened: `HTML page` (or its own <title>), `JSON model`, `graph diagram`.
