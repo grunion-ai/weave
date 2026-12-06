@@ -2,6 +2,17 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.204 (2026-12-06)
+
+- `test/cloud-migrate.test.mjs` no longer fails when another test file migrates a workspace at the same moment. Its check that the migration scratch directory is gone now looks in a temporary directory of its own instead of the machine-wide one, where a parallel file's live migration left a `weave-migrate-*/data` directory that the check took for a leak ([[Issue#1851]]).
+- Fields in the View pane tags a filtered field `Filter`, beside the `Group n` and `Sort n` tags it already drew. Hiding a field it filters on no longer takes the filter off the screen: the row keeps its tag with its checkbox clear, so a view showing 36 of 117 records says which field cut them ([[Issue#1944]]).
+- An HTML introduction no longer reveals the record's fields while its page is still arriving. The height script inside the frame used to report the height of a half-parsed page (22 px on a slow runner), which marked the frame fitted and showed the fields high up, then moved them down by about 1,900 px once the rest of the page parsed. The script now reports only after the page has parsed, so the fields show once, below the introduction ([[Issue#1887]]).
+- Sign-in through a provider that names its issuer with a trailing slash, as Auth0 does, no longer fails with `discovery_failed`: the discovery document's issuer and the id token's `iss` now match `WEAVE_OIDC_ISSUER` with or without the slash (GitHub #1046).
+- Dropping a dragged field, column, card or row on the exact centre of another one now takes that item's slot whichever way you dragged, so a drag up by one row moves the item up one place instead of leaving it where it was ([[Issue#1945]]).
+- The development row pitch probe reads the first grid row that is drawn, so a grid that is hidden or whose first row is not drawn no longer logs "a comfortable row painted 0px" on load ([[Issue#1868]]).
+- Turning Σ Rollups on over a table with no total yet shows the record count in the Σ row at once, Subtotals only shows once the view has a group, group headers keep their per-State breakdown with rollups on, and picking a view in the View pane closes the list ([[Issue#1931]]).
+- The workspace rail cached for the first paint is drawn only for the login that cached it. Each workspace page sets a readable `wv_rail_id` cookie, a 16-character digest of the logins the rail is drawn for with no session, subject or email in it, and `ws-boot.js` draws the cached chips only when the cache was written under that same digest. A second account signing in on the same browser no longer sees the first account's chip letters and names for a frame, and signing out clears the cookie ([[Issue#1850]]).
+
 ## v0.4.203 (2026-12-04)
 
 - Field dialog builds every full-width checkbox row with one checkRow helper, and option and state rows drop the leftover mousedown guard from the days rows were natively draggable (Issue #1688).
