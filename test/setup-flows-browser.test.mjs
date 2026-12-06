@@ -467,6 +467,34 @@ if (openHub) {
     await p.context().close();
   });
 
+  test('at the sign-up limit the list names the limit and links to Support (Issue #1339)', async () => {
+    for (const theme of ['light', 'dark']) {
+      const p = await page({ theme });
+      person(openHub, { email: `full1339${theme}@example.com` });
+      await signIn(p, openHub);
+      await step(p, 'workspace');
+      const made = await p.evaluate(async (slugs) => {
+        const out = [];
+        for (const s of slugs) out.push((await fetch('/api/start/workspaces', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: s, slug: s }) })).status);
+        return out;
+      }, [`full1339${theme}a`, `full1339${theme}b`]);
+      assert.deepEqual(made, [201, 201]);
+      await p.goto(`${openHub.base}/start?pick=1`);
+      await step(p, 'list');
+      assert.equal(await p.locator('main [data-go="new"]').count(), 0, 'no create button past the limit');
+      const note = p.locator('main [data-code="signup-limit"]');
+      assert.match(await note.textContent(), /2 workspaces/, 'the note names the limit');
+      const link = note.locator('a[href="/support"]');
+      assert.equal(await link.count(), 1, 'and links to Support for another');
+      assert.ok(await link.isVisible(), 'the link shows beside the note, as the billing note shows Open billing');
+      assert.equal(await link.textContent(), 'Contact support');
+      const [list, box] = [await p.locator('main .rows').boundingBox(), await note.boundingBox()];
+      assert.deepEqual([box.x, box.width], [list.x, list.width], 'the note lines up with the workspace rows');
+      assert.ok(box.y >= list.y + list.height + 8, 'with a gap under the last row');
+      await p.context().close();
+    }
+  });
+
   const actions = (p) => p.locator('main .card a.provider').allTextContents();
   const landed = (p, slug) => p.waitForURL(new RegExp(`/w/${slug}/(?:[?#].*)?$`), { timeout: 15000 });
 
