@@ -1,0 +1,1 @@
+- The development row pitch probe reads the first grid row that is drawn, so a grid that is hidden or whose first row is not drawn no longer logs "a comfortable row painted 0px" on load ([[Issue#1868]]).

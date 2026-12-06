@@ -2898,7 +2898,7 @@ function fitChips(grid, rows = null) {
 const overflowsY = (n) => n.scrollHeight > n.clientHeight + 1;
 const WEAVE_DEV = ['localhost', '127.0.0.1'].includes(location.hostname);
 function checkRowPitch(grid) {
-  const tr = grid.querySelector('tbody tr.entity-row');
+  const tr = [...grid.querySelectorAll('tbody tr.entity-row')].find((row) => row.getClientRects().length);
   const want = parseFloat(getComputedStyle(grid).getPropertyValue('--wv-row-h'));
   if (!tr || !want) return;
   const got = tr.getBoundingClientRect().height;
