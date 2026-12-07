@@ -1725,6 +1725,7 @@ function renderNav() {
   const identity = el('div', { class: 'nav-identity' }, accountSlot(), personalMenuButton());
   document.querySelector('#sidebar .nav-pinned')?.remove();
   $('#sidebar').append(el('div', { class: 'nav-pinned' }, foot, system, state.healthChip, state.trialChip, identity));
+  state.accountFace?.();
 }
 
 const SYSTEM_FOLD_KEY = 'system';
@@ -1774,6 +1775,7 @@ async function refreshAccountChip() {
   }
   const walled = await bootRead('/workspace').then((w) => !!w.requireAuth, (err) => err.status === 401);
   slot.dataset.state = walled ? 'signed-out' : 'none';
+  state.accountFace = null;
   slot.replaceChildren(walled ? el('a', {
     class: 'nav-account-chip nav-account-signin',
     href: `${WS_PREFIX}/auth?next=${encodeURIComponent(location.pathname + location.hash)}`,
@@ -1789,17 +1791,20 @@ function accountChip(me) {
   const name = accountDisplayName(me.account.name) || 'Signed in';
   const role = ACCOUNT_ROLE_LABELS[me.role] ?? me.role ?? '';
   let avatar = el('span', { class: `av nav-account-av hue-${chipCore.hueForName(name)}`, 'aria-hidden': 'true' }, chipCore.initialsFor(name));
-  const people = workspaceUsers([me.account.name]);
-  const face = () => {
+  const face = state.accountFace = () => {
+    if (avatar.dataset.face) return;
+    const people = workspaceUsers([me.account.name]);
     const u = people.rows.find((r) => r.name === me.account.name);
-    if (!u?.avatar || avatar.dataset.face) return;
+    if (!u?.avatar) {
+      if (!people.done) people.read?.then(face);
+      return;
+    }
     const next = chipElFrom(chipView.avatarHtml(u.avatar, { cls: 'nav-account-av' }));
     next.dataset.face = '1';
     avatar.replaceWith(next);
     avatar = next;
   };
   queueMicrotask(face);
-  if (!people.done) people.read?.then(face);
   return el('span', {
     class: 'nav-account-chip',
     title: `${name}${role ? `, ${role}` : ''} in ${accountWorkspaceName()}`,
