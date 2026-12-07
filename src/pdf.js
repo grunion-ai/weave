@@ -246,8 +246,15 @@ function textWidth(font, text, size) {
   return w;
 }
 
+const MATH_RUN = /\$(?!\d)([^$\n]+)\$/g;
+
 export function stripInline(text) {
-  return showEscapes(hideEscapes(text)
+  const maths = [];
+  const held = String(text ?? '').replace(MATH_RUN, (_, tex) => {
+    maths.push(tex);
+    return `\u0001${maths.length - 1}\u0001`;
+  });
+  return restoreMaths(showEscapes(hideEscapes(held)
     .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
     .replace(/\[\[([^\]]+)\]\]/g, '$1')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -256,7 +263,11 @@ export function stripInline(text) {
     .replace(/~~([^~]+)~~/g, '$1')
     .replace(/\*([^*]+)\*/g, '$1')
     .replace(/`([^`]+)`/g, (_, code) => showEscapes(code, true))
-    .replace(/_([^_]+)_/g, '$1'));
+    .replace(/_([^_]+)_/g, '$1')), maths);
+}
+
+function restoreMaths(text, maths) {
+  return maths.length ? String(text).replace(/\u0001(\d+)\u0001/g, (m, n) => maths[Number(n)] ?? m) : text;
 }
 
 function wrap(font, text, size, maxWidth) {
@@ -393,6 +404,16 @@ export function markdownToPdf(markdown, { title = 'Document', subtitle = '' } = 
       case 'html':
         if (/class="pagebreak"/.test(block.text)) b.newPage();
         break;
+      case 'math': {
+        b.space(3);
+        for (const line of block.text.split('\n')) {
+          for (const wrapped of wrap('F4', line || ' ', 9.5, CONTENT_W - 12)) {
+            b.text(wrapped, { font: 'F4', size: 9.5, x: MARGIN + 12, color: [0.2, 0.2, 0.3], lineGap: 1.4 });
+          }
+        }
+        b.space(8);
+        break;
+      }
       case 'mermaid': {
         b.space(3);
         for (const line of block.text.split('\n')) {
@@ -404,7 +425,7 @@ export function markdownToPdf(markdown, { title = 'Document', subtitle = '' } = 
         break;
       }
       case 'list': {
-        let counter = 0;
+        let counter = (block.start ?? 1) - 1;
         for (const item of block.items) {
           counter = item.depth === 0 && item.ordered ? counter + 1 : counter;
           const bullet = item.checked != null ? (item.checked ? '[x]' : '[ ]') : item.ordered ? `${counter}.` : '•';
