@@ -1,1 +1,0 @@
-- At the open sign-up limit, Your workspaces names how many workspaces a sign-in can create and links to Support for another, and `GET /api/start` carries `signupLimit` under open sign-up. (Issue #1339)
