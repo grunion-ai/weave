@@ -163,11 +163,12 @@ test('a failed request still waits a day before the next try', async () => {
 
 test('a hung request times out in seconds and never blocks a status call', async () => {
   let aborted = false;
-  const hang = (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => { aborted = true; reject(init.signal.reason); }));
+  let sent = 0;
+  const hang = (url, init) => { sent++; return new Promise((_, reject) => init.signal.addEventListener('abort', () => { aborted = true; reject(init.signal.reason); })); };
   const check = createReleaseCheck({ version: '0.4.51', fetch: hang, cacheFile: scratch(), timeoutMs: 50 });
-  const t = Date.now();
   assert.equal(check.status(), null, 'status answers at once while the request is out');
-  assert.ok(Date.now() - t < 20);
+  assert.equal(sent, 1, 'the status call sent the request');
+  assert.equal(aborted, false, 'status returned before the request settled');
   await check.refresh();
   assert.equal(aborted, true, 'the request was cut off');
   assert.equal(check.status(), null);
