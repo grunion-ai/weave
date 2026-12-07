@@ -1,0 +1,1 @@
+- The rail test that drops a workspace no longer throws "Route is already handled!" on a loaded runner: one route handler holds and then filters the workspace list, with no unroute between them (Issue #1858).
