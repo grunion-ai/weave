@@ -1,0 +1,1 @@
+- Group heads in a grouped table stop at the grid's visible edge with the View pane open, and a long per-group breakdown ends in an ellipsis with the full text on hover (Issue #1927). The grid publishes its visible width as `--wv-wrap-w`, which caps the sticky head.

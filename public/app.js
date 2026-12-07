@@ -6705,6 +6705,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     fitFrame = 0;
     if (!wrap.isConnected) return;
     const fit = wrap.scrollWidth <= wrap.clientWidth + 1;
+    wrap.style.setProperty('--wv-wrap-w', `${wrap.clientWidth}px`);
     wrap.classList.toggle('wv-fit', fit);
     wrap.classList.toggle('wv-overflow-x', !fit);
     wrap.classList.toggle('wv-grid-scroll', !fit && state.route?.page === 'db');
