@@ -144,6 +144,24 @@ if (s) {
     } finally { await page.close(); }
   });
 
+  test('the identity panel finds its face when the schema read lands after the account chip', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await ctx.addCookies([{ name: `wv_session_${weave.state.meta.id}`, value: weave.createSession(ada.id).token, url: base }]);
+    const page = await ctx.newPage();
+    try {
+      const chipDrawn = page.waitForResponse((r) => r.url().includes('/api/auth/me'));
+      await page.route('**/api/schema*', async (route) => {
+        await chipDrawn.catch(() => {});
+        await route.continue();
+      });
+      await page.goto(`${base}/`, { waitUntil: 'load' });
+      const face = page.locator('#sidebar .nav-account-chip .wv-av.nav-account-av');
+      await face.waitFor({ timeout: 15000 });
+      assert.equal((await face.innerText()).trim(), 'AL');
+      assert.equal(await page.locator('#sidebar .nav-account-chip .av.nav-account-av').count(), 0, 'the hashed initials are gone');
+    } finally { await ctx.close(); }
+  });
+
   test('the identity panel swaps its hashed initials for the Users row face', async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     await ctx.addCookies([{ name: `wv_session_${weave.state.meta.id}`, value: weave.createSession(ada.id).token, url: base }]);
