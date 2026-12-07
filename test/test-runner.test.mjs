@@ -5,7 +5,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { userInfo } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
-import { PLAYWRIGHT_MISSING, RETRIES, argsFor, browserConcurrency, browserProblem, childEnv, lanes, run, testFiles } from '../scripts/test.mjs';
+import { PLAYWRIGHT_MISSING, RETRIES, argsFor, browserConcurrency, browserProblem, childEnv, lanes, readFailed, run, testFiles } from '../scripts/test.mjs';
 import { tempDir } from './lib/temp.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -94,6 +94,53 @@ test('a file whose only failures are todo cases is not retried beside a real fai
     assert.ok(!said.join('\n').includes(`RETRIED and green: 1 file(s) failed the first run and passed the second: ${todo}`));
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test('the failed list names the cases that failed beside their file (Issue #1776)', async () => {
+  const { default: failedFiles } = await import('../scripts/failed-files.mjs');
+  async function* events() {
+    yield { type: 'test:fail', data: { file: 'todo.mjs', name: 'pending', todo: 'Issue #1' } };
+    yield { type: 'test:fail', data: { file: 'real.mjs', name: 'the grid keeps focus' } };
+    yield { type: 'test:fail', data: { file: 'real.mjs', name: 'the grid saves once' } };
+    yield { type: 'test:fail', data: { file: 'teardown.mjs', name: 'teardown.mjs' } };
+    yield { type: 'test:fail', data: { file: 'wrapped.mjs', name: 'a case named\nover two lines' } };
+  }
+  const out = [];
+  for await (const chunk of failedFiles(events())) out.push(chunk);
+  assert.deepEqual(out.join('').split('\n').filter(Boolean), [
+    'real.mjs\tthe grid keeps focus\tthe grid saves once',
+    'teardown.mjs',
+    'wrapped.mjs\ta case named over two lines',
+  ], 'a file that fails without naming a case carries no name, which is the fact the flake log needs');
+});
+
+test('the retry runs the files the reporter named, not its whole lines (Issue #1776)', () => {
+  const dir = tempDir('weave-failed-');
+  const path = join(dir, 'failed-0');
+  writeFileSync(path, 'a.test.mjs\tone case\nb.test.mjs\n');
+  assert.deepEqual(readFailed(path), ['a.test.mjs', 'b.test.mjs']);
+});
+
+test('the RETRYING line names the case that failed (Issue #1776)', () => {
+  const { said, subject } = runFixture('flaky');
+  const retrying = said.split('\n').find((l) => l.startsWith('# RETRYING'));
+  assert.ok(retrying.includes(`${subject} (subject)`), retrying);
+});
+
+test('a file that fails in teardown is retried with no case named (Issue #1776)', () => {
+  const dir = tempDir('weave-runner-');
+  const good = join(dir, 'good.test.mjs');
+  const subject = join(dir, 'teardown.test.mjs');
+  writeFileSync(good, "import test from 'node:test';\ntest('good', () => {});\n");
+  writeFileSync(subject, "import test from 'node:test';\ntest('a case that passes', () => {});\ntest.after(() => { throw new Error('teardown'); });\n");
+  try {
+    const said = [];
+    run([good, subject], [], { out: (line) => said.push(line) });
+    const retrying = said.find((l) => l.startsWith('# RETRYING'));
+    assert.ok(retrying.includes(`${subject} (no case named)`), retrying);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
