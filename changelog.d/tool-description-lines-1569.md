@@ -1,0 +1,1 @@
+- Tool descriptions in `src/commands.js` and `src/mcp.js` are split into `[...].join(' ')` arrays, so no description source line runs over 300 characters; the text each tool reports is unchanged, and `test/agent-surface.test.mjs` scans for long description lines (Issue #1569).
