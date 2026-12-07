@@ -30,10 +30,19 @@ export function argsFor(files, failedPath, extraArgs = [], tty = process.stdout.
   ];
 }
 
-export function readFailed(failedPath) {
+export function readFailedCases(failedPath) {
   if (!existsSync(failedPath)) return [];
-  return readFileSync(failedPath, 'utf8').split('\n').map((l) => l.trim()).filter(Boolean);
+  return readFileSync(failedPath, 'utf8').split('\n').map((l) => l.trim()).filter(Boolean).map((line) => {
+    const [file, ...cases] = line.split('\t').map((part) => part.trim());
+    return { file, cases: cases.filter(Boolean) };
+  });
 }
+
+export function readFailed(failedPath) {
+  return readFailedCases(failedPath).map((entry) => entry.file);
+}
+
+const namedFailure = ({ file, cases }) => `${file} (${cases.length ? cases.join('; ') : 'no case named'})`;
 
 export const childEnv = ({ NODE_TEST_CONTEXT, ...rest } = process.env) => rest;
 
@@ -110,7 +119,8 @@ function runLane(files, extraArgs, cap, { retries = RETRIES, out = console.log, 
       const failedPath = join(dir, `failed-${i}`);
       const status = spawnSync(process.execPath, argsFor(attempt, failedPath, extraArgs, undefined, cap),
         { cwd: ROOT, stdio: 'inherit', env: laneEnv }).status;
-      const failed = status === 0 ? [] : readFailed(failedPath);
+      const cases = status === 0 ? [] : readFailedCases(failedPath);
+      const failed = cases.map((entry) => entry.file);
       const green = !i ? [] : status === 0 ? attempt : failed.length ? attempt.filter((f) => !failed.includes(f)) : [];
       if (green.length) recordRetried(green, out, env, extraArgs);
       if (status === 0) return 0;
@@ -121,7 +131,7 @@ function runLane(files, extraArgs, cap, { retries = RETRIES, out = console.log, 
         }
         return status || 1;
       }
-      out(`# RETRYING ${failed.length} file(s) that failed: ${failed.join(' ')}`);
+      out(`# RETRYING ${failed.length} file(s) that failed: ${cases.map(namedFailure).join(' ')}`);
       attempt = failed;
     }
   } finally {
