@@ -2982,7 +2982,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
 .row-deleted > td > .wv-cb { text-decoration: line-through; }
 .wv-grid tr.group-head > td { position: relative; height: var(--wv-row-h, 36px); padding: 0; background: var(--wv-canvas); border-bottom: 1px solid var(--tblr-border-color); }
 .wv-grid tr.group-head.lv-0 > td { background: color-mix(in srgb, var(--wv-canvas) 70%, var(--tblr-border-color)); }
-.group-head-in { position: sticky; left: 0; display: inline-flex; align-items: center; gap: 8px; max-width: min(100%, var(--wv-wrap-w, 100%)); padding: 0 10px 0 calc(6px + var(--level, 0) * 18px); font-weight: 600; white-space: nowrap; }
+.group-head-in { position: sticky; left: 0; display: inline-flex; align-items: center; gap: 8px; max-width: var(--wv-wrap-w, 100%); padding: 0 10px 0 calc(6px + var(--level, 0) * 18px); font-weight: 600; white-space: nowrap; }
 .group-fold { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; color: var(--tblr-secondary); background: none; border: 0; border-radius: var(--wv-radius-chip); }
 .group-fold svg { width: 14px; height: 14px; transform: rotate(90deg); transition: transform .12s; }
 .group-head.shut .group-fold svg { transform: none; }
