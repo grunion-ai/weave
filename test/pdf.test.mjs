@@ -275,3 +275,11 @@ test('stripInline drops a backslash escape and keeps the punctuation (Issue #190
   assert.equal(stripInline('C:\\dir'), 'C:\\dir');
   assert.equal(stripInline('`\\*x\\*`'), '\\*x\\*', 'escapes inside a code span stay literal');
 });
+
+test('a pdf keeps the tex of a formula and the start of an ordered list (Issue #1596)', () => {
+  const text = markdownToPdf('rate is $r = \\frac{\\sum_{i=1}^{n} c_i}{n}$ now\n\n3. three\n4. four\n\n$$\na^2 + b^2\n$$\n', { title: 'T' }).toString('latin1');
+  assert.ok(text.includes('\\sum_{i=1}^{n} c_i'), 'emphasis ate the subscripts out of the formula');
+  assert.ok(!text.includes('\\sum{i=1}'), 'the mangled form is still in the file');
+  assert.ok(/\(3\./.test(text), 'the ordered list restarted at one');
+  assert.ok(text.includes('a^2 + b^2'), 'the math block never reached the page');
+});

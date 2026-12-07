@@ -161,3 +161,69 @@ test('a backslash before ASCII punctuation renders the punctuation alone (Issue 
   assert.equal(renderMarkdown('`\\*x\\*`').trim(), '<p><code>\\*x\\*</code></p>', 'escapes inside a code span stay literal');
   assert.match(renderMarkdown('line one\\\nline two'), /line one<br>\nline two/, 'a trailing backslash is still a hard break');
 });
+
+test('inline html passes through a sandboxed page and stays source for the applet (Issue #1596)', () => {
+  assert.match(renderMarkdown('press <kbd>K</kbd> now'), /press <kbd>K<\/kbd> now/);
+  assert.match(renderMarkdown('press <kbd>K</kbd> now', { rawHtml: false }), /&lt;kbd&gt;K&lt;\/kbd&gt;/);
+});
+
+test('inline html passthrough refuses scripts, frames and event handlers (Issue #1596)', () => {
+  for (const source of ['<script>alert(1)</script>', '<iframe src="/x"></iframe>', '<object data="/x"></object>']) {
+    const html = renderMarkdown(`before ${source} after`);
+    assert.doesNotMatch(html, /<(script|iframe|object)/, `${source} reached the page as a tag`);
+  }
+  const handler = renderMarkdown('text <span onclick="alert(1)">x</span> text');
+  assert.match(handler, /<span>x<\/span>/, 'the span survives');
+  assert.doesNotMatch(handler, /onclick/, 'its handler does not');
+  assert.doesNotMatch(renderMarkdown('text <a href="javascript:alert(1)">x</a> text'), /javascript:/);
+});
+
+test('autolinks and bare urls become links, as they do in the editor (Issue #1596)', () => {
+  assert.match(renderMarkdown('<https://example.com> here'), /<a href="https:\/\/example\.com"[^>]*>https:\/\/example\.com<\/a>/);
+  assert.match(renderMarkdown('see https://example.com here'), /<a href="https:\/\/example\.com"[^>]*>https:\/\/example\.com<\/a>/);
+  assert.match(renderMarkdown('mail me@example.com now'), /<a href="mailto:me@example\.com">me@example\.com<\/a>/);
+  assert.match(renderMarkdown('(https://example.com/a) tail'), /<a href="https:\/\/example\.com\/a"/, 'a wrapping bracket is not part of the url');
+  assert.doesNotMatch(renderMarkdown('[label](https://example.com)'), /example\.com<\/a>/, 'a labelled link keeps its label');
+  assert.doesNotMatch(renderMarkdown('`https://example.com`'), /<a /, 'a url in code stays code');
+});
+
+test('setext headings, ordered-list starts and link titles match the editor (Issue #1596)', () => {
+  assert.match(renderMarkdown('Title\n=====\n'), /<h1>Title<\/h1>/);
+  assert.match(renderMarkdown('Title\n-----\n'), /<h2>Title<\/h2>/);
+  assert.match(renderMarkdown('***\n'), /<hr>/, 'a rule with no paragraph over it is still a rule');
+  assert.match(renderMarkdown('---\n'), /<hr>/);
+  assert.match(renderMarkdown('3. three\n4. four\n'), /<ol start="3">/);
+  assert.match(renderMarkdown('1. one\n'), /<ol>/, 'a list that starts at one carries no start');
+  assert.match(renderMarkdown('[label](https://example.com "The title")'), /title="The title"/);
+  assert.doesNotMatch(renderMarkdown('[label](https://example.com "The title")'), /\[label\]/, 'the title no longer leaves the link as source');
+});
+
+test('a lazy continuation line stays inside its list item and its quote (Issue #1596)', () => {
+  const list = renderMarkdown('- one\ncontinued\n- two');
+  assert.match(list, /<li>one\ncontinued<\/li>/, 'the continuation line left the item');
+  assert.doesNotMatch(list, /<\/ul>\n?<p>continued/, 'the continuation line became its own paragraph');
+  const quote = renderMarkdown('> quoted\ncontinued');
+  assert.match(quote, /<blockquote><p>quoted\ncontinued<\/p>/, 'the continuation line left the quote');
+  assert.match(renderMarkdown('- one\n\n# After'), /<h1>After<\/h1>/, 'a real block after a list still ends it');
+});
+
+test('math carries its own element, so the tex survives emphasis and KaTeX can read it (Issue #1596)', () => {
+  assert.match(renderMarkdown('E is $E=mc^2$ here'), /<span class="language-math">E=mc\^2<\/span>/);
+  assert.match(renderMarkdown('$\\sum_{i=1}^{n} c_i$'), /<span class="language-math">\\sum_\{i=1\}\^\{n\} c_i<\/span>/, 'the underscores are no longer eaten by emphasis');
+  assert.match(renderMarkdown('$$\na^2 + b^2\n$$\n'), /<div class="language-math">a\^2 \+ b\^2<\/div>/);
+  assert.match(renderMarkdown('cost $100 and $200 today'), /cost \$100 and \$200 today/, 'a price is not a formula');
+  assert.doesNotMatch(renderMarkdown('E is $E=mc^2$ here'), /\$E=mc/, 'the delimiters do not reach the page');
+});
+
+test('a served page with math links KaTeX, and an offline export says it did not (Issue #1596)', () => {
+  const served = renderDocumentPage({ title: 'T', subtitle: '', markdown: 'r is $x^2$', origin: '' });
+  assert.match(served, /katex\/katex\.min\.js/);
+  assert.match(served, /katex\/katex\.min\.css/);
+  assert.match(served, /katex\/mhchem\.min\.js/, 'mhchem carries the chemistry the handbook promises');
+  assert.match(served, /renderToString/);
+  const offline = renderDocumentPage({ title: 'T', subtitle: '', markdown: 'r is $x^2$' });
+  assert.doesNotMatch(offline, /katex\.min\.js/, 'an offline file links nothing that would 404');
+  assert.match(offline, /wv-export-note/);
+  assert.match(offline, /typeset maths/);
+  assert.doesNotMatch(renderDocumentPage({ title: 'T', subtitle: '', markdown: 'plain words', origin: '' }), /katex/, 'a page with no math links no KaTeX');
+});
