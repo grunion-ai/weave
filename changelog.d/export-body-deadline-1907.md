@@ -1,0 +1,1 @@
+- The tracker export no longer hangs when a garbage collection lands between the response headers and the body: it refuses redirects through `redirect: 'manual'` and the status check, because Node's fetch drops the abort deadline of a `redirect: 'error'` request once a GC runs mid-body (Issue #1907).
