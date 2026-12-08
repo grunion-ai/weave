@@ -40,7 +40,7 @@ export async function readHttpTracker(base, token, { fetchImpl = fetch, pageSize
   const root = url.href.replace(/\/+$/, '');
   const headers = { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
   const call = async (path, init = {}) => {
-    const res = await fetchImpl(`${root}${path}`, { ...init, headers, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetchImpl(`${root}${path}`, { ...init, headers, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) throw new Error(`${root}${path} answered ${res.status}`);
     return res.json();
   };
