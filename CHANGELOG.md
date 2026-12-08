@@ -2,6 +2,16 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.206 (2026-12-08)
+
+- The tracker export no longer hangs when a garbage collection lands between the response headers and the body: it refuses redirects through `redirect: 'manual'` and the status check, because Node's fetch drops the abort deadline of a `redirect: 'error'` request once a GC runs mid-body (Issue #1907).
+- Seven gating tests no longer hold a wall-clock reading under a number of milliseconds (Issue #1933): file-index counts the rows a read visits, update-check asserts `status()` returns before its request settles, space-home-paint asserts the cover and home reads are both sent before either answers, serve-shutdown ticks a mocked `setTimeout` to show the 300 ms drain bound fires and the 5 s default does not, and the three supervisor cases read which refusal fired from its message and the exit code. Their entries leave `KNOWN` in `test/gate-clock-scan.test.mjs`, which now lists none.
+- Group heads in a grouped table stop at the grid's visible edge with the View pane open, and a long per-group breakdown ends in an ellipsis with the full text on hover (Issue #1927). The grid publishes its visible width as `--wv-wrap-w`, which caps the sticky head.
+- At phone width a control scrolled into view (Tab focus, `scrollIntoView`, a find-in-page hit) now stops above the floating bottom search bar instead of under it: `#main` carries a `scroll-padding-bottom` equal to its bottom padding through one `--wv-bar-clear` token (Issue #1949).
+- Tool descriptions in `src/commands.js` and `src/mcp.js` are split into `[...].join(' ')` arrays, so no description source line runs over 300 characters; the text each tool reports is unchanged, and `test/agent-surface.test.mjs` scans for long description lines (Issue #1569).
+- The release unpack memory test no longer fails on a busy runner: live buffers may reach a quarter of the archive (9 MB for the 36 MB fixture), well above the 2 to 3 MB that gunzip and the tar reader hold in flight and well below the 34 to 73 MB a buffering unpack holds (Issue #1484).
+- The rail test that drops a workspace no longer throws "Route is already handled!" on a loaded runner: one route handler holds and then filters the workspace list, with no unroute between them (Issue #1858).
+
 ## v0.4.205 (2026-12-07)
 
 - **The identity panel keeps its face when the schema read is slow** (Issue #1836): the account chip looked up its Users row the moment it was drawn, and the workspace rail draws it from `/api/workspaces` while `/api/schema` is still in flight. With no System space in `state.schema` yet, `registryTable('users')` answered null, the users cache answered `done` with no rows and nothing was left to wait on, so the chip kept its hashed initials for the rest of the page. The lookup now runs again from `renderNav`, which the schema read ends with, so the face arrives whichever read lands first. Gate: `test/avatar-faces-browser.test.mjs` (1 new case holds `/api/schema` until `/api/auth/me` has answered and asserts the face replaces the initials), which is the flake `test/avatar-faces-browser.test.mjs` hit on main browser-4 on 2026-11-17 and 2026-11-27.

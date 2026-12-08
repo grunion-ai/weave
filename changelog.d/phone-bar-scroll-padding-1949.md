@@ -1,1 +1,0 @@
-- At phone width a control scrolled into view (Tab focus, `scrollIntoView`, a find-in-page hit) now stops above the floating bottom search bar instead of under it: `#main` carries a `scroll-padding-bottom` equal to its bottom padding through one `--wv-bar-clear` token (Issue #1949).

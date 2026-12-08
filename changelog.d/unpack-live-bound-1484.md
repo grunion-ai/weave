@@ -1,1 +1,0 @@
-- The release unpack memory test no longer fails on a busy runner: live buffers may reach a quarter of the archive (9 MB for the 36 MB fixture), well above the 2 to 3 MB that gunzip and the tar reader hold in flight and well below the 34 to 73 MB a buffering unpack holds (Issue #1484).
