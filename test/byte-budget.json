@@ -282,7 +282,7 @@
     },
     "/style.css": {
       "gzip": 50325,
-      "br": 38980
+      "br": 39100
     },
     "/term-core.js": {
       "gzip": 1499,
@@ -337,7 +337,7 @@
     "/space-home-core.js": "Feature #344: Kyle ruled the space home keys by table name, so the core gained rowsByTable and table labels: gzip 927 to 1,017, br 842 to 914, budget set 5% above. Feature #355: the core gained workspaceSections for the phone workspace launcher: gzip 1,068 budget to 1,179 served, br 960 to 1,065, budget set 5% above",
     "/start.js": "PR #693 (Issue #1334, Issue #1340) added the load-failure alert with Try again and the support link, and the logo that keeps the draft, on top of PR #613 sign-in door work: gzip 13,750, br 12,239. Budget set 5% above",
     "/starter-core.js": "Feature #244 added the Notes starter, the Months date and a grows note for agents on each featured starter: gzip 16,414, br 13,699. Budget set 5% above",
-    "/style.css": "The --wv-z-* ladder and the three --wv-shadow-* steps name every stacking layer and elevation in one token block (Issue #1864); the layer names cost more bytes than the 36 hand-set numbers they replace.",
+    "/style.css": "Issue #1949: at phone width #main carries a scroll-padding-bottom through one --wv-bar-clear token, so a control scrolled into view stops above the bottom search bar: br 38,980 budget to 39,013 served, budget set to 39,100.",
     "/term-core.js": "PR #520 (Issue #1262) added inverseName, the inverse relation name the engine and the field dialog share: served gzip 1,427 over the 1,362 budget, br 1,215 over 1,147. Budget set 5% above",
     "/upload-core.js": "Issue #1413 (upload error causes) added the restarting, storage-full and request-id failures, the retry waits and the generic-call strings: gzip 1,551 to 1,864, br 1,349 to 1,634 served. Budget set 5% above. Issue #1879 (near-full warning) added nearFull: 1,982 gzip and 1,740 br served, budget set 5% above",
     "/view-pane-core.js": "Feature #348 (PR #542) added crumbs, crumbText, breakdownField and breakdown for group headers: served gzip 2,950 over 2,727, br 2,677 over 2,469. Budget set 5% above",

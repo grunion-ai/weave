@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, phoneBrowser, phonePage } from './lib/browser.mjs';
+import { launch, phoneBrowser, phonePage, phoneProfile } from './lib/browser.mjs';
 
 const s = await launch('phone bottom bar', (weave) => {
   weave.createSpace({ name: 'Development' });
@@ -152,6 +152,50 @@ if (s) {
       await page.tap('.vditor-ir .vditor-reset > p');
       await page.waitForSelector('.doc-editor .vditor-toolbar.wv-bar-dock.wv-show');
       assert.equal((await bar(page)).bar, false, 'the bar hides while the keyboard is up');
+    } finally { await page.close(); }
+  });
+
+  const scrolledIntoView = (page) => page.evaluate(() => {
+    const main = document.querySelector('#main');
+    main.scrollTop = 0;
+    const rows = [...main.querySelectorAll('tbody tr.entity-row')];
+    const row = rows.find((r) => r.getBoundingClientRect().top > innerHeight);
+    const target = [row, ...row.querySelectorAll('td')].find((n) => n.getBoundingClientRect().height > 0);
+    target.scrollIntoView({ block: 'nearest' });
+    const r = target.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { onTop: target.contains(hit), hit: hit ? `${hit.tagName}.${[...hit.classList].join('.')}` : null, inBar: !!hit?.closest('.phone-bar'), top: r.top, bottom: r.bottom, vh: innerHeight };
+  });
+  const phones = [
+    ['Chrome at 393 by 659', () => browser.newPage({ ...phoneProfile().page, viewport: { width: 393, height: 659 } })],
+    ['Safari on the iPhone profile', async () => phonePage(await phoneBrowser())],
+  ];
+  for (const [label, newPage] of phones) {
+    test(`on a phone a row scrolled into view stops above the bottom search bar, not under it (${label}, Issue #1949)`, async () => {
+      const page = await newPage();
+      try {
+        await page.goto(`${base}/${table}`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('.phone-bar .phone-search');
+        const seen = await scrolledIntoView(page);
+        assert.ok(seen.onTop, `the row itself answers at its centre, not ${seen.hit} (row ${seen.top} to ${seen.bottom} of ${seen.vh})`);
+        assert.equal(seen.inBar, false, 'the search bar does not cover it');
+      } finally { await page.close(); }
+    });
+  }
+
+  test('on a phone the dock keeps its own scroll padding and the bar stays hidden under it (Issue #1949)', async () => {
+    const page = await open(docked);
+    try {
+      await page.waitForSelector('#dock:not([hidden]) textarea.name-edit');
+      assert.equal((await bar(page)).bar, false, 'a row page covers the bar');
+      assert.equal(await page.$eval('#dock', (d) => getComputedStyle(d).scrollPaddingBottom), 'auto');
+    } finally { await page.close(); }
+  });
+
+  test('on a desktop the page pane carries no bottom scroll padding (Issue #1949)', async () => {
+    const page = await open(table, { width: 1280 });
+    try {
+      assert.equal(await page.$eval('#main', (m) => getComputedStyle(m).scrollPaddingBottom), 'auto');
     } finally { await page.close(); }
   });
 
