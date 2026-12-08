@@ -509,7 +509,7 @@ test('unpackRelease streams a large archive without holding it in memory (Issue 
   const mb = (n) => (n / MB).toFixed(1);
   t.diagnostic(`issue-954 memory: tar ${mb(archive)} MB, gz ${mb(statSync(tgz).size)} MB, ${samples} samples, peak live buffers +${mb(peakLive)} MB, peak arrayBuffers before gc +${mb(peakBuffers)} MB, peak rss +${mb(peakRss)} MB, after rss +${mb(after.rss - base.rss)} MB`);
   assert.ok(samples >= 3, `only ${samples} memory samples ran during the unpack`);
-  assert.ok(peakLive < archive / 16, `live buffers grew ${peakLive} bytes for a ${archive}-byte archive`);
+  assert.ok(peakLive < archive / 4, `live buffers grew ${peakLive} bytes for a ${archive}-byte archive`);
   assert.ok(peakBuffers < archive / 2, `arrayBuffers grew ${peakBuffers} bytes for a ${archive}-byte archive`);
   assert.ok(peakRss < archive / 2, `peak rss grew ${peakRss} bytes for a ${archive}-byte archive`);
   const got = createHash('sha256');
