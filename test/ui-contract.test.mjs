@@ -591,7 +591,6 @@ test('a resize grip commits once, on release', () => {
   assert.match(grip, /dblclick/, 'double-click auto-fits');
   assert.match(grip, /stopPropagation/, 'grabbing the grip must not sort the column');
   assert.match(grip, /grid\.paint\(f\.name, width\)/, 'every move paints the column the way release will');
-  assert.match(fnBody('renderTable'), /CR\.floor\(\{\s*label: label\.getBoundingClientRect\(\)\.width/, 'the floor is measured from the rendered label');
   assert.match(grip, /CR\.width\(/, 'one width rule, shared with the pure core');
   assert.match(grip, /th\.dataset\.resized = '1'/, 'the header wears the gesture mark');
   assert.match(grip, /delete th\.dataset\.resized/, 'and sheds it on the next press');
@@ -1266,7 +1265,6 @@ test('the eyeball: hidden fields, system columns and deleted rows from one popov
   assert.match(eye, /if \(open\?\.eyeOf === db\.id\) open\.relearnEye\(\)/,
     "a late paint teaches only an eye on this table, never a ⋮ menu opened since");
   assert.match(eye, /if \(stillShown\(\)\) \{\s*if \(redraw\) await redraw\(\);/, 'and redraws its page only while that page is on screen');
-  assert.match(fnBody('renderTable'), /let cols = visibleCols\(db\)/, 'the grid honours the hidden set');
   assert.match(fnBody('reorderField'), /const cols = visibleCols\(db\)/, 'reorder mirrors the same columns');
   assert.doesNotMatch(APP, /row\('⚙ Manage fields'/, 'the Manage fields row is gone');
   assert.doesNotMatch(fnBody('addFieldMenuButton'), /showPopover/, 'the + opens the tray, not a menu');
@@ -1831,16 +1829,17 @@ test('a record page save applies the entity it returned, and the grid repaints f
   assert.match(fnBody('renderEntityView'), /frame\(fresh\) !== frame\(entity\)\) return refresh\(\);/, 'a save that changes the name, face, cover or files still redraws the page');
 });
 
-const SOURCE_GREP_CEILING = { greps: 549, bodies: 173 };
+const SOURCE_GREP_CEILING = { greps: 547, bodies: 171, renderTable: 8 };
 
 test('the source greps only come down: a behaviour a browser suite proves loses its regex here', () => {
   const self = read('test/ui-contract.test.mjs');
   const seen = {
     greps: (self.match(/assert\.(?:match|doesNotMatch)\(/g) ?? []).length,
     bodies: (self.match(/\bfnBody\(/g) ?? []).length,
+    renderTable: (self.match(/fnBody\('renderTable'\)/g) ?? []).length,
   };
   for (const [k, ceiling] of Object.entries(SOURCE_GREP_CEILING)) {
-    assert.ok(seen[k] <= ceiling, `${k}: ${seen[k]} is over the ceiling of ${ceiling}; pin new behaviour in a browser suite instead`);
+    assert.ok(seen[k] <= ceiling, `${k}: ${seen[k]} is over the ceiling of ${ceiling}; pin new behaviour in a browser suite instead, or in a unit case on the pure core the function calls (Issue #1696)`);
     assert.equal(seen[k], ceiling, `${k}: ${seen[k]} is under the ceiling of ${ceiling}; lower SOURCE_GREP_CEILING.${k} to ${seen[k]}`);
   }
 });
