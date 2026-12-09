@@ -1,1 +1,0 @@
-- The record panel shows a field row's drag grip only on the hovered or keyboard-focused row (Feature #403). Hovering the field block used to light every row's grip at once; the block's own anchor still lights on a hover anywhere in the block.
