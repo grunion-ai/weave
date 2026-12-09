@@ -2,6 +2,11 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.208 (2026-12-09)
+
+- **The inline document gate now asserts the resize it is named for** (Issue #1937): the docked case in `test/display-inline-browser.test.mjs` passed its frame heights to `eventually` and threw the answer away, so a frame that never resized still scored green, and it clicked the row open link straight after a bare `goto`. It now waits for the grid to be painted before the click, reports what the page showed when the dock never paints, takes the collapsed height from a settled box through `atRest`, and asserts both the collapsed height and the growth.
+- **The document editor no longer pulls focus back after you leave it** (Issue #1906): Vditor's deferred undo snapshot put the caret back with `addRange`, which in Chromium refocuses the editor, so a Tab out of the document after Escape could land back inside it up to 800 ms later. The snapshot now drops a caret left behind in an editor that no longer holds focus, and skips the caret restore.
+
 ## v0.4.207 (2026-12-08)
 
 - **A delete hold whose sweep is cancelled still completes** (Issue #1801): the press falls back to its own clock for the rest of the sweep, so the button can no longer sit in `holding` with no way out, which is what hung the workspace-delete browser case on main.
