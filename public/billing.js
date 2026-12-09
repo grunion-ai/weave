@@ -103,10 +103,43 @@ const render = (state) => {
   $('back').href = `${prefix}/`;
 };
 
+let current = null;
+
+const buy = async (button) => {
+  const buttons = [...document.querySelectorAll('.paywall-cta')];
+  buttons.forEach((b) => { b.disabled = true; });
+  try {
+    if (!current.orgId) {
+      current = await api('POST', '/billing/organization');
+      render(current);
+    }
+    await mountCheckout(current);
+    $('checkout').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (error) {
+    $('summary').textContent = error.message;
+    $('summary').scrollIntoView({ block: 'center' });
+  } finally {
+    buttons.forEach((b) => { b.disabled = false; });
+    button?.focus?.({ preventScroll: true });
+  }
+};
+
+const paywall = (state) => {
+  const box = $('paywall');
+  const show = !!state.trialEnded && state.plan == null && !!globalThis.WeavePaywall;
+  box.hidden = !show;
+  if (!show) return box.replaceChildren();
+  const { model, render: draw } = globalThis.WeavePaywall;
+  box.replaceChildren(draw(model('post', {
+    workspace: state.workspace, seatPrice: state.seatPrice, endedAt: state.trialEnded, usage: state.usage, seats: state.seats, architect: state.architect,
+  }), { onAction: buy }));
+};
+
 const refresh = async () => {
   try {
-    const state = await api('GET', '/billing');
+    const state = current = await api('GET', '/billing');
     render(state);
+    paywall(state);
     await mountCheckout(state);
   } catch (error) {
     $('summary').textContent = error.status === 404 ? 'This server does not bill anyone.' : error.message;
@@ -116,7 +149,7 @@ const refresh = async () => {
 $('setup-open').addEventListener('click', async () => {
   $('setup-open').disabled = true;
   try {
-    const state = await api('POST', '/billing/organization');
+    const state = current = await api('POST', '/billing/organization');
     render(state);
     await mountCheckout(state);
   } catch (error) {
