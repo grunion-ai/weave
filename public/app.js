@@ -2594,7 +2594,7 @@ const cutWatch = typeof ResizeObserver === 'function' ? new ResizeObserver((entr
     const cut = target.scrollWidth > target.clientWidth + 0.5;
     label.classList.toggle('is-cut', cut);
     if (label.dataset.title) label.title = cut ? '' : label.dataset.title;
-    if (!label.dataset.title && !label.hasAttribute('role')) label.toggleAttribute('tabindex', cut);
+    if (cut) label.setAttribute('tabindex', '0'); else label.removeAttribute('tabindex');
   }
 }) : null;
 
@@ -10060,7 +10060,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     const node = el('div', { class: 'fieldrow' },
       f.type === 'attachments' || locked ? handle(f.name) : el('span', { class: 'opt-grip', title: 'Drag to reorder' }, iconEl('lucide:grip-vertical', 'wv-icon')),
       watchCut(locked ? el('label', { class: 'fieldrow-label' }, ...labelKids)
-        : el('label', { class: 'fieldrow-label', title: 'Edit field', onclick: () => editFieldDialog(db, f), tabindex: 0, role: 'button', onkeydown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); editFieldDialog(db, f); } } }, ...labelKids), f.name),
+        : el('label', { class: 'fieldrow-label', title: 'Edit field', onclick: () => editFieldDialog(db, f), onkeydown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); editFieldDialog(db, f); } } }, ...labelKids), f.name),
       streamed(f, () => idValue(f, entity.fields?.[f.name], labeledEditorFor(f, entity, db, saved, { label: f.name, locked }))),
       sheetKind ? el('span', { class: 'fieldrow-chev', 'aria-hidden': 'true' }, chevron()) : null, note);
     node.dataset.ftype = f.type;
