@@ -2587,6 +2587,25 @@ function fieldRoute(f, db) {
   return `${what}${f.via ? ` via ${f.via}` : ''}${table ? ` → ${table}` : ''}`;
 }
 
+const cutWatch = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => {
+  for (const { target } of entries) {
+    const label = target.closest('.fieldrow-label');
+    if (!label) continue;
+    const cut = target.scrollWidth > target.clientWidth + 0.5;
+    label.classList.toggle('is-cut', cut);
+    if (label.dataset.title) label.title = cut ? '' : label.dataset.title;
+    if (!label.dataset.title && !label.hasAttribute('role')) label.toggleAttribute('tabindex', cut);
+  }
+}) : null;
+
+function watchCut(label, name) {
+  label.dataset.name = name;
+  if (label.title) label.dataset.title = label.title;
+  const shown = label.querySelector('.fieldrow-name');
+  if (shown && cutWatch) cutWatch.observe(shown);
+  return label;
+}
+
 function fieldNameLabel(f, text = f?.name, db = null) {
   if (f?.type === 'relation') {
     const route = fieldRoute(f, db);
@@ -10026,11 +10045,12 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     }
     const note = fieldDescription(f) ? el('div', { class: 'fieldrow-note' }, el('div', { class: 'desc-clamp clamped' }, fieldDescription(f))) : null;
     const sheetKind = SHEET_FIELD_TYPES.has(f.type);
-    const labelKids = [fieldNameLabel(f, f.name, db), note ? descToggle(f.name, note, `wv.desc.${db.id}.${f.id}`) : null];
+    const [shownName, ...marks] = fieldNameLabel(f, f.name, db);
+    const labelKids = [el('span', { class: 'fieldrow-name' }, shownName), ...marks, note ? descToggle(f.name, note, `wv.desc.${db.id}.${f.id}`) : null];
     const node = el('div', { class: 'fieldrow' },
       f.type === 'attachments' || locked ? handle(f.name) : el('span', { class: 'opt-grip', title: 'Drag to reorder' }, iconEl('lucide:grip-vertical', 'wv-icon')),
-      locked ? el('label', { class: 'fieldrow-label' }, ...labelKids)
-        : el('label', { class: 'fieldrow-label', title: 'Edit field', onclick: () => editFieldDialog(db, f) }, ...labelKids),
+      watchCut(locked ? el('label', { class: 'fieldrow-label' }, ...labelKids)
+        : el('label', { class: 'fieldrow-label', title: 'Edit field', onclick: () => editFieldDialog(db, f), tabindex: 0, role: 'button', onkeydown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); editFieldDialog(db, f); } } }, ...labelKids), f.name),
       streamed(f, () => labeledEditorFor(f, entity, db, saved, { label: f.name, locked })),
       sheetKind ? el('span', { class: 'fieldrow-chev', 'aria-hidden': 'true' }, chevron()) : null, note);
     node.dataset.ftype = f.type;
@@ -10063,7 +10083,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     repaint(() => value.replaceChildren(SYSTEM_COLS[n](entity)));
     values.append(el('div', { class: 'fieldrow fieldrow-system', dataset: { field: n } },
       el('span', { class: 'opt-grip', 'aria-hidden': 'true' }),
-      el('label', { class: 'fieldrow-label' }, n),
+      watchCut(el('label', { class: 'fieldrow-label' }, el('span', { class: 'fieldrow-name' }, n)), n),
       value));
   }
 
