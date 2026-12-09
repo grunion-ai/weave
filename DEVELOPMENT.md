@@ -110,8 +110,10 @@ commit subject or a changelog fragment names.
    unit and browser shards, ten to twenty minutes, longest when the diff touches
    a monolith or a `test/lib/` helper) and `security scan` (the `security`
    workflow: the secret, workflow, Dockerfile and code scanners, about a minute).
-   `Dev gate` and `PR gate` skip draft pull requests. The branch does not have
-   to be up to date with main.
+   `Dev gate` and `PR gate` fail on a draft pull request, naming the draft, and
+   run again when it is marked ready for review. A skipped required check counts
+   as passing, so a skip would let a draft marked ready merge before its gates
+   ran (Issue #1954). The branch does not have to be up to date with main.
 4. Fix a red check by pushing again; a new push cancels the superseded run. A
    red `security scan` says in its log whether it found something in the code
    or could not fetch a scanner (Verification, below).
