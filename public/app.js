@@ -2606,8 +2606,9 @@ function watchCut(label, name) {
   return label;
 }
 
-function fieldNameLabel(f, text = f?.name, db = null) {
+function fieldNameLabel(f, text = f?.name, db = null, { route: marked = true } = {}) {
   if (f?.type === 'relation') {
+    if (!marked) return [text];
     const route = fieldRoute(f, db);
     return route ? [text, el('span', { class: 'field-mark', title: route }, globalThis.weaveChipView.ROUTE_GLYPH)] : [text];
   }
@@ -10041,7 +10042,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     }
     const note = fieldDescription(f) ? el('div', { class: 'fieldrow-note' }, el('div', { class: 'desc-clamp clamped' }, fieldDescription(f))) : null;
     const sheetKind = SHEET_FIELD_TYPES.has(f.type);
-    const [shownName, ...marks] = fieldNameLabel(f, f.name, db);
+    const [shownName, ...marks] = fieldNameLabel(f, f.name, db, { route: false });
     const labelKids = [el('span', { class: 'fieldrow-name' }, shownName), ...marks, note ? descToggle(f.name, note, `wv.desc.${db.id}.${f.id}`) : null];
     const node = el('div', { class: 'fieldrow' },
       f.type === 'attachments' || locked ? handle(f.name) : el('span', { class: 'opt-grip', title: 'Drag to reorder' }, iconEl('lucide:grip-vertical', 'wv-icon')),
@@ -10096,7 +10097,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         const system = row.classList.contains('fieldrow-system');
         const label = row.querySelector('.fieldrow-label');
         return el('span', { class: 'wv-sum' + (system ? ' wv-sum-system' : ''), dataset: { field: row.dataset.field }, title: fieldDescription(f) || null },
-          el('span', { class: 'wv-sum-label', onclick: f && !locked ? () => editFieldDialog(db, f) : null }, system ? label.textContent : fieldNameLabel(f)),
+          el('span', { class: 'wv-sum-label', onclick: f && !locked ? () => editFieldDialog(db, f) : null }, system ? label.textContent : fieldNameLabel(f, f?.name, db, { route: false })),
           system ? sumValue(row) : streamed(f, () => labeledEditorFor(f, entity, db, saved, { compact: true, label: f.name, locked })));
       }));
     const fieldsCaret = foldCaret('Collapse fields', id, VALUES_BLOCK, [values], {
