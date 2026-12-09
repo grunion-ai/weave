@@ -6,7 +6,6 @@
 <title>Billing · weave</title>
 <link rel="icon" type="image/svg+xml" href="/brand/weave-favicon.svg">
 <link rel="alternate icon" href="/brand/favicon.ico">
-<link rel="stylesheet" href="/paywall.css">
 <style>
   :root { --accent-ink: #fff; --fs-h1: 24px; --fs-body: 15px; --fs-small: 13px; --bg: #eceff3; --card: #ffffff; --fg: #1d273b; --muted: #5f6474; --line: #dce1e7; --ok: #2b8a3e; --bad: #c92a2a; --accent: #206bc4; }
   @media (prefers-color-scheme: dark) {
@@ -30,14 +29,10 @@
   #checkout:empty { display: none; }
   .foot { margin-top: 16px; font-size: var(--fs-small); }
   .foot a { color: var(--muted); }
-  #paywall:not([hidden]) { margin-bottom: 48px; }
-  #paywall .paywall { --pw-ground: var(--bg); }
-  #paywall:not([hidden]) ~ #setup { display: none; }
 </style>
 </head>
 <body>
 <main>
-  <div id="paywall" hidden></div>
   <h1>Billing</h1>
   <p class="muted" id="summary">Loading the plan…</p>
   <section class="card" aria-labelledby="seats-h">
@@ -52,7 +47,6 @@
   <section class="card" id="checkout"></section>
   <p class="foot"><a id="back" href="/">Back to the workspace</a></p>
 </main>
-<script src="/paywall-core.js"></script>
 <script src="/billing.js" type="module"></script>
 </body>
 </html>

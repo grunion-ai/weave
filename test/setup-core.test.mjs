@@ -13,8 +13,6 @@ const PEOPLE = {
   invited: { signedIn: true, rows: [INVITE], canCreate: false },
   returning: { signedIn: true, rows: [WS], canCreate: true, accountName: 'Ada' },
   returningClosed: { signedIn: true, rows: [WS], canCreate: false },
-  offered: { signedIn: true, rows: [], canCreate: true, accountName: 'Ada', trialOffer: { days: 14, seatPrice: '$12.00', reminders: true } },
-  returningOffered: { signedIn: true, rows: [WS], canCreate: true, accountName: 'Ada', trialOffer: { days: 14, seatPrice: '$12.00', reminders: true } },
 };
 const QUERIES = [{}, { setup: 'skip' }, { setup: 'new' }, { error: 'signin_failed' }, { error: 'provider_down' }, { error: 'nonsense' }];
 const EVENTS = [
@@ -102,7 +100,7 @@ test('every permutation: the agent step only passes when an agent connected or t
 test('every permutation: an error always names a step the person can act on, and dismiss clears it', () => {
   for (const { who, q, reached } of ALL) {
     for (const { state, path } of reached.filter((r) => r.state.error)) {
-      assert.ok(['account', 'trial', 'workspace', 'work', 'agent', 'list', 'closed', 'done'].includes(state.step), `${who} ${JSON.stringify(q)} ${path.join('>')}: error parked on ${state.step}`);
+      assert.ok(['account', 'workspace', 'work', 'agent', 'list', 'closed', 'done'].includes(state.step), `${who} ${JSON.stringify(q)} ${path.join('>')}: error parked on ${state.step}`);
       assert.equal(reduce(state, { type: 'dismiss' }).error, null);
     }
   }
@@ -212,20 +210,4 @@ test('starting again from the picker clears abandoned workspace details', () => 
   assert.equal(fresh.step, 'workspace');
   assert.equal(fresh.data.name, '');
   assert.equal(fresh.data.slug, '');
-});
-
-test('a trial offer opens the create flow on the trial step, which continues to the name step (Feature #391)', () => {
-  const s = begin(PEOPLE.offered);
-  assert.equal(s.step, 'trial');
-  assert.equal(s.data.name, 'Ada', 'the name still starts from the account');
-  const named = reduce(s, { type: 'next' });
-  assert.equal(named.step, 'workspace');
-  assert.equal(reduce(named, { type: 'back' }).step, 'trial', 'back from the name step shows the offer again');
-  assert.equal(reduce(s, { type: 'back' }).step, 'trial', 'a first workspace has no list to go back to');
-  assert.equal(begin(PEOPLE.returningOffered, { setup: 'new' }).step, 'trial');
-  assert.equal(reduce(begin(PEOPLE.returningOffered), { type: 'new' }).step, 'trial');
-  assert.equal(reduce(reduce(begin(PEOPLE.returningOffered), { type: 'new' }), { type: 'back' }).step, 'list');
-  assert.equal(begin(PEOPLE.offered, { setup: 'skip' }).step, 'build', 'skip still makes the workspace straight away');
-  assert.equal(progress(s), null, 'the offer carries no donut: setup has not begun');
-  assert.equal(begin(PEOPLE.newcomer).step, 'workspace', 'no offer, no trial step');
 });

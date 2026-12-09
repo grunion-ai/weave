@@ -388,12 +388,6 @@
     return [make('h1', {}, COPY.closed.title), make('p', { class: 'lead' }, COPY.closed.lead), errorBox(s.error), foot()];
   }
 
-  function trial() {
-    const { model, render: wall } = globalThis.WeavePaywall;
-    const back = (me.rows ?? []).length ? make('button', { type: 'button', class: 'btn-link', 'data-go': 'back', onclick: () => dispatch({ type: 'back' }) }, COPY.back) : null;
-    return [back, errorBox(s.error), wall(model('pre', me.trialOffer), { onAction: () => dispatch({ type: 'next' }) })];
-  }
-
   function workspace() {
     const head = [make('h1', {}, COPY.workspace.title), make('p', { class: 'lead' }, COPY.workspace.lead)];
     if (me.waiting) {
@@ -784,7 +778,7 @@
     ];
   }
 
-  const VIEWS = { account, list, closed, trial, workspace, work, build, agent, done };
+  const VIEWS = { account, list, closed, workspace, work, build, agent, done };
   const PAGE_TITLE = document.title;
 
   function notifyConnected() {
