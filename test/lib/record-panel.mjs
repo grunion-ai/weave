@@ -1,6 +1,6 @@
 import { launch } from './browser.mjs';
 
-export const LONG_NAME = 'Rotation interval in days';
+export const LONG_NAME = 'Credential rotation interval in days';
 export const VENDOR_ID = '1a14974a-5543-4b77-85ff-ff90cf31fadc';
 export const ROW = (name) => `#dock .entity-values .fieldrow[data-field="${name}"]`;
 
