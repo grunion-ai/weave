@@ -10763,6 +10763,7 @@ async function showHome() {
   const mine = WeaveStarters.userTables(state.schema);
   const [wsRead, listRead, invRead] = await (bootHomeReads ?? homeReads());
   bootHomeReads = null;
+  if (!navOwns(gen)) return;
   const ws = wsRead.value ?? { name: $('#ws-name').textContent || 'workspace', description: '' };
   const wsRow = listRead.value?.find?.((w) => w.name === ws.name) ?? null;
   const here = { id: ws.id, name: ws.name, default: !WS_PREFIX, ...(wsRow ?? {}), title: ws.title ?? ws.name, invite: invRead.status === 'fulfilled' };
@@ -10789,7 +10790,11 @@ async function showHome() {
     }),
     ...(mine.length ? [] : [emptyWorkspace()]));
   kindContext(main.querySelector('.view-header'), 'workspace', here, wsCtx, { skip: `${OWN_CONTEXT}, .crumb-path a, .ws-logo` });
-  if (mine.length && dockCoversScreen.matches && await lazyScript('/space-launcher-view.js').then(() => true, () => false)) return showWorkspaceLauncher(main, here.title);
+  if (mine.length && dockCoversScreen.matches) {
+    const loaded = await lazyScript('/space-launcher-view.js').then(() => true, () => false);
+    if (!navOwns(gen)) return;
+    if (loaded) return showWorkspaceLauncher(main, here.title);
+  }
   if (mine.length && !dockCoversScreen.matches) {
     const loaded = await lazyScript('/space-home-view.js').then(() => true, () => false);
     if (!navOwns(gen)) return;
@@ -10797,15 +10802,17 @@ async function showHome() {
   }
   if (!mine.length) maybeOnboard();
   if (!mine.length && !state.canManageForms) return;
-  await appendWorkspaceDetails(main, { withMap: mine.length > 0 });
+  await appendWorkspaceDetails(main, { withMap: mine.length > 0, gen });
 }
 
-async function appendWorkspaceDetails(parent, { withMap = true } = {}) {
+async function appendWorkspaceDetails(parent, { withMap = true, gen = navDraw } = {}) {
   parent.append(workspaceSystemCard());
   const pages = await savedPagesCard();
+  if (!navOwns(gen)) return;
   if (pages) parent.append(pages);
   if (withMap) {
     const card = await relationMapCard('Relation map');
+    if (!navOwns(gen)) return;
     if (card) parent.append(card);
   }
   const reg = registryTable('spaces');
@@ -10826,6 +10833,7 @@ async function appendWorkspaceDetails(parent, { withMap = true } = {}) {
     };
     await schemaDisclosure(parent, async (body) => {
       const res = await api('POST', `/tables/${reg.id}/query`, { limit: -1 });
+      if (!navOwns(gen)) return;
       renderTable(body, reg, mineOnly(res.items), onSaved, onAdd);
     });
   }
