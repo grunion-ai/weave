@@ -3606,6 +3606,16 @@ function dressedText(md, input, { literal = false } = {}) {
   return dressed;
 }
 
+const ID_LIKE = /^(?=\S*\d)\S{16,}$/;
+
+function idValue(f, value, node) {
+  if (f.type !== 'text' || typeof value !== 'string' || !ID_LIKE.test(value) || !node?.nodeType) return node;
+  const current = () => (node.isConnected ? node.title || value : node.wvEditor?.value ?? value);
+  const copy = el('button', { type: 'button', class: 'id-copy', title: `Copy ${f.name}`, 'aria-label': `Copy ${f.name}`,
+    onclick: (e) => { e.stopPropagation(); copyText(current(), `${f.name} copied`); } }, iconEl('lucide:copy', 'wv-icon'));
+  return el('span', { class: 'id-value' }, node, copy);
+}
+
 function dressedUrl(value, input) {
   const parts = globalThis.WeaveEditorLib.urlParts(value);
   const dressed = el('span', { class: 'url-dressed', tabindex: 0, title: parts.href });
@@ -10051,7 +10061,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
       f.type === 'attachments' || locked ? handle(f.name) : el('span', { class: 'opt-grip', title: 'Drag to reorder' }, iconEl('lucide:grip-vertical', 'wv-icon')),
       watchCut(locked ? el('label', { class: 'fieldrow-label' }, ...labelKids)
         : el('label', { class: 'fieldrow-label', title: 'Edit field', onclick: () => editFieldDialog(db, f), tabindex: 0, role: 'button', onkeydown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); editFieldDialog(db, f); } } }, ...labelKids), f.name),
-      streamed(f, () => labeledEditorFor(f, entity, db, saved, { label: f.name, locked })),
+      streamed(f, () => idValue(f, entity.fields?.[f.name], labeledEditorFor(f, entity, db, saved, { label: f.name, locked }))),
       sheetKind ? el('span', { class: 'fieldrow-chev', 'aria-hidden': 'true' }, chevron()) : null, note);
     node.dataset.ftype = f.type;
     if (f.type === 'attachments') {
