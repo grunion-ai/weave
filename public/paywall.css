@@ -1,0 +1,43 @@
+.paywall { --pw-ink: var(--ink, var(--fg)); --pw-ground: var(--panel, var(--card)); display: grid; gap: 32px; color: var(--pw-ink); }
+.paywall-intro { display: grid; gap: 8px; }
+.paywall-head { margin: 0; font-size: 28px; line-height: 1.18; letter-spacing: -0.015em; text-wrap: balance; }
+.paywall-lead { margin: 0; max-width: 46ch; color: var(--muted); font-size: 15.5px; line-height: 1.55; }
+.paywall-section { display: grid; gap: 12px; justify-items: start; }
+.paywall-section > * { justify-self: stretch; }
+.paywall-section h2 { margin: 0; font-size: 17px; font-weight: 650; color: var(--pw-ink); text-transform: none; letter-spacing: -0.005em; }
+.paywall-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.paywall-list li { display: flex; gap: 12px; align-items: flex-start; line-height: 1.45; }
+.paywall-list li::before { content: ""; flex: none; width: 18px; height: 18px; margin-top: var(--wv-nudge, 1px); border-radius: 50%; background: var(--ok) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center / 11px no-repeat; }
+.paywall-rows { margin: 0; display: grid; }
+.paywall-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 12px 0; }
+.paywall-row + .paywall-row { border-top: 1px solid var(--line); }
+.paywall-row dt { color: var(--muted); font-size: 14.5px; }
+.paywall-row dd { margin: 0; display: grid; justify-items: end; text-align: right; }
+.paywall-row dd strong { font-size: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.paywall-row dd small { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.paywall-row:last-child dt { color: var(--pw-ink); font-weight: 600; }
+.paywall-row:last-child dd strong { color: var(--accent); font-size: 18px; }
+.paywall-stats { display: flex; flex-wrap: wrap; gap: 12px 32px; }
+.paywall-stat { display: grid; gap: 2px; }
+.paywall-stat strong { font-size: 34px; font-weight: 700; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.paywall-stat span { color: var(--muted); font-size: 13.5px; }
+.paywall-faq { display: grid; }
+.paywall-faq details + details { border-top: 1px solid var(--line); }
+.paywall-faq summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; list-style: none; font-size: 15px; font-weight: 550; }
+.paywall-faq summary::-webkit-details-marker { display: none; }
+.paywall-faq summary::after { content: "+"; color: var(--muted); font-size: 20px; font-weight: 300; line-height: 1; transition: transform .2s ease; }
+.paywall-faq details[open] summary::after { transform: rotate(45deg); }
+.paywall-faq details p { margin: 0; padding: 0 24px 12px 0; color: var(--muted); font-size: 14.5px; line-height: 1.55; }
+.paywall-cta { font: inherit; cursor: pointer; }
+.paywall-cta:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.paywall-cta[disabled] { opacity: .6; cursor: progress; }
+.paywall-cta-section { justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--wv-radius-pill, 999px); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-size: 15px; font-weight: 650; }
+.paywall-cta-section::after { content: "\2192"; transition: transform .15s ease; }
+.paywall-cta-section:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.paywall-cta-section:hover::after { transform: translateX(3px); }
+.paywall-dock { position: sticky; bottom: 0; display: grid; gap: 12px; padding: 32px 0 calc(16px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, color-mix(in srgb, var(--pw-ground) 0%, transparent), var(--pw-ground) 42%); }
+.paywall-fine { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 13px; text-align: center; }
+.paywall-fine::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.paywall-cta-float { display: block; width: 100%; min-height: 54px; padding: 0 20px; border: 0; border-radius: var(--wv-radius-panel, 12px); background: var(--accent); color: var(--accent-ink, #fff); font-size: 16.5px; font-weight: 700; box-shadow: var(--wv-lift-shadow, 0 14px 30px #0f111529); }
+.paywall-cta-float:hover { filter: brightness(1.06); }
+@media (prefers-reduced-motion: reduce) { .paywall-faq summary::after, .paywall-cta-section::after { transition: none; } }

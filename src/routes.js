@@ -18,7 +18,7 @@ import { CLIENT_FAULTS } from './oidc.js';
 import { PRIVACY, TERMS, SUPPORT, AGENT_DOCS } from './legal.js';
 import { bugForwardTarget, forwardBugReport } from './bugreport.js';
 import { inviteEmail, trialEmail, ROLES as MAIL_ROLES, longDate } from './mail.js';
-import { BillingUnavailable, PAID_ROLES } from './billing.js';
+import { BillingUnavailable, DAY_MS, PAID_ROLES } from './billing.js';
 import { ANONYMOUS, RANK, viewerFor, spaceRole, workspaceRole, topRole, withViewers, unrestricted } from './access.js';
 const RANKS = new Map(Object.entries(RANK));
 import '../public/starter-core.js';
@@ -1248,7 +1248,7 @@ async function authRoutes(c, fromRequest) {
 }
 async function startRoutes(c, fromRequest) {
   const {
-    actorForRequest, baseDomain, billing, body, clearCookie, clerkPane, clientIp, cookieName, deny, handOff, hostSuffix, hub, limited, notFound, oidc,
+    actorForRequest, baseDomain, billing, body, clearCookie, clerkPane, clientIp, cookieName, deny, handOff, hostSuffix, hub, limited, mail, notFound, oidc,
     openSignup, originFor, out, outName, posthog, remirror, route, rx, scheme, sessionCookie, starts,
   } = c;
   const { clearRail, cookies, creationAdmission, findWorkspaces, heldStart, hostOrigin, path, railCookie, startDoor, weave, withCookies, wsPrefix } = fromRequest;
@@ -1285,7 +1285,8 @@ async function startRoutes(c, fromRequest) {
           if (!(error instanceof BillingUnavailable)) throw error;
         }
       }
-      return out(200, { signedIn: true, rows, logins: found.logins, canCreate, waiting, openSignup: openSignup.on, ...(openSignup.on ? { signupLimit: openSignup.limit } : {}), accountName, base: baseDomain, docs: hub.entries().filter(([, w]) => isDocsWorkspace(w)).map(([name]) => name), ...(clerkPane ? { clerk: clerkPane } : {}), ...(posthog ? { analytics: { key: posthog.key, user: logins[0].subject } } : {}) }, { 'Set-Cookie': railCookie(found.names), 'Cache-Control': 'no-store' });
+      const trialOffer = billing?.trialDays && canCreate && !waiting ? { days: billing.trialDays, seatPrice: await billing.seatPrice(), reminders: typeof mail === 'function' } : null;
+      return out(200, { signedIn: true, rows, logins: found.logins, canCreate, waiting, trialOffer, openSignup: openSignup.on, ...(openSignup.on ? { signupLimit: openSignup.limit } : {}), accountName, base: baseDomain, docs: hub.entries().filter(([, w]) => isDocsWorkspace(w)).map(([name]) => name), ...(clerkPane ? { clerk: clerkPane } : {}), ...(posthog ? { analytics: { key: posthog.key, user: logins[0].subject } } : {}) }, { 'Set-Cookie': railCookie(found.names), 'Cache-Control': 'no-store' });
     }
     if (route === 'GET /api/start/slug') {
       if (limited('slugs', clientIp(rx))) return out(429, { error: 'Too many checks: wait a minute and try again', code: 'rate-limited' });
@@ -1463,12 +1464,23 @@ async function workspaceRoutes(c, fromRequest) {
   if (path === '/api/billing' || path === '/api/billing/organization') {
     if (!billing) return notFound({ error: 'This deployment bills nobody: WEAVE_CLERK_SECRET_KEY and WEAVE_BILLING_PLAN are not set.', code: 'billing-off' });
     const architect = (unseated ?? role) === 'architect' || mayAdminister(weave, unseated ?? role);
+    const trialOver = (plan, accounts) => {
+      const from = Date.parse(weave.billing().trialFrom ?? '');
+      if (plan != null || !billing.trialDays || Number.isNaN(from) || from + billing.trialDays * DAY_MS > Date.now()) return {};
+      const tables = weave.workspaceHome().spaces.flatMap((sp) => sp.tables);
+      return {
+        trialEnded: new Date(from + billing.trialDays * DAY_MS).toISOString(),
+        workspace: weave.billing().name,
+        usage: { tables: tables.length, records: tables.reduce((n, t) => n + t.rowCount, 0), people: accounts.length },
+      };
+    };
     const standingNow = async () => {
       const accounts = weave.listAccounts();
       const s = await billing.standing({ workspace: weave.billing(), accounts });
       return {
         plan: s.plan, trial: s.trial ?? null, seats: s.seats, orgId: s.orgId, planSlug: billing.plan, publishableKey: billing.publishableKey,
         seatPrice: s.plan === 'comped' ? null : await billing.seatPrice(),
+        ...trialOver(s.plan, accounts),
         me: accountName, architect,
         members: accounts.map((a) => {
           const mail = a.identities?.find((i) => i.verifiedEmail)?.verifiedEmail ?? null;
@@ -2172,7 +2184,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
 
         {
           const hit = await startRoutes({
-          actorForRequest, baseDomain, billing, body, clearCookie, clerkPane, clientIp, cookieName, deny, handOff, hostSuffix, hub, limited, notFound, oidc,
+          actorForRequest, baseDomain, billing, body, clearCookie, clerkPane, clientIp, cookieName, deny, handOff, hostSuffix, hub, limited, mail, notFound, oidc,
           openSignup, originFor, out, outName, posthog, remirror, route, rx, scheme, sessionCookie, starts,
         }, { clearRail, cookies, creationAdmission, findWorkspaces, heldStart, hostOrigin, path, railCookie, startDoor, weave, withCookies, wsPrefix });
           if (hit !== NEXT) return hit;
