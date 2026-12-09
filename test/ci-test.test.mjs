@@ -441,10 +441,26 @@ test('pr.yml runs the fast tier on ready pull requests and one PR gate requires 
   assert.match(workflow, /if: \$\{\{ !github.event.pull_request.draft \}\}/);
   assert.match(workflow, /node scripts\/ci-test.mjs pr-plan/);
   assert.match(workflow, /node scripts\/ci-test.mjs pr-run "\$SHARD"/);
-  assert.match(workflow, /name: PR gate\n    if: \$\{\{ always\(\) && !github.event.pull_request.draft \}\}\n    needs: \[plan, test\]/);
+  assert.match(workflow, /name: PR gate\n    if: \$\{\{ always\(\) \}\}\n    needs: \[plan, test\]/);
   assert.match(workflow, /node scripts\/ci-test.mjs pr-aggregate ci-results/);
   assert.match(workflow, /ref: \$\{\{ github.sha \}\}/);
   assert.match(workflow, /image: \$\{\{ matrix\.lane == 'browser' && 'mcr\.microsoft\.com\/playwright:v[\d.]+-noble@sha256:[0-9a-f]{64}' \|\| '' \}\}\n/);
+});
+
+test('a draft pull request fails both required gates instead of skipping them, so marking it ready cannot merge before they run (Issue #1954)', () => {
+  for (const [file, name, next] of [['dev.yml', 'Dev gate', '  deploy:'], ['pr.yml', 'PR gate', null]]) {
+    const workflow = readFileSync(`.github/workflows/${file}`, 'utf8');
+    assert.match(workflow, /^  pull_request:\n    types: \[[^\]]*\bready_for_review\b[^\]]*\]\n/m, `${file} reruns on ready_for_review`);
+    const start = workflow.indexOf(`    name: ${name}\n`);
+    assert.ok(start > 0, `${file} has the ${name} job`);
+    const job = workflow.slice(start, next ? workflow.indexOf(next) : undefined);
+    const jobIf = job.match(/^    if: (.*)$/m)?.[1] ?? '';
+    assert.doesNotMatch(jobIf, /draft/, `${name} runs on drafts, since GitHub counts a skipped required job as passing`);
+    const steps = job.split(/\n      - /);
+    assert.match(steps[1], /^name: [^\n]*draft[^\n]*\n/i, `the first ${name} step is the draft refusal`);
+    assert.match(steps[1], /github\.event\.pull_request\.draft/, `the ${name} draft step reads the draft flag`);
+    assert.match(steps[1], /echo "[^"]*draft[^"]*"[^\n]*\n\s*exit 1/, `the ${name} draft step names the draft and exits non-zero`);
+  }
 });
 
 test('every workflow that installs browsers on the runner bounds the install inside the job budget', () => {
