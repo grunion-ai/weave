@@ -5,9 +5,14 @@ import { launch } from './lib/browser.mjs';
 import { Weave } from '../src/engine.js';
 import { renderAuthPage, renderRefusalPage } from '../src/auth-page.js';
 import { handleApplet } from '../src/applet.js';
+import { createOidc } from '../src/oidc.js';
+import { startIdp } from './lib/idp.mjs';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-const s = await launch('the weave mark sits on the wordmark x-height and its ink meets the text edge (Issue #1959)');
+const idp = await startIdp();
+const oidc = createOidc({ issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, name: 'Clerk' });
+const s = await launch('the weave mark sits on the wordmark x-height and its ink meets the text edge (Issue #1959)', () => {}, { server: () => ({ oidc }) });
+test.after(() => idp.stop());
 
 const TOLERANCE = 0.5;
 
@@ -143,7 +148,7 @@ if (s) {
     try {
       await page.setContent(statusHtml());
       const g = await page.evaluate(geometry, { mark: '.brand svg', text: '.brand span', edge: '.shell' });
-      lockup(g, { gap: 15, page: 'status' });
+      lockup(g, { gap: 16, page: 'status' });
       near(g.ink.left, g.edge, 'status: mark ink left edge against the shell content edge');
       const h1 = await page.evaluate(() => document.querySelector('h1').getBoundingClientRect().left);
       near(g.ink.left, h1, 'status: mark ink left edge against the heading edge');
