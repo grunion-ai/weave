@@ -1,0 +1,1 @@
+- A value chip on a hovered record panel row takes the panel surface fill and a one-pixel border ring, so it stays visible against the row's hover wash in both themes (Feature #404).
