@@ -205,6 +205,34 @@ test("a sweep that finishes fires the hold with no transitionend (Issue #1439)",
   assert.equal(confirms(), 1);
 });
 
+test('a sweep cancelled under the finger finishes the hold on the clock instead (Issue #1801)', async () => {
+  let cancel;
+  const { btn, confirms } = make({ animations: [{ finished: new Promise((_, reject) => { cancel = reject; }) }] });
+  btn.fire('pointerdown', { pointerId: 1 });
+  assert.ok(btn.classes.has('holding'));
+  await sleep(120);
+  cancel(new Error('cancelled'));
+  await sleep(200);
+  assert.equal(confirms(), 0, 'a cancelled sweep fires nothing early: the fill duration still has to pass');
+  assert.ok(btn.classes.has('holding'), 'and the press stays armed, because the finger is still down');
+  await sleep(SWEEP + GRACE + 160 - 320);
+  assert.equal(confirms(), 1, 'the press that lost its sweep still has a path out, so the button never sits in holding for ever');
+  assert.ok(!btn.classes.has('holding'), 'and the button let go');
+});
+
+test('a release before a cancelled sweep would have ended cancels it (Issue #1801)', async () => {
+  let cancel;
+  const { btn, confirms } = make({ animations: [{ finished: new Promise((_, reject) => { cancel = reject; }) }] });
+  btn.fire('pointerdown', { pointerId: 1 });
+  await sleep(80);
+  cancel(new Error('cancelled'));
+  await sleep(40);
+  btn.fire('pointerup');
+  assert.ok(!btn.classes.has('holding'));
+  await sleep(SWEEP + GRACE + 160);
+  assert.equal(confirms(), 0, 'the stand-in timer belongs to a press that is over');
+});
+
 test('a sweep still running is never cut short by the clock (Issue #1439)', async () => {
   const { btn, confirms } = make({ animations: [pending()] });
   btn.fire('pointerdown', { pointerId: 1 });
