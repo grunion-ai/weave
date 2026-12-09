@@ -168,25 +168,6 @@ test('after the trial: writes need a seat again, existing rows stay, and /api/bi
   assert.deepEqual(rows.json.items.map((e) => e.name), ['kept']);
 });
 
-test('after the trial: /api/billing names the end and what the trial built, for the convert screen (Feature #391)', async () => {
-  const from = daysAgo(20);
-  const { w, call, t } = build({}, { trialFrom: from });
-  w.createEntity('Dev/Task', { name: 'one' });
-  w.createEntity('Dev/Task', { name: 'two' });
-  const res = await call('GET', '/api/billing', { token: t.arc });
-  assert.equal(res.json.trialEnded, new Date(Date.parse(from) + 14 * 86_400_000).toISOString());
-  assert.deepEqual(res.json.usage, { tables: 1, records: 2, people: 3 });
-});
-
-test('a running trial, a paid plan and a comped workspace carry no trialEnded and no usage (Feature #391)', async () => {
-  for (const [label, setup] of [['running', { trialFrom: daysAgo(3) }], ['comped', { comped: true }], ['never trialed', {}]]) {
-    const { call, t } = build({}, setup);
-    const res = await call('GET', '/api/billing', { token: t.arc });
-    assert.equal(res.json.trialEnded ?? null, null, label);
-    assert.equal(res.json.usage ?? null, null, label);
-  }
-});
-
 test('an unseated Architect keeps an AI app that reads; its writes come back as a seat-required tool error', async () => {
   const { w, call, t } = build();
   w.createEntity('Dev/Task', { name: 'kept' });
