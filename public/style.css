@@ -798,8 +798,8 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .entity-fields .fieldrow { grid-template-columns: 16px 150px minmax(0, 1fr); gap: 0 10px; padding: 2px 6px 2px 0; margin-left: -6px; border-radius: var(--wv-radius-control); border-top: 2px solid transparent; border-bottom: 2px solid transparent; }
 .entity-fields .fieldrow:hover { background: var(--wv-pill-hover); }
 .entity-fields .fieldrow .opt-grip { opacity: 0; text-align: center; transition: opacity .12s; }
-@media (hover: hover) { .entity-fields .fieldrow:hover .opt-grip { opacity: 1; } }
-@media (hover: none) { .entity-fields .fieldrow .opt-grip { opacity: .7; } }
+@media (hover: hover) { .entity-fields .fieldrow:is(:hover, :has(:focus-visible)) .opt-grip { opacity: 1; } }
+@media (hover: none) { .entity-fields .fieldrow:focus-within .opt-grip { opacity: 1; } }
 .entity-fields .fieldrow label { font-size: var(--fs-grid); }
 .entity-fields .fieldrow-label { display: inline-flex; align-items: center; cursor: pointer; border-radius: var(--wv-radius-chip); padding: 2px 6px; margin-left: -6px; width: fit-content; }
 .entity-fields .fieldrow-label:hover { background: var(--wv-pill-active); color: var(--tblr-body-color); }
@@ -818,9 +818,9 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .block-head { display: flex; align-items: center; gap: 6px; padding: 2px 0 4px; cursor: grab; }
 .block-name { font-size: var(--fs-secondary); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--tblr-secondary); }
 .block-head .opt-grip, .related-head .opt-grip, .attach-block .opt-grip { opacity: 0; cursor: grab; transition: opacity .12s; }
-.entity-body > [data-block]:has(:focus-visible) .opt-grip { opacity: 1; }
-@media (hover: hover) { .entity-body > [data-block]:hover .opt-grip { opacity: 1; } }
-@media (hover: none) { .entity-body > [data-block] .opt-grip { opacity: .7; } }
+.entity-body > [data-block]:has(:focus-visible) .opt-grip:not(.entity-values .opt-grip) { opacity: 1; }
+@media (hover: hover) { .entity-body > [data-block]:hover .opt-grip:not(.entity-values .opt-grip) { opacity: 1; } }
+@media (hover: none) { .entity-body > [data-block] .opt-grip:not(.entity-values .opt-grip) { opacity: .7; } }
 .related-block { margin: 0 0 18px; }
 .entity-files-card { margin: 0 0 18px; }
 .entity-files-card > .attach-chips { display: flex; padding-left: 22px; }
