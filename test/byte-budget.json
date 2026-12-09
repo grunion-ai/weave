@@ -37,8 +37,8 @@
       "br": 6202
     },
     "/breadcrumbs.js": {
-      "gzip": 1428,
-      "br": 1319
+      "gzip": 1576,
+      "br": 1453
     },
     "/bug-core.js": {
       "gzip": 3638,
@@ -282,7 +282,7 @@
     },
     "/style.css": {
       "gzip": 50325,
-      "br": 39100
+      "br": 39250
     },
     "/term-core.js": {
       "gzip": 1499,
@@ -337,7 +337,7 @@
     "/agent-connect-core.js": "Issue #1276: derive distinct workspace connector names and use them in setup and authentication instructions; measured 2532 gzip and 2183 Brotli bytes.",
     "/app.js": "PR #490 relanded after PR #494 grew app.js past the budget PR #359 measured: gzip 157,089 to 157,228 served, budget set 5% above at 165,090; br unchanged. Issue #1280 (gallery fit modes) grew br from 125,937 budget to 126,142 served; br budget set 5% above at 132,450. Feature #339 (the write-only Integrations Credential cell, its Replace dialog and the read-only kept columns) took served gzip to 165,313 past the 165,090 budget; gzip budget set 5% above at 173,580. Issue #1685 writes every scheduled document draft to local storage and adds the Restore and Discard bar to docSection: served gzip 147,890 past its 147,657 budget; gzip budget set 5% above at 155,285. Issue #1383 gives the phone menu sheet the picker's sheetGrip: served br 118,150 past its 118,113 budget; br budget set 5% above at 124,058",
     "/board-core.js": "PR #375 (Feature #353) added coverDrop and photoFieldName: gzip 744 to 895, br 623 to 767. Feature #354 (compare picked cards) added togglePick and compareRows: gzip 895 to 1,172, br 767 to 1,024. Feature #355 (swimlanes) added laneGrid, laneShut and laneFold: gzip 1,172 to 1,750, br 1,024 to 1,552. Budget set 5% above. Issue #1280 (gallery fit modes) added FITS, FRAMES, FLOWS, fitOf, frameOf and flowOf: gzip 1,750 to 1,978, br 1,552 to 1,756. Budget set 5% above. Issue #1930 added COMPACT_CARD_FIELDS and cardFields so a Compact board card draws three field chips: br 1,756 to 1,863. Budget set 5% above",
-    "/breadcrumbs.js": "Issue #765 (share header button reland) gave foldPlan per-crumb mins so the last-but-one folds only when the kept crumbs overflow at their floors: served gzip 1,360 past its 1,331 budget, br 1,256 past its 1,231. Budget set 5% above",
+    "/breadcrumbs.js": "Feature #405 (record panel identity line) adds the space and record crumbs to dockCrumbs: served gzip 1,501 past its 1,428 budget, br 1,384 past its 1,319. Budget set 5% above",
     "/chip.css": "Feature #389 step 2: the Crepe reference source (.wv-ref-src) shares the hidden-raw-text rule with .doc-ref-raw: br 3,150 budget to 3,159 served, budget set 5% above.",
     "/list-core.js": "Issue #1203: drawnKeys names the groups the list and board drew so Collapse all folds the option groups with no rows; measured 3,428 gzip bytes served against a 3,420 budget, set 5% above at 3,599. Brotli unchanged, still inside 3,113.",
     "/phone-row.js": "PR #388 (Issue #1032) added hitBoxes, the 44 px phone list hit geometry that replaced the padded lookup in app.js: gzip 1,039 to 1,585, br 899 to 1,433. Budget set 5% above",
@@ -345,7 +345,7 @@
     "/space-home-core.js": "Feature #344: Kyle ruled the space home keys by table name, so the core gained rowsByTable and table labels: gzip 927 to 1,017, br 842 to 914, budget set 5% above. Feature #355: the core gained workspaceSections for the phone workspace launcher: gzip 1,068 budget to 1,179 served, br 960 to 1,065, budget set 5% above",
     "/start.js": "PR #693 (Issue #1334, Issue #1340) added the load-failure alert with Try again and the support link, and the logo that keeps the draft, on top of PR #613 sign-in door work: gzip 13,750, br 12,239. Budget set 5% above",
     "/starter-core.js": "Feature #244 added the Notes starter, the Months date and a grows note for agents on each featured starter: gzip 16,414, br 13,699. Budget set 5% above",
-    "/style.css": "Issue #1949: at phone width #main carries a scroll-padding-bottom through one --wv-bar-clear token, so a control scrolled into view stops above the bottom search bar: br 38,980 budget to 39,013 served, budget set to 39,100.",
+    "/style.css": "Feature #405 and #406 (record panel header): the record crumb slot sizes to its content and the record title balances its lines: br 39,170 served past 39,100, budget set to 39,250.",
     "/term-core.js": "PR #520 (Issue #1262) added inverseName, the inverse relation name the engine and the field dialog share: served gzip 1,427 over the 1,362 budget, br 1,215 over 1,147. Budget set 5% above",
     "/upload-core.js": "Issue #1413 (upload error causes) added the restarting, storage-full and request-id failures, the retry waits and the generic-call strings: gzip 1,551 to 1,864, br 1,349 to 1,634 served. Budget set 5% above. Issue #1879 (near-full warning) added nearFull: 1,982 gzip and 1,740 br served, budget set 5% above",
     "/view-pane-core.js": "Feature #348 (PR #542) added crumbs, crumbText, breakdownField and breakdown for group headers: served gzip 2,950 over 2,727, br 2,677 over 2,469. Budget set 5% above",
