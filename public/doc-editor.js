@@ -126,7 +126,7 @@ async function entityHint(query) {
   let hits = entityHintCache.get(q);
   if (!hits) {
     try {
-      hits = (await api('GET', `/search?q=${encodeURIComponent(q)}&limit=12`))
+      hits = (await api('GET', weavePalette.searchPath(q)))
         .filter((h) => h.kind === 'entity');
       entityHintFailing = false;
     } catch (err) {
