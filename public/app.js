@@ -1258,6 +1258,7 @@ publishKeyboardInset();
 const CRUMB_ICON_FALLBACK = { space: 'lucide:folder', table: 'lucide:table', row: weaveBreadcrumbs.ROW_MARK };
 function crumbIconEl(c) {
   if (c.kind === 'ws') return wsMarkEl();
+  if (c.bare || c.kind === 'record') return null;
   if (c.avatar) return chipElFrom(chipView.avatarHtml(c.avatar, { cls: 'crumb-ic crumb-av' }));
   return iconEl(c.icon, 'wv-icon crumb-ic') ?? (CRUMB_ICON_FALLBACK[c.kind] ? iconEl(CRUMB_ICON_FALLBACK[c.kind], 'wv-icon crumb-ic') : null);
 }
@@ -9689,9 +9690,11 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   });
   if (locked) nameInput.readOnly = true;
   if (!CSS.supports('field-sizing', 'content')) {
-    const fit = () => { nameInput.style.height = 'auto'; nameInput.style.height = `${nameInput.scrollHeight}px`; };
+    let fitWidth = -1;
+    const fit = () => { nameInput.style.height = 'auto'; nameInput.style.height = `${nameInput.scrollHeight + nameInput.offsetHeight - nameInput.clientHeight}px`; fitWidth = nameInput.clientWidth; };
     nameInput.addEventListener('input', fit);
     requestAnimationFrame(fit);
+    new ResizeObserver(() => { if (nameInput.isConnected && nameInput.clientWidth !== fitWidth) fit(); }).observe(nameInput);
   }
   nameInput.addEventListener('input', () => { for (const st of docFolds) st.schedule(); });
   if (later) fills.push(() => { if (nameInput.value !== (entity.name ?? '') && document.activeElement !== nameInput) nameInput.value = entity.name ?? ''; });
@@ -9765,7 +9768,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         }),
         poseControls.length ? el('span', { class: 'crumb-pane wv-toolbar' }, ...poseControls) : null, saveMarkFor(inPeek)),
       fitHeadBar(el('div', { class: 'wv-toolbar record-bar head-bar' },
-        el('span', { class: 'record-kind', title: db?.name ?? entity.db ?? '' },
+        inPeek ? null : el('span', { class: 'record-kind', title: db?.name ?? entity.db ?? '' },
           iconEl(db?.icon, 'wv-icon record-kind-ic') ?? iconEl('lucide:table', 'wv-icon record-kind-ic'),
           entity.publicId != null ? el('span', { class: 'record-pid' }, `#${entity.publicId}`) : null),
         el('span', { class: 'crumb-actions wv-toolbar' }, activityBtn, eye, shareBtn, dlBtn))),

@@ -121,13 +121,20 @@ test('entityCrumbs: no row crumb repeats the glyph of the crumb in front of it (
   assert.deepEqual(glyphs(entityCrumbs('weave', [adaH], boardH)).slice(2), ['lucide:user', ROW_MARK, 'lucide:cpu'], 'a hop into another table keeps that table icon');
 });
 
-test('dockCrumbs: the earlier rows of the path, then the table of the docked record, with no current row (Issue #1878)', () => {
-  assert.deepEqual(dockCrumbs([adaH]).map((c) => [c.kind, c.label, !!c.current]), [['table', 'People', false]], 'one docked row: its table');
+test('dockCrumbs: the earlier rows of the path, then space, table and the docked record number as one identity line (Feature #405)', () => {
+  const one = dockCrumbs([adaH]);
+  assert.deepEqual(one.map((c) => [c.kind, c.label, !!c.current]), [['space', 'Showcase', false], ['table', 'People', false], ['record', '#7', true]], 'one docked row: Showcase › People › #7');
+  assert.deepEqual(one.map((c) => c.icon ?? null), [null, 'lucide:user', null], 'the table icon shows once');
+  assert.ok(one[0].bare, 'the space crumb draws no icon');
+  assert.equal(one[0].href, '#/space/s1');
+  assert.equal(one[1].href, '#/table/t1');
+  assert.equal(one[2].title, 'People #7 \u00b7 Ada Chen');
   const hop = dockCrumbs([adaH, boardH, leoH]);
-  assert.deepEqual(hop.map((c) => [c.kind, c.label]), [['row', 'Ada Chen'], ['row', 'Sensor board'], ['table', 'People']]);
-  assert.deepEqual(hop.map((c) => c.publicId ?? null), [7, 3, null]);
+  assert.deepEqual(hop.map((c) => [c.kind, c.label]), [['row', 'Ada Chen'], ['row', 'Sensor board'], ['space', 'Showcase'], ['table', 'People'], ['record', '#9']]);
+  assert.deepEqual(hop.map((c) => c.publicId ?? null), [7, 3, null, null, null]);
   assert.equal(hop[1].icon, 'lucide:cpu', 'the hop into another table is its icon');
-  assert.equal(hop[2].icon, 'lucide:user');
+  assert.equal(hop[3].icon, 'lucide:user');
+  assert.deepEqual(dockCrumbs([{ ...adaH, publicId: null }]).map((c) => c.kind), ['space', 'table'], 'a record without a number ends at its table');
   assert.deepEqual(dockCrumbs([]), []);
 });
 

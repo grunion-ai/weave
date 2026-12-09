@@ -43,22 +43,21 @@ if (s) {
     await page.close();
   });
 
-  test('the dock: row 1 ends at the table crumb with Copy permalink, row 2 carries the #id (Issues #1862, #1878)', async () => {
+  test('the dock: row 1 reads space › table › #id, the table icon drawn once, with Copy permalink after the #id (Feature #405)', async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await page.goto(`${base}/#/table/${deals.id}?e=${acme.id}`, { waitUntil: 'networkidle' });
     await page.waitForSelector('#dock:not([hidden]) .name-edit');
     const c = await crumbs(page, '#dock');
-    assert.deepEqual(c.map((x) => [x.kind, x.pid, x.name, x.current]), [['table', null, 'Deals', false]]);
-    everyIcon(c, 'dock');
-    assert.equal((await page.locator('#dock .head-bar .record-kind').innerText()).trim(), `#${acme.publicId}`);
+    assert.deepEqual(c.map((x) => [x.kind, x.name, x.current]), [['space', 'Sales', false], ['table', 'Deals', false], ['record', `#${acme.publicId}`, true]]);
+    assert.deepEqual(c.map((x) => x.svg), [false, true, false], 'only the table crumb wears an icon');
+    assert.equal(await page.locator('#dock .head-bar .record-kind').count(), 0, 'row 2 no longer repeats the icon and #id');
     const copy = page.locator('#dock .crumb-path .crumb-copy');
     assert.equal(await copy.getAttribute('title'), 'Copy permalink');
     assert.equal(await copy.locator('svg').count(), 1, 'the copy button is an icon');
     await page.click(`#dock a[href="#/entity/${jane.id}"]`);
     await page.waitForFunction(() => document.querySelector('#dock .name-edit')?.value === 'Jane Rivera');
     const hop = await crumbs(page, '#dock');
-    assert.deepEqual(hop.map((x) => [x.kind, x.name, x.current]), [['row', 'Acme Working Capital', false], ['table', 'Contacts', false]]);
-    everyIcon(hop, 'dock after a hop');
+    assert.deepEqual(hop.map((x) => [x.kind, x.name]).filter(([k]) => k !== 'space'), [['row', 'Acme Working Capital'], ['table', 'Contacts'], ['record', `#${jane.publicId}`]]);
     await page.close();
   });
 

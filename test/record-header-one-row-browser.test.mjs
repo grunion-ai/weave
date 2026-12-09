@@ -82,7 +82,7 @@ if (s) {
     try {
       await page.addInitScript(() => localStorage.setItem('wv-dock-width', '400'));
       await page.goto(`${base}/#/table/${tasks.id}?e=${row.id}`, { waitUntil: 'networkidle' });
-      await page.waitForSelector('#dock .view-header .record-kind');
+      await page.waitForSelector('#dock .view-header .crumb-k-record');
       for (const width of [1440, 1200, 1100, 1000, 960, 901]) {
         await page.setViewportSize({ width, height: 800 });
         await settle(page);
@@ -96,7 +96,7 @@ if (s) {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     try {
       await page.goto(`${base}/#/table/${tasks.id}?e=${row.id}`, { waitUntil: 'networkidle' });
-      await page.waitForSelector('#dock .view-header .record-kind');
+      await page.waitForSelector('#dock .view-header .crumb-k-record');
       await settle(page);
       const names = (scope, sel) => page.locator(`${scope} .view-header ${sel} >> visible=true`).evaluateAll((list) => list.map((n) => n.getAttribute('aria-label') ?? n.getAttribute('title')));
       assert.deepEqual(await names('#dock', '.crumb-row button:not(.crumb-copy, .nav-menu)'), ['Expand to the full page', 'Close'], 'the pane keeps Expand and Close on row 1');
@@ -120,7 +120,7 @@ if (s) {
       crumbs: slots.map((n) => n.querySelector('.crumb-item')?.innerText.trim()).filter(Boolean),
       lastKind: [...(last?.querySelector('.crumb-item')?.classList ?? [])].find((k) => k.startsWith('crumb-k-')),
       copyAfterLast: !!last?.querySelector('.crumb-item ~ .crumb-copy'),
-      bar: h.querySelector('.head-bar .record-kind').innerText.trim(),
+      bar: h.querySelector('.head-bar .record-kind')?.innerText.trim() ?? null,
       text: h.innerText,
     };
   }, scope);
@@ -143,19 +143,21 @@ if (s) {
     } finally { await page.close(); }
   });
 
-  test('a docked record shows the table crumb in row 1 and its #id once, at every pane width (Issue #1878)', async () => {
+  test('a docked record reads space › table › #id in row 1 with Copy permalink after it, and names the #id once at every pane width (Feature #405)', async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     try {
       await page.addInitScript(() => localStorage.setItem('wv-dock-width', '400'));
       await page.goto(`${base}/#/table/${tasks.id}?e=${row.id}`, { waitUntil: 'networkidle' });
-      await page.waitForSelector('#dock .view-header .record-kind');
+      await page.waitForSelector('#dock .view-header .crumb-k-record');
       for (const width of [1440, 1000, 390]) {
         await page.setViewportSize({ width, height: 900 });
         await settle(page);
         const m = await named(page, '#dock');
-        assert.equal(m.crumbs.at(-1), 'Tasks', `the pane's last crumb is the table at ${width}px: ${m.crumbs}`);
-        assert.equal(m.lastKind, 'crumb-k-table', `the last crumb is the table at ${width}px`);
-        assert.ok(m.copyAfterLast, `Copy permalink follows the table crumb at ${width}px`);
+        assert.equal(m.crumbs.at(-1), `#${row.publicId}`, `the pane's last crumb is the #id at ${width}px: ${m.crumbs}`);
+        assert.equal(m.crumbs.at(-2), 'Tasks', `the table sits before it at ${width}px: ${m.crumbs}`);
+        assert.equal(m.lastKind, 'crumb-k-record', `the last crumb is the record at ${width}px`);
+        assert.ok(m.copyAfterLast, `Copy permalink follows the #id at ${width}px`);
+        assert.equal(m.bar, null, `row 2 carries no table icon or #id at ${width}px`);
         assert.equal(once(m.text, row.publicId), 1, `the pane header names the #id once at ${width}px: ${JSON.stringify(m.text)}`);
       }
     } finally { await page.close(); }

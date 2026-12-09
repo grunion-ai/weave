@@ -37,9 +37,19 @@
     return crumbs;
   }
 
+  function spaceCrumb(h) {
+    return { kind: 'space', label: h.space ?? '', href: `#/space/${h.spaceId}`, icon: null, bare: true };
+  }
+
+  function recordCrumb(h) {
+    const ref = `${h.table ?? ''} #${h.publicId}`.trim();
+    return { kind: 'record', label: `#${h.publicId}`, href: `#/entity/${h.id}`, icon: null, current: true, title: h.name ? `${ref} \u00b7 ${h.name}` : ref };
+  }
+
   function dockCrumbs(hops) {
     if (!hops.length) return [];
-    return [...hops.slice(0, -1).map((h) => rowCrumb(h)), tableCrumb(hops.at(-1))];
+    const h = hops.at(-1);
+    return [...hops.slice(0, -1).map((x) => rowCrumb(x)), spaceCrumb(h), tableCrumb(h), ...(h.publicId != null ? [recordCrumb(h)] : [])];
   }
 
   function foldPlan(widths, box, { from = 1, more = 0, mins = null } = {}) {
