@@ -726,7 +726,7 @@ export const COMMANDS = [
         'A table\'s views, in order; the first (Standard) opens with the table. view "Task" lists them, "Task/Open" reads one, "Task/blank" is the raw table. Other keys write; a new name creates one (from: copy). fields: columns. show, hide. move: {field, before|after}.',
         'filters: {Field: [options]}. sort: [{field, dir}] ≤3. search. position: 0 first. widths: {field: px}. frozen. density: compact|comfortable|spacious. deleted: trash. rollups: Σ row. subtotals: all|top|none.',
         'layout: table|board; a board takes groups: stacked|side, picture: off|small|medium|large (gallery: stacked + picture, kanban: side), fit: crop|fit|original|capped, frame: 4:3|1:1|3:4|16:9, flow: masonry|rows.',
-        'group: ≤5 levels, field or {field, heading: label|chip, order: option|table|az, dir, grain}. completedBy: checkbox. collapsed: paths. hideEmpty: no empty groups. showEmptyFields: the record panel shows empty fields as rows instead of folding them. order: #ids. phoneRow: {lead, chips, labels, wrap}. null clears; name renames; delete: true.',
+        'group: ≤5 levels, field or {field, heading: label|chip, order: option|table|az, dir, grain}. completedBy: checkbox. collapsed: paths. hideEmpty: no empty groups. showEmptyFields: unfolds empties. order: #ids. phoneRow: {lead, chips, labels, wrap}. null clears; name renames; delete: true.',
       ].join(' '),
       inputSchema: {
         type: 'object',

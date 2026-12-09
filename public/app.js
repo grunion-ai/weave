@@ -9961,7 +9961,6 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         }, iconEl('⧉')),
         dl), 'doc', f, () => ({ entity })),
       body);
-    let focusOnMount = false;
     if (!locked && !f.displayInline) {
       const markEmpty = () => section.classList.toggle('doc-section-empty', holdsDoc(f.name) && !(entity.docs?.[f.name] ?? '').trim());
       section.append(el('button', {
@@ -9969,7 +9968,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         onclick: () => {
           section.classList.remove('doc-section-empty');
           if (!docOpen) caret.click();
-          if (docEd) docEd.focus(); else if (sourceBox) sourceBox.focus(); else focusOnMount = true;
+          if (docEd) docEd.focus(); else if (sourceBox) sourceBox.focus(); else host.wvFocus = true;
         },
       }, lucideEl('plus'), addLabel(f.name)));
       markEmpty();
@@ -10031,7 +10030,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
           value: pendingDocSaves.get(`${id}::${f.name}`)?.value ?? entity.docs?.[f.name] ?? '',
           entityId: id,
           readOnly: !!entity.readOnly,
-          autoFocus: focusOnMount,
+          autoFocus: !!host.wvFocus,
           placeholder: entity.readOnly ? '' : `Write ${f.name}… press / for blocks`,
           onInput: (value) => {
             if (f.displayInline) section.classList.toggle('document-inline-empty', !value.trim());
