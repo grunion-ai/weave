@@ -1,0 +1,1 @@
+- The editor's `#` record hint and the command palette now ask `/api/search` for the same 50 records through one helper, `weavePalette.searchPath`, so a reference and a palette search list the same matches (Issue #781). The hint asked for 12 and the unscoped palette took the server's 25.
