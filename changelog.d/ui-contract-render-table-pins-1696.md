@@ -1,1 +1,0 @@
-- **The ui-contract gate reads less of renderTable as text** (Issue #1696): two rules a behaviour test already proves lose their source regex, and the gate ratchet now counts renderTable pins so no new one lands.

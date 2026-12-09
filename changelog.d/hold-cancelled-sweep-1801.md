@@ -1,1 +1,0 @@
-- **A delete hold whose sweep is cancelled still completes** (Issue #1801): the press falls back to its own clock for the rest of the sweep, so the button can no longer sit in `holding` with no way out, which is what hung the workspace-delete browser case on main.
