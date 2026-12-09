@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { styleOf } from './lib/browser.mjs';
 import { recordPanel, ROW } from './lib/record-panel.mjs';
 
 const s = await recordPanel('record panel hover chip');
@@ -27,8 +28,7 @@ if (s) {
       assert.match(read.chip, /^rgb\(/, `the chip fill is opaque, got ${read.chip}`);
       assert.match(read.ring, /0px 0px 0px 1px/, `the chip wears a 1px ring, got ${read.ring}`);
       await page.mouse.move(2, 2);
-      const rest = await page.$eval(`${ROW('Kind')} .k`, (n) => getComputedStyle(n).boxShadow);
-      assert.equal(rest, 'none', 'the ring goes away with the hover');
+      assert.equal(await styleOf(page.locator(`${ROW('Kind')} .k`), 'boxShadow', 'none'), 'none', 'the ring goes away with the hover');
       await page.close();
     });
   }
