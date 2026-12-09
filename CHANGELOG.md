@@ -2,6 +2,15 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.209 (2026-12-09)
+
+- The free trial gets a paywall on both sides (Feature #391). Before the trial, `/start` opens on an offer that names the end date, the seat price per month and per day, free Observers and the common questions, laid out as open lists with dividers, a light inline button after every section and a floating one docked at the bottom. After the trial, the billing page leads with a convert screen showing what the workspace built, the monthly total for its seats and the same questions; its button sets up billing and opens the checkout. `GET /api/start` carries `trialOffer`, and `GET /api/billing` carries `trialEnded`, `workspace` and `usage` once a trial has ended unpaid.
+- A value chip on a hovered record panel row takes the panel surface fill and a one-pixel border ring, so it stays visible against the row's hover wash in both themes (Feature #404).
+- The record panel gives field values the larger share of a row (Feature #400, Feature #401). The label column takes at most 40% of the row, capped at 150px, so a 248px row keeps a 99px label and the value gets the rest. A field name that no longer fits ends in an ellipsis and shows the full name in a tooltip on keyboard focus, and on hover where the device can hover; a cut label takes keyboard focus, and Enter or Space on an editable one opens the field settings. Below a 360px panel body (a panel under about 424px wide), each row stacks the field name as a small label above a full-width value.
+- The record panel shows a field row's drag grip only on the hovered or keyboard-focused row (Feature #403). Hovering the field block used to light every row's grip at once; the block's own anchor still lights on a hover anywhere in the block.
+- The editor's `#` record hint and the command palette now ask `/api/search` for the same 50 records through one helper, `weavePalette.searchPath`, so a reference and a palette search list the same matches (Issue #781). The hint asked for 12 and the unscoped palette took the server's 25.
+- Shift-clicking a row's checkbox after the grid redraws (a saved value, a refresh) takes the whole span from the last box again, where it used to toggle only the clicked row: the selection anchor now lives in the grid state beside the chosen rows (Issue #1703).
+
 ## v0.4.208 (2026-12-09)
 
 - **The inline document gate now asserts the resize it is named for** (Issue #1937): the docked case in `test/display-inline-browser.test.mjs` passed its frame heights to `eventually` and threw the answer away, so a frame that never resized still scored green, and it clicked the row open link straight after a bare `goto`. It now waits for the grid to be painted before the click, reports what the page showed when the dock never paints, takes the collapsed height from a settled box through `atRest`, and asserts both the collapsed height and the growth.
