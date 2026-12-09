@@ -797,6 +797,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .entity-body .doc-section-head { cursor: grab; }
 .entity-fields .fieldrow { grid-template-columns: 16px 150px minmax(0, 1fr); gap: 0 10px; padding: 2px 6px 2px 0; margin-left: -6px; border-radius: var(--wv-radius-control); border-top: 2px solid transparent; border-bottom: 2px solid transparent; }
 .entity-fields .fieldrow:hover { background: var(--wv-pill-hover); }
+.entity-fields .fieldrow:hover .k:not(.k-computed) { background: var(--tblr-bg-surface); box-shadow: 0 0 0 1px var(--tblr-border-color); }
 .entity-fields .fieldrow .opt-grip { opacity: 0; text-align: center; transition: opacity .12s; }
 @media (hover: hover) { .entity-fields .fieldrow:is(:hover, :has(:focus-visible)) .opt-grip { opacity: 1; } }
 @media (hover: none) { .entity-fields .fieldrow:focus-within .opt-grip { opacity: 1; } }
