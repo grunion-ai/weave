@@ -1,1 +1,0 @@
-- **The workspace home no longer paints over a page you navigated to** (Issue #1823): `showHome` checks the navigation generation after its reads and after every later await, the way the table and board renderers already do, so a slow home read cannot wipe the table under you.

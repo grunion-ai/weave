@@ -2,6 +2,12 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.207 (2026-12-08)
+
+- **A delete hold whose sweep is cancelled still completes** (Issue #1801): the press falls back to its own clock for the rest of the sweep, so the button can no longer sit in `holding` with no way out, which is what hung the workspace-delete browser case on main.
+- **The workspace home no longer paints over a page you navigated to** (Issue #1823): `showHome` checks the navigation generation after its reads and after every later await, the way the table and board renderers already do, so a slow home read cannot wipe the table under you.
+- **The ui-contract gate reads less of renderTable as text** (Issue #1696): two rules a behaviour test already proves lose their source regex, and the gate ratchet now counts renderTable pins so no new one lands.
+
 ## v0.4.206 (2026-12-08)
 
 - The tracker export no longer hangs when a garbage collection lands between the response headers and the body: it refuses redirects through `redirect: 'manual'` and the status check, because Node's fetch drops the abort deadline of a `redirect: 'error'` request once a GC runs mid-body (Issue #1907).
