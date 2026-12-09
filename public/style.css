@@ -813,8 +813,14 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .entity-fields .fieldrow .inline-edit { --wv-edit-pad: 2px 6px; --wv-edit-fs: var(--fs-secondary); }
 .entity-fields .fieldrow > input.inline-edit, .entity-fields .fieldrow > select.inline-edit { width: min(100%, 360px); min-height: max(26px, var(--wv-hit)); margin-left: -8px; }
 .entity-fields .fieldrow > input.inline-edit:focus { width: min(calc(100% + 8px), 368px); margin: -4px -4px -4px -12px; --wv-edit-pad: 6px 10px; }
-.entity-fields .fieldrow > .text-dressed { width: min(100%, 360px); min-height: max(26px, var(--wv-hit)); margin-left: -8px; padding: 2px 6px; font-size: var(--fs-secondary); line-height: 20px; }
+.entity-fields .fieldrow > .text-dressed, .entity-fields .id-value > .text-dressed { width: min(100%, 360px); min-height: max(26px, var(--wv-hit)); margin-left: -8px; padding: 2px 6px; font-size: var(--fs-secondary); line-height: 20px; }
 .entity-fields .fieldrow > .picker-wrap { width: min(100%, 360px); }
+.entity-fields .fieldrow > .id-value { display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: min(100%, 368px); }
+.id-value > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--tblr-font-monospace); align-content: center; }
+.id-value > input.inline-edit { flex: 1 1 auto; width: auto; }
+.id-copy { flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 4px; border: 0; border-radius: var(--wv-radius-chip); background: none; color: var(--tblr-secondary); cursor: pointer; }
+.id-copy:hover { background: var(--wv-pill-active); color: var(--tblr-body-color); }
+.id-copy:focus-visible { outline: 2px solid var(--tblr-primary); outline-offset: -1px; }
 .entity-body > [data-block] { border-top: 2px solid transparent; border-bottom: 2px solid transparent; }
 .block-head { display: flex; align-items: center; gap: 6px; padding: 2px 0 4px; cursor: grab; }
 .block-name { font-size: var(--fs-secondary); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--tblr-secondary); }
@@ -2771,7 +2777,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
   .entity-fields .fieldrow > .text-dressed { align-content: center; }
   .entity-fields .fieldrow .url-dressed { padding-block: 0; }
   .entity-fields .fieldrow .url-link { display: flex; align-items: center; }
-  .entity-fields .fieldrow > .text-dressed, .tile-field > dd > .text-dressed { font-size: var(--fs-doc); }
+  .entity-fields .fieldrow > .text-dressed, .entity-fields .id-value > .text-dressed, .tile-field > dd > .text-dressed { font-size: var(--fs-doc); }
   .tray-close { display: inline-flex; align-items: center; justify-content: center; }
 }
 @media (pointer: coarse) {
@@ -2786,7 +2792,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
     :is(.table-view-popover, #view-pane) :is(.view-grip, .view-name, .view-act, .view-layout .seg-opt, .board-preset),
     #sidebar :is(.search-like, .nav-db, .nav-space, .nav-caret, button.btn-icon, .nav-db-menu .dots-btn, .nav-space-menu .dots-btn, .nav-pinned .btn, .ws-wordmark),
     .tools-open > .crumb-actions > :is(.btn, .table-search), :is(.board-lane-head, .board-group-head) .list-fold, .board-picks .btn, .tile-title, .tile-field > :is(dt, dd),
-    .wv-schema > summary, .entity-body :is(.block-head, .doc-section-head), .entity-files-make, .entity-fields .fieldrow, .entity-fields .fieldrow > .text-dressed,
+    .wv-schema > summary, .entity-body :is(.block-head, .doc-section-head), .entity-files-make, .entity-fields .fieldrow, .entity-fields .fieldrow > .text-dressed, .entity-fields .id-value > .text-dressed, .entity-fields .id-copy,
     .entity-fields .fieldrow :is(.form-control, .form-select, .picker-face, input.inline-edit, select.inline-edit, .url-link, .url-edit),
     .wv-act-tray .btn, .crumb-pane .page-close, .doc-section-head > .doc-dl > .dots-btn,
     .bug-cat, .bug-mail, .bug-send, .av-pick:has(.head-av), #page-loader .loader-retry, .doc-editor .vditor-toolbar.wv-bar-dock button,
