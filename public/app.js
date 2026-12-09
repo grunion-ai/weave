@@ -2115,9 +2115,11 @@ function holdToConfirm(label, onConfirm, {
     btn.classList.add('holding');
     text.textContent = holdingLabel;
     const thisPress = press;
+    const began = Date.now();
+    const onClock = () => setTimeout(() => finish(thisPress), Math.max(0, sweepMs() - (Date.now() - began)));
     const sweep = fill.getAnimations()[0];
-    if (sweep) sweep.finished.then(() => finish(thisPress), () => {});
-    else setTimeout(() => finish(thisPress), sweepMs());
+    if (sweep) sweep.finished.then(() => finish(thisPress), onClock);
+    else onClock();
   };
   let went = false;
   const stop = () => {
