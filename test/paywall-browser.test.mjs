@@ -51,8 +51,28 @@ if (s) {
       height: cta.getBoundingClientRect().height,
       wide: cta.getBoundingClientRect().width / wall.getBoundingClientRect().width,
       fill: getComputedStyle(cta).backgroundColor,
+      dockLine: getComputedStyle(dock).borderTopStyle,
+      dockShadow: getComputedStyle(cta).boxShadow,
+      section: ctas.slice(0, -1).map((b) => ({
+        fill: getComputedStyle(b).backgroundColor,
+        wide: b.getBoundingClientRect().width / wall.getBoundingClientRect().width,
+        height: b.getBoundingClientRect().height,
+      })),
+      boxed: [...wall.querySelectorAll('.paywall-rows, .paywall-faq, .paywall-stat, .paywall-row, .paywall-faq details')]
+        .filter((n) => ['Top', 'Right', 'Bottom', 'Left'].filter((side) => getComputedStyle(n)[`border${side}Style`] !== 'none').length > 1)
+        .map((n) => n.className || n.tagName),
     };
   });
+  const openLayout = (got, where) => {
+    assert.deepEqual(got.boxed, [], `${where}: no boxed cards around rows, questions or numbers`);
+    assert.equal(got.dockLine, 'none', `${where}: the docked button floats, with no bar line above it`);
+    assert.notEqual(got.dockShadow, 'none', `${where}: the floating button casts a shadow`);
+    for (const [i, b] of got.section.entries()) {
+      assert.notEqual(b.fill, got.fill, `${where}: section button ${i + 1} looks different from the floating one`);
+      assert.ok(b.wide < 0.8, `${where}: section button ${i + 1} sits inline, ${Math.round(b.wide * 100)}% wide`);
+      assert.ok(b.height >= 44, `${where}: section button ${i + 1} keeps a 44px target`);
+    }
+  };
 
   test('before the trial: /start opens on the offer, a button follows every section, and the docked one moves on to the name step', async () => {
     for (const [size, viewport] of SIZES) {
@@ -74,6 +94,7 @@ if (s) {
           assert.ok(got.height >= 48, `the button is ${got.height}px tall`);
           assert.ok(got.wide > 0.9, 'the docked button spans the column');
           assert.notEqual(got.fill, 'rgba(0, 0, 0, 0)');
+          openLayout(got, `pre ${size} ${colorScheme}`);
           if (shots) await page.screenshot({ path: `${shots}/pre-trial-${size}-${colorScheme}.png` });
           await page.locator('.paywall-faq summary', { hasText: 'forget' }).click();
           assert.match(await page.locator('.paywall-faq details[open] p').textContent(), /three days before/);
@@ -116,6 +137,7 @@ if (s) {
           assert.equal(got.ctas, 4);
           assert.equal(got.dock, 'sticky');
           assert.ok(got.height >= 48);
+          openLayout(got, `post ${size} ${colorScheme}`);
           if (shots) await page.screenshot({ path: `${shots}/post-trial-${size}-${colorScheme}.png` });
           await page.locator('.paywall-dock .paywall-cta').click();
           await page.waitForFunction(() => document.querySelectorAll('.paywall-cta[disabled]').length === 0);

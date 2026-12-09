@@ -98,7 +98,7 @@
     };
     const button = (where) => {
       if (!m.cta) return null;
-      const b = make('button', { type: 'button', class: 'paywall-cta', 'data-cta': where }, m.cta);
+      const b = make('button', { type: 'button', class: `paywall-cta ${where === 'dock' ? 'paywall-cta-float' : 'paywall-cta-section'}`, 'data-cta': where }, m.cta);
       b.addEventListener('click', () => onAction?.(b));
       return b;
     };
@@ -110,8 +110,7 @@
       return null;
     };
     return make('section', { class: 'paywall', 'data-kind': m.kind, 'aria-labelledby': `paywall-${m.kind}-h` },
-      make('h1', { class: 'paywall-head', id: `paywall-${m.kind}-h` }, m.headline),
-      make('p', { class: 'paywall-lead' }, m.lead),
+      make('div', { class: 'paywall-intro' }, make('h1', { class: 'paywall-head', id: `paywall-${m.kind}-h` }, m.headline), make('p', { class: 'paywall-lead' }, m.lead)),
       m.sections.map((s) => make('div', { class: 'paywall-section', 'data-section': s.id }, make('h2', {}, s.title), body(s), button(s.id))),
       make('div', { class: 'paywall-dock' }, make('p', { class: 'paywall-fine' }, m.fine), button('dock')));
   }
