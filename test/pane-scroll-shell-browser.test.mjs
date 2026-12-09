@@ -267,7 +267,7 @@ if (s) {
         }
         for (const q of ['#main', '#dock']) {
           const { radius } = await barOf(page, q);
-          assert.equal(radius, 12, `${q} is the 12px panel (Feature #385)`);
+          assert.equal(radius, await page.evaluate(() => (CSS.supports('corner-shape', 'squircle') ? 18 : 12)), `${q} is the panel step, 18px as a squircle and 12px as a circle (Feature #385, Feature #392)`);
           await scrollPane(page, q, 0);
           const top = await thumbGaps(page, q, 'v');
           assert.ok(top && top.length > 10, `${q} paints a thumb at the top: ${JSON.stringify(top)}`);

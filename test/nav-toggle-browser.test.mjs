@@ -110,7 +110,7 @@ if (s) {
           const cs = getComputedStyle(document.querySelector(q));
           return { radius: cs.borderTopLeftRadius, border: cs.borderTopWidth, bg: cs.backgroundColor };
         }, sel);
-        assert.equal(look.radius, '6px', `${sel} has 6px corners`);
+        assert.equal(look.radius, '9px', `${sel} has the control corner, 9px as a squircle`);
         assert.equal(look.border, '0px', `${sel} has no border`);
         assert.notEqual(look.bg, 'rgba(0, 0, 0, 0)', `${sel} sits on a soft fill`);
       }
