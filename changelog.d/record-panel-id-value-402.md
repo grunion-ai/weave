@@ -1,1 +1,0 @@
-- A long unbroken text value in the record panel, such as a vendor ID or token, is set in the monospace stack on one line, cut with an ellipsis, with the full value on hover and a copy button beside it (Feature #402). It keeps the padding, width cap and touch font size of every other text value. It keeps the padding, width cap and touch font size of every other text value.
