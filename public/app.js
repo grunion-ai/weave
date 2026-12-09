@@ -652,7 +652,7 @@ function tray(title, bodyNodes, onSubmit, submitLabel = 'Create', { stay = false
 }
 
 const state = { schema: [], route: null, refocus: null, trail: [], showDeleted: new Set(),
-  selected: new Map() };
+  selected: new Map(), selectAnchor: new Map() };
 
 const heldRows = new Map();
 const HELD_ROWS_CAP = 5000;
@@ -6722,7 +6722,8 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
   const SEL = () => globalThis.WeaveSelection;
   let repaintRange = () => {};
   const chosen = () => state.selected.get(db.id) ?? new Set();
-  let anchor = null;
+  const anchor = () => state.selectAnchor.get(db.id) ?? null;
+  const setAnchor = (id) => state.selectAnchor.set(db.id, id);
   const drawnIds = () => [...wrap.querySelectorAll('tbody tr.entity-row')].map((r) => r.dataset.eid);
   let sortedItems = items;
   const ordered = () => (pager ? pager.rows : sortedItems);
@@ -6752,18 +6753,13 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     drawPuck();
   };
   const setChosen = (next) => { state.selected.set(db.id, next); paintSelection(); };
-  const clearChosen = () => { anchor = null; setChosen(new Set()); };
+  const clearChosen = () => { setAnchor(null); setChosen(new Set()); };
 
   const onBox = (e, id) => {
     const L = SEL();
-    let next;
-    if (e.shiftKey && anchor && anchor !== id) {
-      next = new Set(chosen());
-      for (const x of L.range(drawnIds(), anchor, id)) next.add(x);
-    } else {
-      next = L.toggle(chosen(), id);
-    }
-    anchor = id;
+    const span = e.shiftKey && anchor() && anchor() !== id ? L.range(drawnIds(), anchor(), id) : [];
+    const next = span.length ? new Set([...chosen(), ...span]) : L.toggle(chosen(), id);
+    setAnchor(id);
     setChosen(next);
   };
 
@@ -7779,7 +7775,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
               onclick: () => {
                 const loaded = loadedIds();
                 const L = SEL();
-                anchor = null;
+                setAnchor(null);
                 setChosen(L.headState(chosen().size, loaded.length) === 'all'
                   ? new Set() : L.selectAll(loaded));
               },
@@ -7889,16 +7885,16 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
       }
       case 'clearRange': clearRange(); return true;
       case 'rate': td.querySelector('.wv-rating')?.dispatchEvent(new CustomEvent('rate', { detail: verb.value })); return true;
-      case 'toggleSelect': anchor = eid; setChosen(SEL().toggle(chosen(), eid)); return true;
+      case 'toggleSelect': setAnchor(eid); setChosen(SEL().toggle(chosen(), eid)); return true;
       case 'extendSelect': {
-        const out = KM().extend({ ids: drawnIds(), anchor, at: eid, dir: verb.dir });
-        anchor = out.anchor;
+        const out = KM().extend({ ids: drawnIds(), anchor: anchor(), at: eid, dir: verb.dir });
+        setAnchor(out.anchor);
         setChosen(out.selected);
         const c = stops(td.parentElement).indexOf(td);
         stops(wrap.querySelector(`tbody tr.entity-row[data-eid="${out.at}"]`))?.[c]?.focus();
         return true;
       }
-      case 'selectAll': anchor = null; setChosen(SEL().selectAll(loadedIds())); return true;
+      case 'selectAll': setAnchor(null); setChosen(SEL().selectAll(loadedIds())); return true;
       case 'help': openKeySheet(); return true;
       default: return false;
     }

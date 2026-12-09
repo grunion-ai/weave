@@ -1,0 +1,1 @@
+- Shift-clicking a row's checkbox after the grid redraws (a saved value, a refresh) takes the whole span from the last box again, where it used to toggle only the clicked row: the selection anchor now lives in the grid state beside the chosen rows (Issue #1703).
