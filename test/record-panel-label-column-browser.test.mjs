@@ -48,8 +48,8 @@ if (s) {
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('fieldrow-label')), true, 'the label takes keyboard focus');
     assert.deepEqual(await eventually(() => tip(page, LONG_NAME), { content: `"${LONG_NAME}"`, shown: true }), { content: `"${LONG_NAME}"`, shown: true }, 'keyboard focus shows the full name');
-    const kind = await page.$eval(`${ROW('Kind')} > .fieldrow-label`, (n) => n.classList.contains('is-cut'));
-    assert.equal(kind, false, 'a name that fits carries no tooltip');
+    const kind = await page.$eval(`${ROW('Kind')} > .fieldrow-label`, (n) => ({ cut: n.classList.contains('is-cut'), focusable: n.hasAttribute('tabindex'), role: n.getAttribute('role') }));
+    assert.deepEqual(kind, { cut: false, focusable: false, role: null }, 'a name that fits carries no tooltip and no tab stop, and a label never claims a button role');
     await page.keyboard.press('Enter');
     await page.waitForSelector('.tray-form', { timeout: 5000 });
     await page.close();
