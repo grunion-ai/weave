@@ -181,8 +181,8 @@
       "br": 1840
     },
     "/palette-core.js": {
-      "gzip": 1474,
-      "br": 1322
+      "gzip": 1616,
+      "br": 1442
     },
     "/permalink.js": {
       "gzip": 238,
@@ -282,7 +282,7 @@
     },
     "/style.css": {
       "gzip": 50325,
-      "br": 39250
+      "br": 41100
     },
     "/term-core.js": {
       "gzip": 1499,
@@ -345,7 +345,7 @@
     "/space-home-core.js": "Feature #344: Kyle ruled the space home keys by table name, so the core gained rowsByTable and table labels: gzip 927 to 1,017, br 842 to 914, budget set 5% above. Feature #355: the core gained workspaceSections for the phone workspace launcher: gzip 1,068 budget to 1,179 served, br 960 to 1,065, budget set 5% above",
     "/start.js": "PR #693 (Issue #1334, Issue #1340) added the load-failure alert with Try again and the support link, and the logo that keeps the draft, on top of PR #613 sign-in door work: gzip 13,750, br 12,239. Budget set 5% above",
     "/starter-core.js": "Feature #244 added the Notes starter, the Months date and a grows note for agents on each featured starter: gzip 16,414, br 13,699. Budget set 5% above",
-    "/style.css": "Feature #405 and #406 (record panel header): the record crumb slot sizes to its content and the record title balances its lines: br 39,170 served past 39,100, budget set to 39,250.",
+    "/style.css": "Feature #400 and Feature #401 (record panel label column): the --wv-label-track, the cut-label tooltip and the stacked row rules took br from the 39,100 budget to 39,142 served; budget set 5% above. Features #402 to #404 land their record panel rules inside this headroom. Features #405 and #406 (record panel header) land the record crumb slot and the balanced title inside it too.",
     "/term-core.js": "PR #520 (Issue #1262) added inverseName, the inverse relation name the engine and the field dialog share: served gzip 1,427 over the 1,362 budget, br 1,215 over 1,147. Budget set 5% above",
     "/upload-core.js": "Issue #1413 (upload error causes) added the restarting, storage-full and request-id failures, the retry waits and the generic-call strings: gzip 1,551 to 1,864, br 1,349 to 1,634 served. Budget set 5% above. Issue #1879 (near-full warning) added nearFull: 1,982 gzip and 1,740 br served, budget set 5% above",
     "/view-pane-core.js": "Feature #348 (PR #542) added crumbs, crumbText, breakdownField and breakdown for group headers: served gzip 2,950 over 2,727, br 2,677 over 2,469. Budget set 5% above",
@@ -355,7 +355,8 @@
     "/save-queue.js": "Feature #217 step 2: the save glyph (saveGlyph, bindEscape) lives beside the queue so app.js stays at its budget: gzip 1,559 to 2,034, br 1,420 to 1,812. Budget set 5% above.",
     "/doc-editor.js": "Issue #1896: mountTiptapEditor with its slash menu, selection toolbar, raw HTML node and LCS source keeper sits beside the Crepe and Vditor mounts while the three run side by side behind weave.editor: gzip 17,610 budget to 20,898 served, br 15,670 to 18,535, budget set 5% above. Removing the editors that lose takes it back down. Issue #1893: attachListMove (Ctrl+Cmd+Up/Down moves a list item) served gzip 22,029 and br 19,539, budget set about 2% above. Issue #1873: attachInlineListPaste (one copied list line pasted into a bullet joins it) served gzip 22,575 and br 19,985, budget set about 2% above.",
     "/board-view.js": "Issue #1930: fieldsEl draws a Compact board card as the name and three field chips and wvSetDensity redraws the card lists in place, so a density switch needs no refetch: gzip 6,584 to 6,642 served. Budget set 5% above",
-    "/billing.js": "Feature #391 (PR #1381) adds the trial paywall: setup-core.js gains the trial step, start.js the trial view, billing.js the convert screen; paywall-core.js and paywall.css are new. Budget set 5% above"
+    "/billing.js": "Feature #391 (PR #1381) adds the trial paywall: setup-core.js gains the trial step, start.js the trial view, billing.js the convert screen; paywall-core.js and paywall.css are new. Budget set 5% above",
+    "/palette-core.js": "Issue #781: searchPath and SEARCH_LIMIT move every /search URL into palette-core.js so the palette and the editor record hint ask for one limit; measured 1539 gzip and 1373 Brotli, budget set as that plus a twentieth"
   },
   "boot": {
     "gzip": 357084,
