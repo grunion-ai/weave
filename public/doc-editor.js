@@ -591,10 +591,18 @@ function skipCaretOnlyUndo(vditor) {
   const bare = (html) => String(html ?? '').replace(/<wbr>/g, '').replace(/ vditor-ir__node--expand/g, '')
     .replace(/<span class="doc-ref-raw[^"]*"(?: style="[^"]*")?>([^<]*)<\/span>/g, '$1');
   undo.addToUndoStack = (v) => {
+    dropStaleCaret(v);
     const mode = undo[v.currentMode];
     if (mode?.undoStack?.length && bare(undo.addCaret(v, true)) === bare(mode.lastText)) return;
     add(v);
   };
+}
+
+function dropStaleCaret(v) {
+  const surface = v?.[v.currentMode]?.element;
+  const sel = getSelection();
+  if (!surface || !sel?.rangeCount || v.element?.contains(document.activeElement)) return;
+  if (surface.contains(sel.getRangeAt(0).startContainer)) sel.removeAllRanges();
 }
 
 function mountDocEditor(host, { value, placeholder, onInput: hand, onBlur, autoFocus, entityId, readOnly = false }) {

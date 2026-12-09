@@ -83,6 +83,21 @@ if (s) {
     } finally { await page.close(); }
   });
 
+  test('the editor keeps its hands off focus once Escape and Tab have left it (Issue #1906)', async () => {
+    const { page, surface } = await open('Intro\n');
+    try {
+      await surface.click();
+      await page.keyboard.press('End');
+      await page.keyboard.type('X');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Tab');
+      assert.equal(await inEditor(surface), false, 'Tab after Escape moves focus out of the document');
+      await page.waitForFunction(() => window.__weaveEditors.values().next().value.vditor.undo.ir.lastText.replace(/<[^>]*>/g, '').includes('IntroX'));
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      assert.equal(await inEditor(surface), false, 'the deferred undo snapshot leaves focus where Tab put it');
+    } finally { await page.close(); }
+  });
+
   test('Return on an empty nested list item moves it up one level instead of leaving a loose paragraph (Issue #1889)', async () => {
     const { id, page, surface } = await open();
     try {
