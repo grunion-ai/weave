@@ -803,10 +803,11 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .entity-fields .fieldrow label { font-size: var(--fs-grid); }
 .entity-fields .fieldrow-label { display: inline-flex; align-items: center; cursor: pointer; border-radius: var(--wv-radius-chip); padding: 2px 6px; margin-left: -6px; width: fit-content; max-width: calc(100% + 6px); min-width: 0; position: relative; }
 .fieldrow-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.entity-fields .fieldrow-label::after { content: attr(data-name); position: absolute; left: 0; top: calc(100% + 4px); z-index: var(--wv-z-hint); max-width: 240px; width: max-content; padding: 3px 8px;
+.entity-fields .fieldrow-label::after { content: attr(data-name); position: absolute; left: 0; top: calc(100% + 4px); z-index: var(--wv-z-hint); max-width: 240px; width: max-content; padding: 2px 8px;
   border-radius: var(--wv-radius-control); background: var(--tblr-body-color); color: var(--tblr-bg-surface); font-size: var(--fs-secondary); line-height: 1.4; white-space: normal; overflow-wrap: anywhere; pointer-events: none; display: none; opacity: 0; }
 .entity-fields .fieldrow-label.is-cut::after { display: block; }
-.entity-fields .fieldrow-label.is-cut:is(:hover, :focus-visible)::after { opacity: 1; }
+.entity-fields .fieldrow-label.is-cut:focus-visible::after { opacity: 1; }
+@media (hover: hover) { .entity-fields .fieldrow-label.is-cut:hover::after { opacity: 1; } }
 .entity-fields .fieldrow-label:focus-visible { outline: 2px solid var(--tblr-primary); outline-offset: -1px; }
 .entity-fields .fieldrow-label:hover { background: var(--wv-pill-active); color: var(--tblr-body-color); }
 .entity-fields .fieldrow-chev { display: none; }
@@ -842,7 +843,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 @media (max-width: 719px) { .entity-fields { --wv-label-track: min(110px, 40%); } }
 @media (min-width: 720px) {
   @container entity-body (max-width: 359px) {
-    .entity-fields .entity-values .fieldrow { grid-template-columns: minmax(0, 1fr); padding: 4px 6px 4px 0; position: relative; }
+    .entity-fields .entity-values .fieldrow { grid-template-columns: minmax(0, 1fr); padding-block: 4px; position: relative; }
     .entity-fields .entity-values .fieldrow > .opt-grip { position: absolute; top: 4px; right: 2px; width: 16px; }
     .entity-fields .entity-values .fieldrow > .fieldrow-label { grid-row: 1; grid-column: 1; font-size: var(--fs-secondary); padding-block: 0; }
     .entity-fields .entity-values .fieldrow > :nth-child(3) { grid-row: 2; grid-column: 1; }
