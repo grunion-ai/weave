@@ -839,8 +839,8 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .entity-body :is(.block-name, .doc-section-name) { font-size: var(--fs-body); font-weight: 500; letter-spacing: normal; text-transform: none; color: var(--tblr-body-color); }
 .entity-body :is(.block-head, .doc-section-head) > .doc-caret { order: 1; margin-left: auto; }
 @media (hover: hover) {
-  .entity-body > :is([data-block], .doc-section):hover :is(.block-head, .doc-section-head) > .opt-grip { opacity: 0; }
-  .entity-body :is(.block-head, .doc-section-head):is(:hover, :has(:focus-visible)) > .opt-grip { opacity: 1; }
+  .entity-body > :is([data-block], .doc-section):hover :is(.block-head, .doc-section-head) > .opt-grip:not(.entity-values .opt-grip) { opacity: 0; }
+  .entity-body > :is([data-block], .doc-section) :is(.block-head, .doc-section-head):is(:hover, :has(:focus-visible)) > .opt-grip:not(.entity-values .opt-grip) { opacity: 1; }
 }
 .entity-body .doc-section-head:has(> .doc-dl) > .doc-caret { margin-left: 0; }
 .wv-empty-add:not(input) { font: inherit; font-size: var(--fs-secondary); color: var(--tblr-tertiary); background: none; border: 0; padding: 0; height: var(--wv-btn-sm-h); text-align: left; cursor: pointer; }
@@ -2876,7 +2876,8 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
   .entity-fields .entity-values .fieldrow > :is(input.inline-edit, select.inline-edit, .text-dressed, .date-cell) { margin-left: -8px; }
   .entity-fields .entity-values .fieldrow > input.inline-edit:focus,
   .entity-fields .entity-values .fieldrow > select.inline-edit:focus { width: min(100%, 360px); margin: 0 0 0 -8px; --wv-edit-pad: 6px 6px; }
-  .entity-fields .entity-values .fieldrow:last-child { box-shadow: none; }
+  .entity-fields .entity-values .fieldrow:not(:has(~ .fieldrow:not(.hidden))) { box-shadow: none; }
+  .entity-fields .entity-values .fieldrow-fold, .entity-body .doc-add { min-height: var(--wv-hit); }
   .entity-fields .entity-values .fieldrow:hover { background: none; }
   .entity-fields .opt-grip, .entity-body > .doc-section .doc-section-head .opt-grip { display: none; }
   .entity-fields .entity-values .fieldrow > .fieldrow-label { align-self: stretch; margin: 0; padding: 0; }

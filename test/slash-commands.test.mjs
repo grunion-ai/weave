@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { launch } from './lib/browser.mjs';
+import { launch, addDocument } from './lib/browser.mjs';
 import { tempDir } from './lib/temp.mjs';
 
 await import('../public/editor-lib.js');
@@ -72,6 +72,7 @@ if (s) {
     const page = await browser.newPage();
     try {
     await page.goto(`${base}/#/entity/${freshEntity()}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     await page.waitForSelector('.vditor-ir [contenteditable="true"]');
     await page.evaluate(() => {
       const ed = window.__weaveEditors?.values().next().value;
@@ -139,6 +140,7 @@ if (s) {
     const page = await browser.newPage();
     try {
       await page.goto(`${base}/#/entity/${freshEntity('Table caret')}`, { waitUntil: 'networkidle' });
+      await addDocument(page);
       await page.waitForSelector('.vditor-ir [contenteditable="true"]');
       await page.evaluate(() => {
         const ed = window.__weaveEditors?.values().next().value;
@@ -164,6 +166,7 @@ if (s) {
     const linkEntity = freshEntity('Link case');
     const page = await browser.newPage();
     await page.goto(`${base}/#/entity/${linkEntity}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     await page.waitForSelector('.vditor-ir [contenteditable="true"]');
     await page.click('.vditor-ir [contenteditable="true"]');
     await page.keyboard.type('/entity');
@@ -192,6 +195,7 @@ if (s) {
   test('the menu is grouped, and every row shows the syntax it writes', async () => {
     const page = await browser.newPage();
     await page.goto(`${base}/#/entity/${freshEntity()}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     await page.waitForSelector('.vditor-ir [contenteditable="true"]');
     await page.click('.vditor-ir [contenteditable="true"]');
     await page.keyboard.type('/');
@@ -225,6 +229,7 @@ if (s) {
   test('typing promotes the best matches into an INSERT group, keeping the rest', async () => {
     const page = await browser.newPage();
     await page.goto(`${base}/#/entity/${freshEntity()}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     await page.waitForSelector('.vditor-ir [contenteditable="true"]');
     await page.click('.vditor-ir [contenteditable="true"]');
     await page.keyboard.type('/ta');
@@ -246,6 +251,7 @@ if (s) {
     const page = await browser.newPage();
     const id = freshEntity('Selection case');
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     await page.waitForSelector('.vditor-ir [contenteditable="true"]');
     await page.evaluate(() => {
       const ed = window.__weaveEditors.values().next().value;
@@ -274,6 +280,7 @@ if (s) {
     const page = await browser.newPage();
     try {
       await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+      await addDocument(page);
       await page.waitForSelector('.vditor-ir [contenteditable="true"]');
       await page.evaluate(({ md, sel, back }) => {
         const ed = window.__weaveEditors.values().next().value;
@@ -464,6 +471,7 @@ if (s) {
     const page = await browser.newPage();
     const id = freshEntity('Table ref case');
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     await page.waitForSelector('.vditor-ir [contenteditable="true"]');
     await page.evaluate(() => {
       const ed = window.__weaveEditors.values().next().value;
@@ -494,6 +502,7 @@ if (s) {
     const page = await browser.newPage();
     const id = freshEntity('Hash search case');
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     await page.waitForSelector('.vditor-ir [contenteditable="true"]');
     await page.evaluate(() => {
       const ed = window.__weaveEditors.values().next().value;
@@ -532,6 +541,7 @@ if (s) {
   test('a heading is still a heading — # alone never opens a search', async () => {
     const page = await browser.newPage();
     await page.goto(`${base}/#/entity/${freshEntity('Heading case')}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     await page.waitForSelector('.vditor-ir [contenteditable="true"]');
     await page.click('.vditor-ir [contenteditable="true"]');
     await page.keyboard.type('# Heading');
@@ -546,6 +556,7 @@ if (s) {
     const page = await browser.newPage();
     const id = freshEntity('Detect case');
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     await page.waitForSelector('.vditor-ir [contenteditable="true"]');
     await page.evaluate(() => {
       const ed = window.__weaveEditors.values().next().value;
@@ -571,6 +582,7 @@ if (s) {
     const page = await browser.newPage();
     await page.setViewportSize({ width: 1280, height: 700 });
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     await page.waitForSelector('.vditor-ir [contenteditable="true"]');
     await page.click('.vditor-ir [contenteditable="true"] p');
     await page.keyboard.press('End');
@@ -617,6 +629,7 @@ if (s) {
     const page = await browser.newPage();
     await page.setViewportSize({ width: 1280, height: 700 });
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     await page.waitForSelector('.vditor-ir [contenteditable="true"]');
     await page.click('.vditor-ir [contenteditable="true"] p');
     const before = await page.evaluate(() => {
@@ -663,6 +676,7 @@ if (s) {
     const page = await browser.newPage();
     await page.setViewportSize({ width: 1280, height: 700 });
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     await page.waitForSelector('.vditor-ir [contenteditable="true"]');
     await page.click('.vditor-ir [contenteditable="true"] p');
     await page.keyboard.press('End');
@@ -712,6 +726,7 @@ if (s) {
     const id = freshEntity('Raw html case');
     const page = await browser.newPage();
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     await page.waitForSelector('.vditor-ir [contenteditable="true"]');
     await page.click('.vditor-ir [contenteditable="true"]');
     await page.keyboard.type('First words');
@@ -749,6 +764,7 @@ if (s) {
     const id = freshEntity('Ref timing case');
     const page = await browser.newPage();
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     await page.waitForSelector('.vditor-ir [contenteditable="true"]');
     await page.click('.vditor-ir [contenteditable="true"]');
     await page.keyboard.type('/link table');

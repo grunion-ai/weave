@@ -6,6 +6,7 @@ let sprints;
 const s = await launch('picker toggle', (weave) => {
   weave.createSpace({ name: 'Product' });
   sprints = weave.createTable({ space: 'Product', name: 'Sprint' });
+  weave.tableView('Sprint/Standard', { showEmptyFields: true });
   weave.addField(sprints, { name: 'Due', type: 'date', config: { format: 'iso' } });
   weave.addField(sprints, { name: 'Window', type: 'daterange', config: { format: 'iso' } });
   weave.addField(sprints, { name: 'Priority', type: 'select', config: { options: ['P0', 'P1', 'P2'] } });

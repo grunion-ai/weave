@@ -7,6 +7,7 @@ let tasks;
 const s = await launch('picker', (weave) => {
   weave.createSpace({ name: 'Product' });
   tasks = weave.createTable({ space: 'Product', name: 'Task' });
+  weave.tableView('Task/Standard', { showEmptyFields: true });
   weave.addField(tasks, { name: 'Tags', type: 'multiselect', config: { options: ['bug', 'feature', 'chore', 'design'] } });
   weave.addField(tasks, { name: 'Priority', type: 'select', config: { options: ['P0', 'P1', 'P2'] } });
   weave.addField(tasks, {
