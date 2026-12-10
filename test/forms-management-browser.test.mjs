@@ -46,7 +46,7 @@ if (app) for (const theme of ['light', 'dark']) for (const width of [390, 1280])
       await count.getByLabel('Include Count', { exact: true }).check();
       await count.getByLabel('Use a default', { exact: true }).check();
       await count.getByLabel('Default value', { exact: true }).fill('3');
-      await page.screenshot({ path: `/tmp/weave-form-editor-${theme}-${width}.png`, fullPage: true });
+      if (process.env.WEAVE_SHOTS) await page.screenshot({ path: `${process.env.WEAVE_SHOTS}/form-editor-${theme}-${width}.png`, fullPage: true });
       await page.getByRole('button', { name: 'Save form', exact: true }).click();
       await page.getByRole('heading', { name: 'Forms', exact: true }).waitFor();
       const form = listForms(weave).find(f => f.name === title);
@@ -68,7 +68,7 @@ if (app) for (const theme of ['light', 'dark']) for (const width of [390, 1280])
       await page.locator(`[data-form-id="${form.id}"]`).getByRole('button', { name: 'Enable', exact: true }).waitFor();
       assert.equal(listForms(weave).find(f => f.id === form.id).enabled, false);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-      await page.screenshot({ path: `/tmp/weave-form-builder-${theme}-${width}.png`, fullPage: true });
+      if (process.env.WEAVE_SHOTS) await page.screenshot({ path: `${process.env.WEAVE_SHOTS}/form-builder-${theme}-${width}.png`, fullPage: true });
     } finally { await context.close(); }
   });
 }

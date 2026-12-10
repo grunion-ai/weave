@@ -46,7 +46,7 @@ if (app) for (const theme of ['light', 'dark']) {
       assert.equal(weave.listEntities(table.id).length, before + 1);
       assert.match(await page.locator('#wv-form-receipt').innerText(), /Filed as Intake\/Request #/);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-      await page.screenshot({ path: `/tmp/weave-public-form-${theme}.png`, fullPage: true });
+      if (process.env.WEAVE_SHOTS) await page.screenshot({ path: `${process.env.WEAVE_SHOTS}/public-form-${theme}.png`, fullPage: true });
     } finally { await page.close(); }
   });
 }

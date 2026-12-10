@@ -82,10 +82,8 @@ if (s) {
     const p = await page(fixture(), { colorScheme: theme, viewport: { width: 390, height: 844 } });
     await p.getByRole('heading', { name: 'All systems operational' }).waitFor();
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    await p.screenshot({ path: `/tmp/weave-status-${theme}-mobile.png`, fullPage: true });
     await p.setViewportSize({ width: 1280, height: 1000 });
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    await p.screenshot({ path: `/tmp/weave-status-${theme}-desktop.png`, fullPage: true });
     await p.close();
   });
 }
