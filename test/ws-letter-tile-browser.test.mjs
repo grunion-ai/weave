@@ -37,7 +37,7 @@ if (s) {
             return {
               name: w?.name, img: !!n.querySelector('img'), text: n.textContent, bg: cs.backgroundColor, color: cs.color,
               hue: [...n.classList].find((c) => c.startsWith('hue-')), want: `hue-${window.chipCore.hueForName(w?.id)}`,
-              w: n.getBoundingClientRect().width, radius: cs.borderTopLeftRadius, active: n.classList.contains('active'), shadow: cs.boxShadow,
+              w: n.getBoundingClientRect().width, radius: cs.borderTopLeftRadius, surface: getComputedStyle(document.documentElement).getPropertyValue('--wv-radius-surface').trim(), active: n.classList.contains('active'), shadow: cs.boxShadow,
             };
           });
         });
@@ -50,7 +50,7 @@ if (s) {
           assert.equal(t.color, 'rgb(255, 255, 255)', `${t.name}: a white initial`);
           assert.ok(contrast(t.bg, t.color) >= 4.5, `${t.name}: the initial reads on its tile (${contrast(t.bg, t.color).toFixed(2)})`);
           assert.equal(t.w, 36, `${t.name}: the same 36px as a logo`);
-          assert.equal(t.radius, '8px', `${t.name}: the same surface radius as a logo (Feature #385)`);
+          assert.equal(t.radius, t.surface, `${t.name}: the same surface radius as a logo (Feature #385), the squircle step where corner-shape works (Feature #392)`);
         }
         const active = tiles.find((t) => t.active);
         assert.ok(active && active.shadow !== 'none', 'the current workspace still reads as active');
