@@ -32,17 +32,16 @@ export function argsFor(files, failedPath, extraArgs = [], tty = process.stdout.
 
 export function readFailedCases(failedPath) {
   if (!existsSync(failedPath)) return [];
-  return readFileSync(failedPath, 'utf8').split('\n').map((l) => l.trim()).filter(Boolean).map((line) => {
-    const [file, ...cases] = line.split('\t').map((part) => part.trim());
-    return { file, cases: cases.filter(Boolean) };
-  });
+  return readFileSync(failedPath, 'utf8').split('\n').map((l) => l.trim()).filter(Boolean)
+    .map((line) => { try { return JSON.parse(line); } catch { return null; } })
+    .filter((entry) => entry?.file).map(({ file, cases = [] }) => ({ file, cases }));
 }
 
 export function readFailed(failedPath) {
   return readFailedCases(failedPath).map((entry) => entry.file);
 }
 
-const namedFailure = ({ file, cases }) => `${file} (${cases.length ? cases.join('; ') : 'no case named'})`;
+const namedFailure = ({ file, cases }) => `${file} (${cases.map((c) => c.name ?? `no case named: ${c.error}`).join('; ') || 'no case named'})`;
 
 export const childEnv = ({ NODE_TEST_CONTEXT, ...rest } = process.env) => rest;
 
@@ -100,14 +99,14 @@ syncBuiltinESMExports();`;
 const KEYCHAIN_GUARD = `--import=data:text/javascript,${encodeURIComponent(LANE_PRELOAD_SOURCE)}`;
 const guardedOptions = (options = '') => [options, KEYCHAIN_GUARD].filter(Boolean).join(' ');
 
-function report(type, files, env, extraArgs) {
+function report(type, entries, env, extraArgs) {
   if (!env.WEAVE_CI_REPORT || !extraArgs.includes(CI_REPORTER)) return;
-  appendFileSync(env.WEAVE_CI_REPORT, files.map((file) => `${JSON.stringify({ type, data: { file: relative(ROOT, resolve(ROOT, file)).split('\\').join('/') } })}\n`).join(''));
+  appendFileSync(env.WEAVE_CI_REPORT, entries.map((entry) => `${JSON.stringify({ type, data: { ...entry, file: relative(ROOT, resolve(ROOT, entry.file)).split('\\').join('/') } })}\n`).join(''));
 }
 
-function recordRetried(files, out, env, extraArgs) {
-  out(`# RETRIED and green: ${files.length} file(s) failed the first run and passed the second: ${files.join(' ')}`);
-  report('retried', files, env, extraArgs);
+function recordRetried(entries, out, env, extraArgs) {
+  out(`# RETRIED and green: ${entries.length} file(s) failed the first run and passed the second: ${entries.map((e) => e.file).join(' ')}`);
+  report('retried', entries, env, extraArgs);
 }
 
 function runLane(files, extraArgs, cap, { retries = RETRIES, out = console.log, env = childEnv() } = {}) {
@@ -115,6 +114,7 @@ function runLane(files, extraArgs, cap, { retries = RETRIES, out = console.log, 
   const laneEnv = { ...env, ...sandboxHome(dir), NODE_OPTIONS: guardedOptions(env.NODE_OPTIONS) };
   try {
     let attempt = files;
+    let before = [];
     for (let i = 0; ; i++) {
       const failedPath = join(dir, `failed-${i}`);
       const status = spawnSync(process.execPath, argsFor(attempt, failedPath, extraArgs, undefined, cap),
@@ -122,16 +122,17 @@ function runLane(files, extraArgs, cap, { retries = RETRIES, out = console.log, 
       const cases = status === 0 ? [] : readFailedCases(failedPath);
       const failed = cases.map((entry) => entry.file);
       const green = !i ? [] : status === 0 ? attempt : failed.length ? attempt.filter((f) => !failed.includes(f)) : [];
-      if (green.length) recordRetried(green, out, env, extraArgs);
+      if (green.length) recordRetried(green.map((file) => before.find((entry) => entry.file === file) ?? { file, cases: [] }), out, env, extraArgs);
       if (status === 0) return 0;
       if (i >= retries || !failed.length) {
         if (i) {
           out(`# RETRIED and still red: ${failed.join(' ') || 'the run failed without naming a file'}`);
-          report('still-red', failed, env, extraArgs);
+          report('still-red', failed.map((file) => ({ file })), env, extraArgs);
         }
         return status || 1;
       }
       out(`# RETRYING ${failed.length} file(s) that failed: ${cases.map(namedFailure).join(' ')}`);
+      before = cases;
       attempt = failed;
     }
   } finally {
