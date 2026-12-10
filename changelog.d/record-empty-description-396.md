@@ -1,1 +1,0 @@
-- An empty description in the record panel is one quiet "Add description" row with a plus icon in place of the heading, copy button and placeholder (Feature #396). Clicking it opens the editor with the slash-command hint. A record with a description keeps the full block.

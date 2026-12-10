@@ -1,1 +1,0 @@
-- A tight docked panel folds its first crumb before its table, so `Instance › #1` stays in view (Feature #405). On a phone every crumb answers taps across at least 44 px, including the space crumb, which draws no icon.

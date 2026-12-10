@@ -1,1 +1,0 @@
-- The Fields pane case in `test/checkbox-parity-browser.test.mjs` waits on the pane checkbox it asserts as well as on the grid, for both the click and the Space halves, since the grid hides the column before the write lands and the pane only follows after it (Issue #1775).

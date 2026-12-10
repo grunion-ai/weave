@@ -1,1 +1,0 @@
-- Relation field labels in the record panel read as the bare field name, "Vendor" instead of "Vendor →" (Feature #397). The folded field summary drops the arrow too. Grid column headers and related sub-table headers keep their route mark, which names the target table on hover.
