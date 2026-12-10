@@ -119,10 +119,20 @@ export function probe(tolerance = 2) {
     for (let x = e; x && x !== S; x = x.parentElement) if (style(x).position === 'sticky') root = x;
     return root;
   };
+  const pinned = (e, S) => {
+    for (let x = e; x && x !== S; x = x.parentElement) if (style(x).position === 'fixed') return true;
+    return false;
+  };
+  const clears = (S, x, y) => {
+    const a = x.getBoundingClientRect();
+    const b = y.getBoundingClientRect();
+    return a.bottom - b.top <= S.scrollHeight - S.clientHeight - S.scrollTop + tolerance || b.bottom - a.top <= S.scrollTop + tolerance;
+  };
   const slidesUnder = (x, y) => {
     for (let S = x.parentElement; S && S !== document.body; S = S.parentElement) {
       if (!roomy(S)) continue;
       if (S.contains(y) ? stickyRoot(x, S) !== stickyRoot(y, S) : !stickyRoot(x, S)) return true;
+      if (S.contains(y) && pinned(y, S) && !pinned(x, S) && !stickyRoot(x, S) && clears(S, x, y)) return true;
     }
     return false;
   };
