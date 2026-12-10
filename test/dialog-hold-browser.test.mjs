@@ -279,8 +279,30 @@ if (s) {
         ...(o.create ? { create: [{ label: 'New record', run: async (q) => ({ id: 'made', name: q }) }] } : {}),
       });
     }, opts);
-    await page.waitForSelector('#cmdk-input:focus');
+    await page.waitForSelector('#cmdk-input[role="combobox"]:focus');
   };
+  const refocused = (page) => eventually(() => page.evaluate(() => window.__refocused), 'ref-probe');
+
+  test('a multi-pick palette whose script is still loading is not closed by the probe before onCommit is wired', async () => {
+    const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    let free;
+    const held = new Promise((r) => { free = r; });
+    await page.route('**/command-palette.js*', async (route) => { await held; await route.continue(); });
+    try {
+      await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('#ws-new svg');
+      const ready = probe(page, { multi: true });
+      await page.waitForSelector('#cmdk-input:focus');
+      const early = await Promise.race([ready.then(() => true), page.evaluate(() => new Promise(requestAnimationFrame)).then(() => false)]);
+      assert.equal(early, false, 'the probe returned while the palette script was still held, so Escape would reach the bare shell');
+      free();
+      await ready;
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#cmdk-back', { state: 'detached' });
+      assert.equal(await refocused(page), 'ref-probe', 'onCommit ran, so the probe waited for the palette to take over the shell');
+      assert.deepEqual(await freed(page), []);
+    } finally { free(); await page.close(); }
+  });
 
   test('a reference picked from the palette returns the cursor to the document editor', async () => {
     const page = await open('light');
@@ -290,8 +312,8 @@ if (s) {
       await page.waitForSelector('#cmdk-results .result');
       await page.keyboard.press('Enter');
       await page.waitForSelector('#cmdk-back', { state: 'detached' });
-      assert.equal(await page.evaluate(() => window.__refocused), 'ref-probe', 'the editor takes focus inside onPick');
-      assert.deepEqual(await inertNow(page), []);
+      assert.equal(await refocused(page), 'ref-probe', 'the editor takes focus inside onPick');
+      assert.deepEqual(await freed(page), []);
     } finally { await page.close(); }
   });
 
@@ -302,8 +324,8 @@ if (s) {
       await page.waitForSelector('#cmdk-input');
       await page.keyboard.press('Escape');
       await page.waitForSelector('#cmdk-back', { state: 'detached' });
-      assert.equal(await page.evaluate(() => window.__refocused), 'ref-probe');
-      assert.deepEqual(await inertNow(page), []);
+      assert.equal(await refocused(page), 'ref-probe');
+      assert.deepEqual(await freed(page), []);
     } finally { await page.close(); }
   });
 
@@ -314,8 +336,8 @@ if (s) {
       await page.waitForSelector('#cmdk-input');
       await page.keyboard.press('Escape');
       await page.waitForSelector('#cmdk-back', { state: 'detached' });
-      assert.equal(await page.evaluate(() => window.__refocused), 'ref-probe');
-      assert.deepEqual(await inertNow(page), []);
+      assert.equal(await refocused(page), 'ref-probe');
+      assert.deepEqual(await freed(page), []);
     } finally { await page.close(); }
   });
 
@@ -328,8 +350,8 @@ if (s) {
       await page.keyboard.press('ArrowUp');
       await page.keyboard.press('Enter');
       await page.waitForSelector('#cmdk-back', { state: 'detached' });
-      assert.equal(await page.evaluate(() => window.__refocused), 'ref-probe');
-      assert.deepEqual(await inertNow(page), []);
+      assert.equal(await refocused(page), 'ref-probe');
+      assert.deepEqual(await freed(page), []);
     } finally { await page.close(); }
   });
 
