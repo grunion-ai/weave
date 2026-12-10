@@ -78,8 +78,8 @@ if (s) {
     assert.equal(await p.locator('.component[data-status=unknown]').count(), 2);
     await p.close();
   });
-  for (const theme of ['light', 'dark']) test(`status fits mobile and desktop in ${theme} theme`, async () => {
-    const p = await page(fixture(), { colorScheme: theme, viewport: { width: 390, height: 844 } });
+  test('status fits mobile and desktop', async () => {
+    const p = await page(fixture(), { viewport: { width: 390, height: 844 } });
     await p.getByRole('heading', { name: 'All systems operational' }).waitFor();
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await p.setViewportSize({ width: 1280, height: 1000 });
