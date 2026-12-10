@@ -853,8 +853,8 @@ input.wv-empty-add::placeholder { color: var(--tblr-tertiary); opacity: 1; font-
 .fieldrow-fold[aria-expanded="true"] .fieldrow-fold-chev { transform: rotate(90deg); }
 .doc-add { display: none; align-items: center; gap: var(--wv-space-8); height: var(--wv-btn-md-h); padding: 0; font: inherit; font-size: var(--fs-secondary); color: var(--tblr-secondary); background: none; border: 0; cursor: pointer; }
 .doc-add:hover, .doc-add:focus-visible { color: var(--tblr-body-color); }
-.doc-section-empty:not(:has(> .doc-draft-bar)) > .doc-add { display: inline-flex; }
-.doc-section-empty:not(:has(> .doc-draft-bar)) > :not(.doc-add) { display: none; }
+.doc-section-empty > .doc-add { display: inline-flex; }
+.doc-section-empty > :not(.doc-add) { display: none; }
 .entity-body > .doc-section.doc-section-empty { margin: var(--wv-space-2) 0 var(--wv-space-12); }
 .entity-files-card { margin: 0 0 18px; }
 .entity-files-card > .attach-chips { display: flex; padding-left: 22px; }
@@ -2876,7 +2876,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
   .entity-fields .entity-values .fieldrow > :is(input.inline-edit, select.inline-edit, .text-dressed, .date-cell) { margin-left: -8px; }
   .entity-fields .entity-values .fieldrow > input.inline-edit:focus,
   .entity-fields .entity-values .fieldrow > select.inline-edit:focus { width: min(100%, 360px); margin: 0 0 0 -8px; --wv-edit-pad: 6px 6px; }
-  .entity-fields .entity-values .fieldrow:not(:has(~ .fieldrow:not(.hidden))) { box-shadow: none; }
+  .entity-fields .entity-values .fieldrow:is(:last-child, .fieldrow-last) { box-shadow: none; }
   .entity-fields .entity-values .fieldrow-fold, .entity-body .doc-add { min-height: var(--wv-hit); }
   .entity-fields .entity-values .fieldrow:hover { background: none; }
   .entity-fields .opt-grip, .entity-body > .doc-section .doc-section-head .opt-grip { display: none; }

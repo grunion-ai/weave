@@ -9765,6 +9765,9 @@ function foldEmptyFields(values, shown, entity, { db, holds }) {
     const blank = [...values.querySelectorAll(':scope > .fieldrow:not(.fieldrow-system)')]
       .filter((r) => byName.has(r.dataset.field) && isBlank(byName.get(r.dataset.field)));
     for (const r of values.querySelectorAll(':scope > .fieldrow')) r.classList.toggle('hidden', folds && !open && blank.includes(r));
+    const rows = [...values.querySelectorAll(':scope > .fieldrow')];
+    const last = rows.findLast((r) => !r.classList.contains('hidden'));
+    for (const r of rows) r.classList.toggle('fieldrow-last', r === last);
     row.classList.toggle('hidden', !folds || !blank.length);
     row.setAttribute('aria-expanded', String(open));
     label.textContent = `${blank.length} empty field${blank.length === 1 ? '' : 's'}`;
@@ -9962,7 +9965,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         dl), 'doc', f, () => ({ entity })),
       body);
     if (!locked && !f.displayInline) {
-      const markEmpty = () => section.classList.toggle('doc-section-empty', holdsDoc(f.name) && !(pendingDocSaves.get(`${id}::${f.name}`)?.value ?? entity.docs?.[f.name] ?? '').trim());
+      const markEmpty = () => section.classList.toggle('doc-section-empty', holdsDoc(f.name) && !(pendingDocSaves.get(`${id}::${f.name}`)?.value ?? entity.docs?.[f.name] ?? '').trim() && !section.querySelector(':scope > .doc-draft-bar'));
       section.append(el('button', {
         type: 'button', class: 'doc-add',
         onclick: () => {
@@ -10021,6 +10024,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         }, 'Discard draft'),
       );
       section.insertBefore(bar, body);
+      section.classList.remove('doc-section-empty');
     };
     offerHeldDraft();
     const mountEditor = () => {

@@ -160,6 +160,22 @@ if (s) {
     await page.close();
   });
 
+  test('on a phone the last row left showing above the fold row draws no divider, folded or open (Feature #394)', async () => {
+    const page = await open(bare.id, { width: 390, height: 844 });
+    const lastDivider = () => page.evaluate(() => {
+      const rows = [...document.querySelectorAll('#main .entity-values > .fieldrow')].filter((n) => n.getClientRects().length);
+      return { field: rows.at(-1).dataset.field, shadows: rows.map((n) => getComputedStyle(n).boxShadow) };
+    });
+    const folded = await lastDivider();
+    assert.equal(folded.shadows.at(-1), 'none', `${folded.field} closes the folded list with no divider`);
+    assert.ok(folded.shadows.slice(0, -1).every((b) => /inset/.test(b)), 'the rows above it keep their hairlines');
+    await expand(page);
+    const opened = await lastDivider();
+    assert.equal(opened.shadows.at(-1), 'none', `${opened.field} closes the open list with no divider`);
+    assert.ok(opened.shadows.slice(0, -1).every((b) => /inset/.test(b)), 'every other open row keeps its hairline');
+    await page.close();
+  });
+
   test('a section header shows its grip only while the header itself is hovered, like a row (Feature #395)', async () => {
     const page = await open(written.id);
     const grip = page.locator('#main [data-block="@values"] .block-head > .opt-grip');
