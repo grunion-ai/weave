@@ -164,7 +164,7 @@
 .k-actor-via { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tblr-secondary); }
 .k-actor-wf .wv-icon { flex: none; }
 .av-control { display: inline-flex; align-items: center; gap: 4px; flex: none; }
-.av-pick { display: inline-flex; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 50%; }
+.av-pick { display: inline-flex; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 50%; corner-shape: round; }
 .av-pick:focus-visible { outline: 2px solid var(--tblr-primary); outline-offset: 2px; }
 @media (pointer: coarse) { .av-pick:has(.head-av) { align-items: center; justify-content: center; } }
 .av-control.is-file-drop .wv-av { box-shadow: 0 0 0 2px var(--tblr-primary); }
@@ -190,8 +190,8 @@
 @media (pointer: coarse) { :root { --wv-hit: 44px; } }
 @media (pointer: coarse) { .mention-caret::after { width: max(100%, var(--wv-hit)); height: max(100%, var(--wv-hit)); } }
 /* the picker and the date control, lifted the same way — Option O's edit costume */
-.chip-pop { position: fixed; z-index: var(--wv-z-pop); min-width: 140px; padding: 4px; background: var(--tblr-bg-surface); border: 1px solid var(--tblr-border-color); border-radius: var(--wv-radius-surface); box-shadow: var(--wv-pop-shadow); display: flex; flex-direction: column; gap: 2px; }
-.chip-pop-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; background: none; border: 0; border-radius: var(--wv-radius-chip); cursor: pointer; text-align: left; color: var(--tblr-body-color); }
+.chip-pop { position: fixed; z-index: var(--wv-z-pop); min-width: 140px; --wv-nest-pad: 4px; --wv-radius-inner: max(var(--wv-radius-chip), calc(var(--wv-radius-surface) - var(--wv-nest-pad))); padding: var(--wv-nest-pad); background: var(--tblr-bg-surface); border: 1px solid var(--tblr-border-color); border-radius: var(--wv-radius-surface); box-shadow: var(--wv-pop-shadow); display: flex; flex-direction: column; gap: 2px; }
+.chip-pop-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; background: none; border: 0; border-radius: var(--wv-radius-inner); cursor: pointer; text-align: left; color: var(--tblr-body-color); }
 .chip-pop-row:hover, .chip-pop-row:focus { background: var(--tblr-active-bg, rgba(0,0,0,.05)); outline: none; }
 .chip-pop-row:focus-visible { outline-offset: -2px; }
 .chip-pop-check { margin-left: auto; color: var(--tblr-primary); font-weight: 700; }
@@ -200,12 +200,12 @@
 .chip-pop-row.wv-menu-row { gap: 8px; width: 100%; padding: 4px 8px; font: inherit; font-size: var(--fs-body); line-height: 20px; }
 .picker-pop { padding: 6px; min-width: 220px; }
 .picker-title { font-size: var(--fs-meta); text-transform: uppercase; letter-spacing: .05em; color: var(--tblr-secondary); padding: 2px 4px 6px; }
-.picker-box { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; border: 1px solid var(--tblr-border-color); border-radius: var(--wv-radius-control); background: var(--tblr-bg-surface); padding: 2px 4px; margin-bottom: 6px; cursor: text; }
+.picker-box { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; border: 1px solid var(--tblr-border-color); border-radius: var(--wv-radius-control); background: var(--tblr-bg-surface); --wv-nest-pad: 2px; --wv-radius-inner: max(var(--wv-radius-chip), calc(var(--wv-radius-control) - var(--wv-nest-pad))); padding: var(--wv-nest-pad) 4px; margin-bottom: 6px; cursor: text; }
 .picker-box:focus-within { border-color: var(--tblr-primary); }
 .picker-chips { display: contents; }
 .picker-chip { cursor: default; }
 .picker-chip.sel { box-shadow: var(--wv-chip-selected-ring); }
-.picker-search { flex: 1 1 90px; min-width: 90px; border-radius: var(--wv-radius-chip); font-size: var(--fs-grid); padding: 2px 4px; outline: none; }
+.picker-search { flex: 1 1 90px; min-width: 90px; border-radius: var(--wv-radius-inner); font-size: var(--fs-grid); padding: 2px 4px; outline: none; }
 .picker-name { flex: 0 1 auto; margin-left: auto; padding: 0 2px 0 8px; max-width: 50%; color: var(--tblr-secondary); font-size: var(--fs-secondary); font-family: var(--tblr-font-monospace); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; user-select: none; }
 .picker-name:empty { display: none; }
 .picker-list { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; }
@@ -272,7 +272,7 @@
 @media (pointer: coarse) { :where(.picker-search, .picker-pop :is(.picker-box, .picker-row)):not(input[type="checkbox"], input[type="radio"]) { min-inline-size: var(--wv-hit); min-block-size: var(--wv-hit); } }
 @media (pointer: coarse) { .date-pick-btn::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, var(--wv-hit)); height: max(100%, var(--wv-hit)); transform: translate(-50%, -50%); } }
 
-:root { --wv-space-2: 2px; --wv-space-4: 4px; --wv-space-8: 8px; --wv-space-12: 12px; --wv-space-16: 16px; --wv-space-20: 20px; --wv-space-24: 24px; --wv-space-32: 32px; --wv-space-40: 40px; --wv-space-48: 48px; --wv-radius-chip: 4px; --wv-radius-control: 6px; --wv-radius-surface: 8px; --wv-radius-panel: 12px; --wv-radius-pill: 999px; }
+:root { --wv-space-2: 2px; --wv-space-4: 4px; --wv-space-8: 8px; --wv-space-12: 12px; --wv-space-16: 16px; --wv-space-20: 20px; --wv-space-24: 24px; --wv-space-32: 32px; --wv-space-40: 40px; --wv-space-48: 48px; --wv-radius-chip: 4px; --wv-radius-control: 6px; --wv-radius-surface: 8px; --wv-radius-panel: 12px; --wv-radius-pill: 999px; --wv-radius-chip: 6px; --wv-radius-control: 9px; --wv-radius-surface: 12px; --wv-radius-panel: 18px; --wv-radius-inner: max(var(--wv-radius-chip), calc(var(--wv-radius-surface) - var(--wv-nest-pad))); --wv-radius-inner: max(var(--wv-radius-chip), calc(var(--wv-radius-surface) - var(--wv-nest-pad))); --wv-radius-inner: max(var(--wv-radius-chip), calc(var(--wv-radius-surface) - var(--wv-nest-pad))); --wv-radius-inner: max(var(--wv-radius-chip), calc(var(--wv-radius-control) - var(--wv-nest-pad))); --wv-radius-inner: max(var(--wv-radius-chip), calc(var(--wv-radius-surface) - var(--wv-nest-pad))); }
 :root { --bg: #ecebe6; --fg: #1a1d23; --muted: #6b7280; --line: #d9d6ce; --mono: ui-monospace, SFMono-Regular, Menlo, monospace; }
 [data-bs-theme="light"] {
   --tblr-border-color: #e6e3dc; --tblr-body-color: #1a1d23; --tblr-secondary: #6b7280;
