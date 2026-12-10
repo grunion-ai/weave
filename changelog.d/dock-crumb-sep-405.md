@@ -1,0 +1,1 @@
+- On a phone the record number in the docked panel's top row sits the same distance after its `›` as the table name does, instead of touching it (Feature #405).

@@ -57,6 +57,11 @@ if (s) {
       tableColor: table && getComputedStyle(table).color, primary, secondary,
       looks: items.map((n) => { const cs = getComputedStyle(n); return { color: cs.color, fill: cs.backgroundColor, shadow: cs.boxShadow, weight: Number(cs.fontWeight) }; }),
       folded: [...path.querySelectorAll('.crumb-more')].filter(seen).length,
+      sepGaps: [...path.querySelectorAll(':scope > .crumb-slot:not([hidden]) > .crumb-sep')].filter(seen).map((sep) => {
+        const next = sep.parentElement.querySelector('.crumb-item');
+        const first = next.querySelector('.crumb-ic, svg') ?? next.querySelector('.crumb-nm, .crumb-pid') ?? next;
+        return { after: first.getBoundingClientRect().left - sep.getBoundingClientRect().right };
+      }),
       sameLine: !!record && !!table && Math.abs(mid(record) - mid(table)) <= 1,
       recordFirstRow: !!record && top(record) < header.querySelector('textarea.name-edit').getBoundingClientRect().top,
       copyAfterRecord: !!copy && !!record && !!(record.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING) && copy.getBoundingClientRect().left >= record.getBoundingClientRect().right - 0.5,
@@ -85,6 +90,8 @@ if (s) {
             assert.equal(space.color, m.secondary, 'the space crumb is muted text, as the mockup draws it');
             assert.equal(record.color, m.secondary, 'the record number is muted text, as the mockup draws it');
             assert.ok(record.weight < 600, `the record number is not bold (${record.weight})`);
+            const afters = m.sepGaps.map((g) => g.after);
+            assert.ok(Math.max(...afters) - Math.min(...afters) <= 0.5, `every crumb sits the same distance after its separator: ${JSON.stringify(m.sepGaps)}`);
             for (const [i, look] of m.looks.entries()) {
               assert.ok(/^(rgba\(0, 0, 0, 0\)|transparent)$/.test(look.fill), `${m.texts[i]} is plain text, not a filled pill: ${look.fill}`);
               assert.equal(look.shadow, 'none', `${m.texts[i]} carries no chip shadow`);
