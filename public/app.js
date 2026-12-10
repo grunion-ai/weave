@@ -1272,7 +1272,7 @@ function crumbInner(c) {
     el('span', { class: 'crumb-nm' }, c.label ?? ''),
   ];
 }
-const watchCrumbPath = sharedResize((path) => fitCrumbs(path, path.wvFoldFrom ?? 1));
+const watchCrumbPath = sharedResize((path) => fitCrumbs(path, path.wvFoldFrom ?? 1, path.wvFoldLead));
 const watchHeadBar = sharedResize((bar) => {
   if (!bar.isConnected) return;
   bar.classList.remove('head-bar-tight');
@@ -1285,7 +1285,7 @@ function fitHeadBar(bar) {
   watchHeadBar(bar);
   return bar;
 }
-function crumbPath(crumbs, { copy = null, foldFrom = 1 } = {}) {
+function crumbPath(crumbs, { copy = null, foldFrom = 1, foldLead = false } = {}) {
   const path = el('span', { class: 'crumb-path' });
   crumbs.forEach((c, i) => {
     const copyBtn = copy && i === crumbs.length - 1 ? el('button', {
@@ -1306,11 +1306,12 @@ function crumbPath(crumbs, { copy = null, foldFrom = 1 } = {}) {
     path.append(slot);
   });
   path.wvFoldFrom = foldFrom;
+  path.wvFoldLead = foldLead;
   watchCrumbPath(path);
   return path;
 }
 
-function fitCrumbs(path, foldFrom) {
+function fitCrumbs(path, foldFrom, foldLead = false) {
   if (!path.isConnected) return;
   path.querySelector(':scope > .crumb-more-slot')?.remove();
   const slots = [...path.querySelectorAll(':scope > .crumb-slot')];
@@ -1327,7 +1328,7 @@ function fitCrumbs(path, foldFrom) {
   const plan = fit ? widths.map((w, i) => (i === widths.length - 1 && Number.isFinite(mins[i]) ? mins[i] : w)) : widths;
   const room = path.clientWidth - spent;
   const n = slots.length;
-  let fold = weaveBreadcrumbs.foldPlan(plan, room, { from: foldFrom, more: CRUMB_MORE_PX, mins });
+  let fold = weaveBreadcrumbs.foldPlan(plan, room, { from: foldFrom, more: CRUMB_MORE_PX, mins, lead: foldLead });
   let more = true;
   const over = weaveBreadcrumbs.foldFloor(plan, fold, { more: CRUMB_MORE_PX, mins }) > room;
   const pair = fit && dockCoversScreen.matches && n > 2 && plan[n - 2] + plan[n - 1] <= room;
@@ -9789,7 +9790,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
           ? (crumbs ?? weaveBreadcrumbs.dockCrumbs([entityHop(entity)]))
           : weaveBreadcrumbs.entityCrumbs($('#ws-name').textContent || 'workspace', state.trail, entityHop(entity)), {
           copy: { title: 'Copy permalink', run: () => copyText(`${location.origin}/e/${id}`, 'Permalink copied') },
-          foldFrom: 1,
+          foldFrom: 1, foldLead: inPeek,
         }),
         poseControls.length ? el('span', { class: 'crumb-pane wv-toolbar' }, ...poseControls) : null, saveMarkFor(inPeek)),
       fitHeadBar(el('div', { class: 'wv-toolbar record-bar head-bar' },

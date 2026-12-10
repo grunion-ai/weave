@@ -62,6 +62,8 @@ test('foldPlan: given each crumb\'s floor, the last-but-one folds only when the 
   assert.deepEqual(foldPlan([80, 90, 120], 150, { more: 40, mins: [39, 39, 84.5] }), [1], 'and folds it only when even the floors overflow');
   assert.deepEqual(foldPlan([39, 400], 100, { mins: [39, 130] }), [], 'two crumbs: nothing can fold');
   assert.deepEqual(foldPlan([60, 80, 70, 120, 120, 400], 200, { from: 5, more: 40, mins: [39, 39, 39, 39, 39, 130] }), [], 'the head kept by from never folds');
+  assert.deepEqual(foldPlan([120, 60, 90, 60], 200, { more: 40, mins: [Infinity, Infinity, Infinity, 60], lead: true }), [0, 1], 'a dock folds its first crumb before its table, so table › #id stays (Feature #405)');
+  assert.deepEqual(foldPlan([120, 60, 90, 60], 200, { more: 40, mins: [Infinity, Infinity, Infinity, 60] }), [1, 2], 'without lead the table folds and the first crumb stays');
 });
 
 test('foldFloor: the room the kept crumbs still need, which drops a path too narrow to hold even the current crumb (Issue #1403)', () => {

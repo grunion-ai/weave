@@ -2824,7 +2824,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
   .table-filter-popover .filter-chip .form-check-input::before,
   .list-fold::after, .tile-pick > input::after {
     content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, var(--wv-hit)); height: max(100%, var(--wv-hit)); transform: translate(-50%, -50%); }
-  .crumb-item::after { content: ''; position: absolute; left: 0; top: 50%; width: 100%; height: max(100%, var(--wv-hit)); transform: translateY(-50%); }
+  .crumb-item::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, var(--wv-hit)); height: max(100%, var(--wv-hit)); transform: translate(-50%, -50%); }
 }
 
 @media (hover: none) and (pointer: coarse) {
