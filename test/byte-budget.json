@@ -61,8 +61,8 @@
       "br": 2675
     },
     "/chip.css": {
-      "gzip": 3600,
-      "br": 3320
+      "gzip": 4412,
+      "br": 3924
     },
     "/column-resize.js": {
       "gzip": 2387,
@@ -338,7 +338,7 @@
     "/app.js": "PR #490 relanded after PR #494 grew app.js past the budget PR #359 measured: gzip 157,089 to 157,228 served, budget set 5% above at 165,090; br unchanged. Issue #1280 (gallery fit modes) grew br from 125,937 budget to 126,142 served; br budget set 5% above at 132,450. Feature #339 (the write-only Integrations Credential cell, its Replace dialog and the read-only kept columns) took served gzip to 165,313 past the 165,090 budget; gzip budget set 5% above at 173,580. Issue #1685 writes every scheduled document draft to local storage and adds the Restore and Discard bar to docSection: served gzip 147,890 past its 147,657 budget; gzip budget set 5% above at 155,285. Issue #1383 gives the phone menu sheet the picker's sheetGrip: served br 118,150 past its 118,113 budget; br budget set 5% above at 124,058",
     "/board-core.js": "PR #375 (Feature #353) added coverDrop and photoFieldName: gzip 744 to 895, br 623 to 767. Feature #354 (compare picked cards) added togglePick and compareRows: gzip 895 to 1,172, br 767 to 1,024. Feature #355 (swimlanes) added laneGrid, laneShut and laneFold: gzip 1,172 to 1,750, br 1,024 to 1,552. Budget set 5% above. Issue #1280 (gallery fit modes) added FITS, FRAMES, FLOWS, fitOf, frameOf and flowOf: gzip 1,750 to 1,978, br 1,552 to 1,756. Budget set 5% above. Issue #1930 added COMPACT_CARD_FIELDS and cardFields so a Compact board card draws three field chips: br 1,756 to 1,863. Budget set 5% above",
     "/breadcrumbs.js": "Issue #765 (share header button reland) gave foldPlan per-crumb mins so the last-but-one folds only when the kept crumbs overflow at their floors: served gzip 1,360 past its 1,331 budget, br 1,256 past its 1,231. Budget set 5% above",
-    "/chip.css": "Feature #389 step 2: the Crepe reference source (.wv-ref-src) shares the hidden-raw-text rule with .doc-ref-raw: br 3,150 budget to 3,159 served, budget set 5% above.",
+    "/chip.css": "Feature #389 step 2: the Crepe reference source (.wv-ref-src) shares the hidden-raw-text rule with .doc-ref-raw: br 3,150 budget to 3,159 served, budget set 5% above. Features #398 and #399 add the record panel link chip (.k-link) and the linked record preview card (.wv-rel-preview): gzip 3,600 budget to 4,202 served and br 3,320 to 3,737; both budgets set 5% above.",
     "/list-core.js": "Issue #1203: drawnKeys names the groups the list and board drew so Collapse all folds the option groups with no rows; measured 3,428 gzip bytes served against a 3,420 budget, set 5% above at 3,599. Brotli unchanged, still inside 3,113.",
     "/phone-row.js": "PR #388 (Issue #1032) added hitBoxes, the 44 px phone list hit geometry that replaced the padded lookup in app.js: gzip 1,039 to 1,585, br 899 to 1,433. Budget set 5% above",
     "/setup-core.js": "PR #347 (onboarding recovery) grew setup-core.js after PR #359 measured it: gzip 1,313 to 1,641, br 1,173 to 1,460, budget set 5% above",
