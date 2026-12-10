@@ -4,6 +4,7 @@ import { launch, eventually } from './lib/browser.mjs';
 
 const ROW = (name) => `#dock .entity-values .fieldrow[data-field="${name}"]`;
 const NOTES = {
+  'Sign-in': 'The Identity row you sign in as.',
   Confirmed: 'Someone checked this row against the vendor console.',
   'Sign-in method': 'How you get in: SSO, password or magic link.',
   Role: 'Your permission level in this workspace.',
@@ -16,8 +17,12 @@ const s = await launch('record panel field description', (w) => {
   w.addField(instance, { name: 'Status', type: 'select', config: { options: ['Active', 'Retired'] } });
   w.addField(instance, { name: 'Confirmed', type: 'checkbox', config: { description: NOTES.Confirmed } });
   w.addField(instance, { name: 'Sign-in method', type: 'text', config: { description: NOTES['Sign-in method'] } });
+  const identity = w.createTable({ space: 'Stack', name: 'Identity' });
+  w.createEntity(identity, { name: 'kyle-undersight' });
+  const signIn = w.addRelation(instance, { name: 'Sign-in', targetDb: identity, cardinality: 'many-to-one', inverseName: 'Instances' });
+  w.updateField(instance.id, (signIn.field ?? signIn).id, { config: { description: NOTES['Sign-in'] } });
   w.addField(instance, { name: 'Role', type: 'text', config: { description: NOTES.Role } });
-  entity = w.createEntity(instance, { name: 'Railway undersight workspace', values: { Status: 'Active', 'Sign-in method': 'Google SSO', Role: 'Admin' } });
+  entity = w.createEntity(instance, { name: 'Railway undersight workspace', values: { Status: 'Active', 'Sign-in method': 'Google SSO', 'Sign-in': 'kyle-undersight', Role: 'Admin' } });
 });
 
 if (s) {
@@ -69,6 +74,21 @@ if (s) {
       assert.deepEqual(writes, [], 'showing a description writes nothing to the table or its views');
       const stored = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('wv.desc.') && !k.endsWith('.table')));
       assert.deepEqual(stored, [], 'field descriptions are not remembered in the browser');
+    } finally { await page.close(); }
+  });
+
+  test('a linked record row opens its description under the label and above the record card, across the row (Feature #407)', async () => {
+    const page = await panel();
+    try {
+      await squeeze(page, 248);
+      await page.locator(`${ROW('Sign-in')} .desc-info`).click();
+      const row = await page.$eval(ROW('Sign-in'), (r) => {
+        const rect = (n) => n.getBoundingClientRect();
+        const label = rect(r.querySelector('.fieldrow-label')), note = rect(r.querySelector('.fieldrow-note')), card = rect(r.querySelector('.wv-rel-preview-box'));
+        return { under: label.bottom <= note.top + 1, above: note.bottom <= card.top + 1, aligned: Math.abs(note.left - label.left) <= 8, width: note.width, card: card.width };
+      });
+      assert.deepEqual({ under: row.under, above: row.above, aligned: row.aligned }, { under: true, above: true, aligned: true }, JSON.stringify(row));
+      assert.ok(row.width >= row.card - 1, `the note (${row.width}px) spans the card's width (${row.card}px)`);
     } finally { await page.close(); }
   });
 

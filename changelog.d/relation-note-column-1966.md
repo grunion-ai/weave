@@ -1,0 +1,1 @@
+- In a stacked record panel, a linked record row's description opens under the field name and above the record card, across the row, instead of squeezing into the narrow grip column one letter per line (Issue #1966).

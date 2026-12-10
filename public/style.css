@@ -878,6 +878,7 @@ input.wv-empty-add::placeholder { color: var(--tblr-tertiary); opacity: 1; font-
     .entity-fields .entity-values .fieldrow > :nth-child(3) { grid-row: 2; grid-column: 1; }
     .entity-fields .entity-values .fieldrow > .fieldrow-note { grid-row: 2; grid-column: 1; font-size: var(--fs-secondary); line-height: 1.4; padding: 2px 0 4px; text-wrap: pretty; }
     .entity-fields .entity-values .fieldrow:has(> .fieldrow-note:not([hidden])) > :nth-child(3) { grid-row: 3; }
+    .entity-fields .entity-values .fieldrow:has(> .wv-rel-preview-box) > .fieldrow-note { grid-column: 2; }
   }
 }
 .panel-link { margin-left: auto; font-size: var(--fs-secondary); text-decoration: none; }
