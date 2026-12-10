@@ -2381,7 +2381,6 @@ function searchPicker({ anchor = null, title = '', placeholder: given = null, op
   return pop;
 }
 const PHONE_SHORT_LIST = 8;
-const PHONE_ROW_H = { compact: 68, comfortable: 88, spacious: 118 };
 
 function anchorPop(pop, anchor) {
   if (anchor?.getBoundingClientRect) {
@@ -7611,12 +7610,10 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
   const tokenH = {};
   const listRows = () => dockCoversScreen.matches && wrap.parentElement === main && main.id === 'main';
   const rowH = () => {
-    const d = gridDensity(db);
-    const key = listRows() ? `${d}:list` : d;
-    if (!tokenH[key] && table?.isConnected && table.dataset.density === d) {
-      tokenH[key] = parseFloat(getComputedStyle(table).getPropertyValue('--wv-row-h')) || 0;
-    }
-    return tokenH[key] || (listRows() ? PHONE_ROW_H[d] : GW().ROW_H[d]);
+    if (!table?.isConnected) return 0;
+    const key = `${table.dataset.density}:${listRows() ? 'list' : 'grid'}`;
+    if (!tokenH[key]) tokenH[key] = parseFloat(getComputedStyle(table).getPropertyValue('--wv-row-h')) || 0;
+    return tokenH[key];
   };
   const spacer = () => el('tr', { class: 'wv-spacer', 'aria-hidden': 'true' },
     el('td', { colspan: String(colCount) }));
@@ -7803,6 +7800,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     markClippedCells(table);
   };
   wrap.wvRewindow = rewindow;
+  wrap.wvRowH = rowH;
   wrap.wvScrollToRow = ensureRow;
   wrap.wvSetDensity = setDensity;
   wrap.wvPatchRows = patchRows;
