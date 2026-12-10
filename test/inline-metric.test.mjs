@@ -19,7 +19,7 @@ test('.inline-edit sets the inline metric once, at grid density, and .wv-edit re
 test('the record field row is the one other density (Issue #786)', () => {
   const dens = INLINE.filter((r) => r.selector !== '.inline-edit' && decl(r.body, '--wv-edit-pad') && decl(r.body, '--wv-edit-fs'));
   assert.deepEqual(dens.map((r) => [r.selector, decl(r.body, '--wv-edit-pad'), decl(r.body, '--wv-edit-fs')]),
-    [['.entity-fields .fieldrow .inline-edit', '2px 6px', 'var(--fs-secondary)']]);
+    [['.entity-fields .fieldrow .inline-edit', '2px 8px', 'var(--fs-secondary)']]);
 });
 
 test('no rule outside the tokens sets padding on an inline edit (Issue #786)', () => {
