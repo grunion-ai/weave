@@ -2,6 +2,11 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.212 (2026-12-10)
+
+- The render, click, feedback and flicker budget suites build their cells with `journeyCells` and look the handset engine up inside the phone case, so a handset that will not launch fails the phone cells by name while the desktop cells still run, and no phone cell can measure on the desktop engine; the dead `if (!handset)` skips are gone from four more suites (Issue #1935).
+- The grid windows its rows on the `--wv-row-h` token it reads off the drawn table, and the two copies of the row heights in `public/grid-window.js` and `public/app.js` are gone, so a density height now changes in `public/style.css` alone; a source gate keeps a new copy from landing (Issue #1718).
+
 ## v0.4.211 (2026-12-10)
 
 - The phone Activity crumb case in `test/phone-activity-sheet-browser.test.mjs` waits for the back traversal to land before it reads the history step, since the sheet leaves the page before `history.back()` pops the entry (Issue #1304).
