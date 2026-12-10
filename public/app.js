@@ -1441,10 +1441,10 @@ function foldDescription(body) {
   } }, 'Show more');
   body.after(more);
 }
-function descToggle(name, panel, key) {
+function descToggle(name, panel, key = null) {
   panel.id = `description-${++descriptionId}`;
   let open = false;
-  try { open = localStorage.getItem(key) === 'true'; } catch {}
+  if (key) try { open = localStorage.getItem(key) === 'true'; } catch {}
   const button = el('button', { class: 'desc-info', type: 'button', 'aria-controls': panel.id }, lucideEl('info'));
   const paint = () => {
     panel.hidden = !open;
@@ -1457,7 +1457,7 @@ function descToggle(name, panel, key) {
   };
   button.addEventListener('click', (e) => {
     e.preventDefault(); e.stopPropagation(); open = !open;
-    try { localStorage.setItem(key, String(open)); } catch {}
+    if (key) try { localStorage.setItem(key, String(open)); } catch {}
     paint();
   });
   paint();
@@ -10175,7 +10175,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     const note = fieldDescription(f) ? el('div', { class: 'fieldrow-note' }, el('div', { class: 'desc-clamp clamped' }, fieldDescription(f))) : null;
     const sheetKind = SHEET_FIELD_TYPES.has(f.type);
     const [shownName, ...marks] = fieldNameLabel(f, f.name, db, { route: false });
-    const labelKids = [el('span', { class: 'fieldrow-name' }, shownName), ...marks, note ? descToggle(f.name, note, `wv.desc.${db.id}.${f.id}`) : null];
+    const labelKids = [el('span', { class: 'fieldrow-name' }, shownName), ...marks, note ? descToggle(f.name, note) : null];
     const node = el('div', { class: 'fieldrow' },
       f.type === 'attachments' || locked ? handle(f.name) : el('span', { class: 'opt-grip', title: 'Drag to reorder' }, iconEl('lucide:grip-vertical', 'wv-icon')),
       watchCut(locked ? el('label', { class: 'fieldrow-label' }, ...labelKids)
