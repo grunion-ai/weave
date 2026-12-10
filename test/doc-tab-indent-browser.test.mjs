@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch } from './lib/browser.mjs';
+import { launch, addDocument } from './lib/browser.mjs';
 
 let table;
 const s = await launch('Tab nests and Shift+Tab un-nests list items in the document editor', (weave) => {
@@ -16,6 +16,7 @@ if (s) {
     const id = weave.createEntity(table, { name: `Row ${++n}`, doc }).id;
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     const surface = page.locator('.doc-section[data-doc-field="Description"] .vditor-ir [contenteditable="true"]');
     await surface.waitFor();
     return { id, page, surface };

@@ -9760,7 +9760,7 @@ function foldEmptyFields(values, shown, entity, { db, holds }) {
   const byName = new Map(shown.map((f) => [f.name, f]));
   const isBlank = (f) => holds(f.name) && !FILLED_WHEN_OFF.has(f.type) && blankValue(entity.fields?.[f.name]);
   const sync = () => {
-    const folds = !panelViewOf(db).showEmptyFields;
+    const folds = !db.system && !panelViewOf(db).showEmptyFields;
     const open = emptyFieldsOpen.has(entity.id);
     const blank = [...values.querySelectorAll(':scope > .fieldrow:not(.fieldrow-system)')]
       .filter((r) => byName.has(r.dataset.field) && isBlank(byName.get(r.dataset.field)));
@@ -9856,7 +9856,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   const openEye = (at = eye) => fieldVisibilityPopover(eye, db, 0, {
     redraw: refresh, rowsSection: false, refPanels: true, follow: at,
     activity: { on: () => activityPanel.openFor === id, toggle: () => activityPanel.toggle(id, mount) },
-    emptyFields: {
+    emptyFields: db?.system ? null : {
       on: () => !panelViewOf(db).showEmptyFields,
       toggle: async () => {
         const v = panelViewOf(db);
@@ -9962,7 +9962,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         dl), 'doc', f, () => ({ entity })),
       body);
     if (!locked && !f.displayInline) {
-      const markEmpty = () => section.classList.toggle('doc-section-empty', holdsDoc(f.name) && !(entity.docs?.[f.name] ?? '').trim());
+      const markEmpty = () => section.classList.toggle('doc-section-empty', holdsDoc(f.name) && !(pendingDocSaves.get(`${id}::${f.name}`)?.value ?? entity.docs?.[f.name] ?? '').trim());
       section.append(el('button', {
         type: 'button', class: 'doc-add',
         onclick: () => {

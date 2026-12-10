@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch } from './lib/browser.mjs';
+import { launch, addDocument } from './lib/browser.mjs';
 
 let tableRef;
 const s = await launch('crepe document editor', (weave) => {
@@ -18,6 +18,7 @@ if (s) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await page.addInitScript(() => localStorage.setItem('weave.editor', 'crepe'));
     await page.goto(`${base}/#/entity/${e.id}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     await page.waitForSelector(SURFACE, { timeout: 30000 });
     await page.click(SURFACE);
     return { page, id: e.id };

@@ -656,7 +656,11 @@ const OVERLAY_STATES = [
     if (await page.locator(`${direct} >> visible=true`).count()) return tap(page, direct, cell);
     return menu(page, cell, `${scope(cell)} .view-header .crumb-actions .dots-btn`, 'Share (Beta)');
   }, close: shareClose },
-  { name: 'doc-downloads', route: 'entity', cells: BOTH, root: '.wv-menu', act: (page, ctx, cell) => tap(page, `${scope(cell)} .dots-btn[title="Description downloads"]`, cell) },
+  { name: 'doc-downloads', route: 'entity', cells: BOTH, root: '.wv-menu', act: async (page, ctx, cell) => {
+    const add = `${scope(cell)} .doc-section[data-doc-field="Description"] .doc-add`;
+    if (await page.locator(add).isVisible()) await tap(page, add, cell);
+    return tap(page, `${scope(cell)} .dots-btn[title="Description downloads"]`, cell);
+  } },
   { name: 'entity-status', route: 'entity', cells: BOTH, root: '.picker-pop', act: (page, ctx, cell) => tap(page, `${scope(cell)} .fieldrow[data-field="Status"] .chip-trigger`, cell) },
   { name: 'date-picker', route: 'entity', cells: BOTH, root: '.date-pop', act: (page, ctx, cell) => tap(page, `${scope(cell)} .fieldrow[data-field="Due"] .date-pick-btn`, cell) },
   { name: 'range-picker', route: 'entity', cells: BOTH, root: '.date-pop', act: (page, ctx, cell) => tap(page, `${scope(cell)} .fieldrow[data-field="Window"] .date-pick-btn`, cell) },

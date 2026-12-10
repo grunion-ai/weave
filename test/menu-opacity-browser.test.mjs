@@ -8,7 +8,7 @@ const s = await launch('menu opacity', (weave) => {
   weave.addField(docs, { name: 'Brief', type: 'document' });
   doc = weave.createEntity(docs, {
     name: 'Handbook',
-    docs: { Brief: '# Brief\n\nhandbook sync +218\n\ncli +2117\n\nThe body of the document, long enough to draw.' },
+    docs: { Description: 'A short description.', Brief: '# Brief\n\nhandbook sync +218\n\ncli +2117\n\nThe body of the document, long enough to draw.' },
   });
 });
 if (s) {

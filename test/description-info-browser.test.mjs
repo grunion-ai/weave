@@ -7,6 +7,7 @@ const LONG = 'A detailed explanation of the field and the choices available to t
 const s = await launch('description info', (w) => {
   w.createSpace({ name: 'Work' });
   const table = w.createTable({ space: 'Work', name: 'Task', description: LONG });
+  w.tableView('Task/Standard', { showEmptyFields: true });
   const field = w.addField(table, { name: 'Stage', type: 'text', config: { description: LONG } });
   w.addField(table, { name: 'Short', type: 'text', config: { description: 'A short note.' } });
   w.addField(table, { name: 'Plain', type: 'text' });

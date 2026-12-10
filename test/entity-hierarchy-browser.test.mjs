@@ -87,8 +87,8 @@ if (s) {
     const page = await open(h.t1.id);
     try {
       const xs = await page.evaluate(() =>
-        [...document.querySelectorAll('.entity-body .doc-caret')].map((c) => Math.round(c.getBoundingClientRect().left)));
-      assert.ok(xs.length >= 3, `FIELDS, DESCRIPTION and SPEC carets, got ${xs.length}`);
+        [...document.querySelectorAll('.entity-body .doc-caret')].filter((c) => c.getClientRects().length).map((c) => Math.round(c.getBoundingClientRect().left)));
+      assert.ok(xs.length >= 2, `Fields and Spec carets, the empty Description folded to its Add row (Feature #396), got ${xs.length}`);
       assert.equal(new Set(xs).size, 1, `carets at ${xs.join(', ')}`);
     } finally { await page.close(); }
   });
