@@ -1,1 +1,0 @@
-- The phone Activity crumb case in `test/phone-activity-sheet-browser.test.mjs` waits for the back traversal to land before it reads the history step, since the sheet leaves the page before `history.back()` pops the entry (Issue #1304).
