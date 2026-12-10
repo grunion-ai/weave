@@ -1,0 +1,1 @@
+- On a phone the docked record panel's top row shows the whole identity line, `Stack › Instance › #1`, down to a 272 px screen, drawn as the approved mockup draws it: plain text, the space and the number muted, the table a blue link. The crumbs there are no longer filled pills, and the space no longer folds away (Feature #405).

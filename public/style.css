@@ -2517,6 +2517,11 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
   #dock :is(.crumb-row, .head-bar) :is(.crumb-actions, .crumb-pane) { flex: none; gap: 4px; margin-left: auto; }
   #dock .head-bar .crumb-actions > .dl-wrap { margin-right: 0; }
   #dock .crumb-row .crumb-copy { margin-inline-end: 4px; }
+  #dock .crumb-row > .crumb-path { gap: 0; padding-inline: 0; }
+  #dock .crumb .crumb-item { padding: 0 2px; font-weight: 400; color: var(--tblr-primary); background: none; box-shadow: none; }
+  #dock .crumb :is(a.crumb-k-space, .crumb-k-record) { color: var(--tblr-secondary); }
+  #dock .crumb-item .crumb-ic { width: 16px; height: 16px; color: var(--tblr-secondary); }
+  #dock .crumb .crumb-k-record { padding: 0; }
 }
 .phone-bar { display: none; }
 @media (max-width: 719px) {
