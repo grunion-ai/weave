@@ -1993,7 +1993,7 @@ body:has(#cmdk-back) #tray-back { z-index: var(--wv-z-tray-over-cmdk); }
 @media (max-width: 719px) { .crumb-slot-cur { min-width: 6.5em; } }
 .crumb-slot-cur:has(.crumb-k-record), #app .crumb-row-fit > .crumb-path > .crumb-slot-cur:has(.crumb-k-record) { flex: none; min-width: auto; }
 .crumb-slot-cur:has(.crumb-k-record) > .crumb-cur-wrap { flex: none; }
-.crumb-k-record { font-variant-numeric: tabular-nums; }
+.crumb-k-record { flex: none; font-variant-numeric: tabular-nums; }
 .crumb-path.crumb-measure > .crumb-slot { flex: none; }
 .crumb-slot > a.crumb-item { min-width: 0; overflow: hidden; }
 .crumb-more { flex: none; padding: var(--wv-nudge) 6px; line-height: 0; }

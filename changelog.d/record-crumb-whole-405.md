@@ -1,0 +1,1 @@
+- On a phone the record number crumb in the docked panel never shrinks, so WebKit no longer cuts `#1` (Feature #405).
