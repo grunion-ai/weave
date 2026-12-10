@@ -50,7 +50,7 @@ const measure = (page) => page.evaluate(() => {
     theme: document.documentElement.dataset.bsTheme,
     density: grid.dataset.density,
     token: parseFloat(getComputedStyle(grid).getPropertyValue('--wv-row-h')),
-    declared: PHONE_ROW_H[grid.dataset.density],
+    declared: grid.parentElement.wvRowH?.(),
     rows: [...grid.querySelectorAll('tbody tr.entity-row')].map((tr) => {
       const r = tr.getBoundingClientRect();
       const cs = getComputedStyle(tr);

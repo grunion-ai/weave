@@ -59,13 +59,23 @@ test('a scrollTop past the end, or negative, is clamped rather than thrown', () 
   assert.equal(win({ scrollTop: -400 }).start, 0);
 });
 
-test('an unmeasured row height (0, NaN, missing) falls back to the density default', () => {
-  for (const rowH of [0, NaN, undefined, -3]) {
-    const w = win({ rowH, total: 100 });
-    assert.equal(w.topPad, 0);
-    assert.equal(w.bottomPad, (100 - w.end) * GW.ROW_H.comfortable, `rowH ${rowH} reads as the comfortable default`);
+test('an unmeasured row height (0, NaN, missing) draws the first page and feeds nothing, since no height means no window', () => {
+  for (const rowH of [0, NaN, undefined, -3, Infinity]) {
+    assert.deepEqual(win({ rowH, total: 2087 }), { start: 0, end: GW.PAGE, topPad: 0, bottomPad: 0 }, `rowH ${rowH}`);
+    assert.deepEqual(win({ rowH, total: 12 }), { start: 0, end: 12, topPad: 0, bottomPad: 0 }, `rowH ${rowH} on a short table`);
+    assert.equal(GW.feedFor({ scrollTop: 0, viewportH: 600, rowH, loaded: 200, total: 2087 }), null, `rowH ${rowH} feeds nothing`);
   }
-  assert.ok(GW.ROW_H.compact < GW.ROW_H.comfortable, 'compact rows are shorter');
+});
+
+test('row heights live in style.css alone: no script under public/ carries a density height table', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const dir = new URL('../public/', import.meta.url);
+  const table = /\b(compact|comfortable|spacious)\s*:\s*\d+\s*,\s*(compact|comfortable|spacious)\s*:\s*\d+/;
+  const hits = readdirSync(dir, { recursive: true })
+    .filter((f) => /\.m?js$/.test(f) && !f.includes('vendor'))
+    .filter((f) => table.test(readFileSync(new URL(f, dir), 'utf8')));
+  assert.deepEqual(hits, [], 'read --wv-row-h off the grid instead');
+  assert.equal(GW.ROW_H, undefined, 'the window module takes its row height from the caller');
 });
 
 test('the spacers and the drawn rows always add up to the whole table', () => {

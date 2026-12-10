@@ -229,6 +229,7 @@ if (s) {
     const rows = [...table.querySelectorAll('tbody tr.entity-row')];
     return {
       density: table.dataset.density,
+      pitch: table.parentElement.wvRowH?.(),
       heights: rows.map((r) => Math.round(r.getBoundingClientRect().height * 100) / 100),
       widths: [...table.querySelectorAll('thead tr:first-child > th')].map((th) => Math.round(th.getBoundingClientRect().width * 100) / 100),
       fonts: [...rows[0].querySelectorAll('td, td *')].map((n) => getComputedStyle(n).fontSize),
@@ -245,6 +246,7 @@ if (s) {
           await pickDensity(page, d);
           const m = await measure(page);
           assert.equal(m.density, d);
+          assert.equal(m.pitch, ROW[d], `${d}: the window spaces rows on the painted ${ROW[d]}px`);
           assert.ok(m.heights.length >= 12, `the rows painted: ${m.heights.length}`);
           const off = m.heights.filter((h) => h !== ROW[d]);
           assert.deepEqual(off, [], `${d}: every row is ${ROW[d]}px (${[...new Set(m.heights)].join(', ')}; cells ${JSON.stringify(m.tallest)})`);

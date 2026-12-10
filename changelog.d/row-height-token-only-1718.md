@@ -1,0 +1,1 @@
+- The grid windows its rows on the `--wv-row-h` token it reads off the drawn table, and the two copies of the row heights in `public/grid-window.js` and `public/app.js` are gone, so a density height now changes in `public/style.css` alone; a source gate keeps a new copy from landing (Issue #1718).
