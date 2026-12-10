@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { chipCss, radiusScale } from './chip-css.mjs';
+import { chipCss, scaleTokens } from './chip-css.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'docs', 'mockups', 'chip-anatomy-alternatives.html');
@@ -107,18 +107,18 @@ const SURFACES = [
 const keysTable = (rows) => `<table class="keys"><tbody>${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>`;
 
 const TOKENS = `
-${radiusScale()}
+${scaleTokens()}
 :root { --bg: #ecebe6; --fg: #1a1d23; --muted: #6b7280; --line: #d9d6ce; --mono: ui-monospace, SFMono-Regular, Menlo, monospace; }
 [data-bs-theme="light"] {
   --tblr-border-color: #e6e3dc; --tblr-body-color: #1a1d23; --tblr-secondary: #6b7280;
-  --tblr-primary: #2563eb; --tblr-primary-rgb: 37, 99, 235; --tblr-danger: #d63939;
+  --tblr-primary: #2563eb; --tblr-primary-rgb: 37, 99, 235; --tblr-link-color: #2563eb; --tblr-link-color-rgb: 37, 99, 235; --tblr-danger: #d63939;
   --tblr-bg-surface: #fafaf8; --tblr-bg-surface-secondary: #f3f1ec;
   --tblr-font-monospace: ui-monospace, SFMono-Regular, Menlo, monospace;
   --panel: #f3f1ec; --paper: #fafaf8;
 }
 [data-bs-theme="dark"] {
   --tblr-border-color: #2c3a52; --tblr-body-color: #e0dcd4; --tblr-secondary: #9aa3b5;
-  --tblr-primary: #4f8df7; --tblr-primary-rgb: 79, 141, 247; --tblr-danger: #ff6b6b;
+  --tblr-primary: #4f8df7; --tblr-primary-rgb: 79, 141, 247; --tblr-link-color: #4f8df7; --tblr-link-color-rgb: 79, 141, 247; --tblr-danger: #ff6b6b;
   --tblr-bg-surface: #16243d; --tblr-bg-surface-secondary: #1c2c48;
   --tblr-font-monospace: ui-monospace, SFMono-Regular, Menlo, monospace;
   --panel: #0c1b33; --paper: #16243d;

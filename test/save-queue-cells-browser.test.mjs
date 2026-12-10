@@ -173,7 +173,7 @@ if (s) {
       await page.reload({ waitUntil: 'networkidle' });
       const linked = () => JSON.stringify(stored(page2.id, 'Customer') ?? null).includes('Globex');
       assert.equal(await until(linked, true, 1000), true, 'the store reads the link');
-      assert.equal(await fieldRow(page, 'Customer').locator('.k-rel', { hasText: 'Globex' }).count(), 1, 'and the reloaded page shows it');
+      assert.equal(await fieldRow(page, 'Customer').locator(':is(.k-rel, .wv-rel-preview)', { hasText: 'Globex' }).count(), 1, 'and the reloaded page shows it');
     } finally { await page.close(); }
   });
 

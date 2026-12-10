@@ -215,3 +215,35 @@ a.k-attach, a.k-attach:hover { text-decoration: none; }
 .cg-spark-winloss .cg-fill.cg-loss { fill: var(--cg-loss); }
 .cg-spark-winloss .cg-track { stroke: var(--wv-cg-hair); stroke-width: 1; }
 .cg-spark-preview .cg-sparkwrap, .cg-spark-preview .cg-sparkwrap .cg { width: 160px; height: 36px; }
+.k-link { max-width: 100%; min-width: 0; padding: 0; gap: 0; background: rgba(var(--tblr-link-color-rgb), .1); color: var(--tblr-link-color); }
+.k-link > a.k-link-open, .k-link > a.k-link-open:hover { box-shadow: none; background: none; line-height: var(--wv-chip-line); }
+.k-link > a.k-link-open { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; padding: var(--wv-space-2) var(--wv-space-4) var(--wv-space-2) var(--wv-space-8); color: inherit; text-decoration: none; border-radius: inherit; }
+.k-link:hover { background: rgba(var(--tblr-link-color-rgb), .16); }
+.k-link > a.k-link-open:focus-visible { outline: 2px solid rgba(var(--tblr-link-color-rgb), .6); outline-offset: 1px; }
+.k-link .k-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-link :is(.k-link-table, .k-link-arrow) { display: inline-flex; flex: none; font-size: var(--fs-meta); }
+.k-link .k-link-arrow { opacity: .8; }
+.k-link > .x { display: none; border: 0; background: none; color: inherit; margin: 0 4px 0 -2px; padding: 0; opacity: .7; }
+.k-link:is(:hover, :focus-within) > .x { display: inline-flex; }
+.wv-rel-preview { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--wv-space-4); width: 100%; min-width: 0; box-sizing: border-box; padding: var(--wv-space-8) var(--wv-space-12); border: 1px solid var(--tblr-border-color); border-radius: var(--wv-radius-surface); background: var(--tblr-bg-surface); }
+.wv-rel-preview:hover { border-color: rgba(var(--tblr-link-color-rgb), .45); }
+.wv-rel-preview-name { grid-column: 1; display: flex; align-items: flex-start; gap: var(--wv-space-4); min-width: 0; color: var(--tblr-body-color); text-decoration: none; font-size: var(--fs-grid); line-height: 20px; }
+.wv-rel-preview-name::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.wv-rel-preview-name:hover .k-label { color: var(--tblr-link-color); }
+.wv-rel-preview-name:focus-visible { outline: none; }
+.wv-rel-preview:has(.wv-rel-preview-name:focus-visible) { outline: 2px solid rgba(var(--tblr-link-color-rgb), .6); outline-offset: 1px; }
+.wv-rel-preview-name .k-label { min-width: 0; overflow-wrap: anywhere; text-wrap: pretty; }
+.wv-rel-preview-icon { display: inline-flex; flex: none; height: 20px; align-items: center; color: var(--tblr-secondary); }
+.wv-rel-preview-meta { grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-secondary); color: var(--tblr-secondary); }
+.wv-rel-preview > .x { position: relative; z-index: var(--wv-z-raised); grid-column: 2; grid-row: 1; align-self: start; border: 0; background: none; padding: var(--wv-space-2); color: var(--tblr-secondary); opacity: 0; }
+.wv-rel-preview:is(:hover, :focus-within) > .x { opacity: 1; }
+@media (hover: none) { .wv-rel-preview > .x { opacity: .7; } }
+.ms-box.wv-rel-preview-box { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; min-width: 0; }
+.ms-box.wv-rel-preview-box > .btn.tiny { display: none; }
+@media (min-width: 720px) {
+  .entity-fields .entity-values .fieldrow:has(> .wv-rel-preview-box) { grid-template-columns: 16px minmax(0, 1fr); row-gap: 4px; }
+  .entity-fields .entity-values .fieldrow:has(> .wv-rel-preview-box) > .fieldrow-label { grid-column: 2; grid-row: 1; }
+  .entity-fields .entity-values .fieldrow:has(> .wv-rel-preview-box) > .wv-rel-preview-box { grid-column: 2; grid-row: 2; justify-self: stretch; max-width: 360px; }
+  .entity-fields .entity-values .fieldrow:has(> .wv-rel-preview-box) { position: relative; }
+  .entity-fields .entity-values .fieldrow:is(:hover, :focus-within) > .wv-rel-preview-box > .btn.tiny { display: inline-flex; position: absolute; top: 3px; right: 6px; }
+}

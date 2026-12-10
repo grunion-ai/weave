@@ -3793,6 +3793,45 @@ function entityAvatarEl(entity, db, refresh) {
     upload: avatarUpload(entity.id, f.name, async () => refresh?.()),
   });
 }
+function relationTargetTable(f, s) {
+  const tables = allTables();
+  if (f.targetDbIds && s.db) return tables.find((d) => `${d.space}/${d.name}` === s.db) ?? null;
+  return tables.find((d) => d.id === f.targetDbId) ?? null;
+}
+function relationTableIcon(t) {
+  return iconEl(t?.icon || 'lucide:table', 'wv-icon');
+}
+function relationRemoveBtn(onRemove) {
+  return onRemove ? el('button', {
+    type: 'button', class: 'x', title: 'Remove',
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); onRemove(); },
+  }, iconEl('lucide:x', 'wv-icon wv-icon-xs')) : null;
+}
+function relationLinkEl(f, s, { onRemove = null } = {}) {
+  if (s.locked) return relationChipEl(f, s);
+  const t = relationTargetTable(f, s);
+  return el('span', { class: 'k k-link', dataset: { eid: s.id } },
+    el('a', { class: 'mention k-link-open', href: `#/entity/${s.id}`, title: s.name, onclick: (e) => e.stopPropagation() },
+      el('span', { class: 'k-link-table', title: t?.name ?? null }, relationTableIcon(t)),
+      el('span', { class: 'k-label' }, s.name),
+      el('span', { class: 'k-link-arrow' }, iconEl('lucide:arrow-up-right', 'wv-icon'))),
+    relationRemoveBtn(onRemove));
+}
+function relationPreviewMeta(f, s) {
+  const table = relationTargetTable(f, s)?.name ?? s.db?.split('/').pop() ?? null;
+  const v = s.chip;
+  const ident = v?.state?.name ?? v?.fields?.find((x) => x.value !== '')?.value ?? null;
+  return [table, ident].filter(Boolean).join(' · ');
+}
+function relationPreviewEl(f, s, { onRemove = null } = {}) {
+  const t = relationTargetTable(f, s);
+  return el('span', { class: 'wv-rel-preview', dataset: { eid: s.id } },
+    el('a', { class: 'wv-rel-preview-name', href: `#/entity/${s.id}`, title: s.name, onclick: (e) => e.stopPropagation() },
+      el('span', { class: 'wv-rel-preview-icon', title: t?.name ?? null }, relationTableIcon(t)),
+      el('span', { class: 'k-label' }, s.name)),
+    el('span', { class: 'wv-rel-preview-meta' }, relationPreviewMeta(f, s)),
+    relationRemoveBtn(onRemove));
+}
 function relationChipEl(f, s, { onRemove = null } = {}) {
   if (s.locked) return el('span', { class: 'k k-rel k-locked', title: 'A record in a private space you are not a member of' }, iconEl('lucide:lock', 'wv-icon wv-icon-xs'), el('span', {}, s.name || 'Private'));
   const v = s.chip ?? { id: s.id, publicId: s.publicId, name: s.name, link: false, state: null, fields: [], ...(s.avatar ? { avatar: s.avatar } : {}) };
@@ -4130,8 +4169,8 @@ const filePanel = (() => {
 
 const NAMED_CONTROLS = 'input, select, textarea';
 const CELL_CONTROLS = 'input, button, select, textarea, a, [tabindex]';
-function labeledEditorFor(f, item, db, onSaved, { compact = false, fit = false, label, locked = false, tabStop = true } = {}) {
-  const node = editorFor(f, item, db, onSaved, { compact, fit, locked });
+function labeledEditorFor(f, item, db, onSaved, { compact = false, fit = false, label, locked = false, tabStop = true, panel = false } = {}) {
+  const node = editorFor(f, item, db, onSaved, { compact, fit, locked, panel });
   if (node instanceof Element) {
     const name = label ?? `${f.name}, ${item.name || `#${item.publicId}`}`;
     const controls = [node, ...node.querySelectorAll(CELL_CONTROLS)];
@@ -4240,7 +4279,7 @@ async function saveValues(id, values, { paint = null, label = Object.keys(values
     return null;
   }
 }
-function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked = false } = {}) {
+function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked = false, panel = false } = {}) {
   const id = item.id;
   const val = item.fields[f.name];
   if (db?.system === 'runs') return readOnlyValue(f, val);
@@ -4379,6 +4418,7 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
     const pile = compact && all.length > 1 && all.every((s) => s.avatar);
     const current = pile ? [] : compact && !fit && all.length > CAP ? all.slice(0, CAP) : all;
     const hidden = pile ? 0 : all.length - current.length;
+    const preview = panel && !compact && !f.many && current.length === 1 && !current[0].locked;
     if (pile) box.append(chipElFrom(chipView.facePileHtml(all, { href: (s) => `#/entity/${s.id}` })), ' ');
     for (const s of current) {
       const onRemove = compact || dockCoversScreen.matches ? null : async () => {
@@ -4386,8 +4426,10 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
           await unlinkWithUndo(id, f, s, saved);
         } catch (err) { toast(err.message, true); }
       };
-      box.append(relationChipEl(f, s, { onRemove }), ' ');
+      if (preview) box.append(relationPreviewEl(f, s, { onRemove }));
+      else box.append((panel ? relationLinkEl : relationChipEl)(f, s, { onRemove }), ' ');
     }
+    if (preview) box.classList.add('wv-rel-preview-box');
     if (hidden > 0) {
       box.append(el('span', {
         class: 'k k-more', title: `${hidden} more — open the cell to see them`,
@@ -10058,7 +10100,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
       f.type === 'attachments' || locked ? handle(f.name) : el('span', { class: 'opt-grip', title: 'Drag to reorder' }, iconEl('lucide:grip-vertical', 'wv-icon')),
       watchCut(locked ? el('label', { class: 'fieldrow-label' }, ...labelKids)
         : el('label', { class: 'fieldrow-label', title: 'Edit field', onclick: () => editFieldDialog(db, f), onkeydown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); editFieldDialog(db, f); } } }, ...labelKids), f.name),
-      streamed(f, () => idValue(f, entity.fields?.[f.name], labeledEditorFor(f, entity, db, saved, { label: f.name, locked }))),
+      streamed(f, () => idValue(f, entity.fields?.[f.name], labeledEditorFor(f, entity, db, saved, { label: f.name, locked, panel: true }))),
       sheetKind ? el('span', { class: 'fieldrow-chev', 'aria-hidden': 'true' }, chevron()) : null, note);
     node.dataset.ftype = f.type;
     if (f.type === 'attachments') {
@@ -10108,7 +10150,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         const label = row.querySelector('.fieldrow-label');
         return el('span', { class: 'wv-sum' + (system ? ' wv-sum-system' : ''), dataset: { field: row.dataset.field }, title: fieldDescription(f) || null },
           el('span', { class: 'wv-sum-label', onclick: f && !locked ? () => editFieldDialog(db, f) : null }, system ? label.textContent : fieldNameLabel(f, f?.name, db, { route: false })),
-          system ? sumValue(row) : streamed(f, () => labeledEditorFor(f, entity, db, saved, { compact: true, label: f.name, locked })));
+          system ? sumValue(row) : streamed(f, () => labeledEditorFor(f, entity, db, saved, { compact: true, label: f.name, locked, panel: true })));
       }));
     const fieldsCaret = foldCaret('Collapse fields', id, VALUES_BLOCK, [values], {
       stop: true,
