@@ -18,7 +18,8 @@ if (s) {
   const PANES = [['a wide desktop', 1440, '400'], ['a 400 px panel', 900, '400'], ['a 390 px phone panel', 390, null], ['a 272 px panel', 272, null]];
 
   const openDock = async (engine, width, dock, { theme = 'light', before = null } = {}) => {
-    const page = await engine.newPage({ viewport: { width, height: 900 } });
+    const touch = width < 720;
+    const page = await engine.newPage({ viewport: { width, height: 900 }, hasTouch: touch, isMobile: touch });
     if (dock) await page.addInitScript((w) => localStorage.setItem('wv-dock-width', w), dock);
     if (before) await page.addInitScript(before);
     await page.goto(`${base}/#/table/${instance.id}?e=${row.id}`, { waitUntil: 'networkidle' });
@@ -33,11 +34,16 @@ if (s) {
     const path = header.querySelector('.crumb-row .crumb-path');
     const seen = (n) => n.getClientRects().length > 0;
     const items = [...path.querySelectorAll(':scope > .crumb-slot:not([hidden]) .crumb-item')].filter(seen);
-    const probe = document.createElement('span');
-    probe.style.color = 'var(--tblr-primary)';
-    header.append(probe);
-    const primary = getComputedStyle(probe).color;
-    probe.remove();
+    const paint = (value) => {
+      const probe = document.createElement('span');
+      probe.style.color = value;
+      header.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    };
+    const primary = paint('var(--tblr-primary)');
+    const secondary = paint('var(--tblr-secondary)');
     const table = path.querySelector('.crumb-k-table');
     const top = (n) => n.getBoundingClientRect().top;
     const mid = (n) => { const r = n.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
@@ -48,7 +54,9 @@ if (s) {
       texts: items.map((n) => n.innerText.trim()),
       icons: [...path.querySelectorAll('.crumb-item svg')].filter(seen).map((n) => n.closest('.crumb-item').className.match(/crumb-k-\w+/)?.[0]),
       tableTag: table?.tagName, tableHref: table?.getAttribute('href'),
-      tableColor: table && getComputedStyle(table).color, primary,
+      tableColor: table && getComputedStyle(table).color, primary, secondary,
+      looks: items.map((n) => { const cs = getComputedStyle(n); return { color: cs.color, fill: cs.backgroundColor, shadow: cs.boxShadow, weight: Number(cs.fontWeight) }; }),
+      folded: [...path.querySelectorAll('.crumb-more')].filter(seen).length,
       sameLine: !!record && !!table && Math.abs(mid(record) - mid(table)) <= 1,
       recordFirstRow: !!record && top(record) < header.querySelector('textarea.name-edit').getBoundingClientRect().top,
       copyAfterRecord: !!copy && !!record && !!(record.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING) && copy.getBoundingClientRect().left >= record.getBoundingClientRect().right - 0.5,
@@ -65,13 +73,23 @@ if (s) {
         const page = await openDock(browser, width, dock, { theme });
         try {
           const m = await identity(page);
-          const want = width >= 390 ? ['space', 'table', 'record'] : ['table', 'record'];
-          assert.deepEqual(m.kinds, want, `the path at ${width}px: ${JSON.stringify(m)}`);
-          assert.deepEqual(m.texts, ['Stack', 'Instance', `#${row.publicId}`].slice(-want.length));
+          assert.deepEqual(m.kinds, ['space', 'table', 'record'], `the whole path shows at ${width}px: ${JSON.stringify(m)}`);
+          assert.deepEqual(m.texts, ['Stack', 'Instance', `#${row.publicId}`]);
+          assert.equal(m.folded, 0, 'no crumb folds into the "…" button');
           assert.deepEqual(m.icons, ['crumb-k-table'], 'the table icon shows once, on the table crumb');
           assert.equal(m.tableTag, 'A', 'the table name is a link');
           assert.equal(m.tableHref, `#/table/${instance.id}`);
-          if (width >= 720) assert.equal(m.tableColor, m.primary, 'the table link is blue');
+          assert.equal(m.tableColor, m.primary, 'the table link is blue');
+          if (width < 720) {
+            const [space, , record] = m.looks;
+            assert.equal(space.color, m.secondary, 'the space crumb is muted text, as the mockup draws it');
+            assert.equal(record.color, m.secondary, 'the record number is muted text, as the mockup draws it');
+            assert.ok(record.weight < 600, `the record number is not bold (${record.weight})`);
+            for (const [i, look] of m.looks.entries()) {
+              assert.ok(/^(rgba\(0, 0, 0, 0\)|transparent)$/.test(look.fill), `${m.texts[i]} is plain text, not a filled pill: ${look.fill}`);
+              assert.equal(look.shadow, 'none', `${m.texts[i]} carries no chip shadow`);
+            }
+          }
           assert.ok(m.sameLine, 'the record number shares the table crumb line');
           assert.ok(m.recordFirstRow, 'the record number sits in the top row, above the title');
           assert.ok(m.copyAfterRecord, 'Copy permalink follows the record number');
