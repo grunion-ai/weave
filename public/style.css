@@ -849,7 +849,7 @@ input.wv-empty-add::placeholder { color: var(--tblr-tertiary); opacity: 1; font-
 .entity-fields .entity-values .fieldrow > input.wv-empty-add:not(:focus) { background: none; border-color: transparent; margin-left: 0; padding-left: 0; }
 .fieldrow-fold { display: flex; align-items: center; gap: var(--wv-space-8); width: 100%; height: var(--wv-btn-md-h); padding: 0; margin-block: var(--wv-space-2); font: inherit; font-size: var(--fs-secondary); color: var(--tblr-secondary); background: none; border: 0; text-align: left; cursor: pointer; border-radius: var(--wv-radius-control); }
 .entity-values > .fieldrow-fold { column-span: all; }
-@media (min-width: 720px) { .entity-fields .entity-values > .fieldrow-fold { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: calc(var(--wv-space-8) + var(--wv-space-2)); margin-left: calc(-1 * (var(--wv-space-4) + var(--wv-space-2))); width: calc(100% + var(--wv-space-4) + var(--wv-space-2)); } }
+@media (min-width: 720px) { .entity-fields .entity-values > .fieldrow-fold { padding-left: var(--wv-space-20); } }
 .fieldrow-fold:hover { color: var(--tblr-body-color); }
 .fieldrow-fold-chev { transition: transform .12s; }
 .fieldrow-fold[aria-expanded="true"] .fieldrow-fold-chev { transform: rotate(90deg); }
