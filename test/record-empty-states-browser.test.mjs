@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, eventually } from './lib/browser.mjs';
+import { launch, eventually, styleOf } from './lib/browser.mjs';
 
 let instances, bare, written, filling, standard, allFields;
 
@@ -157,6 +157,16 @@ if (s) {
       assert.ok(!/\d/.test(h.text), 'no count');
       assert.ok(h.caretRight && h.caretLast, `${want}: the chevron sits at the right end`);
     }
+    await page.close();
+  });
+
+  test('a section header shows its grip only while the header itself is hovered, like a row (Feature #395)', async () => {
+    const page = await open(written.id);
+    const grip = page.locator('#main [data-block="@values"] .block-head > .opt-grip');
+    await page.hover('#main .fieldrow[data-field="Kind"] .fieldrow-label');
+    assert.equal(await styleOf(grip, 'opacity', '0'), '0', 'a hovered row leaves the header grip at rest');
+    await page.hover('#main [data-block="@values"] .block-head .block-name');
+    assert.equal(await styleOf(grip, 'opacity', '1'), '1', 'the hovered header shows its grip');
     await page.close();
   });
 

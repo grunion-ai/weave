@@ -838,6 +838,10 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .related-block { margin: 0 0 18px; }
 .entity-body :is(.block-name, .doc-section-name) { font-size: var(--fs-body); font-weight: 500; letter-spacing: normal; text-transform: none; color: var(--tblr-body-color); }
 .entity-body :is(.block-head, .doc-section-head) > .doc-caret { order: 1; margin-left: auto; }
+@media (hover: hover) {
+  .entity-body > :is([data-block], .doc-section):hover :is(.block-head, .doc-section-head) > .opt-grip { opacity: 0; }
+  .entity-body :is(.block-head, .doc-section-head):is(:hover, :has(:focus-visible)) > .opt-grip { opacity: 1; }
+}
 .entity-body .doc-section-head:has(> .doc-dl) > .doc-caret { margin-left: 0; }
 .wv-empty-add:not(input) { font: inherit; font-size: var(--fs-secondary); color: var(--tblr-tertiary); background: none; border: 0; padding: 0; height: var(--wv-btn-sm-h); text-align: left; cursor: pointer; }
 .wv-empty-add:not(input):hover, .wv-empty-add:not(input):focus-visible { color: var(--tblr-secondary); }
