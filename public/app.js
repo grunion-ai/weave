@@ -3817,10 +3817,13 @@ function relationLinkEl(f, s, { onRemove = null } = {}) {
       el('span', { class: 'k-link-arrow' }, iconEl('lucide:arrow-up-right', 'wv-icon'))),
     relationRemoveBtn(onRemove));
 }
+const PREVIEW_SKIPS = new Set(['relation', 'lookup', 'rollup']);
 function relationPreviewMeta(f, s) {
-  const table = relationTargetTable(f, s)?.name ?? s.db?.split('/').pop() ?? null;
+  const target = relationTargetTable(f, s);
+  const table = target?.name ?? s.db?.split('/').pop() ?? null;
   const v = s.chip;
-  const ident = v?.state?.name ?? v?.fields?.find((x) => x.value !== '')?.value ?? null;
+  const typeOf = (seg) => seg.type ?? target?.fields?.find((x) => x.name === seg.label)?.type;
+  const ident = v?.state?.name ?? v?.fields?.find((x) => x.value !== '' && !PREVIEW_SKIPS.has(typeOf(x)))?.value ?? null;
   return [table, ident].filter(Boolean).join(' · ');
 }
 function relationPreviewEl(f, s, { onRemove = null } = {}) {
