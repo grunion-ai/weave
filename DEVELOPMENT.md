@@ -228,6 +228,14 @@ runs browser suites locally needs the same link; without one the runner refuses
 the browser lane and prints that install line (Issue #1675), so run unit files
 with `--targeted` and leave the browser lane to CI.
 
+A screenshot in a browser suite is for a shots run, never for the gate. Its
+path is rooted in an environment variable, `WEAVE_SHOTS`,
+`WEAVE_DOCS_SCREENSHOTS` or `WEAVE_SHOT_DIR`, so a capture no test reads cannot
+run on every shard: Chromium refuses a full-page capture now and then on a
+loaded runner, which is how two unread captures flaked the status suite for a
+month (Issue #1142). `test/browser-shot-scan.test.mjs` fails on a hardcoded
+path. A screenshot the test itself reads takes no path and keeps its buffer.
+
 ### Scratch state
 
 A test that needs a scratch directory calls `tempDir(prefix)` from
