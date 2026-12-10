@@ -757,7 +757,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .wv-av.actor-av > .av-badge { right: -4px; bottom: 0; width: 9px; height: 9px; min-width: 0; min-height: 0; }
 .wv-av.nav-account-av { --wv-av-size: 22px; }
 .wv-av.round.nav-account-av { border-radius: 50%; }
-.entity-head textarea.name-edit { --wv-edit-fs: var(--fs-h1); --wv-edit-pad: var(--wv-nudge) 4px; width: 100%; resize: none; overflow: hidden; field-sizing: content; line-height: 1.25; }
+.entity-head textarea.name-edit { --wv-edit-fs: var(--fs-h1); --wv-edit-pad: var(--wv-nudge) 4px; width: 100%; resize: none; overflow: hidden; field-sizing: content; line-height: 1.25; text-wrap: balance; text-overflow: clip; overflow-wrap: anywhere; }
 .entity-head .dl-wrap { margin-left: auto; }
 .crumb { color: var(--tblr-secondary); font-size: var(--fs-grid); margin-bottom: 14px; }
 .crumb a { color: var(--tblr-primary); text-decoration: none; }
@@ -1991,6 +1991,9 @@ body:has(#cmdk-back) #tray-back { z-index: var(--wv-z-tray-over-cmdk); }
 .crumb-slot[hidden] { display: none; }
 .crumb-slot-cur { flex: 1 1000 auto; min-width: 10em; }
 @media (max-width: 719px) { .crumb-slot-cur { min-width: 6.5em; } }
+.crumb-slot-cur:has(.crumb-k-record), #app .crumb-row-fit > .crumb-path > .crumb-slot-cur:has(.crumb-k-record) { flex: none; min-width: auto; }
+.crumb-slot-cur:has(.crumb-k-record) > .crumb-cur-wrap { flex: none; }
+.crumb-k-record { flex: none; font-variant-numeric: tabular-nums; }
 .crumb-path.crumb-measure > .crumb-slot { flex: none; }
 .crumb-slot > a.crumb-item { min-width: 0; overflow: hidden; }
 .crumb-more { flex: none; padding: var(--wv-nudge) 6px; line-height: 0; }
@@ -2475,6 +2478,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
   .crumb-item { height: 36px; padding: 0 8px; gap: 4px; border-radius: var(--wv-radius-pill); font-size: var(--fs-body); font-weight: 500; line-height: 20px; color: var(--tblr-body-color);
     background: var(--tblr-bg-surface); box-shadow: var(--wv-panel-shadow), inset 0 0 0 1px var(--wv-glass-line); }
   .crumb a.crumb-item, .crumb a.crumb-item:hover { background: var(--tblr-bg-surface); color: var(--tblr-body-color); }
+  .crumb-slot > a.crumb-item { min-width: var(--wv-hit); justify-content: center; }
   .crumb-cur { font-weight: 700; }
   .crumb-item .crumb-ic { width: 18px; height: 18px; color: var(--tblr-body-color); }
   .crumb-pid { font-family: inherit; font-size: inherit; letter-spacing: inherit; }

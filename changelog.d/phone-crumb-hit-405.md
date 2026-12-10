@@ -1,0 +1,1 @@
+- Crumb links in the phone header are at least as wide as the touch floor, so the space crumb in the docked panel, which draws no icon, keeps its 44 px tap target (Feature #405).

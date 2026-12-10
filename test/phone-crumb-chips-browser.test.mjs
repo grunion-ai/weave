@@ -36,7 +36,7 @@ if (s) {
 
   for (const theme of ['light', 'dark']) {
     for (const [where, hash, scope] of [['table page', table, '#main'], ['row page', docked, '#dock']]) {
-      test(`on a phone every crumb on the ${where} is a 36px filled chip with an icon and a label, the current one bold (${theme}, Feature #270, Issue #1878)`, async () => {
+      test(`on a phone every crumb on the ${where} is a 36px filled chip with a label, the current one bold (${theme}, Feature #270, Feature #405)`, async () => {
         const page = await open(hash, { theme });
         try {
           if (scope === '#dock') await page.waitForSelector('#dock:not([hidden]) .crumb-row .crumb-item');
@@ -47,17 +47,18 @@ if (s) {
             assert.equal(c.height, 36, `${c.text} is ${c.height}px tall`);
             assert.equal(c.radius, '999px', `${c.text} is a pill (Feature #385)`);
             assert.ok(!transparent(c.fill), `${c.text} has a surface fill`);
-            assert.ok(c.icon && c.label, `${c.text} carries an icon and a label`);
+            assert.ok(c.label, `${c.text} carries a label`);
+            if (scope === '#main' || c.text === 'Issue') assert.ok(c.icon, `${c.text} carries an icon`);
+            else assert.ok(!c.icon, `${c.text} leaves the icon to the table crumb (Feature #405)`);
           }
           const cur = seen.chips.filter((c) => c.current);
           if (scope === '#dock') {
-            assert.equal(cur.length, 0, 'a record has no current crumb: its #id lives in row 2');
-            assert.equal(seen.chips.at(-1).text, 'Issue', 'the record pane shows its table crumb');
-          } else {
-            assert.equal(cur.length, 1, 'one current crumb');
-            assert.ok(cur[0].weight >= 700, `the current crumb is bold (${cur[0].weight})`);
-            assert.ok(seen.chips.filter((c) => !c.current).every((c) => c.weight < cur[0].weight), 'and bolder than the rest');
+            assert.deepEqual(cur.map((c) => c.text), ['#1'], 'the record number is the current crumb');
+            assert.equal(seen.chips.at(-2).text, 'Issue', 'the table crumb sits before it');
           }
+          assert.equal(cur.length, 1, 'one current crumb');
+          assert.ok(cur[0].weight >= 700, `the current crumb is bold (${cur[0].weight})`);
+          assert.ok(seen.chips.filter((c) => !c.current).every((c) => c.weight < cur[0].weight), 'and bolder than the rest');
           if (scope === '#main') assert.deepEqual(seen.menu, [44, 44], 'the menu button is a 44px circle');
           assert.ok(seen.scrollWidth <= seen.vw, `the page does not scroll sideways (${seen.scrollWidth})`);
         } finally { await page.close(); }

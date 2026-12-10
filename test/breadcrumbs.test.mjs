@@ -62,6 +62,8 @@ test('foldPlan: given each crumb\'s floor, the last-but-one folds only when the 
   assert.deepEqual(foldPlan([80, 90, 120], 150, { more: 40, mins: [39, 39, 84.5] }), [1], 'and folds it only when even the floors overflow');
   assert.deepEqual(foldPlan([39, 400], 100, { mins: [39, 130] }), [], 'two crumbs: nothing can fold');
   assert.deepEqual(foldPlan([60, 80, 70, 120, 120, 400], 200, { from: 5, more: 40, mins: [39, 39, 39, 39, 39, 130] }), [], 'the head kept by from never folds');
+  assert.deepEqual(foldPlan([120, 60, 90, 60], 200, { more: 40, mins: [Infinity, Infinity, Infinity, 60], lead: true }), [0, 1], 'a dock folds its first crumb before its table, so table › #id stays (Feature #405)');
+  assert.deepEqual(foldPlan([120, 60, 90, 60], 200, { more: 40, mins: [Infinity, Infinity, Infinity, 60] }), [1, 2], 'without lead the table folds and the first crumb stays');
 });
 
 test('foldFloor: the room the kept crumbs still need, which drops a path too narrow to hold even the current crumb (Issue #1403)', () => {
@@ -121,13 +123,20 @@ test('entityCrumbs: no row crumb repeats the glyph of the crumb in front of it (
   assert.deepEqual(glyphs(entityCrumbs('weave', [adaH], boardH)).slice(2), ['lucide:user', ROW_MARK, 'lucide:cpu'], 'a hop into another table keeps that table icon');
 });
 
-test('dockCrumbs: the earlier rows of the path, then the table of the docked record, with no current row (Issue #1878)', () => {
-  assert.deepEqual(dockCrumbs([adaH]).map((c) => [c.kind, c.label, !!c.current]), [['table', 'People', false]], 'one docked row: its table');
+test('dockCrumbs: the earlier rows of the path, then space, table and the docked record number as one identity line (Feature #405)', () => {
+  const one = dockCrumbs([adaH]);
+  assert.deepEqual(one.map((c) => [c.kind, c.label, !!c.current]), [['space', 'Showcase', false], ['table', 'People', false], ['record', '#7', true]], 'one docked row: Showcase › People › #7');
+  assert.deepEqual(one.map((c) => c.icon ?? null), [null, 'lucide:user', null], 'the table icon shows once');
+  assert.ok(one[0].bare, 'the space crumb draws no icon');
+  assert.equal(one[0].href, '#/space/s1');
+  assert.equal(one[1].href, '#/table/t1');
+  assert.equal(one[2].title, 'People #7 \u00b7 Ada Chen');
   const hop = dockCrumbs([adaH, boardH, leoH]);
-  assert.deepEqual(hop.map((c) => [c.kind, c.label]), [['row', 'Ada Chen'], ['row', 'Sensor board'], ['table', 'People']]);
-  assert.deepEqual(hop.map((c) => c.publicId ?? null), [7, 3, null]);
+  assert.deepEqual(hop.map((c) => [c.kind, c.label]), [['row', 'Ada Chen'], ['row', 'Sensor board'], ['space', 'Showcase'], ['table', 'People'], ['record', '#9']]);
+  assert.deepEqual(hop.map((c) => c.publicId ?? null), [7, 3, null, null, null]);
   assert.equal(hop[1].icon, 'lucide:cpu', 'the hop into another table is its icon');
-  assert.equal(hop[2].icon, 'lucide:user');
+  assert.equal(hop[3].icon, 'lucide:user');
+  assert.deepEqual(dockCrumbs([{ ...adaH, publicId: null }]).map((c) => c.kind), ['space', 'table'], 'a record without a number ends at its table');
   assert.deepEqual(dockCrumbs([]), []);
 });
 

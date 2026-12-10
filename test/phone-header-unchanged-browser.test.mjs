@@ -133,7 +133,7 @@ if (s) {
   });
 
   test('a phone record over its table keeps its 44 px header controls and its menu rows', async () => {
-    const page = await open(s.dock, '#dock:not([hidden]) .view-header .record-kind');
+    const page = await open(s.dock, '#dock:not([hidden]) .view-header .crumb-k-record');
     try {
       assert.deepEqual(await rows(page, '#dock'), WANT.dock);
       assert.deepEqual(await menuRows(page, '#dock'), WANT.dockMenu);
