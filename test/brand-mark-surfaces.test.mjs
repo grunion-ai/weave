@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { H3, markPair } from '../src/mark.js';
+import { H3, markPair, MARK_INK, INK_VIEWBOX } from '../src/mark.js';
 import { fillMarks } from '../brand/build-logos.mjs';
 import { renderAuthPage, renderRefusalPage } from '../src/auth-page.js';
 
@@ -37,7 +37,25 @@ test('the start page, the 404 and the sign-in pages carry the generated mark pai
   const start = read('public/start.html');
   assert.equal((start.match(/data-mark="/g) ?? []).length, 2, 'start.html: the header mark and the weave tile mark');
   for (const page of [renderAuthPage({ workspace: 'acme' }), renderRefusalPage({ title: 'No access' })]) {
-    assert.ok(page.includes(markPair('a', { cls: 'mark' })), 'the sign-in card draws the brand pair');
+    assert.ok(page.includes(markPair('a', { cls: 'mark', viewBox: INK_VIEWBOX })), 'the sign-in card draws the brand pair');
+  }
+});
+
+test('MARK_INK is the h3 rope ink box, round caps and 3.5 stroke included (Issue #1959)', () => {
+  const xs = [], ys = [];
+  for (const d of [H3.a, H3.b]) for (const [, x, y] of d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)) { xs.push(+x); ys.push(+y); }
+  const r = 3.5 / 2;
+  assert.deepEqual(MARK_INK, [Math.min(...xs) - r, Math.min(...ys) - r, Math.max(...xs) - Math.min(...xs) + 2 * r, Math.max(...ys) - Math.min(...ys) + 2 * r]);
+  assert.equal(INK_VIEWBOX, MARK_INK.join(' '));
+});
+
+test('every mark beside or above text crops its viewBox to the ink (Issue #1959)', () => {
+  const start = read('public/start.html');
+  assert.match(start, new RegExp(`<span data-mark="s" data-viewbox="${INK_VIEWBOX}" id="brand-mark"`), 'start.html brand lockup');
+  assert.match(read('public/404.html'), new RegExp(`<span data-mark="n" data-viewbox="${INK_VIEWBOX}"`), '404 mark');
+  assert.equal((read('public/status.html').match(new RegExp(`<svg[^>]*viewBox="${INK_VIEWBOX}"`, 'g')) ?? []).length, 1, 'status.html brand lockup');
+  for (const page of [renderAuthPage({ workspace: 'acme' }), renderRefusalPage({ title: 'No access' })]) {
+    assert.equal((page.match(new RegExp(`class="mark mark-(light|dark)" viewBox="${INK_VIEWBOX}"`, 'g')) ?? []).length, 2, 'sign-in card mark');
   }
 });
 

@@ -5,7 +5,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export { PALETTE, rope, H3, px, stroke, markParts, markPair } from "../src/mark.js";
-import { PALETTE, rope, H3, px, stroke, markParts, markPair } from "../src/mark.js";
+import { PALETTE, rope, H3, px, stroke, markParts, markPair, MARK_INK } from "../src/mark.js";
 
 export const FAVICON_VIEWBOX = "8 8 32 32";
 
@@ -322,7 +322,6 @@ const WORDMARK = {
   box: [0.6, -49.4, 283.4, 1],
   scale: 0.21,
 };
-const MARK_INK = [10.25, 18.25, 27.5, 11.5];
 const LOCKUP_PAD = 1;
 export const LOCKUP_SIZES = { email: { width: 131, height: 24 }, emailScale: 3 };
 

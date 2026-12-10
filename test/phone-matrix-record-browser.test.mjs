@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import { launch, phoneMatrix, eachPhone, atRest, settled } from './lib/browser.mjs';
 import { seedDemo, openRecord, recordCoversScreen, relationChipSpacing, topBar, WIDE } from './lib/phone-matrix.mjs';
 
-const s = await launch('phone matrix record page', (weave) => seedDemo(weave, { unlinkRows: 12 }));
+const s = await launch('phone matrix record page', (weave) => {
+  const made = seedDemo(weave, { unlinkRows: 12 });
+  const projects = weave.getTable('Project');
+  weave.addRelation(made.tasks, { name: 'Links', targetDbs: [made.tasks, projects.id], cardinality: 'many-to-many' });
+  const project = weave.listEntities(projects.id)[0];
+  for (const id of [made.t4, ...made.unlink]) weave.link(id, 'Links', [made.t2, project.id]);
+  return made;
+});
 
 const COMPUTED = new Set(['formula', 'lookup', 'rollup']);
 
@@ -60,10 +67,10 @@ if (s) {
     });
   });
 
-  test('a phone relation chip spaces its state, name, open and remove parts with one gap (Issue #1392)', async (t) => {
+  test('a phone relation link chip spaces its table icon, name and open arrow with one gap (Issue #1392, Feature #398)', async (t) => {
     await eachPhone(t, matrix, async (page) => {
       await openRecord(page, base, tasks, t4);
-      const parts = await page.evaluate(() => [...document.querySelector('#dock .fieldrow[data-field="Project"] .k-rel').children]
+      const parts = await page.evaluate(() => [...document.querySelector('#dock .fieldrow[data-field="Links"] .k-link > a').children]
         .map((n) => ({ cls: n.className, r: n.getBoundingClientRect() }))
         .filter((p) => p.r.width > 0 && p.r.height > 0)
         .sort((a, b) => a.r.left - b.r.left)
@@ -93,30 +100,28 @@ if (s) {
     });
   });
 
-  test('a tap on the caret of a phone relation chip opens no search and keeps the row at content height with the name in view (Issue #1401)', async (t) => {
+  test('a phone single-value relation shows its preview card with the full name in view and no caret to tap (Issue #1401, Feature #399)', async (t) => {
     await eachPhone(t, matrix, async (page) => {
       await openRecord(page, base, tasks, t4);
       if (!(await recordCoversScreen(page))) return WIDE;
-      await page.tap('#dock .fieldrow[data-field="Project"] .k-rel .mention-caret');
-      await settled(page.locator('#dock'));
       const v = await page.evaluate(() => {
-        const title = document.querySelector('#dock textarea.name-edit')?.value;
-        const search = [...document.querySelectorAll('#cmdk-back, .picker-pop, .cell-pop')].some((n) => !n.hidden && n.getBoundingClientRect().height > 0)
-          || !!document.activeElement?.matches('input[type="search"], .search-bare, .picker-pop input');
         const row = document.querySelector('#dock .fieldrow[data-field="Project"]');
-        const chip = row?.querySelector('.k-rel');
-        const name = chip?.querySelector('.k-label');
+        const card = row?.querySelector('.wv-rel-preview');
+        const name = card?.querySelector('.wv-rel-preview-name .k-label');
         const box = (n) => n?.getBoundingClientRect();
-        const c = box(chip), l = box(name);
+        const c = box(card), l = box(name);
         return {
-          title, search, row: row ? Math.round(box(row).height) : null,
-          name: l ? { width: Math.round(l.width), inside: l.width > 0 && l.left >= c.left - 1 && l.right <= c.right + 1 } : null,
+          carets: row?.querySelectorAll('.mention-caret').length ?? -1,
+          removes: card?.querySelectorAll('.x').length ?? -1,
+          full: !!name && name.scrollWidth <= name.clientWidth + 1,
+          inside: !!c && !!l && l.left >= c.left - 1 && l.right <= c.right + 1,
+          meta: card?.querySelector('.wv-rel-preview-meta')?.textContent.trim() ?? null,
         };
       });
-      assert.equal(v.search, false, 'the tap opened a search');
-      if (v.title === 'Hermes Docs') return;
-      assert.ok(v.row < 80, `the Project row grew to ${v.row} px`);
-      assert.ok(v.name?.inside, `the related name is out of the chip's view (${JSON.stringify(v.name)})`);
+      assert.equal(v.carets, 0, 'the card has no caret to tap');
+      assert.equal(v.removes, 0, 'the phone card keeps the remove x out, as the chip did (Issue #1404)');
+      assert.ok(v.full && v.inside, `the related name is cut or outside the card (${JSON.stringify(v)})`);
+      assert.match(v.meta ?? '', /^Project/, 'line two names the target table');
     });
   });
 
@@ -141,7 +146,7 @@ if (s) {
     await eachPhone(t, matrix, async (page) => {
       await openRecord(page, base, tasks, t4);
       if (!(await recordCoversScreen(page))) return WIDE;
-      await page.tap('#dock .fieldrow[data-field="Project"] .k-rel a.mention');
+      await page.tap('#dock .fieldrow[data-field="Project"] .wv-rel-preview-name');
       await page.waitForFunction(() => document.querySelector('#dock textarea.name-edit')?.value === 'Hermes Docs');
       await settled(page.locator('#dock'));
       const items = await page.evaluate(() => [...document.querySelectorAll('#dock .crumb-row button, #dock .crumb-row a.crumb-item, #dock .crumb-row .crumb-cur')]
@@ -163,7 +168,7 @@ if (s) {
     await eachPhone(t, matrix, async (page, run, i) => {
       await openRecord(page, base, tasks, unlink[i]);
       if (!(await recordCoversScreen(page))) return WIDE;
-      const sel = '#dock .fieldrow[data-field="Project"] .k-rel';
+      const sel = '#dock .fieldrow[data-field="Links"] .k-link';
       const spacing = () => relationChipSpacing(page, sel);
       const tight = (await spacing()).filter((g) => g.d < 44);
       if (await page.locator(`${sel} .mention-caret`).count()) {
@@ -185,8 +190,8 @@ if (s) {
     await eachPhone(t, matrix, async (page, run, i) => {
       await openRecord(page, base, tasks, unlink[i]);
       if (!(await recordCoversScreen(page))) return WIDE;
-      const sel = '#dock .fieldrow[data-field="Project"] .k-rel';
-      assert.equal(await page.locator(sel).count(), 1, 'the record opens with one Project chip to measure');
+      const sel = '#dock .fieldrow[data-field="Links"] .ms-box';
+      assert.equal(await page.locator(sel).count(), 1, 'the record opens with one Links box of chips to measure');
       assert.ok((await relationChipSpacing(page, sel)).length > 0, 'the read reports the gaps between the chip controls while the chip is there');
       await page.evaluate((sel) => document.querySelector(sel).remove(), sel);
       assert.deepEqual(

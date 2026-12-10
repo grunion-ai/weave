@@ -1,5 +1,5 @@
 import { escapeHtml as esc } from './markdown.js';
-import { markPair } from './mark.js';
+import { markPair, INK_VIEWBOX } from './mark.js';
 
 const CSS = `
 :root{
@@ -36,7 +36,7 @@ li:first-child{border-top:0}
 .row button{flex:1}
 a{color:var(--accent)}
 a.provider{display:block;text-align:center;text-decoration:none;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 16px;margin-top:10px;font-weight:600}
-.mark{display:block;width:40px;height:40px;margin:0 0 14px}
+.mark{display:block;width:23px;height:auto;aspect-ratio:27.5/11.5;margin:0 0 18px}
 .mark-dark{display:none}
 @media (prefers-color-scheme: dark){.mark-light{display:none}.mark-dark{display:block}}
 .legal{text-align:center;margin-top:14px;font-size:12.5px}
@@ -111,7 +111,7 @@ const JS = `
 })();
 `;
 
-const MARK = markPair('a', { cls: 'mark' });
+const MARK = markPair('a', { cls: 'mark', viewBox: INK_VIEWBOX });
 
 export function renderRefusalPage({ title, lines = [], actions = [] } = {}) {
   return `<!doctype html>
