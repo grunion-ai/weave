@@ -2,6 +2,11 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.211 (2026-12-10)
+
+- The phone Activity crumb case in `test/phone-activity-sheet-browser.test.mjs` waits for the back traversal to land before it reads the history step, since the sheet leaves the page before `history.back()` pops the entry (Issue #1304).
+- The phone option and state row cases in `test/phone-option-row-browser.test.mjs` wait for the field tray to finish sliding in before they measure the rows, since a read taken mid-slide put the name box past the right edge of the screen (Issue #1785).
+
 ## v0.4.210 (2026-12-10)
 
 - DEVELOPMENT.md's browser-suite rules name where a screenshot path may point and which gate holds it, so the rule `test/browser-shot-scan.test.mjs` enforces has an owner to read (Issue #1142).
