@@ -40,7 +40,7 @@ file changes.
 | The grid decides whether it fits its pane | `refit` inside `renderTable`, `fitGridScroller`, the `wv-fit`, `wv-overflow-x` and `wv-grid-scroll` classes |
 | Sideways scroll state | the capture `scroll` listener near the top of `public/app.js`, the `wv-scrolled-x` class |
 | A clipped cell says so, and spills on hover | `markClippedCells`, `fitChips`, `showCellPop`, `hideCellPop`, `gridRightEdge` |
-| Row height | `gridDensity`, `saveGridDensity`, `checkRowPitch`; the `--wv-row-h` token in `public/style.css` is the only source, and `rowH` inside `renderTable` reads it off the drawn grid for windowing |
+| Row height | `gridDensity`, `saveGridDensity`, `checkRowPitch`, `rowH` (reads the --wv-row-h token, which `public/style.css` alone declares) |
 
 The height tables in `test/grid-density-browser.test.mjs` and `test/phone-row-density-browser.test.mjs` are the declared contract the CSS is checked against, so they stay literal; no script under `public/` may carry its own copy (`test/grid-window.test.mjs`).
 
