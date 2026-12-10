@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { launch, engineOf, phoneProfile } from './lib/browser.mjs';
+import { launch, journeyCells } from './lib/browser.mjs';
 import { CELLS, JOURNEYS, cellsOf, seed, walk } from './lib/journeys.mjs';
 import { clickKey, judge } from './lib/clicks.mjs';
 
@@ -10,17 +10,13 @@ const { clicks: budget } = JSON.parse(readFileSync(new URL('./click-budget.json'
 const s = await launch('click budget', seed);
 
 if (s) {
-  const handset = await engineOf(CELLS.phone.engine);
-  const matrix = {
-    desktop: { browser: s.browser, options: CELLS.desktop },
-    phone: { browser: handset ?? s.browser, options: { engine: handset ? CELLS.phone.engine : CELLS.desktop.engine, ...phoneProfile().page } },
-  };
+  const matrix = journeyCells(s.browser, CELLS);
 
   for (const j of JOURNEYS) {
     for (const cell of cellsOf(j)) {
       const key = clickKey(j.name, cell);
       test(`${key}: the journey finishes within its click budget (Feature #338)`, async (t) => {
-        const { clicks } = await walk(matrix[cell].browser, j, s, matrix[cell].options);
+        const { clicks } = await walk(await matrix[cell].browser(), j, s, matrix[cell].options);
         t.diagnostic(`clicks ${key} ${clicks} budget ${budget[key] ?? 'none'}`);
         assert.equal(judge(key, clicks, budget), null, judge(key, clicks, budget) ?? '');
       });
@@ -54,7 +50,7 @@ if (s) {
 
   test('a tap on the phone counts once', async () => {
     const tap = { name: 'tap', setup: fixture, async run(page) { await page.tap('#a'); } };
-    const { clicks } = await walk(matrix.phone.browser, tap, s, matrix.phone.options);
+    const { clicks } = await walk(await matrix.phone.browser(), tap, s, matrix.phone.options);
     assert.equal(clicks, 1);
   });
 }

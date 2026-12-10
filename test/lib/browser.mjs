@@ -182,6 +182,11 @@ export async function engineOf(name) {
   return extraEngines.get(name);
 }
 
+export const journeyCells = (browser, cells) => ({
+  desktop: { browser: async () => browser, options: cells.desktop },
+  phone: { browser: () => engineOf(cells.phone.engine), options: { engine: cells.phone.engine, ...phoneProfile()?.page } },
+});
+
 export async function painted(page, selector, { timeout = 30000, state } = {}) {
   try {
     await page.waitForSelector(selector, state ? { timeout, state } : { timeout });

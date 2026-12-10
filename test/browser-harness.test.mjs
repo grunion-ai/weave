@@ -35,6 +35,20 @@ test('no browser suite registers fewer cases when an engine will not launch (Iss
   assert.deepEqual(silent, [], 'engineOf throws when a required engine cannot launch; a suite that still guards on its result registers fewer cases instead of going red');
 });
 
+test('no browser suite hands the phone cell the desktop engine or skips it when the handset will not launch (Issue #1935)', () => {
+  const fallbacks = suites.flatMap(([f, src]) => [...src.matchAll(/\?\? (?:s\.)?browser\b|\? CELLS\.phone\.engine : CELLS\.desktop\.engine|!handset\) return t\.skip/g)]
+    .map((m) => `${f}: ${m[0]}`));
+  assert.deepEqual(fallbacks, [], 'engineOf throws when the handset engine cannot launch, so a desktop fallback or a skip on its result is dead code that reads as a live path');
+});
+
+test('the budget and flicker suites look the handset up inside the phone case, so a refused handset leaves the desktop cell running (Issue #1935)', () => {
+  for (const f of ['render-budget-browser.test.mjs', 'click-budget-browser.test.mjs', 'feedback-budget-browser.test.mjs', 'flicker-gate-browser.test.mjs']) {
+    const src = suites.find(([name]) => name === f)?.[1] ?? '';
+    assert.match(src, /journeyCells\(/, `${f} builds its cells with journeyCells`);
+    assert.doesNotMatch(src, /^\s*const \w+ = await engineOf\(/m, `${f} launches no engine at load`);
+  }
+});
+
 test('the harness itself skips cleanly without playwright and closes what it opened', () => {
   const src = readFileSync(join(DIR, 'lib/browser.mjs'), 'utf8');
   assert.match(src, /skip: 'playwright not installed'/, 'a missing playwright is a skip, not a failure');

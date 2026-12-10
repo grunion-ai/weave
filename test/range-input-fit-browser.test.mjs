@@ -29,8 +29,7 @@ if (s) {
   {
     const colorScheme = 'light';
     for (const cell of GATE_CELLS) {
-      test(`${cell} ${colorScheme}: a board tile shows the whole date range (Issue #1126)`, async (t) => {
-        if (cell === 'phone' && !handset) return t.skip(`${CELLS.phone.engine} cannot launch here`);
+      test(`${cell} ${colorScheme}: a board tile shows the whole date range (Issue #1126)`, async () => {
         const page = await pages[cell](colorScheme);
         try {
           await page.goto(`${s.base}/#/table/${table.id}/view/${board}`, { waitUntil: 'networkidle' });
@@ -43,8 +42,7 @@ if (s) {
       });
     }
 
-    test(`phone ${colorScheme}: the record page shows the whole date range (Issue #1162)`, async (t) => {
-      if (!handset) return t.skip(`${CELLS.phone.engine} cannot launch here`);
+    test(`phone ${colorScheme}: the record page shows the whole date range (Issue #1162)`, async () => {
       const page = await pages.phone(colorScheme);
       try {
         await page.goto(`${s.base}/#/table/${table.id}?e=${century}`, { waitUntil: 'networkidle' });
