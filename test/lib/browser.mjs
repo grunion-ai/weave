@@ -254,4 +254,13 @@ export async function toggleActivity(page, scope = '#main') {
   await page.keyboard.press('Escape');
   await page.waitForSelector('.table-fields-popover', { state: 'detached' });
 }
+export async function addDocument(page, scope = '', field = 'Description') {
+  const section = `${scope ? `${scope} ` : ''}.doc-section[data-doc-field="${field}"]`;
+  await page.waitForFunction((sel) => {
+    const s = document.querySelector(sel);
+    return !!s && (s.classList.contains('doc-section-empty') || !!s.querySelector('.doc-editor')?.childElementCount);
+  }, section, { timeout: 30000 }).catch(() => {});
+  const add = page.locator(`${section} > .doc-add`).first();
+  if (await add.isVisible()) await add.click();
+}
 export { openBugReport } from './bug-report.mjs';

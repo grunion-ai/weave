@@ -7,6 +7,7 @@ let sprints;
 const s = await launch('daterange', (weave) => {
   weave.createSpace({ name: 'Product' });
   sprints = weave.createTable({ space: 'Product', name: 'Sprint' });
+  weave.tableView('Sprint/Standard', { showEmptyFields: true });
   weave.addField(sprints, { name: 'Window', type: 'daterange', config: { format: 'iso' } });
   weave.addField(sprints, { name: 'Readable', type: 'daterange', config: { format: 'long' } });
   weave.addField(sprints, { name: 'Quarter', type: 'daterange', config: { grain: ['year', 'month'] } });

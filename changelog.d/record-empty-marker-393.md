@@ -1,0 +1,1 @@
+- Every empty field in the record panel shows one muted placeholder that names the action, such as "Add note", "Add project" or "Add role", in place of a blank cell, a "+ link" button or a dash chip (Feature #393). Clicking it opens the editor that field type already opens. Grid cells keep their own empty look.

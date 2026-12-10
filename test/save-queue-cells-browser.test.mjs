@@ -7,6 +7,7 @@ let orders, row, page2;
 const s = await launch('cell and record edits go through the save queue', (weave) => {
   weave.createSpace({ name: 'Ops' });
   orders = weave.createTable({ space: 'Ops', name: 'Order' });
+  weave.tableView('Order/Standard', { showEmptyFields: true });
   for (const f of FIELDS) weave.addField(orders, { name: f, type: 'text' });
   weave.addField(orders, { name: 'Priority', type: 'select', config: { options: ['P0', 'P1', 'P2'] } });
   weave.addField(orders, { name: 'Due', type: 'date', config: { format: 'iso' } });
@@ -167,7 +168,7 @@ if (s) {
     weave.updateEntity(page2.id, { Customer: null });
     const page = await open(`#/entity/${page2.id}`);
     try {
-      await fieldRow(page, 'Customer').getByText('+ link').click();
+      await fieldRow(page, 'Customer').getByText('Add customer').click();
       await page.fill('#cmdk-input', 'Globex');
       await page.locator('#cmdk-results .result', { hasText: 'Globex' }).first().click();
       await page.reload({ waitUntil: 'networkidle' });

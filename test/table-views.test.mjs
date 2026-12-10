@@ -360,7 +360,7 @@ test('the view tool stays small: one tool, a lean schema', () => {
   const tool = TOOLS.find((t) => t.name === 'weave_table_view');
   assert.ok(tool, 'weave_table_view is a tool');
   const bytes = JSON.stringify(tool).length;
-  assert.ok(bytes <= 1855, `every agent turn pays for this schema, its annotations (idempotentHint since Issue #1319), the board keys (Feature #352), hideEmpty (Feature #345) and the picture fit keys (Issue #1280); keep it under 1855 bytes (is ${bytes})`);
+  assert.ok(bytes <= 1900, `every agent turn pays for this schema, its annotations (idempotentHint since Issue #1319), the board keys (Feature #352), hideEmpty (Feature #345), showEmptyFields (Feature #394) and the picture fit keys (Issue #1280); keep it under 1900 bytes (is ${bytes})`);
   assert.equal(TOOLS.filter((t) => /view/.test(t.name)).length, 2, 'weave_views (share pages) and weave_table_view — no CRUD fan-out');
 });
 

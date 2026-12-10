@@ -684,8 +684,8 @@ test('the entity ⋮ sits at the right end of row 2, like every other view (Feat
   assert.match(APP, /class: 'wv-toolbar entity-head' \}, entityAvatarEl\(entity, db, refresh\), nameInput\)/, 'the title row holds the row\'s face, when its table has an avatar field, and the name (Feature #349)');
   assert.match(APP, /class: 'view-header' \},\s*\n\s*el\('div', \{ class: 'crumb crumb-row crumb-row-fit' \}/,
     'the entity crumb + title row live in a .view-header, so crumb spacing matches');
-  assert.match(body, /fieldVisibilityPopover\(eye, db, 0, \{\s*\n\s*redraw: refresh, rowsSection: false, refPanels: true, follow: at,\s*\n\s*activity: \{ on: \(\) => activityPanel\.openFor === id, toggle: \(\) => activityPanel\.toggle\(id, mount\) \},\s*\n\s*\}\)/,
-    'the same eye popover as the table, redrawing the entity, without the table-only Rows section, with the reference panel switches and the record\'s Activity row');
+  assert.match(body, /fieldVisibilityPopover\(eye, db, 0, \{\s*\n\s*redraw: refresh, rowsSection: false, refPanels: true, follow: at,\s*\n\s*activity: \{ on: \(\) => activityPanel\.openFor === id, toggle: \(\) => activityPanel\.toggle\(id, mount\) \},\s*\n\s*emptyFields: db\?\.system \? null : \{\s*\n\s*on: \(\) => !panelViewOf\(db\)\.showEmptyFields,/,
+    'the same eye popover as the table, redrawing the entity, without the table-only Rows section, with the reference panel switches, the record\'s Activity row and the view\'s Fold empty fields switch (Feature #394)');
   assert.match(body, /!hidden\.has\(f\.name\)/, 'hidden fields are hidden here too — one hidden set per table');
   const eyeFn = fnBody('fieldVisibilityPopover');
   assert.match(eyeFn, /if \(redraw\) await redraw\(\);/, 'the popover redraws whatever view opened it');

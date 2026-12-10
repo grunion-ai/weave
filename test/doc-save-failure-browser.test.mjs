@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, eventually } from './lib/browser.mjs';
+import { launch, eventually, addDocument } from './lib/browser.mjs';
 
 let table;
 const s = await launch('a failed document save keeps the draft', (weave) => {
@@ -23,6 +23,7 @@ if (s) {
       };
       await page.route('**/doc', refuse);
       await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+      await addDocument(page);
       const section = page.locator('.doc-section[data-doc-field="Description"]');
       const surface = section.locator('.vditor-ir [contenteditable="true"]');
       await surface.waitFor();
@@ -39,6 +40,7 @@ if (s) {
       await page.evaluate((t) => { location.hash = `#/table/${t}`; }, table.id);
       await page.locator('.doc-section').waitFor({ state: 'detached' });
       await page.evaluate((e) => { location.hash = `#/entity/${e}`; }, id);
+      await addDocument(page);
       await surface.waitFor();
       assert.match(await surface.textContent(), /KEEPMEDRAFT/, 'the reopened editor shows the unsaved draft');
 

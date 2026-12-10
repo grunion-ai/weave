@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch } from './lib/browser.mjs';
+import { launch, addDocument } from './lib/browser.mjs';
 
 const FIDELITY = [
   '# Buyer notes',
@@ -48,6 +48,7 @@ for (const engine of ['chromium', 'webkit']) {
     const page = await browser.newPage({ viewport });
     await page.addInitScript(() => localStorage.setItem('weave.editor', 'tiptap'));
     await page.goto(`${base}/#/entity/${e.id}`, { waitUntil: 'networkidle' });
+    if (!doc) await addDocument(page);
     await page.waitForSelector(ROOT, { timeout: 30000 });
     return { page, id: e.id, entity: e };
   }

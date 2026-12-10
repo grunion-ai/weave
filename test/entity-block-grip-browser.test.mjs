@@ -9,7 +9,7 @@ const s = await launch('entity block grip', (weave) => {
   orders = weave.createTable({ space: 'Ops', name: 'Order' });
   weave.addField(orders, { name: 'Vendor', type: 'text' });
   weave.addField(orders, { name: 'Brief', type: 'document' });
-  order = weave.createEntity(orders, { name: 'Sensor boards', values: { Vendor: 'Nordic' } });
+  order = weave.createEntity(orders, { name: 'Sensor boards', values: { Vendor: 'Nordic' }, doc: 'A short description.' });
 });
 
 if (s) {

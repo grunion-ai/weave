@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, eventually } from './lib/browser.mjs';
+import { launch, eventually, addDocument } from './lib/browser.mjs';
 
 let table;
 const s = await launch('a pending document draft outlives the page', (weave) => {
@@ -16,6 +16,7 @@ if (s) {
 
   const open = async (page, id) => {
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     const surface = page.locator(SURFACE);
     await surface.waitFor();
     return surface;

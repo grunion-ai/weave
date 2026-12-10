@@ -1,5 +1,7 @@
 {
   "darwin": [
+    {"screen": "record-beside", "width": 390, "theme": "light", "kind": "overlap", "a": "Add description", "b": "Move to Doing", "issue": 1960},
+    {"screen": "record-page", "width": 390, "theme": "light", "kind": "overlap", "a": "Add description", "b": "Move to Doing", "issue": 1960},
     {"screen": "table", "width": 1920, "theme": "light", "kind": "overlap", "a": "+ New record", "b": "Report a problem", "issue": 1875},
     {"screen": "table", "width": 1440, "theme": "light", "kind": "overlap", "a": "+ New record", "b": "Report a problem", "issue": 1875},
     {"screen": "table", "width": 1280, "theme": "light", "kind": "overlap", "a": "+ New record", "b": "Report a problem", "issue": 1875},
@@ -8,6 +10,8 @@
     {"screen": "table", "width": 768, "theme": "light", "kind": "overlap", "a": "+ New record", "b": "Report a problem", "issue": 1875}
   ],
   "linux": [
+    {"screen": "record-beside", "width": 390, "theme": "light", "kind": "overlap", "a": "Add description", "b": "Move to Doing", "issue": 1960},
+    {"screen": "record-page", "width": 390, "theme": "light", "kind": "overlap", "a": "Add description", "b": "Move to Doing", "issue": 1960},
     {"screen": "table", "width": 1920, "theme": "light", "kind": "overlap", "a": "+ New record", "b": "Report a problem", "issue": 1875},
     {"screen": "table", "width": 1440, "theme": "light", "kind": "overlap", "a": "+ New record", "b": "Report a problem", "issue": 1875},
     {"screen": "table", "width": 1280, "theme": "light", "kind": "overlap", "a": "+ New record", "b": "Report a problem", "issue": 1875},

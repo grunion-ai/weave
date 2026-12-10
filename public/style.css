@@ -836,6 +836,28 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 @media (hover: hover) { .entity-body > [data-block]:hover .opt-grip:not(.entity-values .opt-grip) { opacity: 1; } }
 @media (hover: none) { .entity-body > [data-block] .opt-grip:not(.entity-values .opt-grip) { opacity: .7; } }
 .related-block { margin: 0 0 18px; }
+.entity-body :is(.block-name, .doc-section-name) { font-size: var(--fs-body); font-weight: 500; letter-spacing: normal; text-transform: none; color: var(--tblr-body-color); }
+.entity-body :is(.block-head, .doc-section-head) > .doc-caret { order: 1; margin-left: auto; }
+@media (hover: hover) {
+  .entity-body > :is([data-block], .doc-section):hover :is(.block-head, .doc-section-head) > .opt-grip:not(.entity-values .opt-grip) { opacity: 0; }
+  .entity-body > :is([data-block], .doc-section) :is(.block-head, .doc-section-head):is(:hover, :has(:focus-visible)) > .opt-grip:not(.entity-values .opt-grip) { opacity: 1; }
+}
+.entity-body .doc-section-head:has(> .doc-dl) > .doc-caret { margin-left: 0; }
+.wv-empty-add:not(input) { font: inherit; font-size: var(--fs-secondary); color: var(--tblr-tertiary); background: none; border: 0; padding: 0; height: var(--wv-btn-sm-h); text-align: left; cursor: pointer; }
+.wv-empty-add:not(input):hover, .wv-empty-add:not(input):focus-visible { color: var(--tblr-secondary); }
+input.wv-empty-add::placeholder { color: var(--tblr-tertiary); opacity: 1; font-size: var(--fs-secondary); }
+.entity-fields .entity-values .fieldrow > input.wv-empty-add:not(:focus) { background: none; border-color: transparent; margin-left: 0; padding-left: 0; }
+.fieldrow-fold { display: flex; align-items: center; gap: var(--wv-space-8); width: 100%; height: var(--wv-btn-md-h); padding: 0; margin-block: var(--wv-space-2); font: inherit; font-size: var(--fs-secondary); color: var(--tblr-secondary); background: none; border: 0; text-align: left; cursor: pointer; border-radius: var(--wv-radius-control); }
+.entity-values > .fieldrow-fold { column-span: all; }
+@media (min-width: 720px) { .entity-fields .entity-values > .fieldrow-fold { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: calc(var(--wv-space-8) + var(--wv-space-2)); margin-left: calc(-1 * (var(--wv-space-4) + var(--wv-space-2))); width: calc(100% + var(--wv-space-4) + var(--wv-space-2)); } }
+.fieldrow-fold:hover { color: var(--tblr-body-color); }
+.fieldrow-fold-chev { transition: transform .12s; }
+.fieldrow-fold[aria-expanded="true"] .fieldrow-fold-chev { transform: rotate(90deg); }
+.doc-add { display: none; align-items: center; gap: var(--wv-space-8); height: var(--wv-btn-md-h); padding: 0; font: inherit; font-size: var(--fs-secondary); color: var(--tblr-secondary); background: none; border: 0; cursor: pointer; }
+.doc-add:hover, .doc-add:focus-visible { color: var(--tblr-body-color); }
+.doc-section-empty > .doc-add { display: inline-flex; }
+.doc-section-empty > :not(.doc-add) { display: none; }
+.entity-body > .doc-section.doc-section-empty { margin: var(--wv-space-2) 0 var(--wv-space-12); }
 .entity-files-card { margin: 0 0 18px; }
 .entity-files-card > .attach-chips { display: flex; padding-left: 22px; }
 .entity-files-card > .entity-files-page { margin-top: 8px; }
@@ -2856,7 +2878,8 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
   .entity-fields .entity-values .fieldrow > :is(input.inline-edit, select.inline-edit, .text-dressed, .date-cell) { margin-left: -8px; }
   .entity-fields .entity-values .fieldrow > input.inline-edit:focus,
   .entity-fields .entity-values .fieldrow > select.inline-edit:focus { width: min(100%, 360px); margin: 0 0 0 -8px; --wv-edit-pad: 6px 6px; }
-  .entity-fields .entity-values .fieldrow:last-child { box-shadow: none; }
+  .entity-fields .entity-values .fieldrow:is(:last-child, .fieldrow-last) { box-shadow: none; }
+  .entity-fields .entity-values .fieldrow-fold, .entity-body .doc-add { min-height: var(--wv-hit); }
   .entity-fields .entity-values .fieldrow:hover { background: none; }
   .entity-fields .opt-grip, .entity-body > .doc-section .doc-section-head .opt-grip { display: none; }
   .entity-fields .entity-values .fieldrow > .fieldrow-label { align-self: stretch; margin: 0; padding: 0; }

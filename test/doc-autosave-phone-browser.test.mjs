@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, phoneBrowser, phoneProfile } from './lib/browser.mjs';
+import { launch, phoneBrowser, phoneProfile, addDocument } from './lib/browser.mjs';
 
 let table;
 const s = await launch('document autosave on a phone', (weave) => {
@@ -43,6 +43,7 @@ if (s) {
     const page = await ctx.newPage();
     await page.goto(`${base}/`, { waitUntil: 'networkidle' });
     await page.goto(`${base}/${hash ? hash(id) : `#/entity/${id}`}`, { waitUntil: 'networkidle' });
+    await addDocument(page, '', field);
     const section = page.locator('.doc-section', { has: page.locator('.doc-section-name', { hasText: new RegExp(`^${field}$`) }) });
     const surface = section.locator('.vditor-ir [contenteditable="true"]');
     await surface.waitFor();
