@@ -1,1 +1,1 @@
-- On a phone the record number crumb in the docked panel never shrinks, so WebKit no longer cuts `#1`, and every crumb link is at least 44 px wide, so the space crumb, which draws no icon, keeps its tap target (Feature #405).
+- On a phone the record number crumb in the docked panel never shrinks, so WebKit no longer cuts `#1` (Feature #405).
