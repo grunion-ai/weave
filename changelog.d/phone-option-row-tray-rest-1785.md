@@ -1,0 +1,1 @@
+- The phone option and state row cases in `test/phone-option-row-browser.test.mjs` wait for the field tray to finish sliding in before they measure the rows, since a read taken mid-slide put the name box past the right edge of the screen (Issue #1785).
