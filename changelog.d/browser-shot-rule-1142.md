@@ -1,1 +1,0 @@
-- DEVELOPMENT.md's browser-suite rules name where a screenshot path may point and which gate holds it, so the rule `test/browser-shot-scan.test.mjs` enforces has an owner to read (Issue #1142).

@@ -1,1 +1,0 @@
-- The palette cases in `test/dialog-hold-browser.test.mjs` wait for the palette script to take over its loading shell before pressing Escape, and wait on the refocus instead of reading it once, so the multi-pick case no longer reads a null refocus when Escape reaches the bare shell (Issue #1940).

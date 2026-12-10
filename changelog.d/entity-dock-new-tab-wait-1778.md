@@ -1,1 +1,0 @@
-- The modifier-click case in `test/entity-dock-default-browser.test.mjs` waits for the relation cell to be at rest before the click and for the new tab to commit its entity URL before reading it, and names the clicked anchor's state when no tab opens (Issue #1778).

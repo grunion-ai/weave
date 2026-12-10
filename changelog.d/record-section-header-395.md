@@ -1,1 +1,0 @@
-- Section headers in the record panel, Fields and Description among them, read in sentence case at medium weight with the collapse chevron at the right end and no field count (Feature #395).

@@ -1,1 +1,0 @@
-- `test/deck-fold-browser.test.mjs` waits for the deck section of the record it navigated to, so the slide preview fold case no longer reads the previous slide's folded section after a same-document hash change (Issue #1843).
