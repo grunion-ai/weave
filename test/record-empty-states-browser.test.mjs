@@ -160,7 +160,7 @@ if (s) {
     await page.close();
   });
 
-  test('the fold row lines its words up with the field labels and runs under every column on a wide page (Feature #394)', async () => {
+  test('the fold row starts its chevron on the field label edge, as the mockup draws it, and runs under every column on a wide page (Feature #394)', async () => {
     for (const width of [1400, 1900]) {
       const page = await open(bare.id, { width, height: 900 });
       await page.waitForSelector('#main .entity-values > .fieldrow-fold:not(.hidden)');
@@ -170,9 +170,9 @@ if (s) {
         const fold = document.querySelector('#main .entity-values > .fieldrow-fold');
         const label = document.querySelector('#main .entity-values > .fieldrow:not(.hidden) .fieldrow-name') ?? document.querySelector('#main .entity-values > .fieldrow:not(.hidden) .fieldrow-label');
         const rows = [...document.querySelectorAll('#main .entity-values > .fieldrow:not(.hidden)')].map((n) => n.getBoundingClientRect().bottom);
-        return { words: textLeft(fold.querySelector('.fieldrow-fold-label')), label: textLeft(label), top: fold.getBoundingClientRect().top, width: fold.getBoundingClientRect().width, values: values.width, lowest: Math.max(...rows) };
+        return { words: fold.querySelector('.fieldrow-fold-chev').getBoundingClientRect().left, label: textLeft(label), top: fold.getBoundingClientRect().top, width: fold.getBoundingClientRect().width, values: values.width, lowest: Math.max(...rows) };
       });
-      assert.ok(Math.abs(m.words - m.label) <= 1, `at ${width}px the fold words start on the label edge, ${m.words} vs ${m.label}`);
+      assert.ok(Math.abs(m.words - m.label) <= 1, `at ${width}px the fold chevron starts on the label edge, ${m.words} vs ${m.label}`);
       assert.ok(m.width >= m.values - 1, `at ${width}px the fold row spans the field columns, ${m.width} of ${m.values}`);
       assert.ok(m.top >= m.lowest - 1, `at ${width}px the fold row sits under every column`);
       await page.close();
