@@ -15,12 +15,18 @@ const s = await launch('record panel relations', (weave) => {
   weave.addRelation(instance, { name: 'Sign-in', targetDb: identity.id, cardinality: 'many-to-one', inverseName: 'Instances signed in' });
   weave.addRelation(instance, { name: 'Project', targetDb: vendor.id, cardinality: 'many-to-one', inverseName: 'Projects' });
   weave.addRelation(instance, { name: 'Owners', targetDbs: [identity.id, vendor.id], cardinality: 'many-to-many' });
+  const team = weave.createTable({ space: 'Stack', name: 'Team', icon: 'lucide:user' });
+  weave.addRelation(team, { name: 'Members', targetDb: identity.id, cardinality: 'many-to-many', inverseName: 'Teams' });
+  weave.addField(team, { name: 'Region', type: 'select', config: { options: ['West', 'East'] } });
+  weave.addRelation(instance, { name: 'Team', targetDb: team.id, cardinality: 'many-to-one', inverseName: 'Instances owned' });
   railway = weave.createEntity(vendor, { name: 'Railway', values: { Kind: 'Hosting' } });
   github = weave.createEntity(identity, { name: 'kyle-undersight (GitHub)', values: { Kind: 'GitHub', Note: 'Owns the fork' } });
   const bare = weave.createEntity(identity, { name: 'A sign-in with a long name that cannot fit in a narrow record panel' });
+  const west = weave.createEntity(team, { name: 'Platform', values: { Region: 'West' } });
+  weave.link(west.id, 'Members', [github.id]);
   row = weave.createEntity(instance, {
     name: 'Railway undersight workspace',
-    values: { Vendor: railway.id, 'Sign-in': github.id, Owners: [github.id, bare.id, railway.id] },
+    values: { Vendor: railway.id, 'Sign-in': github.id, Owners: [github.id, bare.id, railway.id], Team: west.id },
   });
 });
 
@@ -122,6 +128,7 @@ if (s) {
         assert.equal((await rowEl.locator('.wv-rel-preview-meta').evaluate((m) => getComputedStyle(m).color)) !== (await rowEl.locator('.wv-rel-preview-name .k-label').evaluate((m) => getComputedStyle(m).color)), true, 'line two is secondary text');
         const vendorMeta = page.locator('#dock .fieldrow[data-field="Vendor"] .wv-rel-preview-meta');
         assert.equal((await vendorMeta.textContent()).trim(), 'Vendor · Hosting');
+        assert.equal((await page.locator('#dock .fieldrow[data-field="Team"] .wv-rel-preview-meta').textContent()).trim(), 'Team · West', 'line two skips a relation the Chip view leads with (Issue #1961)');
         assert.equal(await page.locator('#dock .fieldrow[data-field="Project"] .wv-rel-preview').count(), 0, 'an empty relation keeps its empty look');
         assert.equal(await page.locator('#dock .fieldrow[data-field="Owners"] .wv-rel-preview').count(), 0, 'a multi-value relation keeps chips');
       } finally {

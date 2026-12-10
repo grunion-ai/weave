@@ -1,0 +1,1 @@
+- The linked record preview's second line skips relation, lookup and rollup fields, so a target table whose Chip view leads with a relation shows its first plain field instead of every related row's name (Issue #1961).
