@@ -1,0 +1,1 @@
+- A sheriff flake line names the case that failed, its error, the deepest frame inside `test/` with its call site, and the job id of the shard that flaked, so a session reads the failure off the row instead of fetching job logs (Issue #1953).

@@ -489,6 +489,13 @@ CI and PR gates name it in their aggregate and annotate the run, and after every
 main run the sheriff workflow's `flakes` job appends a line to that file's
 `Error: <test file> flakes on main` row (Issue #1671). A row that keeps growing
 is a test to fix.
+Each `retried` entry carries what the first run failed on: the case name, the
+error, the deepest frame inside `test/` and the call site above it, read off the
+reporter events by `scripts/failed-files.mjs`. The sheriff writes all four onto
+the row with `job=<id>` for the shard's own job, so a session reads the failure
+off the line and fetches one job log instead of searching the run for its shard
+(Issue #1953). A failure that named no case, a teardown among them, writes
+`(no case named)` rather than a silent line.
 A file still red after its retry goes to the `stillRed` list beside it, so a
 file whose process crashed on both runs, and so wrote no `test:summary`, still
 reaches the sheriff as a failing file (Issue #1748).
