@@ -101,7 +101,20 @@ if (s) {
         await crumb.click();
         assert.equal(await eventually(() => page.locator('aside.wv-activity').count(), 0), 0, 'the crumb closes the sheet');
         assert.equal(await page.locator('#dock:not([hidden]) textarea.name-edit').count(), 1, 'back on the record');
-        assert.ok(await page.evaluate(() => history.state?.wvSheet !== 'activity'), 'and takes back the history step');
+        assert.equal(await eventually(() => page.evaluate(() => history.state?.wvSheet ?? null), null), null, 'and takes back the history step');
+      } finally { await page.close(); }
+    });
+
+    test(`the crumb's history step is read once the back traversal lands, not when the sheet leaves the page (${engine}, Issue #1304)`, async () => {
+      const page = await open(make);
+      try {
+        await page.evaluate(() => {
+          const back = History.prototype.back;
+          History.prototype.back = function held() { setTimeout(() => back.call(this), 400); };
+        });
+        await page.locator('aside.wv-activity .wv-act-head button.wv-act-subject').click();
+        assert.equal(await eventually(() => page.locator('aside.wv-activity').count(), 0), 0, 'the crumb closes the sheet');
+        assert.equal(await eventually(() => page.evaluate(() => history.state?.wvSheet ?? null), null), null, 'and takes back the history step');
       } finally { await page.close(); }
     });
 
