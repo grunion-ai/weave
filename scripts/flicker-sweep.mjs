@@ -33,7 +33,7 @@ const snap = (v) => Math.round(v / GRID) * GRID;
 
 const weave = new Weave();
 const handles = await seed(weave);
-const { server } = await startServer(weave, { port: 0 });
+const { server } = await startServer(weave, { port: 0, workspaces: handles.workspaces ?? {} });
 const base = `http://127.0.0.1:${server.address().port}`;
 const ctx = { ...handles, base, weave };
 const browsers = new Map();

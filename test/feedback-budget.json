@@ -13,6 +13,7 @@
     "type-doc|phone": 120,
     "trash-undo|desktop": 120,
     "theme|desktop": 120,
+    "switch-workspace|desktop": 700,
     "phone-search|phone": 120,
     "phone-menu|phone": 250,
     "phone-table-sheet|phone": 120,
