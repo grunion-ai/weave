@@ -1,1 +1,0 @@
-- On a 272 px phone the docked panel's top row again shows `Stack › Instance › #1` in full after the 4 px spacing grid widened the header's gaps: the dock's separators and its permalink drop their side spacing so the line fits (Feature #405).
