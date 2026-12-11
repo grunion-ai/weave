@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -365,4 +365,86 @@ test("every quote in SOUL.md's sourced sections is a line the file it names carr
     }
   }
   assert.ok(checked >= 7, `only ${checked} quotes found: SOUL.md's sourced sections no longer parse`);
+});
+
+const TOP = new Set(readdirSync(ROOT).filter((f) => f !== 'node_modules'));
+const TRACKED_DOCS = [...new Set([
+  ...ALL_DOCS,
+  ...readdirSync(ROOT).filter((f) => f.endsWith('.md') && f !== 'CHANGELOG.md'),
+  ...['src/handbook', 'brand'].flatMap((dir) => readdirSync(join(ROOT, dir), { recursive: true })
+    .filter((f) => f.endsWith('.md')).map((f) => `${dir}/${f}`)),
+  '.github/PULL_REQUEST_TEMPLATE.md',
+])];
+const prose = (text) => text.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, '');
+const ticked = (text) => [...prose(text).matchAll(/`([^`\n]+)`/g)].map(([, token]) => token);
+const exists = (path) => existsSync(join(ROOT, path));
+
+function pathsFor(file, token) {
+  if (/[<>*$\s{}~]/.test(token)) return [];
+  const path = token.replace(/(?::\d+(?:-\d+)?|#.*)$/, '');
+  if (/^[a-z][\w.-]*\.test\.mjs$/.test(path)) return [join('test', path), join(dirname(file), path)];
+  if (!TOP.has(path.split('/')[0])) return [];
+  if (!/^[\w.-]+\/[\w./-]*\.\w+$/.test(path) && !/^[\w.-]+\/[\w./-]+\/$/.test(path)) return [];
+  return [path, join(dirname(file), path)];
+}
+const deadPaths = (file, text) => ticked(text).filter((token) => {
+  const paths = pathsFor(file, token);
+  return paths.length && !paths.some(exists);
+});
+
+const SOURCE = [...['src', 'bin', 'scripts', 'public', 'test', '.github'].flatMap((dir) => readdirSync(join(ROOT, dir), { recursive: true })
+  .filter((f) => /\.(?:m?js|ya?ml|sh)$/.test(f) && !/(?:^|\/)vendor\//.test(f)).map((f) => `${dir}/${f}`)), 'Dockerfile']
+  .filter((f) => statSync(join(ROOT, f)).isFile()).map(read).join('\n');
+const SETTINGS = new Set(SOURCE.match(/\bWEAVE_[A-Z0-9_]*[A-Z0-9]\b/g));
+const unknownSettings = (text) => [...new Set(prose(text).match(/\bWEAVE_[A-Z0-9_]*[A-Z0-9]\b/g) ?? [])].filter((name) => !SETTINGS.has(name));
+
+const IDENT = /^([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)(?:\(.*\)|\[.*)?$/;
+function identifierRows(text) {
+  return prose(text).split('\n').filter((line) => line.startsWith('|')).flatMap((line) => {
+    const [first = '', ...rest] = line.split(/(?<!\\)\|/).slice(1, -1).map((cell) => cell.trim());
+    if (!/^`[^`]+`(?:,\s*`[^`]+`)*$/.test(first)) return [];
+    const ids = [...first.matchAll(/`([^`]+)`/g)].map(([, token]) => token.match(IDENT)?.[1]);
+    const files = rest.map((cell) => cell.match(/^`([\w.-]+\/[\w./-]+\.\w+)`$/)?.[1]).filter(Boolean);
+    return ids.some((id) => !id) || files.length !== 1 ? [] : ids.map((id) => ({ id, file: files[0] }));
+  });
+}
+const deadIdentifiers = (text) => identifierRows(text)
+  .filter(({ id, file }) => !new RegExp(`(?<![\\w$])${escapeRe(id.split('.').at(-1))}(?![\\w$])`).test(exists(file) ? read(file) : ''))
+  .map(({ id, file }) => `${id} in ${file}`);
+
+test('the drift gate fails when a doc cites a path, test file, setting or identifier the tree does not have (Issue #1593)', () => {
+  const doc = [
+    'Run `test/no-such-file.test.mjs` and `no-such-either.test.mjs`, then read `docs/no-such-page.md:12` and `src/handbook/`.',
+    `Set \`${'WEAVE_'}NOT_A_SETTING\` or \`WEAVE_DATA\`.`,
+    '',
+    '| Piece | Where |',
+    '| --- | --- |',
+    '| `menuCore.nope(kind)` | `public/menu-core.js` |',
+    '| `menuCore.plan`, `notThere` | `public/menu-core.js` |',
+    '',
+    '```sh',
+    'node test/also-missing.test.mjs',
+    '`src/missing-in-fence.js`',
+    '```',
+    'Skipped: `test/<area>.test.mjs`, `releases/c$sha/`, `public/*.js`, `/api/health`, `~/.weave/weave.db`.',
+  ].join('\n');
+  assert.deepEqual(deadPaths('docs/fixture.md', doc),
+    ['test/no-such-file.test.mjs', 'no-such-either.test.mjs', 'docs/no-such-page.md:12']);
+  assert.deepEqual(unknownSettings(doc), [`${'WEAVE_'}NOT_A_SETTING`]);
+  assert.deepEqual(deadIdentifiers(doc), ['menuCore.nope in public/menu-core.js', 'notThere in public/menu-core.js']);
+});
+
+test('every path, test file, setting and table identifier a tracked doc cites is one the tree has (Issue #1593)', () => {
+  let paths = 0;
+  let identifiers = 0;
+  for (const file of TRACKED_DOCS) {
+    const text = read(file);
+    paths += ticked(text).filter((token) => pathsFor(file, token).length).length;
+    identifiers += identifierRows(text).length;
+    assert.deepEqual(deadPaths(file, text), [], `${file} cites paths the tree does not have`);
+    assert.deepEqual(unknownSettings(text), [], `${file} names WEAVE_ settings no source file reads`);
+    assert.deepEqual(deadIdentifiers(text), [], `${file} pairs an identifier with a file that does not define it`);
+  }
+  assert.ok(paths >= 500, `only ${paths} cited paths found: the path pattern no longer matches the docs`);
+  assert.ok(identifiers >= 10, `only ${identifiers} identifier rows found: the table pattern no longer matches docs/menu-contract.md or docs/persistence.md`);
 });
