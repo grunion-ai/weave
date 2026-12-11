@@ -1448,6 +1448,7 @@ function descToggle(name, panel, key = null) {
   const button = el('button', { class: 'desc-info', type: 'button', 'aria-controls': panel.id }, lucideEl('info'));
   const paint = () => {
     panel.hidden = !open;
+    panel.parentElement?.classList.toggle('fieldrow-note-open', open && panel.parentElement.classList.contains('fieldrow'));
     button.setAttribute('aria-expanded', String(open));
     button.setAttribute('aria-label', `${open ? 'Hide' : 'Show'} ${name} description`);
     if (open) {
