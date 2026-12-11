@@ -1,0 +1,1 @@
+- The docs drift test now checks what the hand-written docs cite: every backticked repo path and test file must exist, every `WEAVE_` setting must be one a source file reads, and every identifier a doc table pairs with a file (`docs/menu-contract.md`, `docs/persistence.md`) must appear in that file. Fenced code and placeholder tokens are skipped (Issue #1593).
