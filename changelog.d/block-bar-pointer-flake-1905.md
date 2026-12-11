@@ -1,1 +1,0 @@
-- The block bar browser case for Escape and leaving the editor moves the pointer off the editor after each click, so the hide it waits for reads the focus rule and no longer times out when the bar lands under the resting pointer; a new case checks that Escape hides the bar while the pointer rests on the editor beside it (Issue #1905).

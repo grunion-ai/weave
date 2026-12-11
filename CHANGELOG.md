@@ -2,6 +2,15 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.213 (2026-12-10)
+
+- The block bar browser case for Escape and leaving the editor moves the pointer off the editor after each click, so the hide it waits for reads the focus rule and no longer times out when the bar lands under the resting pointer; a new case checks that Escape hides the bar while the pointer rests on the editor beside it (Issue #1905).
+- On a 272 px phone the docked panel's top row again shows `Stack › Instance › #1` in full after the 4 px spacing grid widened the header's gaps: the dock's separators and its permalink drop their side spacing so the line fits (Feature #405).
+- On a phone the docked record panel's top row shows the whole identity line, `Stack › Instance › #1`, down to a 272 px screen, drawn as the approved mockup draws it: plain text, the space and the number muted, the table a blue link. The crumbs there are no longer filled pills, and the space no longer folds away (Feature #405).
+- On a phone the record number in the docked panel's top row sits the same distance after its `›` as the table name does, instead of touching it (Feature #405).
+- The layout gate no longer counts the phone next-state button as covering a record's last control when the record pane's foot room scrolls that control clear of it, and it still flags the button when the pane cannot scroll far enough; the two Issue #1960 holds are gone from the baseline, and a phone test checks that every control of a short record scrolls above the button (Issue #1960).
+- Every padding, margin, gap and inset in `style.css` and `chip.css` now sits on the 4 px grid: 433 hand-set values of 6, 10, 14, 18 and 22 px and the like moved to their nearest multiple of 4, preferring the multiple of 8 when a value fell halfway, and a test refuses a new one. Where the nearer step would have shrunk a phone touch target, moved a reorder grip or pushed the table's ⋮ away from the sliders button, the value took the other step, so trays keep a 20 px gutter ([[Feature#386]]).
+
 ## v0.4.212 (2026-12-10)
 
 - The render, click, feedback and flicker budget suites build their cells with `journeyCells` and look the handset engine up inside the phone case, so a handset that will not launch fails the phone cells by name while the desktop cells still run, and no phone cell can measure on the desktop engine; the dead `if (!handset)` skips are gone from four more suites (Issue #1935).
