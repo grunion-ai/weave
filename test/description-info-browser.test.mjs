@@ -20,7 +20,7 @@ if (s) {
   const { base, browser, table, row, empty } = s;
   const theme = 'light';
   for (const width of [1400, 390]) {
-    test(`descriptions open, fold and persist with keyboard and pointer (${theme}, ${width}, Feature #302)`, async () => {
+    test(`descriptions open and fold with keyboard and pointer; field notes start hidden on reload, table notes persist (${theme}, ${width}, Feature #302, Feature #407)`, async () => {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       await page.addInitScript((t) => localStorage.setItem('weave-theme', t), theme);
       try {
@@ -53,7 +53,8 @@ if (s) {
         assert.ok(ib.width >= 24 && ib.height >= 24);
         assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width);
         await page.reload({ waitUntil: 'networkidle' });
-        assert.equal(await note.isVisible(), true);
+        assert.equal(await note.isVisible(), false, 'a field description starts hidden after a reload (Feature #407)');
+        assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('wv.desc.'))), [], 'field rows remember nothing in the browser (Feature #407)');
         await page.locator('.fieldrow[data-field="Short"] .desc-info').click();
         assert.equal(await page.locator('.fieldrow[data-field="Short"] .view-desc-more').count(), 0);
         await page.goto(`${base}/#/table/${table.id}`, { waitUntil: 'networkidle' });
