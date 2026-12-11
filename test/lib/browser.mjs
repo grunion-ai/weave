@@ -134,7 +134,7 @@ export async function launch(name, seed = () => {}, options = {}) {
     server?.close();
   });
   const handles = (await seed(weave)) ?? {};
-  ({ server } = await startServer(weave, { port: 0, ...(options.server?.(weave) ?? {}) }));
+  ({ server } = await startServer(weave, { port: 0, ...(handles.workspaces ? { workspaces: handles.workspaces } : {}), ...(options.server?.(weave) ?? {}) }));
   const base = `http://127.0.0.1:${server.address().port}`;
   return { weave, server, base, browser, ...handles };
 }

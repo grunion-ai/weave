@@ -1,3 +1,4 @@
+import { Weave } from '../../src/engine.js';
 import { createForm } from '../../src/forms.js';
 import { openBugReport } from './bug-report.mjs';
 import { openPane } from './view-pane.mjs';
@@ -219,7 +220,16 @@ function sink(weave) {
 
 const withSink = (build) => (weave) => ({ ...build(weave), sink: sink(weave) });
 
-export const SEEDS = Object.fromEntries(Object.entries({ grid, messy, a11y, touch, prose }).map(([name, build]) => [name, withSink(build)]));
+function acme() {
+  const other = new Weave();
+  other.updateWorkspace({ name: 'acme' });
+  other.createSpace({ name: 'Sales' });
+  return other;
+}
+
+const twoWorkspaces = (weave) => ({ ...grid(weave), workspaces: { acme: acme() } });
+
+export const SEEDS = Object.fromEntries(Object.entries({ grid: twoWorkspaces, messy, a11y, touch, prose }).map(([name, build]) => [name, withSink(build)]));
 
 const at = (sel) => () => sel;
 const openFromDots = async (page, scope, label) => {
@@ -427,6 +437,28 @@ const JOURNEY_STATES = [
     },
   },
   {
+    name: 'switch-workspace', layout: null, cells: DESKTOP, seeds: ['grid'], path: ['/'],
+    async setup(page, ctx) {
+      await page.goto(`${ctx.base}/#/`, { waitUntil: 'networkidle' });
+      await page.waitForFunction((n) => document.querySelectorAll('#ws-list .ws-icon').length === n, Object.keys(ctx.workspaces).length + 1);
+      await frames(page, 3);
+    },
+    async run(page, ctx) {
+      const [other] = Object.values(ctx.workspaces);
+      const name = other.state.meta.name;
+      await page.goto(`${ctx.base}/w/${other.state.meta.id}/`, { waitUntil: 'commit' });
+      await page.waitForFunction(() => !!window.weaveWsRail);
+      const painted = await page.evaluate(() => window.weaveWsRail.painted);
+      if (painted !== name) {
+        throw new Error(`switch-workspace opened ${name} with a warm rail cache and the first paint drew ${painted ?? 'no chip'}, so the rail and the wordmark sat blank until /api/workspaces answered (Issue #1283)`);
+      }
+      await page.waitForLoadState('networkidle');
+      await page.waitForSelector('#ws-list .ws-icon.active');
+      await page.waitForFunction((n) => document.querySelector('#ws-name')?.textContent === n, name);
+      await page.waitForSelector('#main');
+    },
+  },
+  {
     name: 'phone-search', layout: 'table', cells: PHONE, path: ['/table/:id'],
     setup: table,
     async run(page) {
@@ -513,7 +545,7 @@ const JOURNEY_STATES = [
       await page.waitForSelector(ROW);
     },
   },
-].map((j) => ({ ...j, open: 'journey', seeds: GRID }));
+].map((j) => ({ ...j, open: 'journey', seeds: j.seeds ?? GRID }));
 
 const ACTIVITY_STATE = {
   name: 'activity-panel', open: 'journey', layout: null, seeds: MESSY, path: ['/entity/:id'],

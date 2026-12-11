@@ -929,8 +929,12 @@ flipped and flipped back, content that jumped with no input, a screencast
 frame that differs from both neighbours while they match. `test/lib/flicker.mjs`
 is the probe; it walks the journeys and the rest states the state catalog plans
 for it (load, open a table, scroll, edit a cell, open a row, switch view, type
-in a document, trash and undo, flip the theme, the phone journeys, and loading
-the board and list views).
+in a document, trash and undo, flip the theme, switch workspaces, the phone
+journeys, and loading the board and list views). Each journey opens a fresh
+page, so storage starts empty; `switch-workspace` loads one workspace to warm
+the rail cache and then opens the second workspace the grid seed mounts, and
+fails by name when the first paint after the switch draws no rail from that
+cache (Issue #1849).
 
 ```bash
 node scripts/flicker-sweep.mjs                         # 3 runs, keeps what 2 saw

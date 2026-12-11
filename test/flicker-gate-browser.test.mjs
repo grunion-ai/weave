@@ -22,6 +22,20 @@ if (s) {
     assert.ok(matrix.phone.options.hasTouch && matrix.phone.options.isMobile);
   });
 
+  test('switch-workspace fails by name when the rail waits for /api/workspaces before it paints (Issue #1849)', async () => {
+    const j = walked('flicker').find((p) => p.state.name === 'switch-workspace')?.state;
+    assert.ok(j, 'the gate walks the workspace switch');
+    const cold = {
+      install: (page) => page.addInitScript(() => {
+        const get = Storage.prototype.getItem;
+        Storage.prototype.getItem = function (k) { return k === 'weave-ws-rail' ? null : get.call(this, k); };
+      }),
+      reset: () => {},
+      read: () => [],
+    };
+    await assert.rejects(walk(await matrix.desktop.browser(), j, ctx, { probe: cold, ...matrix.desktop.options }), /Issue #1283/);
+  });
+
   for (const { state, cell } of walked('flicker')) {
     const j = journeyOf(state, cell);
     test(`${j.name} (${cell}): the journey finishes and no fixed flicker is back`, async (t) => {
