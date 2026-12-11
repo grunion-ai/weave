@@ -203,6 +203,7 @@ if (s) {
   test('on a phone, stepping back in the dock keeps it on the record the step chose (Issue #1444)', async () => {
     const page = await collectThrown(await phonePage(await phoneBrowser(), { colorScheme: 'light' }));
     const hold = await holdReadsOf(page, ana.id, ['/references', '/references-from']);
+    const step = await holdReadsOf(page, ana.id, ['']);
     await page.goto(`${base}/#/`, { waitUntil: 'networkidle' });
     await page.evaluate((id) => { location.hash = `#/table/${id}`; }, tasks.id);
     await page.waitForSelector(`#main tr[data-eid="${alpha.id}"] .list-name`);
@@ -211,6 +212,9 @@ if (s) {
     await page.waitForFunction((id) => document.querySelector('#dock')?.dataset.eid === id, alpha.id);
     await page.click(`#dock a[href="#/entity/${ana.id}"]`);
     await hold.first();
+    await step.first();
+    await step.release();
+    await page.waitForFunction((id) => !!dock && dock.state.chain[dock.state.chain.length - 1]?.id === id, ana.id);
     assert.equal(await dockEid(page), alpha.id, 'the related record has not painted yet');
     await page.keyboard.press('Escape');
     await page.waitForFunction((id) => !!dock && dock.state.chain[dock.state.chain.length - 1]?.id === id, alpha.id);
