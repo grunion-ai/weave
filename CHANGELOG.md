@@ -2,6 +2,10 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.215 (2026-12-11)
+
+- The docs drift test now checks what the hand-written docs cite: every backticked repo path and test file must exist, every `WEAVE_` setting must be one a source file reads, and every identifier a doc table pairs with a file (`docs/menu-contract.md`, `docs/persistence.md`) must appear in that file. Fenced code and placeholder tokens are skipped (Issue #1593).
+
 ## v0.4.214 (2026-12-10)
 
 - In a record panel narrow enough to stack each field name above its value, a field's description opens under the name and above the value, at the 12px label size. Field descriptions now start hidden every time a record opens or the page reloads: the per-field browser memory is gone, and nothing about them is saved to the view. The info button is unchanged, rows that keep name and value side by side still show the description after the value, and the table description toggle keeps its own memory (Feature #407).
