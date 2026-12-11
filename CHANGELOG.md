@@ -2,6 +2,12 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.214 (2026-12-10)
+
+- In a record panel narrow enough to stack each field name above its value, a field's description opens under the name and above the value, at the 12px label size. Field descriptions now start hidden every time a record opens or the page reloads: the per-field browser memory is gone, and nothing about them is saved to the view. The info button is unchanged, rows that keep name and value side by side still show the description after the value, and the table description toggle keeps its own memory (Feature #407).
+- `scripts/journey-gaps.mjs` compares real route sequences (a PostHog paths export with counts) with the journeys and states the runtime probes walk, and prints the sequences none of them covers, ranked by count. Every journey in the state catalog now names the route path it walks (Issue #1465).
+- In a stacked record panel, a linked record row's description opens under the field name and above the record card, across the row, instead of squeezing into the narrow grip column one letter per line (Issue #1966).
+
 ## v0.4.213 (2026-12-10)
 
 - The block bar browser case for Escape and leaving the editor moves the pointer off the editor after each click, so the hide it waits for reads the focus rule and no longer times out when the bar lands under the resting pointer; a new case checks that Escape hides the bar while the pointer rests on the editor beside it (Issue #1905).
