@@ -309,14 +309,14 @@ const phoneCell = (page) => (page.viewportSize()?.width ?? 1440) < 768;
 
 const JOURNEY_STATES = [
   {
-    name: 'load-home', layout: null, cells: BOTH,
+    name: 'load-home', layout: null, cells: BOTH, path: ['/'],
     async run(page, ctx) {
       await page.goto(`${ctx.base}/#/`, { waitUntil: 'networkidle' });
       await page.waitForSelector('#main');
     },
   },
   {
-    name: 'open-table', layout: 'table', cells: BOTH,
+    name: 'open-table', layout: 'table', cells: BOTH, path: ['/', '/table/:id'],
     async setup(page, ctx) {
       await page.goto(`${ctx.base}/#/`, { waitUntil: 'networkidle' });
       await page.waitForSelector('#main');
@@ -327,7 +327,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'scroll-grid', layout: 'table', cells: BOTH,
+    name: 'scroll-grid', layout: 'table', cells: BOTH, path: ['/table/:id'],
     setup: table,
     async run(page) {
       for (const f of [0.25, 0.5, 0.75, 1]) {
@@ -338,7 +338,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'edit-cell', layout: 'table',
+    name: 'edit-cell', layout: 'table', path: ['/table/:id'],
     setup: table,
     async run(page, ctx) {
       const id = ctx.ids[2];
@@ -350,7 +350,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'open-row', layout: 'table',
+    name: 'open-row', layout: 'table', path: ['/table/:id', '/table/:id?e=:id'],
     setup: table,
     async run(page, ctx) {
       await page.click(`tr[data-eid="${ctx.ids[1]}"] .open-link`);
@@ -362,7 +362,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'switch-view', layout: 'table',
+    name: 'switch-view', layout: 'table', path: ['/table/:id', '/table/:id/view/:id', '/table/:id'],
     setup: table,
     async run(page) {
       for (const name of ['Compact', 'All']) {
@@ -380,7 +380,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'type-doc', layout: null, cells: BOTH,
+    name: 'type-doc', layout: null, cells: BOTH, path: ['/entity/:id'],
     async setup(page, ctx) {
       await page.goto(`${ctx.base}/#/entity/${ctx.doc}`, { waitUntil: 'networkidle' });
       await page.waitForSelector('.vditor-ir [contenteditable="true"]');
@@ -394,7 +394,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'trash-undo', layout: 'table',
+    name: 'trash-undo', layout: 'table', path: ['/table/:id'],
     setup: table,
     async run(page, ctx) {
       const rows = page.locator(ROW);
@@ -417,7 +417,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'theme', layout: 'table',
+    name: 'theme', layout: 'table', path: ['/table/:id'],
     setup: table,
     async run(page) {
       for (let i = 0; i < 2; i++) {
@@ -427,7 +427,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'phone-search', layout: 'table', cells: PHONE,
+    name: 'phone-search', layout: 'table', cells: PHONE, path: ['/table/:id'],
     setup: table,
     async run(page) {
       await page.tap('.phone-bar .phone-search');
@@ -439,7 +439,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'phone-menu', layout: 'table', cells: PHONE,
+    name: 'phone-menu', layout: 'table', cells: PHONE, path: ['/table/:id'],
     setup: table,
     async run(page) {
       await page.tap('#main .nav-menu');
@@ -450,7 +450,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'phone-table-sheet', layout: 'table', cells: PHONE,
+    name: 'phone-table-sheet', layout: 'table', cells: PHONE, path: ['/table/:id'],
     setup: table,
     async run(page) {
       const sheet = '#main .head-bar.tools-open > .crumb-actions';
@@ -462,7 +462,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'phone-picker', layout: 'table', cells: PHONE,
+    name: 'phone-picker', layout: 'table', cells: PHONE, path: ['/table/:id?e=:id'],
     async setup(page, ctx) {
       await page.goto(`${ctx.base}/#/table/${ctx.tasks.id}?e=${ctx.ids[7]}`, { waitUntil: 'networkidle' });
       await page.waitForSelector('#dock:not([hidden]) .chip-trigger[title="Status"]');
@@ -481,7 +481,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'html-intro-row', layout: 'table', cells: BOTH,
+    name: 'html-intro-row', layout: 'table', cells: BOTH, path: ['/table/:id?e=:id'],
     async setup(page, ctx) {
       await page.goto(`${ctx.base}/#/table/${ctx.intro.table}?e=${ctx.intro.other}`, { waitUntil: 'networkidle' });
       await page.waitForSelector(ROW);
@@ -496,7 +496,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'phone-open-row', layout: 'table', cells: PHONE,
+    name: 'phone-open-row', layout: 'table', cells: PHONE, path: ['/table/:id', '/table/:id?e=:id', '/table/:id'],
     setup: table,
     async run(page, ctx) {
       const row = page.locator(`tr[data-eid="${ctx.ids[1]}"] .list-name`);
@@ -516,7 +516,7 @@ const JOURNEY_STATES = [
 ].map((j) => ({ ...j, open: 'journey', seeds: GRID }));
 
 const ACTIVITY_STATE = {
-  name: 'activity-panel', open: 'journey', layout: null, seeds: MESSY,
+  name: 'activity-panel', open: 'journey', layout: null, seeds: MESSY, path: ['/entity/:id'],
   cells: BOTH,
   root: 'aside.wv-activity, .wv-act-view',
   async setup(page, ctx) {

@@ -860,6 +860,15 @@ app enters the catalogue, and so every probe, or fails by name.
 `test/ui-surface-baseline.json` records today's gaps and only shrinks: the gate
 fails on an entry a state now covers.
 
+Each journey state names the route `path` it walks, ids written as `:id`.
+`node scripts/journey-gaps.mjs <paths.json>` reads a list of real route
+sequences with counts (`[{ "steps": [url, ...], "count": n }]`, a PostHog paths
+export), strips origins, the `/w/<slug>` prefix and ids, and prints each
+sequence no journey path or state route contains, ranked by count (Issue
+#1465). Pulling the export and filing the top gaps as journey additions is a
+routine step outside weave. `test/journey-gaps.test.mjs` fails a journey with no
+path.
+
 Every seed also carries the kitchen sink: a Lab/Sample table with all 22
 field types and adversarial values (a 112-character unbroken word as name,
 text, key, URL, email and file name, an eleven-digit currency, a 55-character

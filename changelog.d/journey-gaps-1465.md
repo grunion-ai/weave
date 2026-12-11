@@ -1,0 +1,1 @@
+- `scripts/journey-gaps.mjs` compares real route sequences (a PostHog paths export with counts) with the journeys and states the runtime probes walk, and prints the sequences none of them covers, ranked by count. Every journey in the state catalog now names the route path it walks (Issue #1465).
