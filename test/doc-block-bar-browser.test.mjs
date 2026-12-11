@@ -21,6 +21,7 @@ if (s) {
     return page;
   };
   const clickInto = (page, nth) => page.click(`.vditor-ir .vditor-reset > p:nth-of-type(${nth})`, { position: { x: 30, y: 8 } });
+  const pointerAway = (page) => page.mouse.move(1, 1);
   const shown = (page) => page.waitForSelector('.doc-editor .vditor-toolbar.wv-show.wv-bar-block', { timeout: 10000 });
   const hidden = (page) => page.waitForFunction(() => {
     const bar = document.querySelector('.doc-editor .vditor-toolbar');
@@ -92,6 +93,7 @@ if (s) {
     const page = await open();
     try {
       await clickInto(page, 2);
+      await pointerAway(page);
       await shown(page);
       await page.keyboard.press('Escape');
       await hidden(page);
@@ -99,8 +101,27 @@ if (s) {
       await page.waitForFunction(() => !document.activeElement?.closest('.vditor-ir'), null, { timeout: 5000 });
       await hidden(page);
       await clickInto(page, 1);
+      await pointerAway(page);
       await shown(page);
       await page.evaluate(() => document.activeElement.blur());
+      await hidden(page);
+    } finally { await page.close(); }
+  });
+
+  test('on a desktop Escape hides the block bar while the pointer rests on the editor beside it (Issue #1905)', async () => {
+    const page = await open();
+    try {
+      await clickInto(page, 2);
+      await shown(page);
+      const spot = await page.evaluate(() => {
+        const b = document.querySelector('.doc-editor .vditor-toolbar').getBoundingClientRect();
+        const p = [...document.querySelectorAll('.vditor-ir .vditor-reset > p')].map((x) => x.getBoundingClientRect()).find((r) => r.top >= b.bottom || r.bottom <= b.top);
+        return p && { x: p.left + 30, y: p.top + p.height / 2 };
+      });
+      assert.ok(spot, 'a paragraph sits clear of the bar');
+      await page.mouse.move(spot.x, spot.y);
+      assert.equal(await page.evaluate(() => document.querySelector('.doc-editor .vditor-toolbar').matches(':hover')), false, 'the pointer is off the bar');
+      await page.keyboard.press('Escape');
       await hidden(page);
     } finally { await page.close(); }
   });
