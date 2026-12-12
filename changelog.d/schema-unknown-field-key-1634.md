@@ -1,1 +1,0 @@
-- `weave_apply_schema` refuses a field key the schema document format does not know, in a dry run too, naming the key and the field; AGENTS.md lists the document envelope, including `viaTable` and the `System/Spaces` rollups (Issue #1634).

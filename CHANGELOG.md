@@ -2,6 +2,10 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.221 (2026-12-12)
+
+- `weave_apply_schema` refuses a field key the schema document format does not know, in a dry run too, naming the key and the field; AGENTS.md lists the document envelope, including `viaTable` and the `System/Spaces` rollups (Issue #1634).
+
 ## v0.4.220 (2026-12-12)
 
 - The Files card on a record no longer carries a **Make a field** button. One click on it added an attachments field to every row of the table from the record page. The card keeps its grip, caret, count and file chips; to give loose files a field, add an attachments field from the field dialog and attach them there (Issue #1963).
