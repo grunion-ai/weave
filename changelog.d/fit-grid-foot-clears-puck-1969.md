@@ -1,0 +1,1 @@
+- With rows selected in a long table that fits its pane, the + New row now rests above the selection bar instead of under it. The bar covered the middle of the + New button, so a click there hit the bar and made no record, and the sticky add-row case in `test/sticky-add-row-browser.test.mjs` failed whenever its click landed after the bar finished rising (Issue #1969).
