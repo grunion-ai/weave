@@ -9365,13 +9365,13 @@ window.addEventListener('resize', () => {
 const DASH_READING_LINE = 80;
 const docRails = new Set();
 
-function attachDashRail(section, host) {
+function attachDashRail(section, host, recordName = () => '') {
   const track = el('div', { class: 'doc-rail-track' });
   const title = el('div', { class: 'doc-rail-card-title' });
   const text = el('div', { class: 'doc-rail-card-text' });
   const card = el('div', { class: 'doc-rail-card', role: 'tooltip' }, title, text);
   const st = {
-    section, host, track, card, timer: 0, shown: -1, key: '', items: [],
+    section, host, recordName, track, card, timer: 0, shown: -1, key: '', items: [],
     rail: el('nav', { class: 'doc-rail', 'aria-label': 'Document outline' }, track, card),
   };
   const onKey = (e) => { if (e.key === 'Escape') st.hide(); };
@@ -9424,12 +9424,21 @@ function sectionTexts(h) {
   return texts;
 }
 
+function docBlocks(root) {
+  return [...root.children].filter((b) => !b.matches('.prosemirror-virtual-cursor, .ProseMirror-widget'));
+}
+
+function titleEchoOf(blocks, recordName) {
+  return blocks.length > 1 && blocks[0].tagName === 'H1' && globalThis.WeaveEditorLib.isTitleEcho(headText(blocks[0]), recordName) ? blocks[0] : null;
+}
+
 function refreshDashRail(st) {
   if (!document.body.contains(st.section)) { st.close(); docRails.delete(st); return; }
   const root = st.host.querySelector(DOC_BLOCK_ROOT);
   if (!root) return;
+  const echo = titleEchoOf(docBlocks(root), st.recordName());
   const heads = [...root.querySelectorAll(':scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6')]
-    .filter((h) => h.offsetParent !== null);
+    .filter((h) => h !== echo && h.offsetParent !== null);
   const lib = globalThis.WeaveEditorLib;
   const spec = lib.railSpec(heads.map((h) => ({ level: +h.tagName[1], text: headText(h) })));
   if (!spec.length) { st.close(); st.rail.remove(); return; }
@@ -9490,9 +9499,8 @@ function refreshHeadingFolds(st) {
   if (!root) return;
   if (!st.layer.isConnected) st.host.append(st.layer);
   const lib = globalThis.WeaveEditorLib;
-  const blocks = [...root.children].filter((b) => !b.matches('.prosemirror-virtual-cursor, .ProseMirror-widget'));
-  const echo = blocks.length > 1 && blocks[0].tagName === 'H1'
-    && lib.isTitleEcho(headText(blocks[0]), st.recordName());
+  const blocks = docBlocks(root);
+  const echo = !!titleEchoOf(blocks, st.recordName());
   const echoChanged = !!blocks[0] && blocks[0].classList.contains('wv-title-echo') !== echo;
   const levels = blocks.map((b, i) => (echo && i === 0 ? null : /^H[1-6]$/.test(b.tagName) ? +b.tagName[1] : null));
   const folded = docFoldState(st.entityId, st.field);
@@ -9992,7 +10000,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
       }
       if (locked) options.hidden = true; else showIntroControls(options);
     }
-    const rail = attachDashRail(section, host);
+    const rail = attachDashRail(section, host, () => nameInput.value);
     const folds = attachHeadingFolds(host, id, f.name, () => nameInput.value);
     noteDocBase(id, f.name, entity.docs?.[f.name] ?? '');
     let docEd = null;
