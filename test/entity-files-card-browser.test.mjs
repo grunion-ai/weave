@@ -118,10 +118,6 @@ if (s) {
       await page.reload({ waitUntil: 'networkidle' });
       await page.waitForSelector('.entity-files-card');
       assert.equal(await styleOf(page.locator('.entity-files-card .attach-chips'), 'display', 'none'), 'none', 'the fold is forgotten on reload');
-      const button = page.locator('.entity-files-card .entity-files-make');
-      assert.equal((await button.textContent()).trim(), 'Make a field');
-      const [fg, bg] = await button.evaluate((n) => [getComputedStyle(n).color, getComputedStyle(document.body).backgroundColor]);
-      assert.notEqual(fg, bg, 'the button text vanishes into the page');
       await page.close();
     });
   }
@@ -138,24 +134,20 @@ if (s) {
     const page = await open(`/entity/${bare.id}`, null, '.entity-files-card', 390);
     const fit = await page.$eval('.entity-files-card', (card) => {
       const c = card.getBoundingClientRect();
-      const b = card.querySelector('.entity-files-make').getBoundingClientRect();
+      const b = card.querySelector('.block-head').getBoundingClientRect();
       return { inside: b.right <= c.right + 0.5 && b.left >= c.left - 0.5, scroll: document.scrollingElement.scrollWidth <= innerWidth };
     });
     assert.deepEqual(fit, { inside: true, scroll: true }, 'the card header spills off a phone screen');
     await page.close();
   });
 
-  test('Make a field moves the loose files into a new attachments field', async () => {
+  test('the Files card offers no button that changes the table schema', async () => {
     const page = await open(`/entity/${feature.id}`, null, '.entity-files-card');
-    const ids = weave.getEntity(feature.id).files.map((f) => f.id);
-    await page.locator('.entity-files-card .entity-files-make').click();
-    await page.waitForSelector('.entity-files-card', { state: 'detached' });
-    const field = weave.findField(weave.getTable(featureTable), 'Files 2');
-    assert.equal(field?.type, 'attachments', 'no attachments field was made, or its name collides with Files');
-    assert.deepEqual(weave.getEntity(feature.id).values[field.id], ids, 'the field value does not list the files');
-    assert.equal(weave.getEntity(feature.id).files.length, 2, 'the bytes were uploaded again');
-    const drawn = await eventually(() => page.$$eval('[data-block="Files 2"] .attach-item', (ns) => ns.length), 2);
-    assert.equal(drawn, 2, 'the field block does not show the files');
+    const fields = weave.getTable(featureTable).fields.length;
+    assert.equal(await page.locator('.entity-files-card .entity-files-make').count(), 0, 'the Files card still offers Make a field');
+    assert.equal(await page.locator('.entity-files-card .block-head button:not(.doc-caret):not(.opt-grip)').count(), 0, 'the Files card head carries an action button');
+    assert.equal(await page.locator('.entity-files-card .attach-item').count(), 2, 'the Files card lost its file chips');
+    assert.equal(weave.getTable(featureTable).fields.length, fields, 'opening the record changed the table');
     await page.close();
   });
 
