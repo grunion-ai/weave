@@ -721,7 +721,10 @@ in `src/handbook/` (`fields/`, `guides/`, `samples/`), which `src/handbook.js`
 loads: edit a page there, not on the running instance. `serve` re-applies them to an
 existing docs workspace on the first boot of each build whose pages changed,
 matched by name, so a guide you wrote yourself is never touched.
-`weave handbook check --data weave.db` reports drift (exit 1 when any) and
+A guide the build stops generating goes in `RETIRED_GUIDES` with its replacement,
+and a hand-written guide the maintainers keep goes in `AUTHORED_GUIDES`.
+`weave handbook check --data weave.db` reports drift, including any Guide row
+none of those lists names (exit 1 when any), and
 `weave handbook sync --data weave.db` applies it on demand.
 
 ## Developing weave

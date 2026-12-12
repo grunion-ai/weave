@@ -183,6 +183,22 @@ export const GUIDES = [
   },
 ];
 
+export const RETIRED_GUIDES = [
+  { name: 'Registry at the root', replacement: 'Workspace registry' },
+  { name: 'Door B: passkeys', replacement: 'Self-host weave: choose your door' },
+];
+
+export const AUTHORED_GUIDES = [
+  'Data model',
+  'CLI reference',
+  'Ontology: entity types and field types',
+  'Decks: composing slides',
+  'Configuring a space, first time right',
+];
+
+const retiredDoc = ({ name, replacement }) =>
+  `# ${name}\n\nRetired. This page is kept so links to it still resolve. Read **${replacement}** instead.\n`;
+
 export const FORMATTING_SAMPLES = [
   { name: 'Headings and folds', construct: 'Structure', syntax: '`#` … `######`', doc: page('samples/headings-and-folds.md') },
 
@@ -254,6 +270,16 @@ const guidePages = () => GUIDES.map((g) => ({ name: g.name, values: { Audience: 
 const fieldPages = () => FIELD_DOCS.map((f) => ({ name: f.name, values: { Kind: f.kind }, doc: f.doc }));
 const HANDBOOK_PAGES = () => [['Handbook/Guide', guidePages()], ['Handbook/Fields', fieldPages()]];
 
+function retireGuides(w, guides) {
+  for (const retired of RETIRED_GUIDES) {
+    const row = w.findEntity(guides, retired.name);
+    if (!row) continue;
+    if (!w.findEntity(guides, retired.replacement)) { w.updateEntity(row.id, { Name: retired.replacement }); continue; }
+    const doc = retiredDoc(retired);
+    if (w.readEntity(row.id).doc !== doc) w.setDoc(row.id, doc);
+  }
+}
+
 export function applyHandbook(w) {
   ensureSpace(w, 'Handbook', 'Official documentation and how-tos');
 
@@ -264,8 +290,7 @@ export function applyHandbook(w) {
   });
   ensureField(w, guides, { name: 'Audience', type: 'select', config: { options: ['Human', 'Agent', 'Both'] } });
   ensureField(w, guides, { name: 'Order', type: 'number' });
-  const previousRegistryGuide = w.findEntity(guides, 'Registry at the root');
-  if (previousRegistryGuide && !w.findEntity(guides, 'Workspace registry')) w.updateEntity(previousRegistryGuide.id, { Name: 'Workspace registry' });
+  retireGuides(w, guides);
   for (const page of guidePages()) upsertRow(w, guides, page);
 
   const fields = ensureTable(w, 'Handbook', 'Fields', {
@@ -282,11 +307,11 @@ export function applyHandbook(w) {
 }
 
 export function handbookHash() {
-  return createHash('sha256').update(JSON.stringify(HANDBOOK_PAGES())).digest('hex').slice(0, 16);
+  return createHash('sha256').update(JSON.stringify([HANDBOOK_PAGES(), RETIRED_GUIDES])).digest('hex').slice(0, 16);
 }
 
 export function handbookDrift(w) {
-  const missing = [], stale = [];
+  const missing = [], stale = [], undeclared = [];
   for (const [qualified, pages] of HANDBOOK_PAGES()) {
     const db = w.findTable(qualified);
     for (const page of pages) {
@@ -297,7 +322,17 @@ export function handbookDrift(w) {
       if (differs) stale.push(`${qualified}: ${page.name}`);
     }
   }
-  return { missing, stale };
+  const guides = w.findTable('Handbook/Guide');
+  if (!guides) return { missing, stale, undeclared };
+  for (const retired of RETIRED_GUIDES) {
+    const row = w.findEntity(guides, retired.name);
+    if (row && w.readEntity(row.id).doc !== retiredDoc(retired)) stale.push(`Handbook/Guide: ${retired.name}`);
+  }
+  const known = new Set([...GUIDES.map((g) => g.name), ...RETIRED_GUIDES.map((r) => r.name), ...AUTHORED_GUIDES]);
+  for (const row of w.query('Handbook/Guide', { limit: 100000 }).items) {
+    if (!known.has(row.name)) undeclared.push(`Handbook/Guide: ${row.name}`);
+  }
+  return { missing, stale, undeclared };
 }
 
 export function syncHandbook(w, { force = false } = {}) {

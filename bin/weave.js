@@ -315,7 +315,7 @@ async function main() {
     if (sub === 'check') {
       const drift = handbookDrift(hw);
       out(drift);
-      process.exitCode = drift.missing.length + drift.stale.length ? 1 : 0;
+      process.exitCode = drift.missing.length + drift.stale.length + drift.undeclared.length ? 1 : 0;
       return;
     }
     if (sub === 'sync' || !sub) {
