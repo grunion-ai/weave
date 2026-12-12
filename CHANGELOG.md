@@ -2,6 +2,13 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.216 (2026-12-11)
+
+- The flicker sweep and the click, render and feedback budgets walk a new `switch-workspace` journey: the grid seed mounts a second workspace, the journey loads the first so the rail cache is warm, then opens the second and fails by name when the first paint draws no rail from that cache, so the blank rail of Issue #1283 cannot come back unseen (Issue #1849).
+- The phone dock step-back case in `test/route-race-browser.test.mjs` now waits for the step onto the related record to land before it presses Escape. It holds that record's read to force the window open on every run, where CI lost the race when Escape arrived while the read was still in flight and closed the dock instead of stepping back (Issue #1793).
+- The space home paints once per navigation: `mountSpaceHome` drops an existing `.space-home` before it appends, the guard the workspace home and the phone launcher already carried, so two draws inside one navigation (the shape a rename or a new icon takes, since both redraw without a route change) no longer stack two copies of the page. `test/space-home-view-browser.test.mjs` forces that pair, and a draw that starts while another waits for its home answer, and holds the stale answer back until the fresh one has painted (Issue #1796).
+- Every setup test that skips its way to a new workspace now waits for the build answer before it judges the landing, and `test/start-build-landing-wait.test.mjs` refuses a workspace landing wait that shares its window with a build nobody waited for. A 16 s hold on `POST /api/start/workspaces` reproduced the old shape's `page.waitForURL: Timeout 15000ms exceeded` at `/start?setup=resume`, the error main's browser shards hit on 2026-11-24 (Issue #1488).
+
 ## v0.4.215 (2026-12-11)
 
 - The docs drift test now checks what the hand-written docs cite: every backticked repo path and test file must exist, every `WEAVE_` setting must be one a source file reads, and every identifier a doc table pairs with a file (`docs/menu-contract.md`, `docs/persistence.md`) must appear in that file. Fenced code and placeholder tokens are skipped (Issue #1593).
