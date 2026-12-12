@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { Weave } from '../src/engine.js';
 import { ROOT } from './lib/source.mjs';
 import { bootAndStop } from './lib/serve-fixture.mjs';
-import { GUIDES, FIELD_DOCS, applyHandbook, handbookDrift, handbookHash, syncHandbook } from '../src/handbook.js';
+import { GUIDES, FIELD_DOCS, RETIRED_GUIDES, AUTHORED_GUIDES, applyHandbook, handbookDrift, handbookHash, syncHandbook } from '../src/handbook.js';
+import { seedWeaver } from '../src/weaver-seed.js';
 import { tempDir } from './lib/temp.mjs';
 
 const BIN = join(ROOT, 'bin', 'weave.js');
@@ -101,7 +102,7 @@ test('handbook check reports drift, and none straight after sync', () => {
   assert.deepEqual(drift.missing, ['Handbook/Guide: Chip and card anatomy']);
   assert.deepEqual(drift.stale.sort(), ['Handbook/Fields: number', 'Handbook/Guide: Making a workspace your own']);
   syncHandbook(w);
-  assert.deepEqual(handbookDrift(w), { missing: [], stale: [] });
+  assert.deepEqual(handbookDrift(w), { missing: [], stale: [], undeclared: [] });
   const bare = new Weave();
   assert.equal(handbookDrift(bare).missing.length, GUIDES.length + FIELD_DOCS.length);
   assert.ok(!bare.findTable('Handbook/Guide'), 'check created a table');
@@ -160,9 +161,68 @@ test('serve brings an existing docs workspace up to the current Handbook on boot
   assert.match(log, /Handbook sync: 1 created, 2 updated/);
   const w = new Weave({ path: docs });
   try {
-    assert.deepEqual(handbookDrift(w), { missing: [], stale: [] });
+    assert.deepEqual(handbookDrift(w), { missing: [], stale: [], undeclared: [] });
     assert.equal(w.state.meta.handbookSync, handbookHash());
   } finally {
     w.store.close?.();
   }
+});
+
+test('handbook check reports a guide row nothing declares, and not one the handbook retires or keeps', () => {
+  const w = new Weave();
+  applyHandbook(w);
+  const guides = w.getTable('Handbook/Guide');
+  w.createEntity(guides, { name: 'A page nobody declared', doc: '# A page nobody declared' });
+  w.createEntity(guides, { name: 'Door B: passkeys', doc: '# Door B: passkeys\n\nRegister a passkey.' });
+  w.createEntity(guides, { name: AUTHORED_GUIDES[0], doc: `# ${AUTHORED_GUIDES[0]}` });
+  const drift = handbookDrift(w);
+  assert.deepEqual(drift.undeclared, ['Handbook/Guide: A page nobody declared']);
+  assert.deepEqual(drift.stale, ['Handbook/Guide: Door B: passkeys'], 'a retired page not yet struck is stale');
+});
+
+test('a retired page beside its replacement is struck to a pointer, keeps its id, and the survivor keeps its own', () => {
+  const w = new Weave();
+  applyHandbook(w);
+  const guides = w.getTable('Handbook/Guide');
+  const survivor = guideRow(w, 'Workspace registry').id;
+  const old = w.createEntity(guides, { name: 'Registry at the root', doc: '# Registry at the root\n\nThe old shared registry.' }).id;
+  const count = w.query('Handbook/Guide', { limit: 500 }).total;
+  syncHandbook(w, { force: true });
+  assert.equal(guideRow(w, 'Workspace registry').id, survivor);
+  assert.equal(guideRow(w, 'Registry at the root')?.id, old, 'retiring a page deleted its row');
+  assert.equal(w.query('Handbook/Guide', { limit: 500 }).total, count);
+  assert.match(w.getDoc(old), /Retired/);
+  assert.match(w.getDoc(old), /\*\*Workspace registry\*\*/);
+  assert.doesNotMatch(w.getDoc(old), /old shared registry/);
+  assert.deepEqual(handbookDrift(w), { missing: [], stale: [], undeclared: [] });
+});
+
+test('a second sync after a retirement changes nothing and does not bring the struck page back', () => {
+  const w = new Weave();
+  applyHandbook(w);
+  const guides = w.getTable('Handbook/Guide');
+  const doorB = w.createEntity(guides, { name: 'Door B: passkeys', doc: '# Door B: passkeys\n\nRegister a passkey.' }).id;
+  syncHandbook(w, { force: true });
+  const struck = w.getDoc(doorB);
+  const stamps = () => w.query('Handbook/Guide', { limit: 200 }).items.map((e) => `${e.id}:${w.getEntity(e.id).updatedAt}`).join();
+  const before = stamps();
+  const r = syncHandbook(w, { force: true });
+  assert.deepEqual([r.created, r.updated], [0, 0]);
+  assert.equal(stamps(), before);
+  assert.equal(w.getDoc(doorB), struck);
+  assert.match(struck, /\*\*Self-host weave: choose your door\*\*/);
+});
+
+test('every retirement names a replacement the handbook generates, and no name sits in two lists', () => {
+  const declared = new Set(GUIDES.map((g) => g.name));
+  for (const r of RETIRED_GUIDES) assert.ok(declared.has(r.replacement), `${r.name} points at ${r.replacement}, which no guide declares`);
+  const all = [...declared, ...RETIRED_GUIDES.map((r) => r.name), ...AUTHORED_GUIDES];
+  assert.equal(new Set(all).size, all.length);
+});
+
+test('a docs workspace seeded by an older build and then upgraded reads no undeclared guide', () => {
+  const w = new Weave();
+  seedWeaver(w);
+  syncHandbook(w, { force: true });
+  assert.deepEqual(handbookDrift(w), { missing: [], stale: [], undeclared: [] });
 });
