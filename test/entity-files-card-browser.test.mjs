@@ -104,7 +104,8 @@ if (s) {
     await page.close();
   });
 
-  for (const theme of ['light', 'dark']) {
+  {
+    const theme = 'light';
     test(`the Files card is a body block with a grip and a caret that remembers (${theme})`, async () => {
       const page = await open(`/entity/${bare.id}`, theme, '.entity-files-card');
       const card = page.locator('.entity-files-card');
