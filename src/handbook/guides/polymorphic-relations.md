@@ -154,4 +154,4 @@ Six tables in the **Showcase** space, one per use case, each with realistic reco
 | Many-to-many mixed set — one label across five tables, +N chip | [[table:Showcase/Tags]] | `Applied to` | Tasks · Docs · Projects · Meetings · Deploys, many |
 | The counter-example — a plain pair because a lookup and a rollup read through it | [[table:Showcase/Line Items]] | `Expense` | Expenses only; `Expense category` is a lookup, `Line total` on Expenses a sum rollup |
 
-The Notes case is the walkthrough in [[Article#5]]. The set was built for Feature #182.
+The Notes case is the walkthrough in [[Article#5]].

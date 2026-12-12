@@ -1,6 +1,6 @@
 # Backup and restore
 
-A weave instance is one directory: a `.db` per workspace (yours, plus the `weave.db` docs workspace), one `files/` directory of attachment blobs shared by all of them, `keystore.json`, and on a laptop `keystore.key` beside it. A Mac whose credentials live in the keychain has neither file: the values stay in the keychain (the key field guide, Key store). `weave backup` turns that directory into one archive; `weave restore` turns the archive back into a directory. Built in phase 3 of Feature #222 (Feature #209 asked for it; Issue #250 shaped the orphan report). No SQLite tooling, no tar, no cloud SDK: `node:sqlite`, `node:crypto` and `fetch`.
+A weave instance is one directory: a `.db` per workspace (yours, plus the `weave.db` docs workspace), one `files/` directory of attachment blobs shared by all of them, `keystore.json`, and on a laptop `keystore.key` beside it. A Mac whose credentials live in the keychain has neither file: the values stay in the keychain (the key field guide, Key store). `weave backup` turns that directory into one archive; `weave restore` turns the archive back into a directory. No SQLite tooling, no tar, no cloud SDK: `node:sqlite`, `node:crypto` and `fetch`.
 
 ## What a backup holds
 
@@ -18,7 +18,7 @@ The archive is a plain POSIX tar: `tar -tf weave-backup-all-2026-09-12T04-00-00Z
 
 ## The orphan report
 
-A record can reference a blob that is not in `files/` any more — Issue #250 found fifty-six such references on one instance. The backup cannot copy bytes that are not there, so it **counts and lists** them in `manifest.json` and on stdout, and does not fail: a nightly job that went red over a source defect would teach everyone to ignore red. `weave restore` prints the same count so nobody is surprised by a dead link on the restored instance. The `orphan` count on the manifest is the number to watch; a rising one means bytes are going missing quietly.
+A record can reference a blob that is not in `files/` any more. The backup cannot copy bytes that are not there, so it **counts and lists** them in `manifest.json` and on stdout, and does not fail: a nightly job that went red over a source defect would teach everyone to ignore red. `weave restore` prints the same count so nobody is surprised by a dead link on the restored instance. The `orphan` count on the manifest is the number to watch; a rising one means bytes are going missing quietly.
 
 ## The three variables
 
@@ -55,7 +55,7 @@ node bin/weave.js backup --data ~/.weave --out ~/Desktop
 #   weave: 2104 entities, 12.3 MB
 #   uno: 388 entities, 7.0 MB
 #   files: 258 attachment blobs copied
-#   orphaned references (Issue #250): 56 — weave: c-json-editor.html, …
+#   orphaned references: 56 — weave: c-json-editor.html, …
 ```
 
 `--workspace uno` takes one workspace and its own blobs. `--out` may name a directory or the file itself. `--now` is the manual trigger of the run the nightly makes; it is the same run.
@@ -91,7 +91,7 @@ Then start `weave serve --data /var/lib/weave-restored/<your workspace>.db`. The
 
 ### keystore.key and passphrases
 
-`keystore.json` lands; the key that opens it does not, by design. On a laptop, copy `keystore.key` back beside it (Kyle's is in the login Keychain; yours is wherever you put it — a password manager is the right place). On a hosted instance set `WEAVE_KEYSTORE_PASSPHRASE` to the value the original had. Without either, every credential reads as undecryptable and must be re-entered; everything else — workspaces, records, documents, attachments — is whole.
+`keystore.json` lands; the key that opens it does not, by design. On a laptop, copy `keystore.key` back beside it (from wherever you keep it: the login Keychain, or a password manager). On a hosted instance set `WEAVE_KEYSTORE_PASSPHRASE` to the value the original had. Without either, every credential reads as undecryptable and must be re-entered; everything else — workspaces, records, documents, attachments — is whole.
 
 Under the keychain store nothing lands: the values are in the keychain of the Mac that took the backup. Restoring on the same Mac reports nothing missing; on another machine, set each named credential again, or run `weave key migrate --to file` on the original Mac first and back up the key file instead.
 

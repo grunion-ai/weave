@@ -174,7 +174,6 @@ test('the self-hosting guides ship in the Handbook seed with their exact titles,
     const doc = g.doc.replace(/## Door B was removed[\s\S]*?(?=\n## |$)/, '');
     assert.doesNotMatch(doc, /weave account invite|remove-credential|Door B: passkeys|passkey/i, `${g.name} still points at the passkey door`);
   }
-  assert.match(guide('Backup and restore').doc, /phase 3/i);
   assert.match(guide('Backup and restore').doc, /weave(\.js)? backup --data/, 'phase 3 landed: the guide documents the verb, not a promise');
 });
 

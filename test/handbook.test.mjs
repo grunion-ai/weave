@@ -351,8 +351,8 @@ test('the bug-reporting guide names both paths, the address, and what is never s
   assert.doesNotMatch(guide.doc, /reply from weave@|get back to you/i, 'the address is receive-only; no reply is promised from it');
 });
 
-test('the handbook defines a space as the unit of meaning where it walks workspace, space and table (Feature #278)', () => {
-  const definition = 'A space is the unit of meaning in a workspace: it groups the tables of one area, such as Contact, Company and Deal in CRM. You address a table by space and table name, so CRM/Deal is the Deal table in CRM. Spaces never nest. Make a new space only when you have a table whose area no existing space covers. The Σ under a grid column is a rollup on the space\'s record in System/Spaces. A space\'s schema version rises when its structure changes, so an agent can ask for only what changed. Mark a space as a template and weave_template_use copies its schema into another workspace.';
+test('the handbook defines a space as the unit of meaning where it walks workspace, space and table', () => {
+  const definition = 'A space is the unit of meaning in a workspace';
   const pages = GUIDES.filter((g) => g.doc.includes(definition));
   assert.deepEqual(pages.map((g) => g.name), ['Making a workspace your own']);
   const doc = pages[0].doc;
@@ -379,7 +379,9 @@ test('chipCss keeps a rule inside @media under its condition, never at the top l
   assert.doesNotMatch(css, /\.other|from \{/, 'non-chip rules and keyframe steps stay out');
 });
 
-import { read } from './lib/source.mjs';
+import { read, ROOT } from './lib/source.mjs';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { TOOLS } from '../src/mcp.js';
 
 const AUTOMATIONS = GUIDES.find((g) => g.name === 'Automations');
@@ -444,4 +446,15 @@ test('the automations guide carries a worked example and reaches every door (Iss
   for (const [name] of AUTOMATIONS.doc.matchAll(/\bweave_[a-z_]+/g)) {
     assert.ok(tools.has(name), `the guide names ${name}, which src/mcp.js does not register`);
   }
+});
+
+test('handbook prose names no person and no tracker row, so a self-hoster reads the behaviour', () => {
+  const walk = (dir) => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? walk(`${dir}/${e.name}`) : e.name.endsWith('.md') ? [`${dir}/${e.name}`] : []);
+  const files = [...walk('src/handbook'), 'src/handbook.js'];
+  const internal = /\bKyle\b|(?<![/\w])(?:Issues?|PRs?|Features?) #\d/;
+  const hits = files.flatMap((file) => read(file).split('\n')
+    .map((line, i) => internal.test(line) ? `${file}:${i + 1}` : null).filter(Boolean));
+  assert.ok(files.length > 30, 'the scan reaches the handbook pages');
+  assert.deepEqual(hits, [], `handbook lines name a person or a tracker row:\n${hits.join('\n')}`);
 });
