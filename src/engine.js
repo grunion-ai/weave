@@ -1250,6 +1250,28 @@ const FIELD_TYPE_CONFIG = {
   },
 };
 
+const DESCRIPTOR_KEYS = ['options', 'states', 'expression', 'via', 'viaTable', 'where', 'targetField', 'aggregate',
+  'default', 'width', 'format', 'unit', 'currency', 'decimals', 'separator', 'accounting', 'display', 'scale', 'style', 'time', 'kind', 'multiple', 'types', 'depth',
+  'grain', 'clock', 'zone', 'zoneName', 'pad', 'elapsed', 'term', 'link', 'state', 'description', 'fields', 'max', 'icon', 'preview', 'size', 'fit',
+  'literal', 'on', 'off', 'keystore', 'parts', 'shape', 'color', 'subtable', 'fill'];
+const FIELD_ENVELOPE_KEYS = ['id', 'name', 'type', 'role', 'optionsFull', 'targetDb', 'targetDbId', 'targetDbs', 'targetDbIds', 'many',
+  'inverseField', 'inverseFieldId', 'locked', 'viaTableId', 'rating'];
+const SCHEMA_FIELD_KEYS = new Set([...FIELD_ENVELOPE_KEYS, ...DESCRIPTOR_KEYS, ...FORMULA_COSTUME_KEYS, ...DATE_COSTUME_KEYS,
+  ...ATTACHMENT_LOOK_KEYS, ...CREDENTIAL_CONFIG_KEYS]);
+
+function refuseUnknownFieldKeys(doc) {
+  for (const sp of doc) {
+    for (const t of sp?.tables ?? []) {
+      for (const f of t?.fields ?? []) {
+        const bad = Object.keys(f ?? {}).find((k) => !SCHEMA_FIELD_KEYS.has(k));
+        if (bad) {
+          throw new WeaveError(`Unknown key '${bad}' on field '${sp.space}/${t.name}.${f.name}': a field takes only the keys weave_schema emits; nearest: ${nearestNames(bad, [...SCHEMA_FIELD_KEYS], 3).join(', ')}`, 'invalid');
+        }
+      }
+    }
+  }
+}
+
 const numberEnums = () => ({ format: ['number', 'currency', 'percent', 'compact'], display: [...NUMBER_DISPLAYS, 'sparkline'], style: SPARKLINE_STYLES });
 const dateEnums = () => ({ clock: DG.CLOCKS, zone: DG.ZONES });
 const computedEnums = () => ({ display: numberEnums().display, style: SPARKLINE_STYLES, ...dateEnums() });
@@ -3453,6 +3475,7 @@ export class Weave {
 
   applySchema(doc, { dryRun = false, allowDestructive = false, partial = false } = {}) {
     if (!Array.isArray(doc)) throw new WeaveError('A schema document is the array describeSchema() returns', 'invalid');
+    refuseUnknownFieldKeys(doc);
     const plan = this.#buildCopy().#applySchemaPass(doc, { allowDestructive, partial });
     if (dryRun) return plan;
     return this.#atomically(() => this.#oneSave(() => this.#applySchemaPass(doc, { allowDestructive, partial })));
@@ -3489,10 +3512,6 @@ export class Weave {
       if (as === 'relation' && f.subtable !== undefined) config.subtable = f.subtable;
       return config;
     };
-    const DESCRIPTOR_KEYS = ['options', 'states', 'expression', 'via', 'viaTable', 'where', 'targetField', 'aggregate',
-      'default', 'width', 'format', 'unit', 'currency', 'decimals', 'separator', 'accounting', 'display', 'scale', 'style', 'time', 'kind', 'multiple', 'types', 'depth',
-      'grain', 'clock', 'zone', 'zoneName', 'pad', 'elapsed', 'term', 'link', 'state', 'description', 'fields', 'max', 'icon', 'preview', 'size', 'fit',
-      'literal', 'on', 'off', 'keystore', 'parts', 'shape', 'color', 'subtable', 'fill'];
     const colorsOf = (full) => JSON.stringify((full ?? []).map((o) => ({ name: o.name, color: o.color ?? '' })));
     const fieldChanged = (fDoc, have) => {
       if (!have) return true;

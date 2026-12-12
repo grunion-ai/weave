@@ -432,6 +432,14 @@ deletions, which is why they need `allowDestructive`. A field whose `type`
 the document changes plans a `migrate-field` step for any pair
 `weave_update_field` converts, and needs `allowDestructive` too because the
 conversion can lose values; a pair it cannot convert is refused.
+The envelope: the document is an array of spaces, each `{space, description,
+icon, tables}`; a table is `{name, description, icon, views, fields}`; a field
+is `{name, type}` plus the type's config keys (Handbook field pages) and, on a
+relation, `targetDb`, `many` and `inverseField`. The `workspace` system space
+carries the `System/Spaces` table, whose rollups name a whole table with
+`viaTable` and take `targetField`, `aggregate` and `where`. A field key the
+format does not know fails the apply, dry run included, naming the key and
+the field (Issue #1634).
 
 ### Views over a table
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fresh } from './lib/fixtures.mjs';
-import { Weave } from '../src/engine.js';
+import { Weave, FIELD_TYPES } from '../src/engine.js';
 
 test('a round-trip is a no-op', () => {
   const w = fresh();
@@ -140,4 +140,54 @@ test('a hub member retires a space rollup through applySchema (Issue #1630)', ()
   assert.ok(rollups().includes('Cost sum'), 'the rollup landed');
   member.applySchema(docWith((fields) => fields.filter((f) => f.name !== 'Cost sum')), { allowDestructive: true });
   assert.ok(!rollups().includes('Cost sum'), 'the rollup is gone');
+});
+
+function everyType() {
+  const w = new Weave();
+  w.createSpace({ name: 'Ops' });
+  const company = w.createTable({ space: 'Ops', name: 'Company' });
+  w.addField(company.id, { name: 'Size', type: 'number' });
+  const task = w.createTable({ space: 'Ops', name: 'Task' });
+  const rel = w.addRelation(task.id, { name: 'Company', targetDb: company.id, cardinality: 'many-to-one', inverseName: 'Tasks' });
+  w.updateField(task.id, rel.field.id, { config: { subtable: { fields: ['Size'] } } });
+  w.updateField(task.id, w.viewField(task, 'chip').id, { config: { fields: ['Company'], description: 'small' } });
+  const rich = {
+    text: { literal: true }, number: { format: 'currency', currency: 'EUR', display: 'bar', scale: 10 }, rating: { max: 7 },
+    date: { time: true, clock: '24h', zone: 'fixed', zoneName: 'Europe/Berlin', pad: true }, daterange: { time: true, elapsed: true },
+    toggle: { on: 'Yes', off: 'No' }, select: { options: [{ name: 'A', hue: 'green', icon: 'lucide:star' }] }, multiselect: { options: ['A'] },
+    workflow: { states: ['Open', { name: 'Done', category: 'done', default: true }] }, field: { depth: 2 },
+    key: { kind: 'pair', parts: ['client', { name: 'secret', secret: true }] }, attachments: { multiple: false, preview: 'cover', displayInline: true },
+    avatar: { shape: 'square' }, lookup: { relationField: 'Company', targetField: 'Size' },
+    rollup: { relationField: 'Company', targetField: 'Size', aggregate: 'avg', display: 'ring' },
+    formula: { expression: '1 + 1', display: 'sparkline', style: 'column' }, document: { kind: 'code', displayInline: true },
+  };
+  for (const type of FIELD_TYPES) {
+    if (type === 'relation' || type === 'view') continue;
+    w.addField(task.id, { name: `F ${type}`, type, config: rich[type] ?? {} });
+  }
+  const spacesT = Object.values(w.state.tables).find((x) => x.system === 'spaces');
+  w.addField(spacesT.id, { name: 'Tasks · count', type: 'rollup', config: { via: 'Ops/Task', aggregate: 'count', where: [['F checkbox', '=', true]] } });
+  return w;
+}
+
+test('every describeSchema output dry-runs with no error, for a workspace holding every field type and a Spaces rollup (Issue #1634)', () => {
+  const w = everyType();
+  const doc = w.describeSchema();
+  const types = new Set(doc.flatMap((sp) => sp.tables.flatMap((t) => t.fields.map((f) => f.type))));
+  assert.deepEqual(FIELD_TYPES.filter((t) => !types.has(t)), [], 'the fixture holds every field type');
+  assert.deepEqual(w.applySchema(doc, { dryRun: true }), []);
+  const blank = new Weave();
+  blank.applySchema(doc.filter((s) => !s.system), { dryRun: true });
+});
+
+test('a field key the document format does not know fails the dry run and the real run, naming the key and the field (Issue #1634)', () => {
+  const w = everyType();
+  const doc = w.describeSchema();
+  doc.find((s) => s.space === 'Ops').tables.find((t) => t.name === 'Task').fields.find((f) => f.name === 'F text').bogusKey = 1;
+  assert.throws(() => w.applySchema(doc, { dryRun: true }), (err) => err.code === 'invalid' && /bogusKey/.test(err.message) && /Ops\/Task\.F text/.test(err.message));
+  assert.throws(() => w.applySchema(doc), /bogusKey/);
+  const spaces = doc.find((s) => s.system === 'workspace').tables.find((t) => t.system === 'spaces');
+  delete doc.find((s) => s.space === 'Ops').tables.find((t) => t.name === 'Task').fields.find((f) => f.name === 'F text').bogusKey;
+  spaces.fields.find((f) => f.name === 'Tasks · count').viaTabel = 'Ops/Task';
+  assert.throws(() => w.applySchema(doc, { dryRun: true }), /viaTabel.*System\/Spaces\.Tasks · count/);
 });
