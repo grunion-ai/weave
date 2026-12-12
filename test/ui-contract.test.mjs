@@ -1255,8 +1255,8 @@ test('the eyeball: hidden fields, system columns and deleted rows from one popov
   assert.match(eye, /turn\.then\(async \(\) => \{\s*try \{\s*if \(eyeTails\.get\(db\.id\) !== turn\) return;\s*eyeTails\.delete\(db\.id\);\s*await paint\(painted\);/,
     "the paint runs off the queue, once, after the last write of a burst on this table");
   assert.match(eye, /\} finally \{ release\(\); \}/, 'and the hold it took is always let go');
-  assert.match(eye, /const grid = home\?\.id === 'main' && !redraw;\s*const painted = hides && grid && stillShown\(\) && dropDrawnColumn\(db\.id, hides\);/,
-    'a hide leaves the drawn grid before its write goes out (Issue #328)');
+  assert.match(eye, /const turn = eyeWrites\.then\(async \(\) => \{[\s\S]*?eyeTails\.set\(db\.id, turn\);\s*const painted = hides && grid && stillShown\(\) && dropDrawnColumn\(db\.id, hides\);/,
+    'a hide leaves the drawn grid in the same task, before its queued write goes out (Issue #328), and after the write is registered so the pane keeps the clicked box (Issue #1962)');
   assert.match(eye, /else if \(!painted \|\| !drawnMatches\(liveTable\(\)\)\) await keepScroll/,
     'a hide reads the rows back only when the table disagrees with what was painted (Issue #328)');
   assert.match(fnBody('dropDrawnColumn'), /drawDatabase\(db, drawn\.items, drawn\.trashCount, drawn\.pager, drawn\.list\)/,
