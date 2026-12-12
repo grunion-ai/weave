@@ -1,0 +1,1 @@
+- The a11y gate's command palette state waits for the palette's rows before axe runs, so a slow load of the palette script no longer reads the baselined Recent row as fixed (Issue #1968).

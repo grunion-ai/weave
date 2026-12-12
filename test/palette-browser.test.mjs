@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Weave } from '../src/engine.js';
 import { seed } from '../scripts/seed.mjs';
 import { launch } from './lib/browser.mjs';
+import { STATES } from './lib/states.mjs';
 
 let crm;
 const s = await launch('⌘K grouped results', (weave) => {
@@ -200,5 +201,17 @@ if (s) {
     assert.ok(lum(d.bg) < 80, `dark surface is dark: ${d.bg}`);
     assert.ok(lum(d.where) > lum(d.bg) + 60, `muted text stays legible on it: ${d.where} on ${d.bg}`);
     await dark.ctx.close();
+  });
+
+  test('the a11y command palette state returns only once the lazy palette script has drawn its rows, so axe never judges the bare shell (Issue #1968)', async () => {
+    const { ctx, page } = await open('dark');
+    await page.goto(`${base}/#/entity/${s.wizard.id}`);
+    await page.waitForFunction(() => /Design onboarding wizard/.test(document.querySelector('#main')?.textContent));
+    await page.reload({ waitUntil: 'networkidle' });
+    await ctx.route(/\/command-palette\.js/, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+    const state = STATES.find((st) => st.name === 'command palette');
+    await state.act(page);
+    assert.equal(await page.locator('#cmdk-opt-0').count(), 1, 'the Recent row the a11y baseline names is drawn when the state hands over to axe');
+    await ctx.close();
   });
 }

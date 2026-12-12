@@ -707,7 +707,7 @@ const A11Y_STATES = [
   } },
   { name: 'command palette', route: 'table', open: 'overlay', layout: 'table', root: '#cmdk-back', async act(page) {
     await tap(page, '.search-like');
-    await page.waitForSelector('#cmdk-input');
+    await page.waitForSelector('#cmdk-results[data-query=""] #cmdk-opt-0');
   } },
   { name: 'share pane', route: 'table', open: 'overlay', layout: 'table', root: '#share-pane', async act(page) {
     await tap(page, '#main .table-share-btn');
