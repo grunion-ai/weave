@@ -1,0 +1,1 @@
+- In the View pane's Fields list, the checkbox you click now clears at once and stays cleared while the change saves, matching the grid, which already hid the column. The pane was redrawn from the saved view before the write registered, so the box read checked again for the whole round trip. A refused save still puts both the checkbox and the column back (Issue #1962).

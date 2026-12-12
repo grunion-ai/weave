@@ -6591,8 +6591,6 @@ function fieldVisibilityPopover(anchor, db, trashCount = 0, { redraw = null, row
   const write = (make, { hides = null } = {}) => {
     if (db.view?.blank) { toast(BLANK_READ_ONLY, true); return; }
     const grid = home?.id === 'main' && !redraw;
-    const painted = hides && grid && stillShown() && dropDrawnColumn(db.id, hides);
-    const release = eyeGesture(grid && !painted ? gridHold() : () => {});
     const turn = eyeWrites.then(async () => {
       const patch = make(liveTable());
       if (patch.table) { await api('PATCH', `/tables/${db.id}`, patch.table); await loadSchema(); }
@@ -6600,6 +6598,8 @@ function fieldVisibilityPopover(anchor, db, trashCount = 0, { redraw = null, row
     }).catch((err) => toast(err.message, true));
     eyeWrites = turn;
     eyeTails.set(db.id, turn);
+    const painted = hides && grid && stillShown() && dropDrawnColumn(db.id, hides);
+    const release = eyeGesture(grid && !painted ? gridHold() : () => {});
     turn.then(async () => {
       try {
         if (eyeTails.get(db.id) !== turn) return;
