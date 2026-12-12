@@ -2,6 +2,12 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.218 (2026-12-12)
+
+- The a11y gate's command palette state waits for the palette's rows before axe runs, so a slow load of the palette script no longer reads the baselined Recent row as fixed (Issue #1968).
+- In the View pane's Fields list, the checkbox you click now clears at once and stays cleared while the change saves, matching the grid, which already hid the column. The pane was redrawn from the saved view before the write registered, so the box read checked again for the whole round trip. A refused save still puts both the checkbox and the column back (Issue #1962).
+- With rows selected in a long table that fits its pane, the + New row now rests above the selection bar instead of under it. The bar covered the middle of the + New button, so a click there hit the bar and made no record, and the sticky add-row case in `test/sticky-add-row-browser.test.mjs` failed whenever its click landed after the bar finished rising (Issue #1969).
+
 ## v0.4.217 (2026-12-12)
 
 - The document outline rail leaves out a first heading that repeats the record name from its first paint. The rail refreshed before the heading folds marked that heading as a title echo, so for a quarter second after every open it listed the record name as its first entry, and a document with the echo plus two headings showed a rail that then vanished. The rail and the folds now share one title-echo check, and `test/tiptap-editor-browser.test.mjs` records every rail the page paints, in Chromium and WebKit (Issue #1904).
