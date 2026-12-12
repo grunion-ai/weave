@@ -6291,9 +6291,8 @@ function drawDatabase(db, items, trashCount = 0, pager = null, list = null) {
     if (db.system) await loadSchema();
     if (pager) {
       await pager.refresh();
-      await keepScroll(() => drawDatabase(db, items, trashCount, pager));
-    } else await keepScroll(() => showDatabase(db.id, db.view?.id));
-    restoreGridFocus({ now: true });
+      await keepScroll(() => { drawDatabase(db, items, trashCount, pager); restoreGridFocus({ now: true }); });
+    } else await keepScroll(async () => { await showDatabase(db.id, db.view?.id); restoreGridFocus({ now: true }); });
   };
 
   const redraw = async () => {
