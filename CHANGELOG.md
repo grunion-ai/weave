@@ -2,6 +2,13 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.217 (2026-12-12)
+
+- The document outline rail leaves out a first heading that repeats the record name from its first paint. The rail refreshed before the heading folds marked that heading as a title echo, so for a quarter second after every open it listed the record name as its first entry, and a document with the echo plus two headings showed a rail that then vanished. The rail and the folds now share one title-echo check, and `test/tiptap-editor-browser.test.mjs` records every rail the page paints, in Chromium and WebKit (Issue #1904).
+- A grid redraw after a save hands keyboard focus straight back to the cell it was on. The redraw used to restore focus only after its scroll-keeping frame, so for one frame after every trash, bulk edit or other full redraw focus sat on the page body, and a key pressed in that frame went nowhere. `test/trash-undo-browser.test.mjs` counts any fall to the body after a trash, and its cases now put trashed rows back after each case so one red case no longer turns the next ones red (Issue #1483).
+- The modifier-click browser suite waits for each new tab to reach its address before it reads it: the helper drops its 3 s cap on the tab appearing and the fixed sleeps around the click, waits for the clicked element to be at rest, and reads the tab's URL only after it commits. Two cases force the two sightings on the row, a tab whose navigation is held at about:blank and a tab that opens after 3.5 s (Issue #1788).
+- The cold table open suite starts each cold open from a drawn home page: `openCold` waits for the table to leave `#main` before it watches for draws, where it used to wait for `#main`, which the table already filled. On a slow shard the table route could start while the home page was still reading, so the app still held the table's chrome, read the table warm with no cached paint, and the case counted one draw where it wanted two. A new case holds the home reads to force that order (Issue #1810).
+
 ## v0.4.216 (2026-12-11)
 
 - The flicker sweep and the click, render and feedback budgets walk a new `switch-workspace` journey: the grid seed mounts a second workspace, the journey loads the first so the rail cache is warm, then opens the second and fails by name when the first paint draws no rail from that cache, so the blank rail of Issue #1283 cannot come back unseen (Issue #1849).
