@@ -244,7 +244,6 @@ test('popover options are keyboard navigable', () => {
 test('focus survives the redraw a pick causes', () => {
   assert.match(APP, /state\.refocus/);
   assert.match(APP, /function restoreGridFocus/);
-  assert.match(APP, /else await keepScroll\(\(\) => showDatabase\(db\.id, db\.view\?\.id\)\);\s*\n\s*restoreGridFocus\(\{ now: true \}\);/);
   assert.match(APP, /refocus: null/, 'state must declare the slot');
 });
 
@@ -956,7 +955,7 @@ test('the filter strip drives the engine where-language, not a client sort (Feat
   assert.ok(app.includes("['in', states]") || app.includes("'in', states]"), 'workflow states use the in operator');
   const loads = app.match(/query`, w(here)?2? \? \{ where/g) ?? app.match(/\{ where \}/g) ?? [];
   assert.ok(app.includes('where ? { where } : {}'), 'showDatabase queries through the filters');
-  assert.ok(app.includes('else await keepScroll(() => showDatabase(db.id, db.view?.id));'), 'onSaved refreshes through the view and its filters');
+  assert.ok(app.includes('else await keepScroll(async () => { await showDatabase(db.id, db.view?.id);'), 'onSaved refreshes through the view and its filters');
   const chips = rulesFor('.filter-chip');
   assert.ok(chips['cursor'] === 'pointer');
 });
@@ -1829,7 +1828,7 @@ test('a record page save applies the entity it returned, and the grid repaints f
   assert.match(fnBody('renderEntityView'), /frame\(fresh\) !== frame\(entity\)\) return refresh\(\);/, 'a save that changes the name, face, cover or files still redraws the page');
 });
 
-const SOURCE_GREP_CEILING = { greps: 547, bodies: 171, renderTable: 8 };
+const SOURCE_GREP_CEILING = { greps: 546, bodies: 171, renderTable: 8 };
 
 test('the source greps only come down: a behaviour a browser suite proves loses its regex here', () => {
   const self = read('test/ui-contract.test.mjs');

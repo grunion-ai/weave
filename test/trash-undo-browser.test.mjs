@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { launch } from './lib/browser.mjs';
 import { hold } from './lib/hold.mjs';
@@ -21,6 +21,9 @@ if (s) {
   }
   const rowIds = (page) => page.locator('.wv-grid tbody tr.entity-row').evaluateAll((rs) => rs.map((r) => r.dataset.eid));
   const live = (id) => !weave.state.entities[id].deletedAt;
+  afterEach(() => {
+    for (const e of Object.values(weave.state.entities)) if (e.dbId === bugs.id && e.deletedAt) weave.restoreEntity(e.id);
+  });
   const waitRows = (page, n) => page.waitForFunction(
     (k) => document.querySelectorAll('.wv-grid tbody tr.entity-row').length === k, n, { timeout: 5000 });
 
@@ -63,6 +66,26 @@ if (s) {
       } finally { await page.close(); }
     });
   }
+
+  test('the redraw after a trash hands focus straight back to the row, never leaving it on <body> for a frame', async () => {
+    const page = await grid('light');
+    try {
+      await page.evaluate(() => {
+        window.__bodyDrops = 0;
+        document.addEventListener('focusout', (e) => {
+          if (!e.target.closest?.('tr.entity-row')) return;
+          setTimeout(() => { if (document.activeElement === document.body) window.__bodyDrops += 1; }, 0);
+        }, true);
+      });
+      const redrawn = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(`/tables/${bugs.id}/query`));
+      const { before } = await trashTwo(page);
+      await redrawn;
+      await page.waitForFunction((eid) => document.activeElement?.closest?.('tr.entity-row')?.dataset.eid === eid, before[3]);
+      assert.equal(await page.evaluate(() => window.__bodyDrops), 0, 'focus did not fall to <body>');
+      await page.locator('.wv-toast', { hasText: 'Moved to trash' }).last().locator('.wv-toast-action').click();
+      await waitRows(page, before.length);
+    } finally { await page.close(); }
+  });
 
   test('Undo after somebody else\'s write brings the rows back and leaves that write alone', async () => {
     const page = await grid('light');
