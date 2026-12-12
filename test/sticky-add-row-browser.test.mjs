@@ -186,6 +186,31 @@ if (s) {
     });
   }
 
+  for (const [label, url, row] of [
+    ['a grid that fits its pane', () => `${base}/#/table/${ranked.id}`, '.wv-grid tbody tr.entity-row'],
+    ['a grid wider than its card', () => `${base}/#/table/${broad.id}`, () => `tr[data-eid="${broadRows[0]}"]`],
+  ]) {
+    test(`with a selection open in ${label}, the selection puck at rest leaves the + New button clear (Issue #1969)`, async () => {
+      const page = await browser.newPage({ viewport: FIT });
+      await page.goto(url(), { waitUntil: 'networkidle' });
+      await page.waitForSelector(typeof row === 'function' ? row() : row);
+      await select(page, 6);
+      await page.waitForFunction(() => {
+        const p = document.querySelector('.sel-puck');
+        return p && !p.getAnimations({ subtree: true }).some((a) => a.playState === 'running');
+      });
+      const at = await page.evaluate(() => {
+        const b = document.querySelector('.wv-grid .add-entity-btn').getBoundingClientRect();
+        const p = document.querySelector('.sel-puck').getBoundingClientRect();
+        const hit = document.elementFromPoint((Math.max(b.left, 0) + Math.min(b.right, innerWidth)) / 2, b.top + b.height / 2);
+        return { btn: [b.top, b.bottom], puck: [p.top, p.bottom], hit: hit?.closest('.add-entity-btn') ? 'button' : hit?.className };
+      });
+      assert.equal(at.hit, 'button', `the middle of + New answers a click: ${JSON.stringify(at)}`);
+      assert.ok(at.btn[1] <= at.puck[0], `the + New row ends above the puck: ${JSON.stringify(at)}`);
+      await page.close();
+    });
+  }
+
   test('the + New row stays the last row of the grid through scrolling, paging, sorting, creating and selecting (Issue #986)', async () => {
     const page = await browser.newPage({ viewport: FIT });
     await page.goto(`${base}/#/table/${broad.id}`, { waitUntil: 'networkidle' });

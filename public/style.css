@@ -576,6 +576,8 @@ body.wv-col-resizing, body.wv-col-resizing * { cursor: col-resize !important; -w
 .wv-grid tr.add-entity-row:hover td { background: var(--tblr-bg-surface); }
 #main > .table-wrap.wv-fit .wv-grid tr.add-entity-row td { overflow: visible; }
 #main > .table-wrap.wv-fit .wv-grid tr.add-entity-row td::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--wv-pane-pad, 24px); background: var(--tblr-bg-surface); pointer-events: none; }
+#main > .table-wrap.wv-fit.has-selection .wv-grid tr.add-entity-row td { bottom: var(--wv-sel-room); }
+#main > .table-wrap.wv-fit.has-selection .wv-grid tr.add-entity-row td::after { height: calc(var(--wv-pane-pad, 24px) + var(--wv-sel-room)); }
 .table-wrap.wv-grid-scroll.has-selection .wv-grid tr.add-entity-row td { overflow: visible; }
 .table-wrap.wv-grid-scroll.has-selection .wv-grid tr.add-entity-row td::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--wv-sel-room); background: var(--tblr-bg-surface); pointer-events: none; }
 .add-entity-btn { width: 100%; display: block; padding: 8px 12px; background: none; border: 0; color: var(--tblr-secondary); font: inherit; text-align: left; cursor: pointer; }
