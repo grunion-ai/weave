@@ -2,6 +2,10 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.220 (2026-12-12)
+
+- The Files card on a record no longer carries a **Make a field** button. One click on it added an attachments field to every row of the table from the record page. The card keeps its grip, caret, count and file chips; to give loose files a field, add an attachments field from the field dialog and attach them there (Issue #1963).
+
 ## v0.4.219 (2026-12-12)
 
 - Handbook pages read as product documentation again: about fifty lines under `src/handbook/` and the icon library page stopped naming a person or tracker rows, `weave backup` and `weave restore` print `orphaned references` without a tracker number, and a new case in `test/handbook.test.mjs` refuses any Handbook line that names a person or an Issue, PR or Feature row. The space definition test now checks for one short clause plus its place under the heading, so a copy edit that keeps the meaning stays green (Issue #1601).
