@@ -94,6 +94,12 @@ if (openHub) {
     const res = await r.fetch();
     await r.fulfill({ response: res, body: `${await res.text()}\n(${edit})(globalThis.WeaveStarters);` });
   });
+  const built = (p) => p.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/start/workspaces', { timeout: 30000 });
+  const builds = async (p, act) => {
+    const answer = built(p);
+    await act();
+    assert.equal((await answer).status(), 201, 'the build answers before the landing is judged (Issue #1323)');
+  };
 
   test('guided, desktop: sign up, name, pick sales, watch the build, connect Claude like claude.ai does, land on the first table', async () => {
     const p = await page({ motion: 'no-preference' });
@@ -225,7 +231,7 @@ if (openHub) {
     assert.equal(await p.locator('main [data-go="bypass"], main [data-go="skip"]').count(), 0, 'nothing on the sign-in step skips it');
     await p.goto(`${openHub.base}/start?setup=skip`);
     await step(p, 'account');
-    await go(p, 'signin');
+    await builds(p, () => go(p, 'signin'));
     await p.waitForURL(/\/w\/bypass\/$/, { timeout: 15000 });
     const w = openHub.opened('bypass');
     assert.equal(w.listTables().filter((t) => !t.system).length, 0);
@@ -242,7 +248,7 @@ if (openHub) {
       if (at === 'work') await nameIt(p, `Skip ${at}`, `skip-${at}-chosen`);
       await step(p, at);
       if (at === 'workspace') await p.waitForSelector('.ws-slug-status[data-state="available"]');
-      await go(p, 'skip');
+      await builds(p, () => go(p, 'skip'));
       await p.waitForURL(at === 'work' ? /\/w\/skip-work-chosen\/$/ : /\/w\/skip-workspace\/$/, { timeout: 15000 });
       await p.context().close();
     });
@@ -410,8 +416,6 @@ if (openHub) {
     await p.context().close();
   });
 
-  const built = (p) => p.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/start/workspaces', { timeout: 30000 });
-
   test('a bypass sign-in whose build answers slowly still lands on the workspace, passing the draft mark on the way (Issue #1323)', async () => {
     const p = await page();
     person(openHub, { email: 'slowbuild@example.com' });
@@ -421,9 +425,7 @@ if (openHub) {
     });
     const marks = [];
     p.on('framenavigated', (f) => { if (f === p.mainFrame()) marks.push(new URL(f.url()).search); });
-    const answer = built(p);
-    await signIn(p, openHub, 'bypass');
-    assert.equal((await answer).status(), 201, 'the bypass build succeeds');
+    await builds(p, () => signIn(p, openHub, 'bypass'));
     await p.waitForURL(/\/w\/slowbuild\/$/, { timeout: 15000 });
     assert.ok(marks.includes('?setup=resume'), 'the build step marks its draft while it waits, and that mark does not stop the landing');
     await p.context().close();
@@ -432,9 +434,7 @@ if (openHub) {
   test('returning: someone with a workspace sees it listed, can start another, and Back returns to the list', async () => {
     const p = await page();
     const who = person(openHub, { email: 'twice@example.com' });
-    const answer = built(p);
-    await signIn(p, openHub, 'bypass');
-    assert.equal((await answer).status(), 201, 'the bypass build answers before the landing is judged (Issue #1323)');
+    await builds(p, () => signIn(p, openHub, 'bypass'));
     await p.waitForURL(/\/w\/twice\/$/, { timeout: 15000 });
     openHub.idp.signInBrowserAs(who);
     await p.goto(`${openHub.base}/start?pick=1`);
@@ -505,7 +505,7 @@ if (openHub) {
     await p.getByRole('link', { name: 'Start your own workspace' }).click();
     await nameIt(p, 'Stranger Place', 'stranger-place');
     await step(p, 'work');
-    await go(p, 'skip');
+    await builds(p, () => go(p, 'skip'));
     await landed(p, 'stranger-place');
     await p.context().close();
   });
@@ -521,7 +521,7 @@ if (openHub) {
     await go(p, 'signin');
     await nameIt(p, 'Newcomer Co', 'newcomer-co');
     await step(p, 'work');
-    await go(p, 'skip');
+    await builds(p, () => go(p, 'skip'));
     await landed(p, 'newcomer-co');
     await p.context().close();
   });
@@ -542,13 +542,13 @@ if (openHub) {
   test('access removed: the page offers Find your workspaces, which opens the person\'s other workspace (Issue #1336)', async () => {
     const p = await page();
     const who = person(openHub, { email: 'removed1336@example.com' });
-    await signIn(p, openHub, 'bypass');
+    await builds(p, () => signIn(p, openHub, 'bypass'));
     await landed(p, 'removed1336');
     openHub.idp.signInBrowserAs(who);
     await p.goto(`${openHub.base}/start?setup=new`);
     await nameIt(p, 'Kept Place', 'kept-place');
     await step(p, 'work');
-    await go(p, 'skip');
+    await builds(p, () => go(p, 'skip'));
     await landed(p, 'kept-place');
     const w = openHub.opened('removed1336');
     w.setRequireAuth(true);
@@ -571,7 +571,7 @@ if (openHub) {
       const email = `member1337${held ? 'h' : 'f'}@example.com`;
       const slug = email.split('@')[0];
       const who = person(openHub, { email });
-      await signIn(p, openHub, 'bypass');
+      await builds(p, () => signIn(p, openHub, 'bypass'));
       await landed(p, slug);
       const w = openHub.opened(slug);
       const invite = w.inviteMember({ email: `other-${email}`, role: 'editor', issuer: openHub.idp.issuer });
@@ -603,7 +603,7 @@ if (openHub) {
     failing = false;
     await p.click('main [data-go="retry"]');
     await step(p, 'account');
-    await go(p, 'signin');
+    await builds(p, () => go(p, 'signin'));
     await p.waitForURL(/\/w\/retry1334\/$/, { timeout: 15000 });
     await p.context().close();
   });
@@ -623,7 +623,7 @@ if (openHub) {
     assert.equal(await p.inputValue('input[name="slug"]'), 'pia-studio');
     await go(p, 'next');
     await step(p, 'work');
-    await go(p, 'skip');
+    await builds(p, () => go(p, 'skip'));
     await p.waitForURL(/\/w\/pia-studio\/$/, { timeout: 15000 });
     await p.context().close();
   });
@@ -643,7 +643,7 @@ if (openHub) {
       await go(p, 'signin');
       await nameIt(p, `Door ${door}`, slug);
       await step(p, 'work');
-      await go(p, 'skip');
+      await builds(p, () => go(p, 'skip'));
       await p.waitForURL(new RegExp(`/w/${slug}/$`), { timeout: 15000 });
       await p.context().close();
     });
@@ -845,7 +845,7 @@ if (openHub) {
   test('billing: a workspace waiting on a plan shows before the next one is named, and the trial shows on the last step', async () => {
     const p = await page();
     const who = person(openHub, { email: 'waits@example.com' });
-    await signIn(p, openHub, 'bypass');
+    await builds(p, () => signIn(p, openHub, 'bypass'));
     await p.waitForURL(/\/w\/waits\/$/, { timeout: 15000 });
     openHub.idp.signInBrowserAs(who);
     await p.route('**/api/start', async (r) => {
@@ -1030,7 +1030,7 @@ if (openHub) {
       await p.waitForSelector('#clerk-pane[data-mode="signup"]');
       await p.click('#clerk-pane [data-fake-clerk="google"]');
       await nameIt(p, `Intent ${phone ? 'phone' : 'desktop'}`, `intent-${phone ? 'phone' : 'desktop'}`);
-      await go(p, 'skip');
+      await builds(p, () => go(p, 'skip'));
       await p.waitForURL(new RegExp(`/w/intent-${phone ? 'phone' : 'desktop'}/$`));
     } finally { await p.close(); }
   });
