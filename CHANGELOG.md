@@ -2,6 +2,11 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.219 (2026-12-12)
+
+- Handbook pages read as product documentation again: about fifty lines under `src/handbook/` and the icon library page stopped naming a person or tracker rows, `weave backup` and `weave restore` print `orphaned references` without a tracker number, and a new case in `test/handbook.test.mjs` refuses any Handbook line that names a person or an Issue, PR or Feature row. The space definition test now checks for one short clause plus its place under the heading, so a copy edit that keeps the meaning stays green (Issue #1601).
+- Two Handbook guides the build stopped generating no longer contradict the pages that replaced them. `Door B: passkeys` still taught the removed passkey door, and `Registry at the root` sat beside `Workspace registry`. `src/handbook.js` now lists retired guides with their replacements: a sync renames a retired row to its replacement when that row is absent, and otherwise replaces its text with one line naming the replacement, keeping the row and its id. `weave handbook check` reports a retired page not yet struck as stale and any Guide row nothing in `src/handbook.js` names as undeclared, and the five hand-written guides are listed as kept (Issue #1508).
+
 ## v0.4.218 (2026-12-12)
 
 - The a11y gate's command palette state waits for the palette's rows before axe runs, so a slow load of the palette script no longer reads the baselined Recent row as fixed (Issue #1968).
