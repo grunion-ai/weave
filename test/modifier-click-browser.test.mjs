@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch } from './lib/browser.mjs';
+import { launch, atRest } from './lib/browser.mjs';
 
 let deals, people, acme, bluefin, ada;
 
@@ -19,14 +19,16 @@ const s = await launch('modifier clicks', (weave) => {
 if (s) {
   const { base, browser } = s;
 
-  const modifierClick = async (ctx, page, selector, opts = {}) => {
+  const modifierClick = async (ctx, page, selector, want, opts = {}) => {
     const before = await page.evaluate(() => location.hash);
-    const opened = ctx.waitForEvent('page', { timeout: 3000 }).catch(() => null);
-    await page.click(selector, { modifiers: ['ControlOrMeta'], ...opts });
-    const tab = await opened;
-    const url = tab ? tab.url() : null;
-    if (tab) await tab.close();
-    await page.waitForTimeout(150);
+    await atRest(page.locator(selector).first());
+    const [tab] = await Promise.all([
+      ctx.waitForEvent('page'),
+      page.click(selector, { modifiers: ['ControlOrMeta'], ...opts }),
+    ]);
+    await tab.waitForURL((u) => u.href.includes(want), { waitUntil: 'commit' }).catch(() => {});
+    const url = tab.url();
+    await tab.close();
     return { tab: url, stayed: (await page.evaluate(() => location.hash)) === before };
   };
 
@@ -35,14 +37,13 @@ if (s) {
     await page.addInitScript(() => localStorage.setItem('weave-space-overview-open', '1'));
     await page.goto(`${base}/${hash}`, { waitUntil: 'networkidle' });
     if (wait) await page.waitForSelector(wait);
-    await page.waitForTimeout(250);
     return page;
   };
 
   const opensTab = ({ hash, wait, click, opts, want, opened, stayed }) => async () => {
     const ctx = await browser.newContext();
     const page = await open(ctx, hash, wait);
-    const r = await modifierClick(ctx, page, click, opts);
+    const r = await modifierClick(ctx, page, click, want, opts);
     assert.ok(r.tab?.includes(want), `${opened} (got ${r.tab})`);
     assert.ok(r.stayed, stayed);
     await ctx.close();
@@ -60,14 +61,47 @@ if (s) {
     want: `#/entity/${s.ada.id}`, opened: 'the chip\'s own target opened', stayed: 'the table stayed put',
   }));
 
+  const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+  test('the helper reads the tab only once it carries the address, not while it is still about:blank', async () => {
+    const ctx = await browser.newContext();
+    const page = await open(ctx, `#/table/${s.deals.id}`, '.wv-grid tbody tr.entity-row');
+    let free;
+    const held = new Promise((r) => { free = r; });
+    try {
+      await ctx.route('**/*', async (route) => {
+        const opener = (() => { try { return route.request().frame().page() === page; } catch { return false; } })();
+        if (route.request().isNavigationRequest() && !opener) await held;
+        await route.fallback();
+      });
+      ctx.once('page', () => { frames(page).then(() => frames(page)).then(free); });
+      const r = await modifierClick(ctx, page, `tr[data-eid="${s.acme.id}"] .k-rel a`, `#/entity/${s.ada.id}`);
+      assert.ok(r.tab?.includes(`#/entity/${s.ada.id}`), `the chip's own target opened (got ${r.tab})`);
+    } finally { free(); await ctx.close(); }
+  });
+
+  test('the helper waits for a tab that takes longer than three seconds to appear', async () => {
+    const ctx = await browser.newContext();
+    const page = await open(ctx, `#/table/${s.deals.id}`, '.wv-grid tbody tr.entity-row');
+    await page.evaluate((href) => {
+      const a = Object.assign(document.createElement('a'), { id: 'late-tab', href, textContent: 'late' });
+      a.addEventListener('click', (e) => { e.preventDefault(); setTimeout(() => window.open(href), 3500); });
+      document.body.prepend(a);
+    }, `#/entity/${s.ada.id}`);
+    const r = await modifierClick(ctx, page, '#late-tab', `#/entity/${s.ada.id}`);
+    assert.ok(r.tab?.includes(`#/entity/${s.ada.id}`), `the late tab was caught (got ${r.tab})`);
+    await ctx.close();
+  });
+
   test('a grid row: the middle button opens the record in a tab too', async () => {
     const ctx = await browser.newContext();
     const page = await open(ctx, `#/table/${s.deals.id}`, '.wv-grid tbody tr.entity-row');
     const before = await page.evaluate(() => location.hash);
-    const opened = ctx.waitForEvent('page', { timeout: 3000 }).catch(() => null);
-    await page.click(`tr[data-eid="${s.bluefin.id}"] td[data-ftype="document"]`, { button: 'middle' });
-    const tab = await opened;
-    assert.ok(tab?.url().includes(`#/entity/${s.bluefin.id}`), 'the middle button opened a tab');
+    const cell = `tr[data-eid="${s.bluefin.id}"] td[data-ftype="document"]`;
+    await atRest(page.locator(cell));
+    const [tab] = await Promise.all([ctx.waitForEvent('page'), page.click(cell, { button: 'middle' })]);
+    await tab.waitForURL((u) => u.hash.startsWith(`#/entity/${s.bluefin.id}`), { waitUntil: 'commit' }).catch(() => {});
+    assert.ok(tab.url().includes(`#/entity/${s.bluefin.id}`), `the middle button opened a tab (got ${tab.url()})`);
     await tab.close();
     assert.equal(await page.evaluate(() => location.hash), before, 'the table stayed put');
     await ctx.close();
@@ -117,7 +151,7 @@ if (s) {
     assert.match(await row.getAttribute('data-href'), /^#\/table\//, 'the row points at the table it stands for');
     const cell = row.locator('td[data-field="Workflows"]');
     const box = await cell.boundingBox();
-    const r = await modifierClick(ctx, page, 'tr.entity-row td[data-field="Workflows"]', { position: { x: box.width - 4, y: box.height - 4 } });
+    const r = await modifierClick(ctx, page, 'tr.entity-row td[data-field="Workflows"]', '#/table/', { position: { x: box.width - 4, y: box.height - 4 } });
     assert.ok(r.tab?.includes('#/table/'), `the tab opened on a table, not a record (got ${r.tab})`);
     assert.ok(r.stayed, 'the registry stayed put');
     await ctx.close();
@@ -129,7 +163,7 @@ if (s) {
     await page.click('#search-btn');
     await page.fill('#cmdk-input', 'Acme');
     await page.waitForSelector('#cmdk-results[data-query="Acme"] .result');
-    const r = await modifierClick(ctx, page, '#cmdk-results .result .cmdk-name');
+    const r = await modifierClick(ctx, page, '#cmdk-results .result .cmdk-name', s.acme.id);
     assert.ok(r.tab?.includes(s.acme.id), `a tab opened on the hit (got ${r.tab})`);
     assert.ok(await page.locator('#cmdk-back').count(), 'the palette is still open');
     await ctx.close();
