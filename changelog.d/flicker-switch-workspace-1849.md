@@ -1,1 +1,0 @@
-- The flicker sweep and the click, render and feedback budgets walk a new `switch-workspace` journey: the grid seed mounts a second workspace, the journey loads the first so the rail cache is warm, then opens the second and fails by name when the first paint draws no rail from that cache, so the blank rail of Issue #1283 cannot come back unseen (Issue #1849).

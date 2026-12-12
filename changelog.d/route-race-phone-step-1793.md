@@ -1,1 +1,0 @@
-- The phone dock step-back case in `test/route-race-browser.test.mjs` now waits for the step onto the related record to land before it presses Escape. It holds that record's read to force the window open on every run, where CI lost the race when Escape arrived while the read was still in flight and closed the dock instead of stepping back (Issue #1793).
