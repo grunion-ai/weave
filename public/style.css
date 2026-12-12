@@ -863,7 +863,6 @@ input.wv-empty-add::placeholder { color: var(--tblr-tertiary); opacity: 1; font-
 .entity-files-card { margin: 0 0 16px; }
 .entity-files-card > .attach-chips { display: flex; padding-left: 24px; }
 .entity-files-card > .entity-files-page { margin-top: 8px; }
-.entity-files-make { margin-left: auto; padding: 0 8px; }
 .entity-body > .attach-block { grid-template-columns: 16px 150px minmax(0, 1fr); gap: 0 8px; align-items: center;
   min-height: 32px; padding: 2px 8px 2px 0; margin: 4px 0 16px -8px; border-radius: var(--wv-radius-control); }
 .entity-body > .attach-block:hover { background: var(--wv-pill-hover); }
@@ -2836,7 +2835,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
     :is(.table-view-popover, #view-pane) :is(.view-grip, .view-name, .view-act, .view-layout .seg-opt, .board-preset),
     #sidebar :is(.search-like, .nav-db, .nav-space, .nav-caret, button.btn-icon, .nav-db-menu .dots-btn, .nav-space-menu .dots-btn, .nav-pinned .btn, .ws-wordmark),
     .tools-open > .crumb-actions > :is(.btn, .table-search), :is(.board-lane-head, .board-group-head) .list-fold, .board-picks .btn, .tile-title, .tile-field > :is(dt, dd),
-    .wv-schema > summary, .entity-body :is(.block-head, .doc-section-head), .entity-files-make, .entity-fields .fieldrow, .entity-fields .fieldrow > .text-dressed, .entity-fields .id-value > .text-dressed, .entity-fields .id-copy,
+    .wv-schema > summary, .entity-body :is(.block-head, .doc-section-head), .entity-fields .fieldrow, .entity-fields .fieldrow > .text-dressed, .entity-fields .id-value > .text-dressed, .entity-fields .id-copy,
     .entity-fields .fieldrow :is(.form-control, .form-select, .picker-face, input.inline-edit, select.inline-edit, .url-link, .url-edit),
     .wv-act-tray .btn, .crumb-pane .page-close, .doc-section-head > .doc-dl > .dots-btn,
     .bug-cat, .bug-mail, .bug-send, .av-pick:has(.head-av), #page-loader .loader-retry, .doc-editor .vditor-toolbar.wv-bar-dock button,

@@ -1,0 +1,1 @@
+- The Files card on a record no longer carries a **Make a field** button. One click on it added an attachments field to every row of the table from the record page. The card keeps its grip, caret, count and file chips; to give loose files a field, add an attachments field from the field dialog and attach them there (Issue #1963).

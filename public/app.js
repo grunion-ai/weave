@@ -10322,23 +10322,8 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     const introTable = db.fields.some((f) => f.type === 'attachments' && (f.displayInline || f.preview === 'intro'));
     const pages = (introTable ? [] : loose.filter((file) => !file.missing && fileKind(file) === 'html')).map((file) => el('div', { class: 'entity-files-page' }, fileViewerEl(file)));
     const filesCaret = foldCaret('Collapse files', id, FILES_BLOCK, [filesBody, ...pages], { stop: true });
-    const makeField = async () => {
-      try {
-        const name = boardCore.freeFieldName(db, 'Files');
-        await api('POST', `/tables/${db.id}/fields`, { name, type: 'attachments' });
-        const repaint = async () => { await loadSchema(); refresh(); };
-        if (!(await saveValues(id, { [name]: loose.map((f) => f.id) }, { paint: repaint }))) return;
-        await loadSchema();
-        toast(`${loose.length === 1 ? 'The file moved' : 'The files moved'} into a new ${name} field`);
-        refresh();
-      } catch (err) { toast(err.message, true); }
-    };
     const filesHead = el('div', { class: 'block-head' },
-      handle('the files'), filesCaret, el('span', { class: 'block-name' }, `Files · ${loose.length}`),
-      locked ? null : el('button', {
-        type: 'button', class: 'btn btn-sm btn-ghost-secondary entity-files-make',
-        title: `Make an attachments field on ${db.name} that holds these files`, onclick: makeField,
-      }, 'Make a field'));
+      handle('the files'), filesCaret, el('span', { class: 'block-name' }, `Files · ${loose.length}`));
     filesCard = wireBlock(FILES_BLOCK, el('div', { class: 'entity-files-card' }, filesHead, filesBody, ...pages), [filesHead.querySelector('.opt-grip'), filesHead]);
     if (!placed) return;
     const order = [...named, ...blocks.keys()];
