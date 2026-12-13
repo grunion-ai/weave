@@ -2,6 +2,12 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.224 (2026-12-13)
+
+- In an empty document the block bar now appears just under the first line, where it used to sit below the whole 160 px editor and often off screen (Issue #2020).
+- A list whose first item is indented now renders as one balanced list, where it used to close its own list early and leave stray `</undefined>` tags in the page and in HTML and PDF export (Issue #1986).
+- New field's Table picker now lists each table by name with its space beside it, and Move to table searches with the same 'Search table…' hint, so every table pick reads the same (Issue #1957).
+
 ## v0.4.223 (2026-12-13)
 
 - A relation chip on a board tile that carries a state segment now moves the state to its own line and keeps the related record name on whole words, instead of one letter per line (Issue #2018).
