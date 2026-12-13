@@ -1,0 +1,1 @@
+- In an empty document the block bar now appears just under the first line, where it used to sit below the whole 160 px editor and often off screen (Issue #2020).

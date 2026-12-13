@@ -160,4 +160,23 @@ if (s) {
       } finally { await page.close(); }
     });
   }
+
+  test('on a desktop an empty document shows the block bar beside its first line, not below the whole editor (Issue #2020)', async () => {
+    const id = weave.createEntity(notes, { name: 'Empty doc' }).id;
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
+    try {
+      await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+      await page.click('.doc-section-empty > .doc-add');
+      await page.waitForSelector('.vditor-ir .vditor-reset[contenteditable="true"]');
+      await page.click('.vditor-ir .vditor-reset', { position: { x: 40, y: 12 } });
+      await shown(page);
+      const m = await page.evaluate(() => {
+        const b = document.querySelector('.doc-editor .vditor-toolbar').getBoundingClientRect();
+        const root = document.querySelector('.vditor-ir .vditor-reset').getBoundingClientRect();
+        return { barTop: b.top, barBottom: b.bottom, rootTop: root.top, rootHeight: root.height };
+      });
+      assert.ok(m.rootHeight > 100, `the empty editor is taller than one line (${m.rootHeight})`);
+      assert.ok(m.barTop - m.rootTop <= 64 && m.barBottom >= m.rootTop - 64, `the bar sits by the first line: bar ${m.barTop}-${m.barBottom}, editor top ${m.rootTop}`);
+    } finally { await page.close(); }
+  });
 }

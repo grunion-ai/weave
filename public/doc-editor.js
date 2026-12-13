@@ -804,7 +804,8 @@ function placeToolbarBubble(st) {
   }
   bar.style.bottom = '';
   if (!on || inBar) return;
-  const r = block ? caretBlock(root, range.startContainer).getBoundingClientRect() : range.getBoundingClientRect();
+  const anchor = block ? caretBlock(root, range.startContainer) : null;
+  const r = !block ? range.getBoundingClientRect() : anchor === root ? firstLineRect(root) : anchor.getBoundingClientRect();
   const base = st.host.getBoundingClientRect();
   const barW = bar.offsetWidth, barH = bar.offsetHeight;
   const want = block ? r.left - base.left : r.left - base.left + r.width / 2 - barW / 2;
@@ -812,6 +813,14 @@ function placeToolbarBubble(st) {
   const above = r.top - base.top - barH - 8;
   bar.style.left = `${left}px`;
   bar.style.top = `${above >= 0 ? above : r.bottom - base.top + 8}px`;
+}
+
+function firstLineRect(root) {
+  const box = root.getBoundingClientRect();
+  const cs = getComputedStyle(root);
+  const top = box.top + (parseFloat(cs.paddingTop) || 0);
+  const line = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 16) * 1.5;
+  return { left: box.left + (parseFloat(cs.paddingLeft) || 0), top, bottom: top + line, width: box.width };
 }
 
 function caretBlock(root, node) {
