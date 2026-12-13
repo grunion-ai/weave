@@ -283,3 +283,49 @@ test('a pdf keeps the tex of a formula and the start of an ordered list (Issue #
   assert.ok(/\(3\./.test(text), 'the ordered list restarted at one');
   assert.ok(text.includes('a^2 + b^2'), 'the math block never reached the page');
 });
+
+const tjGlyphs = (pdf) => [...pdf.toString('latin1').matchAll(/\(((?:\\[0-7]{3}|\\.|[^\\)])*)\) Tj|<([0-9a-f]*)> Tj/g)]
+  .map((m) => (m[2] != null ? m[2].length / 4 : m[1].replace(/\\[0-7]{3}|\\./g, '.').length));
+
+function counting(target, key, run) {
+  const original = target[key];
+  let calls = 0;
+  target[key] = function (...args) { calls++; return original.apply(this, args); };
+  try { run(); } finally { target[key] = original; }
+  return calls;
+}
+
+const cjkRun = (n) => Array.from({ length: n }, (_, i) => String.fromCharCode(0x4e00 + (i % 500))).join('');
+const letterRun = (n) => 'abcdefghijklmnopqrstuvwxyz'.repeat(Math.ceil(n / 26)).slice(0, n);
+
+test('wrapping a long run of CJK text with no spaces measures each glyph a bounded number of times (Issue #1990)', () => {
+  const uni = unicodeFont();
+  const work = (n) => counting(uni, 'widthFor', () => markdownToPdf(`# H\n\n${cjkRun(n)}\n`, { title: 'T' }));
+  const small = work(500);
+  const large = work(2000);
+  assert.ok(large <= small * 6, `four times the text took ${(large / small).toFixed(1)} times the glyph measurements (${small} then ${large})`);
+});
+
+test('wrapping a long run of letters with no spaces reads each character a bounded number of times (Issue #1990)', () => {
+  const work = (n) => counting(String.prototype, 'charCodeAt', () => markdownToPdf(`# H\n\n${letterRun(n)}\n`, { title: 'T' }));
+  const small = work(1000);
+  const large = work(4000);
+  assert.ok(large <= small * 6, `four times the text took ${(large / small).toFixed(1)} times the character reads (${small} then ${large})`);
+});
+
+test('cutting a long table cell to its column measures each glyph a bounded number of times (Issue #1990)', () => {
+  const uni = unicodeFont();
+  const work = (n) => counting(uni, 'widthFor', () => markdownToPdf(`| Key | Value |\n|---|---|\n| a | ${cjkRun(n)} |\n`, { title: 'T' }));
+  const small = work(1000);
+  const large = work(4000);
+  assert.ok(large <= small * 6, `four times the cell took ${(large / small).toFixed(1)} times the glyph measurements (${small} then ${large})`);
+});
+
+test('mixed-script runs with no spaces break and cut at the same characters as before the linear wrap (Issue #1990)', () => {
+  const url = 'https://example.com/' + 'segment-'.repeat(30) + 'end';
+  const cjk = '漢字かなカナ'.repeat(40);
+  const emoji = '🙂🚀'.repeat(60);
+  const mixed = 'abc' + 'MW'.repeat(60) + '中' + 'il'.repeat(80) + '→' + 'x'.repeat(100);
+  const md = `# ${cjk.slice(0, 50)}\n\n${url} and more\n\n${cjk}\n\n${emoji} tail\n\n${mixed}\n\n\`\`\`\n${'0123456789'.repeat(30)}\n\`\`\`\n\n| Key | Value |\n|---|---|\n| a | ${'x'.repeat(300)} |\n| b | ${cjk} |\n| c | ${emoji} |\n`;
+  assert.equal(tjGlyphs(markdownToPdf(md, { title: 'T' })).join(','), '1,29,21,83,82,81,26,45,45,45,45,45,15,45,45,35,49,47,87,125,77,84,84,84,48,2,5,2,95,2,50,2,50');
+});
