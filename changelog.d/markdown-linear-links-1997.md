@@ -1,1 +1,0 @@
-- Rendering markdown full of unclosed image, link or double-bracket openers, or of links whose address never closes, takes time linear in the text, so one such document or request no longer stalls the server for seconds; every link, image and mention renders exactly as before (Issue #1997).
