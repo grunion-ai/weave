@@ -511,6 +511,54 @@ function attachInlineListPaste(host) {
   }, { capture: true });
 }
 
+const WEIGHT_WORDS = { normal: 400, bold: 700, bolder: 700, lighter: 300 };
+
+function weightOf(el) {
+  const w = el.style?.fontWeight;
+  if (!w) return null;
+  return WEIGHT_WORDS[w] ?? (Number(w) || null);
+}
+
+function cleanPastedHtml(html) {
+  if (!html || !/docs-internal-guid|font-weight/i.test(html)) return null;
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  let changed = false;
+  for (const b of [...doc.body.querySelectorAll('b, strong')]) {
+    const w = weightOf(b);
+    if (!b.id?.startsWith('docs-internal-guid') && (w === null || w >= 600)) continue;
+    b.replaceWith(...b.childNodes);
+    changed = true;
+  }
+  for (const span of [...doc.body.querySelectorAll('span')]) {
+    if ((weightOf(span) ?? 0) < 600 || span.closest('b, strong, h1, h2, h3, h4, h5, h6')) continue;
+    const strong = doc.createElement('strong');
+    strong.append(...span.childNodes);
+    span.append(strong);
+    span.style.fontWeight = '';
+    changed = true;
+  }
+  return changed ? doc.body.innerHTML : null;
+}
+
+const CLEANED_PASTES = new WeakSet();
+
+function attachPasteCleanup(host) {
+  host.addEventListener('paste', (e) => {
+    const data = e.clipboardData;
+    if (CLEANED_PASTES.has(e) || !data || data.files?.length || !e.target?.isConnected) return;
+    const html = cleanPastedHtml(data.getData('text/html'));
+    if (html === null) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const next = new DataTransfer();
+    next.setData('text/plain', data.getData('text/plain'));
+    next.setData('text/html', html);
+    const again = new ClipboardEvent('paste', { clipboardData: next, bubbles: true, cancelable: true });
+    CLEANED_PASTES.add(again);
+    e.target.dispatchEvent(again);
+  }, { capture: true });
+}
+
 const WORD_SEGMENTS = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'word' }) : null;
 const DOUBLE_CLICK_SLOP = 4;
 
@@ -626,6 +674,7 @@ function mountDocEditor(host, { value, placeholder, onInput: hand, onBlur, autoF
   attachCodeFenceReturn(host);
   attachListMarkers(host);
   attachListMove(host);
+  attachPasteCleanup(host);
   attachInlineListPaste(host);
   attachWordDoubleClick(host);
   attachHintClamp(host);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch } from './lib/browser.mjs';
+import { launch, addDocument } from './lib/browser.mjs';
 
 for (const engine of ['chromium', 'webkit']) {
   let table;
@@ -17,6 +17,7 @@ for (const engine of ['chromium', 'webkit']) {
       const id = weave.createEntity(table, { name: `Row ${++n}`, doc }).id;
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+      if (!doc) await addDocument(page);
       const surface = page.locator('.doc-section[data-doc-field="Description"] .vditor-ir [contenteditable="true"]');
       await surface.waitFor();
       return { id, page, surface };
@@ -26,6 +27,15 @@ for (const engine of ['chromium', 'webkit']) {
       await surface.evaluate((node) => node.blur());
       await page.evaluate(() => window.__weaveFlushDocSaves());
       for (let i = 0; i < 60 && (weave.getDoc(id, 'Description') ?? '') !== want; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      return weave.getDoc(id, 'Description') ?? '';
+    };
+
+    const savedWhen = async (page, surface, id, ok) => {
+      await surface.evaluate((node) => node.blur());
+      await page.evaluate(() => window.__weaveFlushDocSaves());
+      for (let i = 0; i < 60 && !ok(weave.getDoc(id, 'Description') ?? ''); i++) {
         await new Promise((r) => setTimeout(r, 50));
       }
       return weave.getDoc(id, 'Description') ?? '';
@@ -154,6 +164,75 @@ for (const engine of ['chromium', 'webkit']) {
         await paste(surface, 'bravo', '<ul><li>bravo</li></ul>');
         const got = await saved(page, surface, id, '');
         assert.match(got, /^[-*] bravo$/m);
+      } finally { await page.close(); }
+    });
+
+    const DOCS_HTML = '<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-1a2b3c4d-7fff-1234-5678-9abcdef01234">'
+      + '<h2 dir="ltr" style="line-height:1.38;margin-top:18pt;margin-bottom:6pt;"><span style="font-size:16pt;font-family:Arial,sans-serif;color:#000000;font-weight:400;">Plan</span></h2>'
+      + '<p dir="ltr" style="line-height:1.38;margin-top:0pt;margin-bottom:0pt;"><span style="font-size:11pt;font-family:Arial,sans-serif;color:#000000;font-weight:700;">Bold lead</span><span style="font-size:11pt;font-family:Arial,sans-serif;color:#000000;font-weight:400;"> and a </span><a href="https://example.com" style="text-decoration:none;"><span style="font-size:11pt;font-family:Arial,sans-serif;color:#1155cc;font-weight:400;text-decoration:underline;">link</span></a></p>'
+      + '<ul style="margin-top:0;margin-bottom:0;padding-inline-start:48px;"><li dir="ltr" style="list-style-type:disc;font-weight:400;" aria-level="1"><p dir="ltr" role="presentation"><span style="font-weight:400;">one</span></p></li><li dir="ltr" style="list-style-type:disc;font-weight:400;" aria-level="1"><p dir="ltr" role="presentation"><span style="font-weight:400;">two</span></p></li></ul>'
+      + '<br><div dir="ltr" style="margin-left:0pt;" align="left"><table style="border:none;border-collapse:collapse;"><colgroup><col width="100"><col width="100"></colgroup><tbody>'
+      + '<tr style="height:0pt"><td><p dir="ltr"><span style="font-weight:400;">a</span></p></td><td><p dir="ltr"><span style="font-weight:400;">b</span></p></td></tr>'
+      + '<tr style="height:0pt"><td><p dir="ltr"><span style="font-weight:400;">1</span></p></td><td><p dir="ltr"><span style="font-weight:400;">2</span></p></td></tr>'
+      + '</tbody></table></div></b>';
+
+    test(`${engine}: a Google Docs paste saves no stray ** lines and keeps its bold (Issue #2017)`, async () => {
+      const { id, page, surface } = await open('');
+      try {
+        await surface.click();
+        await paste(surface, 'Plan\nBold lead and a link\none\ntwo\na\tb\n1\t2', DOCS_HTML);
+        const got = await savedWhen(page, surface, id, (md) => md.includes('two'));
+        assert.doesNotMatch(got, /^\s*\*\*\s*$/m);
+        assert.match(got, /^## Plan$/m);
+        assert.equal(got.trimStart().startsWith('## Plan'), true, got);
+        assert.match(got, /\*\*Bold lead\*\* and a \[link\]\(https:\/\/example\.com\)/);
+        assert.doesNotMatch(got, /\*\*Plan/);
+        assert.match(got, /^[-*] one$/m);
+        assert.match(got, /^\| *1 *\| *2 *\|$/m);
+      } finally { await page.close(); }
+    });
+
+    if (engine === 'chromium') test(`${engine}: a Google Docs copy pasted with the keyboard saves no stray ** lines (Issue #2017)`, async () => {
+      const { id, page, surface } = await open('');
+      try {
+        await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+        await surface.click();
+        await page.evaluate((html) => navigator.clipboard.write([new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob(['Plan'], { type: 'text/plain' }),
+        })]), DOCS_HTML);
+        await page.keyboard.press('ControlOrMeta+v');
+        const got = await savedWhen(page, surface, id, (md) => md.includes('two'));
+        assert.doesNotMatch(got, /^\s*\*\*\s*$/m);
+        assert.equal(got.trimStart().startsWith('## Plan'), true, got);
+        assert.match(got, /\*\*Bold lead\*\*/);
+      } finally { await page.close(); }
+    });
+
+    test(`${engine}: undo after a Google Docs paste takes the whole paste back out (Issue #2017)`, async () => {
+      const { id, page, surface } = await open('keep\n');
+      try {
+        await page.locator('.doc-section[data-doc-field="Description"] .vditor-reset p', { hasText: 'keep' }).click();
+        await page.keyboard.press('End');
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(1200);
+        await paste(surface, 'Plan', DOCS_HTML);
+        await page.locator('.doc-section[data-doc-field="Description"] .vditor-reset li', { hasText: 'two' }).waitFor();
+        await page.waitForTimeout(1200);
+        await page.keyboard.press('ControlOrMeta+z');
+        const got = await savedWhen(page, surface, id, (md) => !md.includes('Plan'));
+        assert.equal(got.includes('Plan'), false, got);
+        assert.match(got, /^keep$/m);
+      } finally { await page.close(); }
+    });
+
+    test(`${engine}: bold that is not a Docs wrapper still pastes as bold (Issue #2017)`, async () => {
+      const { id, page, surface } = await open('');
+      try {
+        await surface.click();
+        await paste(surface, 'loud quiet', '<p><b>loud</b> quiet</p>');
+        const got = await savedWhen(page, surface, id, (md) => md.includes('quiet'));
+        assert.match(got, /\*\*loud\*\* quiet/);
       } finally { await page.close(); }
     });
   }
