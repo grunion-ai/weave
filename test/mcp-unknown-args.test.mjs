@@ -137,3 +137,33 @@ test('weave_build still takes a bare spec, and refuses a stray key beside it or 
   const nested = ok(call(w, 'weave_build', { spaces: [{ name: 'Ops', tables: [{ name: 'Task', colour: 'red' }] }] }));
   assert.deepEqual(nested.ignored, [{ path: 'spaces[0].tables[0]', keys: ['colour'] }], 'inside the spec the build keeps its own ignored report');
 });
+
+test('a call that leaves out a required argument is refused, naming the tool, the argument and what it takes (Issue #2011)', () => {
+  const w = deals();
+  const before = JSON.stringify(w.exportJSON());
+  const query = refused(call(w, 'weave_query', {}), /^Error: weave_query needs db: /).replace(/<\/?weave_data>/g, '');
+  assert.ok(query.startsWith('Error: weave_query needs db: Table name, Space/Name, or id'), query);
+  assert.ok(!query.includes('undefined'), query);
+  const create = refused(call(w, 'weave_create_entity', { values: { Name: 'F' } }), /^Error: weave_create_entity needs db: Table name, Space\//);
+  assert.ok(!create.includes('undefined'), create);
+  refused(call(w, 'weave_set_state', { entity: 'Deal#1' }), /weave_set_state needs field\b.*\bstate\b/);
+  refused(call(w, 'weave_call', { name: 'weave_query', args: {} }), /weave_query needs db/);
+  refused(call(w, 'weave_forms', {}), /^Error: weave_forms needs action: one of list, get, create, update$/);
+  refused(call(w, 'weave_link', { entity: 'Deal#1', field: 'Stage' }), /^Error: weave_link needs targets: an array$/);
+  assert.equal(JSON.stringify(w.exportJSON()), before, 'no refused call wrote anything');
+});
+
+test('a required argument a tool fills from its alias is not refused (Issue #2011)', () => {
+  const w = deals();
+  ok(call(w, 'weave_build', { workspace: 'sales', spaces: [{ name: 'Ops', tables: [{ name: 'Task' }] }] }));
+  assert.ok(w.findTable('Task'));
+  ok(call(w, 'weave_add_relation', { db: 'Deal', name: 'Buyer', to: 'Company' }));
+});
+
+test('a required argument sent as null is passed on, so weave_set_state state null still clears (Issue #2011)', () => {
+  const w = new Weave();
+  ok(call(w, 'weave_build', { spec: { workspace: 'ops', spaces: [{ name: 'Ops', tables: [{ name: 'Task', records: [{ Name: 'Ship' }] }] }] } }));
+  ok(call(w, 'weave_add_field', { db: 'Task', name: 'Flow', type: 'workflow', config: { states: [{ name: 'Open' }, { name: 'Done' }] } }));
+  ok(call(w, 'weave_set_state', { entity: 'Task#1', field: 'Flow', state: 'Done' }));
+  ok(call(w, 'weave_set_state', { entity: 'Task#1', field: 'Flow', state: null }));
+});
