@@ -271,3 +271,15 @@ test('links, images and mentions render exactly as they did before the linear sc
   ];
   assert.deepEqual(edge.map((e) => renderMarkdown(e)), ["<p><img src=\"x.png\" alt=\"\"> and <img src=\"y.png\" alt=\"alt\" title=\"t\"> and <img src=\"z.png\" alt=\"a\"></p>\n","<p>[](x) <a href=\"b\">a</a> <a href=\"b\" title=\"t\">a</a> <a href=\"b\">a</a> <a href=\"b\" title=\"t\">a</a> [a](b &quot;t&quot;x) [a](b c)</p>\n","<p><a href=\"c\">a [b</a> d](e) <img src=\"y\" alt=\"![x\">](z) <a href=\"(y\">x</a>) <a href=\"&lt;b&gt;\">a</a> <a href=\"b\">a</a>c)</p>\n","<p><span class=\"mention broken\">Task#1</span> then <span class=\"mention broken\">a|label</span> and <span class=\"mention broken\">b and </span> <span class=\"mention broken\"> </span></p>\n","<p>a) i <a href=\"https://e.com/p_q?r=1&amp;s=2\" target=\"_blank\" rel=\"noopener\" title=\"T&amp;&lt;\">a</a></p>\n","<p>[a]\n(b) <a href=\"b\" title=\"t\">a</a> <a href=\"b\">a</a> <a href=\"b\">a</a></p>\n","<p><strong><a href=\"b\">a</a></strong> <em><a href=\"d\">c</a></em> <code>[e](f)</code> <a href=\"h\">g</a> <del><a href=\"j\">i</a></del> <a href=\"l\" title=\"m\">k</a> ]] [[ ](</p>\n"]);
 });
+
+test('a list whose first item is indented renders balanced nested HTML (Issue #1986)', () => {
+  const count = (html, re) => (html.match(re) || []).length;
+  for (const md of ['  - a\n- b', '      - a\n- b', '  1. a\n2. b']) {
+    const html = renderMarkdown(md);
+    assert.equal(html.includes('undefined'), false, `${JSON.stringify(md)} -> ${html}`);
+    assert.equal(count(html, /<(ul|ol)>/g), count(html, /<\/(ul|ol)>/g), html);
+    assert.equal(count(html, /<li>/g), count(html, /<\/li>/g), html);
+  }
+  assert.equal(renderMarkdown('  - a\n- b'), '<ul><li>a</li><li>b</li></ul>\n');
+  assert.equal(renderMarkdown('  - a\n    - b\n- c'), '<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>\n');
+});

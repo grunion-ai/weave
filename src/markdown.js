@@ -490,7 +490,9 @@ function renderList(items, resolveMention, rawHtml = true, start = null) {
   let html = '';
   const stack = [];
   let prevDepth = null;
-  for (const item of items) {
+  const base = items.length ? items[0].depth : 0;
+  for (const raw of items) {
+    const item = { ...raw, depth: Math.max(0, raw.depth - base) };
     const tag = item.ordered ? 'ol' : 'ul';
     if (prevDepth === null) {
       html += tag === 'ol' && start != null && start !== 1 ? `<ol start="${start}">` : `<${tag}>`;
