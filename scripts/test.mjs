@@ -49,7 +49,12 @@ export const PLAYWRIGHT_MISSING = 'playwright is not installed in this checkout:
 
 export function browserProblem(env = process.env, root = ROOT) {
   let modulePath;
-  try { modulePath = createRequire(join(root, 'package.json')).resolve('playwright'); } catch { return PLAYWRIGHT_MISSING; }
+  try {
+    const req = createRequire(join(root, 'package.json'));
+    const pinned = JSON.parse(readFileSync(join(root, '.github/test-tools/package.json'), 'utf8')).devDependencies.playwright;
+    if (JSON.parse(readFileSync(req.resolve('playwright/package.json'), 'utf8')).version !== pinned) return PLAYWRIGHT_MISSING;
+    modulePath = req.resolve('playwright');
+  } catch { return PLAYWRIGHT_MISSING; }
   const kind = env.WEAVE_BROWSER || 'chromium';
   const probe = `import(${JSON.stringify(pathToFileURL(modulePath).href)}).then(async (m) => { const pw = m.default || m; await (await pw[${JSON.stringify(kind)}].launch()).close(); })`
     + `.catch((e) => { process.stderr.write(String(e.message).split('\\n')[0]); process.exit(1); });`;

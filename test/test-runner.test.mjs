@@ -309,6 +309,27 @@ test('the browser check refuses a checkout that cannot resolve playwright (Issue
   assert.ok(!problem.includes('\n'), 'one line');
 });
 
+test('the browser check refuses a playwright that does not match the pinned version (Issue #2009)', () => {
+  const parent = tempDir('weave-stray-playwright-');
+  const root = join(parent, 'checkout');
+  const stray = join(parent, 'node_modules', 'playwright');
+  mkdirSync(stray, { recursive: true });
+  mkdirSync(join(root, '.github', 'test-tools'), { recursive: true });
+  writeFileSync(join(stray, 'package.json'), JSON.stringify({ name: 'playwright', version: '1.57.0', main: 'index.js', exports: { '.': './index.js', './package.json': './package.json' } }));
+  writeFileSync(join(stray, 'index.js'), 'module.exports = { chromium: { launch: async () => ({ close: async () => {} }) }, devices: {} };');
+  writeFileSync(join(root, 'package.json'), '{}');
+  writeFileSync(join(root, '.github', 'test-tools', 'package.json'), JSON.stringify({ devDependencies: { playwright: '1.62.1' } }));
+  try {
+    const problem = browserProblem(childEnv(), root);
+    assert.equal(problem, PLAYWRIGHT_MISSING);
+  } finally { rmSync(parent, { recursive: true, force: true }); }
+});
+
+test('a phone missing from the installed playwright names the device and the pinned version (Issue #2009)', () => {
+  const src = read('test/lib/browser.mjs');
+  assert.match(src, /listedPhone[\s\S]{0,400}throw new Error\(`playwright[^`]*\$\{name\}[^`]*test-tools/, 'listedPhone throws a message naming the device and the pin');
+});
+
 test('a checkout without the playwright module never starts the browser lane (Issue #1675)', () => {
   const bare = tempDir('weave-no-playwright-');
   const f = fixture('flaky');
