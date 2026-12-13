@@ -1025,7 +1025,7 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
 
   let saved = null;
   const tableSel = pickTables && !isEdit
-    ? pickerSelect({ name: 'table', title: 'Table', options: pickTables.map((t) => ({ id: t.id, label: `${t.space}/${t.name}` })), value: db.id })
+    ? pickerSelect({ name: 'table', title: 'Table', options: tablePickOptions(pickTables), value: db.id })
     : null;
   tableSel?.input.addEventListener('change', () => {
     const next = pickTables.find((t) => t.id === tableSel.input.value);
