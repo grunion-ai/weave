@@ -103,11 +103,19 @@ jobs:
 
   gate:
     name: PR gate
-    if: ${{ always() && !github.event.pull_request.draft }}
+    if: ${{ always() }}
     needs: [plan, test]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - name: Refuse a draft
+        env:
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          if [ "$DRAFT" = true ]; then
+            echo "draft pull request: PR gate runs again when it is marked ready for review"
+            exit 1
+          fi
       - name: Require every shard
         env:
           PLAN_RESULT: ${{ needs.plan.result }}

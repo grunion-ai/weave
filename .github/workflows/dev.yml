@@ -12,13 +12,21 @@ permissions:
 jobs:
   gate:
     name: Dev gate
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     concurrency:
       group: dev-gate-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     steps:
+      - name: Refuse a draft
+        env:
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          if [ "$DRAFT" = true ]; then
+            echo "draft pull request: Dev gate runs again when it is marked ready for review"
+            exit 1
+          fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
