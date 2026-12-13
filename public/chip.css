@@ -49,6 +49,9 @@ a.k-attach, a.k-attach:hover { text-decoration: none; }
 .tile-field .k-key > .k-label, .fieldrow .k-key > .k-label { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
 :is(.tile-field dd, .fieldrow) .k > .k-label, :is(.tile-field dd, .fieldrow) .k-rel > a > .k-label, .tile-field dd > .computed.k { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
 .tile-field dd .k-attach > .k-label { white-space: nowrap; }
+:is(.tile-field dd, .fieldrow) .k-rel { flex-wrap: wrap; }
+:is(.tile-field dd, .fieldrow) .k-rel > a { flex: 1 1 0%; min-width: auto; }
+:is(.tile-field dd, .fieldrow) .k-rel > a > .k-label { overflow-wrap: break-word; }
 .k-doc .doc-kind { font-family: var(--tblr-font-monospace); font-size: var(--fs-meta); color: var(--tblr-secondary); }
 .k-more { font-family: var(--tblr-font-monospace); font-size: var(--fs-meta); }
 .mention-fields { display: none; }
