@@ -270,20 +270,59 @@ function restoreMaths(text, maths) {
   return maths.length ? String(text).replace(/\u0001(\d+)\u0001/g, (m, n) => maths[Number(n)] ?? m) : text;
 }
 
+function uniGlyphWidth(uni, cp, size) {
+  const gid = uni.gidFor(cp) || uni.gidFor(MISSING_GLYPH_CP);
+  return uni.widthFor(gid) * size / 1000;
+}
+
+function longestFit(font, text, start, size, limit, { tail = 0, most = text.length - start } = {}) {
+  const uni = unicodeFont();
+  const uniTail = uni && tail ? uniGlyphWidth(uni, tail, size) : 0;
+  const plainTail = tail ? charWidth(font, tail, size) : 0;
+  let plain = 0;
+  let wide = 0;
+  let unicode = false;
+  let cut = 1;
+  const offer = (c, p, u) => {
+    if (c >= 2 && c <= most && (unicode ? u + uniTail : p + plainTail) <= limit) cut = c;
+  };
+  let i = start;
+  while (i < text.length) {
+    const code = text.charCodeAt(i);
+    const next = i + 1 < text.length ? text.charCodeAt(i + 1) : 0;
+    if (uni && code > 255 && !WINANSI_EXTRA[code]) unicode = true;
+    plain += charWidth(font, code, size);
+    if (code >= 0xd800 && code <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+      offer(i + 1 - start, plain, uni ? wide + uniGlyphWidth(uni, code, size) : 0);
+      plain += charWidth(font, next, size);
+      if (uni) wide += uniGlyphWidth(uni, ((code - 0xd800) << 10) + (next - 0xdc00) + 0x10000, size);
+      i += 2;
+    } else {
+      if (uni) wide += uniGlyphWidth(uni, code, size);
+      i += 1;
+    }
+    offer(i - start, plain, wide);
+    if (unicode ? wide > limit : plain > limit && (!uni || wide > limit)) return { cut, over: true };
+  }
+  return { cut, over: (unicode ? wide : plain) > limit };
+}
+
 function wrap(font, text, size, maxWidth) {
   const words = String(text).split(/\s+/).filter((w) => w.length);
   const lines = [];
   let line = '';
   for (const word of words) {
     const candidate = line ? line + ' ' + word : word;
-    if (textWidth(font, candidate, size) <= maxWidth || !line) {
-      line = candidate;
-      while (textWidth(font, line, size) > maxWidth && line.length > 1) {
-        let cut = line.length - 1;
-        while (cut > 1 && textWidth(font, line.slice(0, cut), size) > maxWidth) cut--;
-        lines.push(line.slice(0, cut));
-        line = line.slice(cut);
+    const fits = textWidth(font, candidate, size) <= maxWidth;
+    if (fits || !line) {
+      let start = 0;
+      while (!fits && candidate.length - start > 1) {
+        const { cut, over } = longestFit(font, candidate, start, size, maxWidth, { most: candidate.length - start - 1 });
+        if (!over) break;
+        lines.push(candidate.slice(start, start + cut));
+        start += cut;
       }
+      line = candidate.slice(start);
     } else {
       lines.push(line);
       line = word;
@@ -451,8 +490,7 @@ export function markdownToPdf(markdown, { title = 'Document', subtitle = '' } = 
             let text = stripInline(cell ?? '');
             const maxW = widths[c] * scale - 6;
             if (textWidth(font, text, 9.5) > maxW) {
-              while (text.length > 1 && textWidth(font, `${text}\u2026`, 9.5) > maxW) text = text.slice(0, -1);
-              text = `${text.trimEnd()}\u2026`;
+              text = `${text.slice(0, longestFit(font, text, 0, 9.5, maxW, { tail: 0x2026 }).cut).trimEnd()}\u2026`;
             }
             b.ops.push(b.tj(text, font, 9.5, x, b.y, '0 0 0 rg '));
             x += widths[c] * scale;
