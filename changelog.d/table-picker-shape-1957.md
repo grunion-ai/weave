@@ -1,0 +1,1 @@
+- New field's Table picker now lists each table by name with its space beside it, and Move to table searches with the same 'Search table…' hint, so every table pick reads the same (Issue #1957).

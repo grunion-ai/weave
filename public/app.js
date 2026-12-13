@@ -2408,6 +2408,10 @@ function valuePop({ anchor = null, title = '', type = 'text', placeholder = '', 
   return pop;
 }
 
+function tablePickOptions(tables) {
+  return tables.map((t) => ({ id: t.id, label: t.name, hint: t.space }));
+}
+
 function pickerSelect({ name, options, value = null, placeholder = 'Choose…', title = '', multi = false }) {
   const input = el('input', { type: 'hidden', name, value: multi ? '' : value ?? '', multiple: multi ? '' : null });
   if (multi) input.values = options.map((o) => o.id).filter((id) => (value ?? []).includes(id));
@@ -6977,8 +6981,8 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
 
   const MORE_CMDS = {
     move: (anchor) => picker(anchor, {
-      title: `Move ${nRows()} to…`, placeholder: 'Search tables…',
-      options: otherTables().map((t) => ({ id: t.id, label: t.name, hint: t.space })),
+      title: `Move ${nRows()} to…`, placeholder: globalThis.pickerCore.hint('Table'),
+      options: tablePickOptions(otherTables()),
       onPick: (o) => runBulk('Moved', 'move', { table: o.id }),
     }),
     rollup: (anchor) => relationPicker(anchor, `Roll ${nRows()} up through…`, (f) => {
@@ -11776,7 +11780,7 @@ function newRowTray(start) {
   const tables = allTables().filter((t) => !t.system);
   const tablePick = start ? null : pickerSelect({
     name: 'table', title: 'Table', value: db.id,
-    options: tables.map((t) => ({ id: t.id, label: t.name, sub: t.space })),
+    options: tablePickOptions(tables),
   });
   const choiceFields = () => {
     const hidden = new Set(db.hiddenFields ?? []);
