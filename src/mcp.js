@@ -419,6 +419,14 @@ function checkArgs(name, args, tail = '') {
   const unknown = props ? unknownArgs(props, args) : [];
   if (unknown.length) throw new WeaveError(`${name} takes ${Object.keys(props).join(', ') || 'no arguments'}; unknown ${quoted(unknown)}${tail}`, 'invalid');
 }
+const ARG_HINTS = { db: 'Table name, Space/Name, or id', entity: 'Entity id or "Table#publicId"', markdown: "the document text; '' clears the document" };
+function checkRequired(name, args) {
+  const schema = TOOLS.find((t) => t.name === name)?.inputSchema;
+  const missing = (schema?.required ?? []).filter((k) => !isMap(args) || args[k] === undefined);
+  if (!missing.length) return;
+  const what = (k, { description, enum: options, type } = {}) => description || ARG_HINTS[k] || (options ? `one of ${options.join(', ')}` : type ? `${/^[aeiou]/.test(type) ? 'an' : 'a'} ${type}` : 'a value');
+  throw new WeaveError(`${name} needs ${missing.map((k) => `${k}: ${what(k, schema.properties[k])}`).join('; ')}`, 'invalid');
+}
 function checkRowArgs(name, args, required) {
   const unknown = unknownArgs(toolProps(name), args);
   const extra = unknown.length ? `; unknown ${quoted(unknown)}` : '';
@@ -451,6 +459,7 @@ export function dispatchTool(weave, name, args = {}, { caller = null } = {}) {
   }
   const given = command?.toolArgs?.(args) ?? args;
   checkArgs(name, given);
+  checkRequired(name, given);
   if (command) {
     const result = command.run(weave, given, { caller, origin: envOrigin(), door: 'mcp' });
     return command.toolResult ? command.toolResult(result) : result;

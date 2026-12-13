@@ -94,8 +94,8 @@ test('the engine refuses a document write with no text at all', () => {
 
 test('MCP: weave_set_doc needs its markdown', () => {
   const { w, e } = build();
-  assert.throws(() => dispatchTool(w, 'weave_set_doc', { entity: e.id }), /needs its text/);
-  assert.throws(() => dispatchTool(w, 'weave_set_doc', { entity: e.id, mode: 'append' }), /needs its text/);
+  assert.throws(() => dispatchTool(w, 'weave_set_doc', { entity: e.id }), /^Error: weave_set_doc needs markdown: the document text; '' clears the document$/);
+  assert.throws(() => dispatchTool(w, 'weave_set_doc', { entity: e.id, mode: 'append' }), (err) => err.code === 'invalid' && /weave_set_doc needs markdown/.test(err.message));
   assert.equal(w.getDoc(e.id), KEPT);
   assert.equal(dispatchTool(w, 'weave_get_doc', { entity: e.id }), KEPT);
   assert.equal(dispatchTool(w, 'weave_set_doc', { entity: e.id, markdown: '' }).length, 0, 'an agent that read the text can clear it');
