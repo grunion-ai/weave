@@ -818,6 +818,28 @@ The map shows where the store sits. The rules a write path must keep (mark every
 changed record, one save per call, refresh before a read, the log caps, shared
 `files/`, backup) are in [docs/persistence.md](docs/persistence.md).
 
+### Document editors
+
+A document field mounts one of three editors, chosen per browser by the
+`weave.editor` preference that `docEditorKind()` in `public/app.js` reads
+through `WeavePrefs`. Vditor is the default: any value other than `crepe` or
+`tiptap`, or none, mounts it. All three mounts live in `public/doc-editor.js`.
+
+| `weave.editor` | Editor | Mount | Loader | Browser tests |
+| --- | --- | --- | --- | --- |
+| unset (default) | Vditor, IR mode | `mountDocEditor` | `loadVditor` (`/vendor/vditor/`) | `test/doc-*-browser.test.mjs` |
+| `crepe` | Milkdown Crepe | `mountCrepeEditor` | `loadCrepe` (`/vendor/crepe/`) | `test/crepe-*-browser.test.mjs` |
+| `tiptap` | Tiptap | `mountTiptapEditor` | `loadTiptap` (`/vendor/tiptap/`) | `test/tiptap-*-browser.test.mjs` |
+
+To try another editor, run `localStorage.setItem('weave.editor', 'tiptap')`
+(or `'crepe'`) in the browser console and reload; `localStorage.removeItem('weave.editor')`
+goes back to Vditor. A browser test picks one the same way, with
+`page.addInitScript(() => localStorage.setItem('weave.editor', 'crepe'))`
+before the page loads. A test with no init script runs against Vditor, so a fix
+to the default editor goes in a `doc-*-browser` suite, and a fix to Crepe or
+Tiptap goes in that editor's own suites. `test/doc-owners.test.mjs` reads the
+values `docEditorKind()` accepts and fails when this section stops naming one.
+
 ## Theme loops
 
 A browser case runs in both themes only when it reads paint: a computed colour, a

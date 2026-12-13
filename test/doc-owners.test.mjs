@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -48,6 +48,7 @@ test('each named fact has one owner among the maintainer docs', () => {
     ['the browser waits', /\batRest\b/, 'DEVELOPMENT.md'],
     ['the required checks', /`security scan`/, 'DEVELOPMENT.md'],
     ['the tracker read copy and its renumbering', /renumber/, 'DEVELOPMENT.md'],
+    ['the document editor switch', /weave\.editor/, 'DEVELOPMENT.md'],
     ['the vendored versions, which README renders from the lock', /\b(mermaid|DOMPurify|KaTeX|Vditor|highlight\.js|@tabler\/core)\s+v?\d+\.\d/i, null],
   ];
   for (const [fact, re, owner] of FACTS) {
@@ -123,4 +124,26 @@ test('AGENTS.md and CONTRIBUTING.md point at the owners instead of restating the
   for (const rule of [/Zero runtime dependencies/, /No build step/, /Both themes/, /Never commit workspace data/, /No inline comments/, /changelog\.d\//, /SOUL\.md/]) {
     assert.match(theRules, rule, `CONTRIBUTING.md owns ${rule}`);
   }
+});
+
+test('DEVELOPMENT.md documents the weave.editor switch with every value docEditorKind accepts (Issue #2005)', () => {
+  const app = read('public/app.js');
+  const body = app.match(/function docEditorKind\(\) \{([\s\S]*?)\n\}/)?.[1];
+  assert.ok(body, 'public/app.js defines docEditorKind');
+  assert.match(body, /WeavePrefs\.read\('weave\.editor'\)/, 'docEditorKind reads the weave.editor preference');
+  const fallback = body.match(/:\s*'(\w+)';/)?.[1];
+  const kinds = [...new Set([...body.matchAll(/'(\w+)'/g)].map((m) => m[1]))];
+  assert.ok(fallback && kinds.length >= 2, `docEditorKind accepts ${kinds.join(', ')}`);
+  const editors = section(DEV, '### Document editors');
+  assert.ok(editors, 'DEVELOPMENT.md has a Document editors section');
+  assert.match(editors, /`weave\.editor`/);
+  assert.match(editors, new RegExp(`\\b${fallback}\\b[^.]*\\bdefault\\b|\\bdefault\\b[^.]*\\b${fallback}\\b`, 'i'), `the section names ${fallback} as the default`);
+  for (const kind of kinds) assert.match(editors, new RegExp(`\\b${kind}\\b`, 'i'), `the section names the ${kind} editor`);
+  for (const [, file] of editors.matchAll(/`(test\/[\w./*-]+)`/g)) {
+    if (file.includes('*')) {
+      const re = new RegExp(`^${file.slice(5).replace(/[.]/g, '\\.').replace(/\*/g, '.*')}$`);
+      assert.ok(readdirSync(join(ROOT, 'test')).some((f) => re.test(f)), `the section names ${file}, which matches no test file`);
+    } else assert.ok(existsSync(join(ROOT, file)), `the section names ${file}, which does not exist`);
+  }
+  assert.match(AGENTS, /DEVELOPMENT\.md#document-editors/, 'the AGENTS.md repo map points at the Document editors section');
 });

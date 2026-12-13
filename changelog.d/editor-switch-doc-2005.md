@@ -1,0 +1,1 @@
+- DEVELOPMENT.md gains a Document editors section that names the `weave.editor` switch, Vditor as the default, Crepe and Tiptap behind it, and the browser suites that cover each. The AGENTS.md repo map points to it (Issue #2005).
