@@ -2,6 +2,12 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.223 (2026-12-13)
+
+- A relation chip on a board tile that carries a state segment now moves the state to its own line and keeps the related record name on whole words, instead of one letter per line (Issue #2018).
+- A paste from Google Docs no longer saves a stray `**` line above and below the pasted text, and Docs bold text keeps its bold (Issue #2017).
+- DEVELOPMENT.md gains a Document editors section that names the `weave.editor` switch, Vditor as the default, Crepe and Tiptap behind it, and the browser suites that cover each. The AGENTS.md repo map points to it (Issue #2005).
+
 ## v0.4.222 (2026-12-13)
 
 - Rendering markdown full of unclosed image, link or double-bracket openers, or of links whose address never closes, takes time linear in the text, so one such document or request no longer stalls the server for seconds; every link, image and mention renders exactly as before (Issue #1997).

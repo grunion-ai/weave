@@ -1,1 +1,0 @@
-- A relation chip on a board tile that carries a state segment now moves the state to its own line and keeps the related record name on whole words, instead of one letter per line (Issue #2018).

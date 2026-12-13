@@ -1,1 +1,0 @@
-- A paste from Google Docs no longer saves a stray `**` line above and below the pasted text, and Docs bold text keeps its bold (Issue #2017).
