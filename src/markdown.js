@@ -128,10 +128,66 @@ export function showEscapes(text, keepBackslash = false) {
   return String(text).replace(/[\uE000-\uE07F]/g, (c) => (keepBackslash ? '\\' : '') + String.fromCharCode(c.charCodeAt(0) - 0xE000));
 }
 
+const LINK_REST = /(?:\s+"([^"]*)"|\s+'([^']*)')?\s*\)/y;
+const URL_STOP = /[)\s]/g;
+const LEADING_SPACE = /\s*/y;
+
+function lastValue(fn) {
+  let key;
+  let value;
+  let held = false;
+  return (k) => {
+    if (!held || k !== key) { key = k; value = fn(k); held = true; }
+    return value;
+  };
+}
+
+function forwardSearch(find) {
+  let from = Infinity;
+  let at = -1;
+  return (f) => {
+    if (f < from || (at !== -1 && at < f)) at = find(f);
+    from = f;
+    return at;
+  };
+}
+
+function inlineScanner(src) {
+  const close = forwardSearch((f) => src.indexOf(']', f));
+  const pairClose = forwardSearch((f) => src.indexOf(']]', f));
+  const stop = forwardSearch((f) => {
+    URL_STOP.lastIndex = f;
+    const m = URL_STOP.exec(src);
+    return m ? m.index : -1;
+  });
+  const rest = lastValue((p) => {
+    LINK_REST.lastIndex = p;
+    const m = LINK_REST.exec(src);
+    return m && { end: LINK_REST.lastIndex, title: m[1] };
+  });
+  const tail = lastValue((open) => {
+    LEADING_SPACE.lastIndex = open + 1;
+    LEADING_SPACE.exec(src);
+    const start = LEADING_SPACE.lastIndex;
+    if (start >= src.length || src[start] === ')') return null;
+    const p = stop(start);
+    const r = p < 0 ? null : rest(p);
+    return r && { end: r.end, url: src.slice(start, p), title: r.title };
+  });
+  const link = (labelStart, minLabel) => {
+    const end = close(labelStart);
+    if (end < labelStart + minLabel || src[end + 1] !== '(') return null;
+    const t = tail(end + 1);
+    return t && { ...t, label: src.slice(labelStart, end) };
+  };
+  return { pairClose, link };
+}
+
 function renderInline(text, resolveMention, rawHtml = true) {
   let out = '';
   let i = 0;
   const src = String(text).replace(/[ \t]*$/, '').replace(/(?: {2,}|\\)\n/g, '\u0000\n');
+  const scan = inlineScanner(src);
   while (i < src.length) {
     if (src[i] === '\\' && ASCII_PUNCT.test(src[i + 1] ?? '')) {
       out += escapeHtml(src[i + 1]);
@@ -139,7 +195,7 @@ function renderInline(text, resolveMention, rawHtml = true) {
       continue;
     }
     if (src.startsWith('[[', i)) {
-      const end = src.indexOf(']]', i);
+      const end = scan.pairClose(i);
       if (end > 0) {
         const inner = src.slice(i + 2, end);
         const pipe = inner.indexOf('|');
@@ -213,22 +269,22 @@ function renderInline(text, resolveMention, rawHtml = true) {
       }
     }
     if (src.startsWith('![', i)) {
-      const m = src.slice(i).match(/^!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"([^"]*)"|\s+'([^']*)')?\s*\)/);
+      const m = scan.link(i + 2, 0);
       if (m) {
-        const url = safeUrl(m[2], { image: true });
-        const titled = m[3] ? ` title="${escapeHtml(m[3])}"` : '';
-        out += url == null ? escapeHtml(m[1]) : `<img src="${escapeHtml(url)}" alt="${escapeHtml(m[1])}"${titled}>`;
-        i += m[0].length;
+        const url = safeUrl(m.url, { image: true });
+        const titled = m.title ? ` title="${escapeHtml(m.title)}"` : '';
+        out += url == null ? escapeHtml(m.label) : `<img src="${escapeHtml(url)}" alt="${escapeHtml(m.label)}"${titled}>`;
+        i = m.end;
         continue;
       }
     }
     if (src[i] === '[') {
-      const m = src.slice(i).match(/^\[([^\]]+)\]\(\s*([^)\s]+)(?:\s+"([^"]*)"|\s+'([^']*)')?\s*\)/);
+      const m = scan.link(i + 1, 1);
       if (m) {
-        const url = safeUrl(m[2]);
-        const titled = m[3] ? ` title="${escapeHtml(m[3])}"` : '';
-        out += url == null ? escapeHtml(m[1]) : `<a href="${escapeHtml(url)}"${linkTarget(url)}${titled}>${renderInline(m[1], resolveMention, rawHtml)}</a>`;
-        i += m[0].length;
+        const url = safeUrl(m.url);
+        const titled = m.title ? ` title="${escapeHtml(m.title)}"` : '';
+        out += url == null ? escapeHtml(m.label) : `<a href="${escapeHtml(url)}"${linkTarget(url)}${titled}>${renderInline(m.label, resolveMention, rawHtml)}</a>`;
+        i = m.end;
         continue;
       }
     }
