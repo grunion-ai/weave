@@ -1,1 +1,0 @@
-- A list whose first item is indented now renders as one balanced list, where it used to close its own list early and leave stray `</undefined>` tags in the page and in HTML and PDF export (Issue #1986).
