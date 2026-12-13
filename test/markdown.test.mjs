@@ -227,3 +227,47 @@ test('a served page with math links KaTeX, and an offline export says it did not
   assert.match(offline, /typeset maths/);
   assert.doesNotMatch(renderDocumentPage({ title: 'T', subtitle: '', markdown: 'plain words', origin: '' }), /katex/, 'a page with no math links no KaTeX');
 });
+
+function scannedChars(run) {
+  const exec = RegExp.prototype.exec;
+  const indexOf = String.prototype.indexOf;
+  let chars = 0;
+  RegExp.prototype.exec = function (input) {
+    const str = String(input);
+    const from = this.global || this.sticky ? this.lastIndex : 0;
+    const m = exec.call(this, str);
+    chars += this.sticky ? (m ? m[0].length : 1) : (m ? m.index + m[0].length : str.length) - from;
+    return m;
+  };
+  String.prototype.indexOf = function (needle, from = 0) {
+    const at = indexOf.call(this, needle, from);
+    chars += (at < 0 ? this.length : at + String(needle).length) - from;
+    return at;
+  };
+  try { run(); } finally {
+    RegExp.prototype.exec = exec;
+    String.prototype.indexOf = indexOf;
+  }
+  return chars;
+}
+
+for (const [shape, unit] of [['image openers', '!['], ['double-bracket openers', '[['], ['link openers', '['], ['links with an unclosed address', '[a](b']]) {
+  test(`text made of unclosed ${shape} renders with work linear in its length (Issue #1997)`, () => {
+    const small = scannedChars(() => renderMarkdown(unit.repeat(2000)));
+    const large = scannedChars(() => renderMarkdown(unit.repeat(8000)));
+    assert.ok(large <= small * 6, `four times the text scanned ${(large / small).toFixed(1)} times the characters (${small} then ${large})`);
+  });
+}
+
+test('links, images and mentions render exactly as they did before the linear scan (Issue #1997)', () => {
+  const edge = [
+    '![](x.png) and ![alt](y.png "t") and ![a](z.png \'q\')',
+    '[](x) [a]( b ) [a](b "t") [a](b \'t\') [a](b "t" ) [a](b "t"x) [a](b c)',
+    '[a [b](c) d](e) ![![x](y)](z) [x]((y)) [a](<b>) [a](b)c)',
+    '[[Task#1]] then [[a|label]] and [[b and ]] [[ ]]',
+    '[a](javascript:alert(1)) ![i](javascript:x) [a](https://e.com/p_q?r=1&s=2 "T&<")',
+    '[a]\n(b) [a](b\n"t") [a]( b ) [a](b )',
+    '**[a](b)** *[c](d)* `[e](f)` [g](h) ~~[i](j)~~ [k](l "m") ]] [[ ](',
+  ];
+  assert.deepEqual(edge.map((e) => renderMarkdown(e)), ["<p><img src=\"x.png\" alt=\"\"> and <img src=\"y.png\" alt=\"alt\" title=\"t\"> and <img src=\"z.png\" alt=\"a\"></p>\n","<p>[](x) <a href=\"b\">a</a> <a href=\"b\" title=\"t\">a</a> <a href=\"b\">a</a> <a href=\"b\" title=\"t\">a</a> [a](b &quot;t&quot;x) [a](b c)</p>\n","<p><a href=\"c\">a [b</a> d](e) <img src=\"y\" alt=\"![x\">](z) <a href=\"(y\">x</a>) <a href=\"&lt;b&gt;\">a</a> <a href=\"b\">a</a>c)</p>\n","<p><span class=\"mention broken\">Task#1</span> then <span class=\"mention broken\">a|label</span> and <span class=\"mention broken\">b and </span> <span class=\"mention broken\"> </span></p>\n","<p>a) i <a href=\"https://e.com/p_q?r=1&amp;s=2\" target=\"_blank\" rel=\"noopener\" title=\"T&amp;&lt;\">a</a></p>\n","<p>[a]\n(b) <a href=\"b\" title=\"t\">a</a> <a href=\"b\">a</a> <a href=\"b\">a</a></p>\n","<p><strong><a href=\"b\">a</a></strong> <em><a href=\"d\">c</a></em> <code>[e](f)</code> <a href=\"h\">g</a> <del><a href=\"j\">i</a></del> <a href=\"l\" title=\"m\">k</a> ]] [[ ](</p>\n"]);
+});
