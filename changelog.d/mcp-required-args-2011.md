@@ -1,1 +1,0 @@
-- An MCP call that leaves out a required argument is refused as invalid, naming the tool, the argument and what it takes: `weave_query {}` answers `weave_query needs db: Table name, Space/Name, or id` instead of `Table 'undefined' not found` (Issue #2011).

@@ -1,1 +1,0 @@
-- Renaming a field keeps a formula that writes a bracketed reference right against `and`, `or` or another word reading the renamed field: `[A]and[B]` becomes `[Total]and[B]` instead of `Totaland[B]`, which read a field that does not exist (Issue #1987).

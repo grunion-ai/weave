@@ -1,1 +1,0 @@
-- A PDF export of a long run of text with no spaces (Chinese or Japanese text, a long URL, a pasted hash) wraps in time linear in its length instead of stalling the server, and a long table cell is cut to its column the same way; every line breaks at the same character as before (Issue #1990).

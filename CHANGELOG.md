@@ -2,6 +2,13 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.222 (2026-12-13)
+
+- Rendering markdown full of unclosed image, link or double-bracket openers, or of links whose address never closes, takes time linear in the text, so one such document or request no longer stalls the server for seconds; every link, image and mention renders exactly as before (Issue #1997).
+- An MCP call that leaves out a required argument is refused as invalid, naming the tool, the argument and what it takes: `weave_query {}` answers `weave_query needs db: Table name, Space/Name, or id` instead of `Table 'undefined' not found` (Issue #2011).
+- A PDF export of a long run of text with no spaces (Chinese or Japanese text, a long URL, a pasted hash) wraps in time linear in its length instead of stalling the server, and a long table cell is cut to its column the same way; every line breaks at the same character as before (Issue #1990).
+- Renaming a field keeps a formula that writes a bracketed reference right against `and`, `or` or another word reading the renamed field: `[A]and[B]` becomes `[Total]and[B]` instead of `Totaland[B]`, which read a field that does not exist (Issue #1987).
+
 ## v0.4.221 (2026-12-12)
 
 - `weave_apply_schema` refuses a field key the schema document format does not know, in a dry run too, naming the key and the field; AGENTS.md lists the document envelope, including `viaTable` and the `System/Spaces` rollups (Issue #1634).
