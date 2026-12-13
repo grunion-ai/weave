@@ -331,9 +331,12 @@ export function renameReferences(expression, reads, to) {
   if (spelled == null) return null;
   let out = '';
   let from = 0;
+  const word = /[A-Za-z0-9_]/;
   for (const t of hits.sort((a, b) => a.at - b.at)) {
-    out += source.slice(from, t.at) + spelled;
-    from = t.type === 'field' ? source.indexOf(']', t.at) + 1 : t.at + t.value.length;
+    const end = t.type === 'field' ? source.indexOf(']', t.at) + 1 : t.at + t.value.length;
+    const touches = word.test(source[t.at - 1] ?? '') || word.test(source[end] ?? '');
+    out += source.slice(from, t.at) + (touches ? `[${to}]` : spelled);
+    from = end;
   }
   return out + source.slice(from);
 }
