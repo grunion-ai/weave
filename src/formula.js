@@ -49,6 +49,7 @@ const FUNCS = {
     else if (u === 'month') d.setUTCMonth(d.getUTCMonth() + Number(n));
     else if (u === 'year') d.setUTCFullYear(d.getUTCFullYear() + Number(n));
     else throw new Error(`Unknown date unit '${unit}'`);
+    if (Number.isNaN(d.getTime())) throw new Error('dateadd result is out of range');
     const iso = d.toISOString();
     return String(date).includes('T') ? iso : iso.slice(0, 10);
   },

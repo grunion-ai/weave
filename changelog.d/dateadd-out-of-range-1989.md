@@ -1,0 +1,1 @@
+- `dateadd` with a count that pushes the date past the supported range now fails with "dateadd result is out of range" instead of "#ERR: Invalid time value" (Issue #1989).
