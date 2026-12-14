@@ -466,3 +466,15 @@ test('AGENTS.md teaches the table description standard, describe and config.fill
   assert.match(flat, /append[^.]*only ever hints/);
   assert.match(agents.replace(/\s+/g, ' '), /a table is `\{name, description, describe, icon, views, fields\}`/);
 });
+
+test('every screenshot command a contributor doc gives passes only flags scripts/screenshots.mjs reads (Issue #2007)', () => {
+  const reads = new Set([...read('scripts/screenshots.mjs').matchAll(/\barg\("([a-z-]+)"/g)].map((m) => m[1]));
+  assert.ok(reads.has('port'), 'the script reads --port');
+  for (const file of ['CONTRIBUTING.md', 'README.md', 'DEVELOPMENT.md', 'docs/README.md']) {
+    for (const [cmd] of read(file).matchAll(/node scripts\/screenshots\.mjs[^`\n]*/g)) {
+      for (const [, flag] of cmd.matchAll(/--([a-z-]+)/g)) {
+        assert.ok(reads.has(flag), `${file}: "${cmd}" passes --${flag}, which scripts/screenshots.mjs ignores`);
+      }
+    }
+  }
+});
