@@ -85,7 +85,8 @@ function sealRefusal(weave, args, res) {
   const { error: raw, code, rpc, ...detail } = res.structuredContent;
   let error = seal(raw);
   const own = sentNames(args);
-  const names = [...storedNames(weave, own)].filter((n) => error.includes(n)).sort((x, y) => y.length - x.length);
+  const records = (Array.isArray(detail.closest) ? detail.closest : []).filter((n) => typeof n === 'string' && n && !own.has(n)).map(seal);
+  const names = [...new Set([...storedNames(weave, own), ...records])].filter((n) => error.includes(n)).sort((x, y) => y.length - x.length);
   if (names.length) {
     const spans = ownSpans(error, own);
     const sent = (at, n) => spans.some(([from, to]) => from <= at && at + n.length <= to);
