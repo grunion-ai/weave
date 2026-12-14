@@ -448,3 +448,21 @@ test('every path, test file, setting and table identifier a tracked doc cites is
   assert.ok(paths >= 500, `only ${paths} cited paths found: the path pattern no longer matches the docs`);
   assert.ok(identifiers >= 10, `only ${identifiers} identifier rows found: the table pattern no longer matches docs/menu-contract.md or docs/persistence.md`);
 });
+
+test('AGENTS.md teaches the table description standard, describe and config.fill as the code enforces them (Issue #1976)', async () => {
+  const { TABLE_DESCRIPTION_STANDARD } = await import('../src/field-hints.js');
+  const agents = read('AGENTS.md');
+  const section = agents.split('**Every table description has a rule.**')[1]?.split('\n\n')[0];
+  assert.ok(section, 'AGENTS.md has no "Every table description has a rule." paragraph');
+  const flat = section.replace(/\s+/g, ' ');
+  assert.match(flat, new RegExp(`about ${TABLE_DESCRIPTION_STANDARD.words} words`), 'the standard word count');
+  for (const part of TABLE_DESCRIPTION_STANDARD.parts) assert.ok(flat.includes(`\`${part.name}:\``), `the standard part ${part.name}`);
+  assert.match(flat, /`describe`/);
+  assert.match(flat, /`false` turns it off/);
+  assert.match(flat, /`null` (?:uses|restores) the standard/);
+  assert.match(flat, /`config\.fill`/);
+  assert.match(flat, /hints/);
+  assert.match(flat, /`strict: true`[^.]*refused[^.]*MCP/);
+  assert.match(flat, /append[^.]*only ever hints/);
+  assert.match(agents.replace(/\s+/g, ' '), /a table is `\{name, description, describe, icon, views, fields\}`/);
+});
