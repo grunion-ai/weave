@@ -2,6 +2,13 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.226 (2026-12-13)
+
+- A number or date refusal now names the field, shows the rejected value (objects as JSON) and gives an accepted example, for example `Amount: 'five' is not a number; send a number, e.g. 12.5` and `Amount: {"x":1} is not a number`, where it used to read `'five' is not a number` or `'[object Object]' is not a number` (Issue #2013).
+- A relation value that matches no record is refused with the field name, the target table and up to three closest named records the caller can read, for example `Project: no Project record named 'Alpah'; closest: Alpha (weave_search to find one)`. The refusal keeps code `not-found`, and over MCP the record names sit inside `<weave_data>` (Issue #1983).
+- Calling an MCP tool that does not exist is now a `not-found` refusal (rpc -32001) instead of an internal fault, and it names the three closest tools the caller can see and points at `weave_call {name:"help"}`, for example `Unknown tool: weave_create_record; closest: weave_create_entity, weave_create_space, weave_create_table` (Issue #2012).
+- An unknown where-operator now names the nearest accepted operator and lists them all, for example `Unknown operator 'gt'; nearest: '>'. Operators: =, !=, <, <=, >, >=, contains, in, is-empty, not-empty`. SQL-style names (gt, gte, lt, lte, eq, ne) map to their symbols (Issue #2014).
+
 ## v0.4.225 (2026-12-13)
 
 - Fill rules, shipped in v0.4.213 and missing from its notes until now: a fill rule says how an agent should write a table description or a text or document field, and weave checks agent writes against it. Every user table follows a default description standard of about 120 words (90-150) in Purpose, Ontology and Relevance parts, plus a States part that names each workflow state and option once the table has them; a table sets `describe` to change the rule or `describe: false` to turn it off, and system tables are skipped. Text and document fields take `config.fill` with the same words and parts. A write that misses its rule lands and answers with hints naming what is missing, but a rule marked strict makes the same miss over MCP an error: `weave_create_table`, `weave_update_table`, `weave_create_entity`, `weave_update_entity`, `weave_set_doc` and `weave_build` writes are refused with that message, while browser and REST writes still land. `weave_set_doc` in append mode answers hints only and is never refused; CSV and JSON import, bulk writes and schema apply are not checked. `weave_ontology` lists tables that miss their rule (Issue #1978).
