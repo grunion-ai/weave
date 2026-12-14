@@ -1,0 +1,1 @@
+- Tabbing through the trial and Buy seats screens now scrolls each focused question and section button clear of the sticky dock, so the focus ring is never hidden behind the fine print or the docked button (Issue #1972).
