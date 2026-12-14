@@ -1,0 +1,1 @@
+- Space rollups apply their where filter through one shared function, so the stored rollup value and the narrowed or grouped table stats filter rows the same way (Issue #2002).

@@ -52,3 +52,31 @@ test('the shared child list is per query: a write between queries shows up (Issu
   const after = w.query(par.id, { select: ['Top sum'] }).items[0]['Top sum'];
   assert.equal(after, before + 5000);
 });
+
+function small() {
+  const w = new Weave();
+  w.createSpace({ name: 'Load' });
+  const kid = w.createTable({ space: 'Load', name: 'Kid' });
+  w.addField(kid.id, { name: 'N', type: 'number' });
+  const spaces = Object.values(w.state.tables).find((t) => t.system === 'spaces');
+  const rollup = w.addField(spaces.id, { name: 'Big kids', type: 'rollup', config: { via: kid.id, targetField: 'N', aggregate: 'sum', where: [['N', '>=', 5]] } });
+  for (let i = 0; i < 10; i++) w.createEntity(kid.id, { name: i < 7 ? `kid ${i}` : `odd ${i}`, N: i });
+  return { w, kid, rollup };
+}
+
+test('table stats narrowed by search apply a space rollup where filter the same way the stored rollup does (Issue #2002)', () => {
+  const { w, kid, rollup } = small();
+  const stored = w.tableRollups(kid.id).find((r) => r.fieldId === rollup.id);
+  assert.equal(stored.value, 5 + 6 + 7 + 8 + 9);
+  const all = w.tableStats(kid.id, { where: [['N', '>=', 0]] }).rollups.find((r) => r.fieldId === rollup.id);
+  assert.equal(all.value, stored.value, 'narrowing to every row matches the record rollup');
+  const kids = w.tableStats(kid.id, { search: 'kid' }).rollups.find((r) => r.fieldId === rollup.id);
+  assert.equal(kids.value, 5 + 6, 'search keeps kid 0 to kid 6, the where keeps N >= 5 among them');
+});
+
+test('space rollups filter rows through one shared function (Issue #2002)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/engine.js', import.meta.url), 'utf8');
+  const copies = src.match(/try \{ (?:return|\w+ =) \w+\.filter\(\(\w+\) => [\w.]*#matchNode\(/g) ?? [];
+  assert.equal(copies.length, 1, `the rollup where filter is written ${copies.length} times`);
+});
