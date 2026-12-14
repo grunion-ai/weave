@@ -21,7 +21,7 @@ compatibility, reliability or fit.
 | Record structure | Spaces, tables and fields exposed as system records | Connected databases configured through visual and programmatic interfaces |
 | Relations | Ordinary bidirectional relations; multi-target relations can include structure records | Connected database relations; check current documentation for polymorphic support |
 | Documents | Markdown fields on records, addressable as Markdown, HTML or PDF | Collaborative rich text on entities and standalone documents |
-| Planning | Table, list and board layouts, gallery-style cards and relation map | Also timelines, calendars, whiteboards and reports |
+| Planning | Table and board layouts, gallery-style cards and relation map | Also timelines, calendars, whiteboards and reports |
 | Automation | Native polling and inbound hooks, schedules, HTTP actions, persisted outbound retries | Rules, buttons, scripts and managed integrations |
 | Capture | Forms with stable keys, URL drafts, HTTP/CLI/MCP submission and retry receipts | Forms and URL prefilling |
 | Custom interfaces | HTML documents, API clients and modification of the source | Supported Custom Apps, including external-agent development |
