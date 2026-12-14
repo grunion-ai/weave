@@ -2,6 +2,12 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.230 (2026-12-14)
+
+- CONTRIBUTING gives the screenshot command as `node scripts/screenshots.mjs` and says it shoots a demo built from committed `HEAD` on its own port (`--port` to move it), instead of passing a `--url` flag the script ignores (Issue #2007).
+- The DEVELOPMENT Ledgers table lists `test/view-pane-click-budget.json` with its gate and rule and counts twenty-one JSON files, and the unit-reach figure is dated to the Issue that measured it (Issue #2008).
+- The test runner's RETRYING and flake lines name a file-level failure against its file, with `no case named` and its cause, when the runner is given relative paths, instead of presenting the path as the failing case (Issue #1974).
+
 ## v0.4.229 (2026-12-14)
 
 - Card descriptions show a reference as its label and drop escape backslashes, links, images, bold, strike and code marks the same way the editor reads them, instead of showing `[[Table#n|label]]` as written (Issue #1998).
