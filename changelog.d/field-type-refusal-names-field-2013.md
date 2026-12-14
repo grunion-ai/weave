@@ -1,1 +1,0 @@
-- A number or date refusal now names the field, shows the rejected value (objects as JSON) and gives an accepted example, for example `Amount: 'five' is not a number; send a number, e.g. 12.5` and `Amount: {"x":1} is not a number`, where it used to read `'five' is not a number` or `'[object Object]' is not a number` (Issue #2013).
