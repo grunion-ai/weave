@@ -4,6 +4,7 @@ import { toolCommand, toolDefinition, COMMANDS, ROLES } from './commands.js';
 import { guided } from './field-hints.js';
 import { Weave, WeaveError, FIELD_TYPES } from './engine.js';
 import { RANK } from './access.js';
+import { nearestNames } from './vocabulary.js';
 import '../public/starter-core.js';
 import { submitForm, FORM_MIN_ROLE, listForms, createForm, updateForm, getFormDefinition } from './forms.js';
 const PROTOCOL_VERSION = '2024-11-05';
@@ -404,12 +405,15 @@ export const ROLE_TOOLS = Object.fromEntries(ROLES.filter((r) => r !== 'architec
 export function toolWrites(name, args = {}) {
   try { return !(toolCommand(name, args) ?? DOOR_TOOLS[name])?.annotations.readOnlyHint; } catch { return true; }
 }
-const unknownTool = (name) => Object.assign(new Error(`Unknown tool: ${name}`), { code: -32601 });
+const unknownTool = (name, caller) => {
+  const near = nearestNames(name, TOOLS.filter((t) => visible(caller, t.name)).map((t) => t.name), 3);
+  return new WeaveError(`Unknown tool: ${name}${near.length ? `; closest: ${near.join(', ')}` : ''}. weave_call {name:"help"} lists every tool`, 'not-found');
+};
 const label = (name, c) => (typeof c.action === 'string' ? `${name} ${c.action}` : !c.name || (c.tool?.name === name && c.action === undefined) ? name : `${name} (${c.name})`);
 const holds = (caller, c) => Weave.roleName(tierOf(caller, c) ?? caller.role) ?? 'none';
 const needs = (name, c, caller) => new WeaveError(`${label(name, c)} needs an ${c.minRole} token on this workspace; this token is ${holds(caller, c)}`, 'forbidden');
 const floor = (name) => rowsOf(name).map((c) => (c.owns ? { ...c, minRole: 'observer' } : c)).sort((a, b) => RANK[a.minRole] - RANK[b.minRole])[0];
-const hidden = (name, caller) => (rowsOf(name).length ? needs(name, { ...floor(name), action: undefined, tool: { name } }, caller) : unknownTool(name));
+const hidden = (name, caller) => (rowsOf(name).length ? needs(name, { ...floor(name), action: undefined, tool: { name } }, caller) : unknownTool(name, caller));
 
 const isMap = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 const toolProps = (name) => TOOLS.find((t) => t.name === name)?.inputSchema.properties;
@@ -478,7 +482,7 @@ export function dispatchTool(weave, name, args = {}, { caller = null } = {}) {
     case 'weave_form_submit':
       return submitForm(weave, args.form, { values: args.values, note: args.note, categories: args.categories, events: [] }, { actor: weave.actor, idempotencyKey: args.idempotencyKey, server: { version: VERSION, workspace: weave.state.meta.name } });
     default:
-      throw unknownTool(name);
+      throw unknownTool(name, caller);
   }
 }
 

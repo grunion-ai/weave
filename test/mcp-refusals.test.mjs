@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Weave } from '../src/engine.js';
-import { dispatchTool } from '../src/mcp.js';
+import { dispatchTool, handleMcpMessage } from '../src/mcp.js';
 
 function fresh() {
   const w = new Weave();
@@ -99,4 +99,25 @@ test('an unknown Sort field names the accepted form', () => {
     (err) => /Sort reads 'Field asc\|desc, Field2 asc\|desc'/.test(err.message));
   assert.throws(() => w.updateEntity(id, { Sort: 'Date sideways' }),
     (err) => /Sort reads 'Field asc\|desc, Field2 asc\|desc'/.test(err.message) || /not found/.test(err.message));
+});
+
+const toolCall = (w, name, args = {}, caller = null) => handleMcpMessage(w, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, { caller, tools: 'all' }).result;
+
+test('an unknown tool is a not-found refusal that names the closest tools and points at help (Issue #2012)', () => {
+  const w = fresh();
+  const res = toolCall(w, 'weave_create_record');
+  assert.equal(res.isError, true);
+  assert.equal(res.structuredContent.code, 'not-found', res.content[0].text);
+  assert.equal(res.structuredContent.rpc, -32001);
+  assert.match(res.content[0].text, /^Error: Unknown tool: weave_create_record; closest: [^.]*weave_create_entity/, res.content[0].text);
+  assert.match(res.content[0].text, /weave_call \{name:"help"\}/, res.content[0].text);
+  const hatch = toolCall(w, 'weave_call', { name: 'weave_create_record', args: {} });
+  assert.equal(hatch.structuredContent.code, 'not-found', 'weave_call answers alike');
+});
+
+test('an unknown tool never offers a tool the caller cannot see (Issue #2012)', () => {
+  const w = fresh();
+  const res = toolCall(w, 'weave_add_fieldz', {}, { tier: 'observer', role: 'observer' });
+  assert.equal(res.structuredContent.code, 'not-found', res.content[0].text);
+  assert.doesNotMatch(res.content[0].text, /weave_add_field\b/, res.content[0].text);
 });
