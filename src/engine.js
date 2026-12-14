@@ -274,6 +274,12 @@ const FieldDialogCore = sharedGlobal('fieldDialogCore');
 export const { STATE_CATEGORIES, DEFAULT_WORKFLOW_STATES } = FieldDialogCore;
 export const SYSTEM_SORT_KEYS = Object.fromEntries(Object.values(FieldDialogCore.SYSTEM_SORT).map((s) => [s.name, s.key]));
 const TEXT_OPS = new Set(['contains', 'is-empty', 'not-empty']);
+const WHERE_OPS = ['=', '!=', '<', '<=', '>', '>=', 'contains', 'in', 'is-empty', 'not-empty'];
+const WHERE_OP_ALIASES = { gt: '>', gte: '>=', ge: '>=', lt: '<', lte: '<=', le: '<=', eq: '=', '==': '=', ne: '!=', neq: '!=', '<>': '!=' };
+function unknownOperator(op) {
+  const near = WHERE_OP_ALIASES[String(op).toLowerCase()] ?? nearestNames(op, WHERE_OPS, 1)[0];
+  return new WeaveError(`Unknown operator '${op}'; nearest: '${near}'. Operators: ${WHERE_OPS.join(', ')}`, 'invalid');
+}
 export const VIEW_SHAPES = ['chip', 'card'];
 export const QUERY_SHAPES = ['full', 'row'];
 export function pageNumber(name, value, { negative = false } = {}) {
@@ -9633,7 +9639,7 @@ export class Weave {
       case 'not-empty':
         return !(v == null || v === '' || (Array.isArray(v) && v.length === 0));
       default:
-        throw new WeaveError(`Unknown operator '${op}'`, 'invalid');
+        throw unknownOperator(op);
     }
   }
 

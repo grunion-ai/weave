@@ -1,0 +1,1 @@
+- An unknown where-operator now names the nearest accepted operator and lists them all, for example `Unknown operator 'gt'; nearest: '>'. Operators: =, !=, <, <=, >, >=, contains, in, is-empty, not-empty`. SQL-style names (gt, gte, lt, lte, eq, ne) map to their symbols (Issue #2014).

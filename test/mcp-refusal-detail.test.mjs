@@ -126,3 +126,14 @@ test('a field type refusal names the field, the rejected value and an accepted e
   assert.equal(text({ Amount: { x: 1 } }), 'Error: Amount: {"x":1} is not a number; send a number, e.g. 12.5');
   assert.equal(text({ Close: 'someday' }), "Error: Close: 'someday' is not a valid date; send a date, e.g. 2026-12-14");
 });
+
+test('an unknown where-operator lists the accepted operators and the nearest one (Issue #2014)', () => {
+  const w = new Weave();
+  w.createSpace({ name: 'Sales' });
+  const deal = w.createTable({ space: 'Sales', name: 'Deal' });
+  w.addField(deal.id, { name: 'Amount', type: 'number' });
+  w.createEntity(deal.id, { name: 'D', Amount: 3 });
+  const text = (op) => call(w, 'weave_query', { db: deal.id, where: [['Amount', op, 1]] }).content[0].text;
+  assert.equal(text('gt'), "Error: Unknown operator 'gt'; nearest: '>'. Operators: =, !=, <, <=, >, >=, contains, in, is-empty, not-empty");
+  assert.match(text('contain'), /nearest: 'contains'/);
+});
