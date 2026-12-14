@@ -1,0 +1,1 @@
+- Card descriptions show a reference as its label and drop escape backslashes, links, images, bold, strike and code marks the same way the editor reads them, instead of showing `[[Table#n|label]]` as written (Issue #1998).
