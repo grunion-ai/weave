@@ -1,0 +1,1 @@
+- The README Views row and the Fibery comparison name only the table and board layouts, since weave no longer draws a list layout (Issue #2004).
