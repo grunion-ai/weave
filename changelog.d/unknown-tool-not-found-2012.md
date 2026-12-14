@@ -1,0 +1,1 @@
+- Calling an MCP tool that does not exist is now a `not-found` refusal (rpc -32001) instead of an internal fault, and it names the three closest tools the caller can see and points at `weave_call {name:"help"}`, for example `Unknown tool: weave_create_record; closest: weave_create_entity, weave_create_space, weave_create_table` (Issue #2012).

@@ -343,7 +343,7 @@ test('a tool the caller\'s role may not call answers which role it needs, and to
   assert.equal(text(await rpc('editor', 'tools/call', { name: 'weave_call', arguments: { name: 'weave_add_field', args: { db: 'Task', name: 'Due', type: 'date' } } })), 'Error: weave_add_field needs an architect token on this workspace; this token is editor', 'the hatch answers alike');
   assert.equal(text(await rpc('editor', 'tools/call', { name: 'weave_call', arguments: { name: 'help', args: { tool: 'weave_add_field' } } })), 'Error: weave_add_field needs an architect token on this workspace; this token is editor', 'help names the role too');
   assert.equal(text(await rpc('editor', 'tools/call', { name: 'weave_views', arguments: { action: 'share', view: 'x' } })), 'Error: weave_views share needs an architect token on this workspace; this token is editor');
-  assert.equal(text(await rpc('editor', 'tools/call', { name: 'weave_nope', arguments: {} })), 'Error: Unknown tool: weave_nope', 'a name that is no tool stays unknown');
+  assert.equal(text(await rpc('editor', 'tools/call', { name: 'weave_nope', arguments: {} })).replace(/; closest: .*$/, ''), 'Error: Unknown tool: weave_nope', 'a name that is no tool stays unknown');
   assert.equal((await rpc('editor', 'tools/list', {})).tools.some((t) => t.name === 'weave_add_field'), false, 'tools/list stays filtered by role');
 });
 
