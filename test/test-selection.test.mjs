@@ -83,6 +83,25 @@ test('git discovery includes staged, unstaged and untracked files, recursively',
   assert.equal(affectedTests(root).mode, 'full');
   assert.throws(() => affectedTests(root, 'nonexistent-ref'));
 });
+test('the documented affected-run base still selects committed work since origin/main', t => {
+  const rows = readFileSync(join(ROOT, 'DEVELOPMENT.md'), 'utf8').split('\n').filter((line) => /^\| (Inspect|Run) affected selection \|/.test(line));
+  assert.equal(rows.length, 2);
+  const bases = rows.map((line) => line.match(/--base=(\S+?)[`\s]/)?.[1]);
+  assert.ok(bases.every((base) => base && base === bases[0] && base !== 'HEAD'), `documented bases: ${bases.join(', ')}`);
+  const root = tempDir('weave-select-base-');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args], { cwd: root, stdio: 'pipe' });
+  mkdirSync(join(root, 'test'), { recursive: true });
+  writeFileSync(join(root, 'test/a.test.mjs'), 'before');
+  writeFileSync(join(root, 'test/b.test.mjs'), 'before');
+  git('init'); git('add', 'test'); git('commit', '-m', 'main');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  writeFileSync(join(root, 'test/a.test.mjs'), 'committed work');
+  git('commit', '-am', 'work');
+  const result = affectedTests(root, bases[0]);
+  assert.equal(result.mode, 'targeted');
+  assert.deepEqual(result.files, ['test/a.test.mjs']);
+});
 
 test('a suite that only names the browser harness stays in the unit lane', () => {
   const { unit, browser } = lanes(['test/test-selection.test.mjs', 'test/nav.test.mjs', 'test/security/security-headers.test.mjs']);
