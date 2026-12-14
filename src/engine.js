@@ -288,7 +288,9 @@ export function pageNumber(name, value, { negative = false } = {}) {
   return n;
 }
 const describeValue = (v) => (v === null ? 'null' : Array.isArray(v) ? 'an array' : typeof v === 'object' ? 'an object' : `${typeof v} ${JSON.stringify(v)}`);
-function checkWhereNode(node, at) {
+const WHERE_MAX_DEPTH = 64;
+const whereTooDeep = () => new WeaveError(`where nests more than ${WHERE_MAX_DEPTH} groups; flatten the and and or groups`, 'invalid');
+function checkWhereNode(node, at, depth = 0) {
   if (Array.isArray(node)) {
     if (node.length < 2 || node.length > 3) throw new WeaveError(`${at} must be a [path, operator, value] condition of two or three items, not ${node.length}`, 'invalid');
     if (typeof node[0] !== 'string') throw new WeaveError(`${at}[0] must be a field path string, not ${describeValue(node[0])}`, 'invalid');
@@ -300,7 +302,8 @@ function checkWhereNode(node, at) {
   if (keys.length !== 1) throw new WeaveError(`${at} must hold exactly one of and or or, not ${keys.length ? 'both' : `neither; ${CONDITION_SHAPE}`}`, 'invalid');
   const list = node[keys[0]];
   if (!Array.isArray(list)) throw new WeaveError(`${at}.${keys[0]} must be a list of conditions, not ${describeValue(list)}`, 'invalid');
-  list.forEach((child, i) => checkWhereNode(child, `${at}.${keys[0]}[${i}]`));
+  if (depth >= WHERE_MAX_DEPTH) throw whereTooDeep();
+  list.forEach((child, i) => checkWhereNode(child, `${at}.${keys[0]}[${i}]`, depth + 1));
 }
 const PATH_SYSTEM_KEYS = new Set(['id', 'publicId', 'Public Id', 'createdAt', 'updatedAt']);
 const CONDITION_SHAPE = 'a condition is a [path, operator, value] list, e.g. [["Name", "=", "x"]]';
@@ -9083,14 +9086,18 @@ export class Weave {
     }
   }
 
-  #checkWhere(db, node) {
+  #checkWhere(db, node, depth = -1) {
     if (Array.isArray(node)) {
       if ((node.length === 2 || node.length === 3) && typeof node[0] === 'string') return this.#checkPath(db, node[0]);
-      for (const n of node) this.#checkWhere(db, n);
+      const next = depth < 0 ? 0 : depth + 1;
+      if (next > WHERE_MAX_DEPTH) throw whereTooDeep();
+      for (const n of node) this.#checkWhere(db, n, next);
       return;
     }
     if (node && typeof node === 'object' && (node.and || node.or)) {
-      for (const n of node.and ?? node.or) this.#checkWhere(db, n);
+      const at = Math.max(depth, 0);
+      if (at >= WHERE_MAX_DEPTH) throw whereTooDeep();
+      for (const n of node.and ?? node.or) this.#checkWhere(db, n, at + 1);
       return;
     }
     throw new WeaveError(INVALID_WHERE_NODE, 'invalid');

@@ -1,0 +1,1 @@
+- A where clause nested more than 64 and/or groups deep is refused with an invalid error naming the limit, instead of overflowing the stack into an internal error (Issue #1988).
