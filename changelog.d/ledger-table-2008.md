@@ -1,0 +1,1 @@
+- The DEVELOPMENT Ledgers table lists `test/view-pane-click-budget.json` with its gate and rule and counts twenty-one JSON files, and the unit-reach figure is dated to the Issue that measured it (Issue #2008).

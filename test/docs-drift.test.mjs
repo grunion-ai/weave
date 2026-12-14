@@ -478,3 +478,16 @@ test('every screenshot command a contributor doc gives passes only flags scripts
     }
   }
 });
+
+test('the DEVELOPMENT Ledgers table lists every JSON file in test/ and spells out their count (Issue #2008)', () => {
+  const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+    'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const tens = { 2: 'twenty', 3: 'thirty', 4: 'forty' };
+  const spell = (n) => n < 20 ? words[n] : tens[Math.floor(n / 10)] + (n % 10 ? `-${words[n % 10]}` : '');
+  const files = readdirSync(join(ROOT, 'test')).filter((f) => f.endsWith('.json')).sort();
+  const section = read('DEVELOPMENT.md').split('\n### Ledgers\n')[1].split('\n### ')[0];
+  const listed = [...section.matchAll(/^\| `test\/([^`]+\.json)` \|/gm)].map((m) => m[1]).sort();
+  assert.deepEqual(listed, files, 'every test/*.json file has one row in the Ledgers table');
+  const [, said] = section.match(/^([A-Za-z-]+) JSON files in `test\/`/m) ?? [];
+  assert.equal(said?.toLowerCase(), spell(files.length), 'the Ledgers count is the number of JSON files in test/');
+});

@@ -202,8 +202,8 @@ browser suites the diff maps to, or every gating browser suite when shared code
 changed (Issue #1641). Its
 unit lane is narrower than the gate's: `unitReach` keeps the unit files that
 reach a changed `src/`, `bin/` or `scripts/` file through the relative-import
-graph, name it, or read the directory it sits in, which is 33 of 620 for a leaf
-script and 468 for a module the engine imports (Issue #1676). A unit file that names no
+graph, name it, or read the directory it sits in, which was 33 of 620 for a leaf
+script and 468 for a module the engine imports when Issue #1676 measured it. A unit file that names no
 `src/`, `bin/`, `scripts/` or `public/` path at all is kept whatever changed,
 since nothing says what it covers. A change anywhere else, a `package.json` or
 a `public/` asset among them, maps to nothing and so keeps every gating unit
@@ -264,7 +264,7 @@ by name instead of holding its shard to the job cap (Issue #1817).
 
 ### Ledgers
 
-Twenty JSON files in `test/` hold what a gate tolerates or expects today, and
+Twenty-one JSON files in `test/` hold what a gate tolerates or expects today, and
 each one moves only in the change that earns the move.
 
 | Ledger | Gate | Rule |
@@ -288,6 +288,7 @@ each one moves only in the change that earns the move.
 | `test/touch-baseline.json` | `test/phone-touch-baseline-browser.test.mjs` | Phone hit areas under 44 px per platform. A recorded one may not shrink, and a new one is held to 44 px (Issue #1712) |
 | `test/touch-held.json` | `test/phone-touch-targets-browser.test.mjs` | Offenders of the held touch states, one entry per hold in `test/lib/states.mjs` (State catalog) |
 | `test/ui-surface-baseline.json` | `test/ui-catalog.test.mjs` | Routes and overlay triggers the UI catalog harvests that no state in `test/lib/states.mjs` names. A surface with no entry fails by name, and an entry a state now covers fails until it is dropped (State catalog) |
+| `test/view-pane-click-budget.json` | `test/view-pane-clicks-browser.test.mjs` | Real mouse clicks from a closed View pane per goal in `test/lib/view-pane-goals.mjs`, one entry per goal and nothing else. A count above its budget fails, a count below fails until the entry is lowered, and `test/view-pane-click-budget.test.mjs` refuses a raised number unless the same change writes why under `raised["<goal>"]` (Click budget) |
 | `test/vitals-budget.json` | `test/vitals-budget-browser.test.mjs` | LCP, CLS and INP per journey, read on the trend lane (Vitals budget) |
 
 ### Shared test manager
