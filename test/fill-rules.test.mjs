@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Weave } from '../src/engine.js';
 import { handleMcpMessage } from '../src/mcp.js';
+import { BY_CLI, cliRun } from '../src/commands.js';
 import { unwrapData, withServer } from './lib/fixtures.mjs';
 import { fillRuleValue, resolveFill, fillProblems, countWords, describeFill, TABLE_DESCRIPTION_STANDARD } from '../src/field-hints.js';
 
@@ -212,4 +213,25 @@ test('build: misses come back as hints, and a strict miss over MCP is an error t
   const engine = new Weave().build(spec({ words: 20, strict: true }, 'Demo.'));
   assert.equal(engine.ok, true, 'outside the agent door a strict miss is only a hint');
   assert.equal(engine.hints.length, 2);
+});
+
+test('a doc append over REST and a CLI doc set or append return the fill-rule hints the MCP tools return', async () => {
+  const w = work();
+  call(w, 'weave_create_table', { space: 'Work', name: 'Lead', icon: 'lucide:user', describe: false });
+  call(w, 'weave_add_field', { db: 'Lead', name: 'Brief', type: 'document', config: { fill: { words: [20, 60] } } });
+  const { id } = call(w, 'weave_create_entity', { db: 'Lead', name: 'Acme' });
+  await withServer(w, async ({ base }) => {
+    const res = await fetch(`${base}/api/entities/${id}/doc?field=Brief`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ doc: 'Short.' }) });
+    const body = await res.json();
+    assert.equal(res.status, 200, JSON.stringify(body));
+    assert.ok(has(body.hints, /Brief misses its fill rule/), JSON.stringify(body));
+  });
+  const helpers = { entityRef: (ref) => ref };
+  for (const sub of ['set', 'append']) {
+    const out = cliRun(BY_CLI.get(`doc ${sub}`), w, [sub, id], { content: 'Brief.', field: 'Brief' }, helpers);
+    assert.equal(out.ok, true);
+    assert.ok(has(out.hints, /Brief misses its fill rule/), `doc ${sub}: ${JSON.stringify(out)}`);
+  }
+  const quiet = cliRun(BY_CLI.get('doc set'), w, ['set', id], { content: Array(30).fill('word').join(' '), field: 'Brief' }, helpers);
+  assert.deepEqual(quiet, { ok: true });
 });

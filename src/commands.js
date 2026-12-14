@@ -241,7 +241,7 @@ const docWriteBody = (a, body) => {
   if (text == null) throw new WeaveError('A document write carries its text under `doc` or `markdown`; this body has neither. Send `{"doc": ""}` to clear the document.', 'invalid');
   return { entity: a.entity, markdown: text, field: a.field ?? null, base: typeof body.base === 'string' ? body.base : null };
 };
-const docWritten = () => ({ ok: true });
+const docWritten = (r) => ({ ok: true, ...(r?.hints ? { hints: r.hints } : {}) });
 const EMPTY_DOC_BASE = createHash('sha256').update('').digest('hex');
 const AGENT_READS_CAP = 10000;
 const agentReads = new WeakMap();
