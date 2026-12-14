@@ -1,1 +1,0 @@
-- A document append over REST and `weave doc set` or `weave doc append` on the command line now answer with the same fill-rule hints `weave_set_doc` returns, so a short or incomplete document is reported on every door (Issue #1973).

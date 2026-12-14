@@ -1,1 +1,0 @@
-- The `WEAVE_MAX_ROWS` entry in the Environment reference no longer says 500 records is the most the UI asks for in one call: it now names the grouped-table and Board layout reads that load the whole table (Issue #1996).
