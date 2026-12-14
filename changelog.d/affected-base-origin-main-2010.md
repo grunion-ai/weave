@@ -1,0 +1,1 @@
+- DEVELOPMENT.md now documents the affected-run commands with `--base=origin/main`, so work already committed on a branch is planned as its own selection instead of the full test inventory (Issue #2010).

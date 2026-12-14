@@ -185,18 +185,21 @@ before Node starts. File lists must name existing files; use
 | Operation | Command |
 | --- | --- |
 | Batch targeted regressions | `npm test -- --targeted test/formula.test.mjs test/service.test.mjs` |
-| Inspect affected selection | `npm test -- --affected --base=HEAD --plan` |
-| Run affected selection | `npm test -- --affected --base=HEAD` |
+| Inspect affected selection | `npm test -- --affected --base=origin/main --plan` |
+| Run affected selection | `npm test -- --affected --base=origin/main` |
 | Queue and browser status | `npm test -- --status` |
 | Cancel one queued or active job | `npm test -- --cancel=<id>` |
 | Stop owned jobs and browser | `npm test -- --stop` |
 | Bound one job, milliseconds | `npm test -- --timeout=120000 test/formula.test.mjs` |
 
 Affected selection includes staged, unstaged and untracked files relative to the
-base. When only tests changed it runs those tests. Any other change takes the
-browser lane the `PR gate` would run (`prSelection` in `scripts/ci-test.mjs`,
-Verification, below): the smoke journeys and the browser suites the diff maps
-to, or every gating browser suite when shared code changed (Issue #1641). Its
+base, plus the commits since it, so `origin/main` keeps committed branch work in
+the selection; fetch first, because an origin/main that has moved on adds its
+files too (Issue #2010). When only tests changed it runs those tests. Any other
+change takes the browser lane the `PR gate` would run (`prSelection` in
+`scripts/ci-test.mjs`, Verification, below): the smoke journeys and the
+browser suites the diff maps to, or every gating browser suite when shared code
+changed (Issue #1641). Its
 unit lane is narrower than the gate's: `unitReach` keeps the unit files that
 reach a changed `src/`, `bin/` or `scripts/` file through the relative-import
 graph, name it, or read the directory it sits in, which is 33 of 620 for a leaf
