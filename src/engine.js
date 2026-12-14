@@ -10355,21 +10355,23 @@ export class Weave {
   #allRules() {
     const rows = this.#workflowRows();
     if (!rows.length) return [];
-    const engines = this.#engines();
-    const key = [this.state, this.#wfEpoch, ...engines.flatMap((w) => [w, w.schemaVersion()])];
+    const key = this.#rulesKey();
     const c = this.#wfRules;
     if (c && c.key.length === key.length && c.key.every((k, i) => k === key[i])) return c.rules;
-    const schemaMoved = !c || c.key.length !== key.length || c.key.some((k, i) => i !== 1 && k !== key[i]);
-    const rules = rows.map((row) => (schemaMoved ? this.#settleWorkflow(row) : this.#workflowRule(row))).filter(Boolean);
-    this.#wfRules = { key: [this.state, this.#wfEpoch, ...engines.flatMap((w) => [w, w.schemaVersion()])], rules };
-    if (this.#stampDirty) { this.#stampDirty = false; this.save(); }
+    return this.#cacheRules(rows.map((row) => this.#workflowRule(row)).filter(Boolean));
+  }
+
+  #rulesKey() { return [this.state, this.#wfEpoch, ...this.#engines().flatMap((w) => [w, w.schemaVersion()])]; }
+
+  #cacheRules(rules) {
+    this.#wfRules = { key: this.#rulesKey(), rules };
     return rules;
   }
 
   #settleWorkflows() {
     if (!this.#sysTable('workflows')) return;
-    this.#wfRules = null;
-    this.#allRules();
+    this.#cacheRules(this.#workflowRows().map((row) => this.#settleWorkflow(row)).filter(Boolean));
+    if (this.#stampDirty) { this.#stampDirty = false; this.save(); }
   }
   #stampDirty = false;
 
