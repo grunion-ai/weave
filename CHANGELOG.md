@@ -2,6 +2,10 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.231 (2026-12-14)
+
+- MCP fill-rule hints, and every other hint on a reply that carries no other stored text, now wrap stored space, table, field, option and state names in `<weave_data>` the way the refusal for the same miss does, so a name written by another workspace user reaches an agent marked as data (Issue #1971).
+
 ## v0.4.230 (2026-12-14)
 
 - CONTRIBUTING gives the screenshot command as `node scripts/screenshots.mjs` and says it shoots a demo built from committed `HEAD` on its own port (`--port` to move it), instead of passing a `--url` flag the script ignores (Issue #2007).
