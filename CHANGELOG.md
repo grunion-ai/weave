@@ -2,6 +2,11 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.225 (2026-12-13)
+
+- Fill rules, shipped in v0.4.213 and missing from its notes until now: a fill rule says how an agent should write a table description or a text or document field, and weave checks agent writes against it. Every user table follows a default description standard of about 120 words (90-150) in Purpose, Ontology and Relevance parts, plus a States part that names each workflow state and option once the table has them; a table sets `describe` to change the rule or `describe: false` to turn it off, and system tables are skipped. Text and document fields take `config.fill` with the same words and parts. A write that misses its rule lands and answers with hints naming what is missing, but a rule marked strict makes the same miss over MCP an error: `weave_create_table`, `weave_update_table`, `weave_create_entity`, `weave_update_entity`, `weave_set_doc` and `weave_build` writes are refused with that message, while browser and REST writes still land. `weave_set_doc` in append mode answers hints only and is never refused; CSV and JSON import, bulk writes and schema apply are not checked. `weave_ontology` lists tables that miss their rule (Issue #1978).
+- Reading workflow rules no longer writes the data file: listing or describing automations, firing triggers and other rule lookups compile rules without stamping them, so a request that only reads, such as a GET after another process changed the file, never saves. State, Health, When, Then and the Tables, Spaces and Workspace links are still stamped and saved by the writes that change a schema or a Workflows row (Issue #1608).
+
 ## v0.4.224 (2026-12-13)
 
 - In an empty document the block bar now appears just under the first line, where it used to sit below the whole 160 px editor and often off screen (Issue #2020).
