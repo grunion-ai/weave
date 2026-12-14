@@ -54,7 +54,7 @@ test('MCP refusals keep the caller own strings and weave steering text bare (Iss
   const { w, row } = workspace();
   assert.match(refuse(w, 'weave_update_entity', { entity: row, values: { Nope: 1 } }), /^Error: Field 'Nope' not found in table '<weave_data>Ticket<\/weave_data>'; fields: <weave_data>/);
   assert.equal(refuse(w, 'weave_create_table', { space: 'Zephyr Space', name: 'Ticket' }), "Error: Table 'Zephyr Space/Ticket' already exists");
-  assert.equal(refuse(w, 'weave_update_entity', { entity: row, values: { Points: 'many' } }), "Error: 'many' is not a number");
+  assert.equal(refuse(w, 'weave_update_entity', { entity: row, values: { Points: 'many' } }), "Error: Points: 'many' is not a number; send a number, e.g. 12.5");
   assert.equal(refuse(w, 'weave_get_entity', { entity: 'Ticket#99' }), "Error: Entity 'Ticket#99' not found", 'a stored name inside the reference the caller sent stays bare');
   assert.match(refuse(w, 'weave_set_doc', { entity: row, markdown: 'BLIND', field: 'Description' }), /^Error: You have not read Description, so nothing was written\. Read it again with weave_get_doc/);
 });
