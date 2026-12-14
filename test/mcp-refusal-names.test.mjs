@@ -72,6 +72,7 @@ function projects() {
   const task = w.createTable({ space: 'Work', name: 'Task' });
   w.addRelation(task.id, { name: 'Project', targetDb: project.id, inverseName: 'Tasks' });
   for (const name of ['Alpha', 'Beta', 'Gamma', 'Delta']) w.createEntity(project.id, { name });
+  w.createEntity(project.id, {});
   return { w, task: task.id };
 }
 
@@ -83,13 +84,15 @@ test('a relation value that matches no record names the field, the target table 
   assert.ok(!bare(text).includes('Alpha'), `stored record names stay inside the boundary: ${text}`);
   const res = handleMcpMessage(w, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'weave_create_entity', arguments: { db: task, name: 'T', values: { Project: 'Alpah' } } } }, { tools: 'all' }).result;
   assert.equal(res.structuredContent.code, 'not-found');
+  const short = refuse(w, 'weave_create_entity', { db: task, name: 'T', values: { Project: 'Al' } });
+  assert.doesNotMatch(short, /closest: ,|, ,|, \(/, `an unnamed record is never offered: ${short}`);
 });
 
 test('a build dry run row with a relation typo reports the field and the closest record (Issue #1983)', () => {
   const { w } = projects();
   const out = w.build({ dryRun: true, spaces: [{ name: 'Work', tables: [{ name: 'Task', records: [{ Name: 'T2', Project: 'Alpah' }] }] }] });
   const errors = JSON.stringify(out.errors);
-  assert.match(errors, /Project: no Project record named 'Alpah'; closest: Alpha/, errors);
+  assert.match(errors, /Project: no Project record named 'Alpah'; closest: Alpha, \w+, \w+ \(weave_search/, errors);
 });
 
 test('a relation miss lists no record the caller cannot read (Issue #1983)', async () => {

@@ -8509,7 +8509,7 @@ export class Weave {
 
   #relationMiss(field, memberIds, given) {
     const tables = memberIds.map((id) => this.state.tables[id]).filter((t) => t && !t.deletedAt);
-    const names = tables.flatMap((t) => this.listEntities(t.id).filter((e) => !this.#rowHidden(e)).map((e) => this.entityName(e)));
+    const names = tables.flatMap((t) => this.listEntities(t.id).filter((e) => !this.#rowHidden(e)).map((e) => this.entityName(e)).filter(Boolean));
     const near = nearestNames(given, names, 3);
     const err = new WeaveError(`${field.name}: no ${tables.map((t) => t.name).join(' or ')} record named '${given}'${near.length ? `; closest: ${near.join(', ')}` : ''} (weave_search to find one)`, 'not-found');
     if (near.length) err.detail = { closest: near };
