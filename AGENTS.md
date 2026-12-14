@@ -331,6 +331,20 @@ A space and a table are born with everything they need: `weave_create_space`
 and `weave_create_table` take `description` and `icon` alongside the name, so
 standing one up is one call rather than a create followed by an update.
 
+**Every table description has a rule.** Unless a table sets its own, the
+description follows the standard: about 120 words in lines that open
+`Purpose:`, `Ontology:` and `Relevance:`, plus `States:` naming every workflow
+state or select option once the table has them. `describe` on
+`weave_create_table`, `weave_update_table`, `weave_build` and the schema
+document sets the table's own rule (`{words, parts, choices, strict}`);
+`false` turns it off and `null` restores the standard. A text or document
+field takes the same kind of rule for its values as `config.fill`
+(`{words, parts, strict}`). A write that misses a rule lands and answers with
+`hints[]`; under `strict: true` an agent write that misses it is refused over
+MCP, while the CLI and HTTP still land it with hints, and a document append
+only ever hints. `weave_ontology` lists the tables whose description misses
+its rule.
+
 **Every field can say what it means.** `config.description` on `weave_add_field`
 and `weave_update_field` (`weave field add … --description`, `--description null`
 to clear) is plain text: what the value represents and how it is written —
@@ -433,7 +447,8 @@ the document changes plans a `migrate-field` step for any pair
 `weave_update_field` converts, and needs `allowDestructive` too because the
 conversion can lose values; a pair it cannot convert is refused.
 The envelope: the document is an array of spaces, each `{space, description,
-icon, tables}`; a table is `{name, description, icon, views, fields}`; a field
+icon, tables}`; a table is `{name, description, describe, icon, views, fields}`
+(`describe` only when the table sets its own description rule); a field
 is `{name, type}` plus the type's config keys (Handbook field pages) and, on a
 relation, `targetDb`, `many` and `inverseField`. The `workspace` system space
 carries the `System/Spaces` table, whose rollups name a whole table with
