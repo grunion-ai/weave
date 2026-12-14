@@ -2,6 +2,13 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.229 (2026-12-14)
+
+- Card descriptions show a reference as its label and drop escape backslashes, links, images, bold, strike and code marks the same way the editor reads them, instead of showing `[[Table#n|label]]` as written (Issue #1998).
+- A document append over REST and `weave doc set` or `weave doc append` on the command line now answer with the same fill-rule hints `weave_set_doc` returns, so a short or incomplete document is reported on every door (Issue #1973).
+- The `WEAVE_MAX_ROWS` entry in the Environment reference no longer says 500 records is the most the UI asks for in one call: it now names the grouped-table and Board layout reads that load the whole table (Issue #1996).
+- The README Views row and the Fibery comparison name only the table and board layouts, since weave no longer draws a list layout (Issue #2004).
+
 ## v0.4.228 (2026-12-14)
 
 - DEVELOPMENT.md now documents the affected-run commands with `--base=origin/main`, so work already committed on a branch is planned as its own selection instead of the full test inventory (Issue #2010).
