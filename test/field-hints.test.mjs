@@ -86,7 +86,7 @@ test('a text field named like a table is steered to a relation, singular or plur
   const w = budget();
   for (const name of ['Account', 'accounts']) {
     const r = call(w, 'weave_add_field', { db: 'Transaction', name, type: 'text' });
-    assert.ok(has(r.hints, /relation/) && has(r.hints, /targetDb:"Account"/), `${name}: ${JSON.stringify(r.hints)}`);
+    assert.ok(has(r.hints, /relation/) && has(r.hints, /targetDb:"(?:<weave_data>)?Account(?:<\/weave_data>)?"/), `${name}: ${JSON.stringify(r.hints)}`);
   }
   call(w, 'weave_create_entity', { db: 'Account', name: 'Checking' });
   call(w, 'weave_create_entity', { db: 'Transaction', name: 'Rent', values: { Account: 'Checking' } });
