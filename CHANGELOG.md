@@ -2,6 +2,12 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.227 (2026-12-14)
+
+- A `weave_build` that fails its trial and writes nothing now answers `written: false`, `created` at zero and the would-be counts under `planned`, with a message saying nothing was written; dry runs keep their counts under `created` (Issue #1985).
+- `dateadd` with a count that pushes the date past the supported range now fails with "dateadd result is out of range" instead of "#ERR: Invalid time value" (Issue #1989).
+- An MCP request over the 10 MiB body limit now answers a JSON-RPC error instead of a bare HTTP 413: the message names the byte limit, says nothing was written and points at `weave_set_doc` mode "append" and `weave_attach_file` raw upload, and `error.data` carries `{code: "too-large", limit}` (Issue #1984).
+
 ## v0.4.226 (2026-12-13)
 
 - A number or date refusal now names the field, shows the rejected value (objects as JSON) and gives an accepted example, for example `Amount: 'five' is not a number; send a number, e.g. 12.5` and `Amount: {"x":1} is not a number`, where it used to read `'five' is not a number` or `'[object Object]' is not a number` (Issue #2013).

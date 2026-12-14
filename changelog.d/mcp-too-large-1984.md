@@ -1,1 +1,0 @@
-- An MCP request over the 10 MiB body limit now answers a JSON-RPC error instead of a bare HTTP 413: the message names the byte limit, says nothing was written and points at `weave_set_doc` mode "append" and `weave_attach_file` raw upload, and `error.data` carries `{code: "too-large", limit}` (Issue #1984).

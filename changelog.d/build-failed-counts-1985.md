@@ -1,1 +1,0 @@
-- A `weave_build` that fails its trial and writes nothing now answers `written: false`, `created` at zero and the would-be counts under `planned`, with a message saying nothing was written; dry runs keep their counts under `created` (Issue #1985).
