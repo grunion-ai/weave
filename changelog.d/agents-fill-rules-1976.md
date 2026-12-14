@@ -1,1 +1,0 @@
-- AGENTS.md now explains the table description standard, the `describe` rule on a table and `config.fill` on text and document fields, including when a miss is a hint and when a strict rule refuses an agent write over MCP, and the schema envelope lists `describe` (Issue #1976).

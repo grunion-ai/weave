@@ -2,6 +2,13 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.228 (2026-12-14)
+
+- DEVELOPMENT.md now documents the affected-run commands with `--base=origin/main`, so work already committed on a branch is planned as its own selection instead of the full test inventory (Issue #2010).
+- AGENTS.md now explains the table description standard, the `describe` rule on a table and `config.fill` on text and document fields, including when a miss is a hint and when a strict rule refuses an agent write over MCP, and the schema envelope lists `describe` (Issue #1976).
+- The Tiptap and Crepe editors no longer draw a 2 px blue focus ring around the whole document while you type, matching the default editor (Issue #2019).
+- Tabbing through the trial and Buy seats screens now scrolls each focused question and section button clear of the sticky dock, so the focus ring is never hidden behind the fine print or the docked button (Issue #1972).
+
 ## v0.4.227 (2026-12-14)
 
 - A `weave_build` that fails its trial and writes nothing now answers `written: false`, `created` at zero and the would-be counts under `planned`, with a message saying nothing was written; dry runs keep their counts under `created` (Issue #1985).
