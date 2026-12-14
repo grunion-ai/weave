@@ -20,7 +20,7 @@ import { join, dirname } from 'node:path';
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
 import { uuid, slug } from './ids.js';
-import { stripEmptyEmbeds, hideEscapes, showEscapes } from './markdown.js';
+import { stripEmptyEmbeds } from './markdown.js';
 import { sharedGlobal } from './public-globals.js';
 import { workspaceName, workspaceSlug, nameFromFile, hostSlugRefusal } from './workspace-name.js';
 import { Store, WeaveError, writeFileDurable, streamToFileDurable } from './store.js';
@@ -389,17 +389,13 @@ const VIEW_DEFAULTS = {
 const VIEW_NAMES = { chip: 'Chip', card: 'Card' };
 const VIEW_EXCLUDED_TYPES = ['document', 'attachments', 'avatar', 'key', 'field', 'view'];
 function plainLines(md, budget = 12) {
-  const { kind, lines, label } = sharedGlobal('WeaveEditorLib').docPreview(md, { lines: budget });
+  const lib = sharedGlobal('WeaveEditorLib');
+  const { kind, lines, label } = lib.docPreview(md, { lines: budget });
   if (!kind) return [];
   if (!lines.length) return label ? [label] : [];
-  return lines.map((l) => showEscapes(hideEscapes(l)
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/(\*\*|__)(.+?)\1/g, '$2')
-    .replace(/(\*|_)(.+?)\1/g, '$2')
-    .replace(/`([^`]+)`/g, (_, code) => showEscapes(code, true))
-    .replace(/~~(.+?)~~/g, '$1'))
-    .trim()).filter(Boolean);
+  return lines.map((l) => lib.inlineTokens(l.replace(IMAGE_BANG, '')).map((t) => t.text).join('').trim()).filter(Boolean);
 }
+const IMAGE_BANG = /(?<!\\)!(?=\[[^\]\n]*\]\()/g;
 const GRID_SYSTEM_COLUMNS = ['Created At', 'Modified At', 'Created By', 'Modified By'];
 const RETIRED_SYSTEM_FIELD = 'Activity';
 const withoutRetired = (list) => (list ?? []).filter((n) => n !== RETIRED_SYSTEM_FIELD);
