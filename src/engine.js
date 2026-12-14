@@ -9047,12 +9047,15 @@ export class Weave {
     if (shared?.has(key)) return shared.get(key);
     const cutoffs = owner.#cutoffs;
     let rows = owner.listEntities(targetDb.id);
-    const w = field.config.where;
-    if (w) {
-      try { rows = rows.filter((r) => owner.#matchNode(r, targetDb, Array.isArray(w) ? { and: w } : w)); } catch { rows = null; }
-    }
+    rows = owner.#rollupFilter(targetDb, field.config.where, rows);
     if (shared && owner.#cutoffs === cutoffs) shared.set(key, rows);
     return rows;
+  }
+
+  #rollupFilter(db, where, rows) {
+    if (!where) return rows;
+    const node = Array.isArray(where) ? { and: where } : where;
+    try { return rows.filter((r) => this.#matchNode(r, db, node)); } catch { return null; }
   }
 
   #rollupTarget(db, field) {
@@ -9203,7 +9206,7 @@ export class Weave {
     });
     let rollups = this.tableRollups(db.id, { field: only?.id ?? null });
     if (narrowed) {
-      const over = new Map(this.#rollupsOver(db, rows, () => null, { filtered: true }).map((r) => [r.fieldId, r]));
+      const over = new Map(this.#rollupsOver(db, rows, () => null, { withWhere: true, ids: true }).map((r) => [r.fieldId, r]));
       rollups = rollups.map((r) => (over.has(r.fieldId) ? { ...r, value: over.get(r.fieldId).value, display: over.get(r.fieldId).display } : r));
     }
     const out = { table: this.qualifiedName(db), rows: rows.length, columns, rollups };
@@ -9587,7 +9590,7 @@ export class Weave {
     };
   }
 
-  #rollupsOver(db, all, column = () => null, { filtered = false } = {}) {
+  #rollupsOver(db, all, column = () => null, { withWhere = false, ids = false } = {}) {
     const spacesT = this.#sysTable('spaces');
     const row = spacesT && this.#sysRow('spaces', db.spaceId);
     if (!row) return [];
@@ -9596,14 +9599,11 @@ export class Weave {
     const out = [];
     for (const fid of spacesT.fieldOrder) {
       const f = spacesT.fields[fid];
-      if (f?.type !== 'rollup' || f.config.via !== db.id || (f.config.where && !filtered)) continue;
+      if (f?.type !== 'rollup' || f.config.via !== db.id || (f.config.where && !withWhere)) continue;
       const agg = f.config.aggregate;
       const target = f.config.targetField ? db.fields[f.config.targetField] ?? null : null;
       const w = f.config.where;
-      let entities = all;
-      if (w) {
-        try { entities = all.filter((e) => this.#matchNode(e, db, Array.isArray(w) ? { and: w } : w)); } catch { entities = null; }
-      }
+      const entities = this.#rollupFilter(db, w, all);
       let value = null;
       if (!entities) value = null;
       else if (agg === 'count') value = entities.length;
@@ -9616,7 +9616,7 @@ export class Weave {
         }
       }
       const shown = value == null ? null : reg.#displayValue(spacesT, f, value, row);
-      out.push({ ...(filtered ? { fieldId: f.id } : {}), field: target?.name ?? nameField, aggregate: agg, value, display: shown == null ? null : String(shown) });
+      out.push({ ...(ids ? { fieldId: f.id } : {}), field: target?.name ?? nameField, aggregate: agg, value, display: shown == null ? null : String(shown) });
     }
     return out;
   }
