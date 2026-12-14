@@ -1,0 +1,1 @@
+- The Tiptap and Crepe editors no longer draw a 2 px blue focus ring around the whole document while you type, matching the default editor (Issue #2019).
