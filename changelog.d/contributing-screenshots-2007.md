@@ -1,1 +1,0 @@
-- CONTRIBUTING gives the screenshot command as `node scripts/screenshots.mjs` and says it shoots a demo built from committed `HEAD` on its own port (`--port` to move it), instead of passing a `--url` flag the script ignores (Issue #2007).
