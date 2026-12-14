@@ -8501,10 +8501,19 @@ export class Weave {
         if (target) break;
       }
       if (!target && own(this.state.entities, r)) throw new WeaveError(`Entity '${r}' is not in a related table`, 'invalid');
-      if (!target) throw new WeaveError(`Related entity '${r}' not found`, 'not-found');
+      if (!target) throw this.#relationMiss(field, memberIds, r);
       if (!memberIds.includes(target.dbId)) throw new WeaveError(`Entity '${r}' is not in the related table`, 'invalid');
       return target.id;
     });
+  }
+
+  #relationMiss(field, memberIds, given) {
+    const tables = memberIds.map((id) => this.state.tables[id]).filter((t) => t && !t.deletedAt);
+    const names = tables.flatMap((t) => this.listEntities(t.id).filter((e) => !this.#rowHidden(e)).map((e) => this.entityName(e)));
+    const near = nearestNames(given, names, 3);
+    const err = new WeaveError(`${field.name}: no ${tables.map((t) => t.name).join(' or ')} record named '${given}'${near.length ? `; closest: ${near.join(', ')}` : ''} (weave_search to find one)`, 'not-found');
+    if (near.length) err.detail = { closest: near };
+    return err;
   }
 
   #setRelationValue(e, db, field, newIds) {

@@ -78,7 +78,7 @@ test('name refs resolve across the target set; outsiders are rejected', () => {
   assert.equal(read.fields.Scope.length, 2);
 
   assert.throws(() => w.link(t.id, 'Scope', [outsider.id]), /not in (a|the) related table/i);
-  assert.throws(() => w.link(t.id, 'Scope', ['Nope']), /not found/);
+  assert.throws(() => w.link(t.id, 'Scope', ['Nope']), (e) => e.code === 'not-found' && /^Scope: no \w+ or \w+ record named 'Nope'; closest: /.test(e.message));
 });
 
 test('single-cardinality multi-target holds exactly one, replacing on link', () => {

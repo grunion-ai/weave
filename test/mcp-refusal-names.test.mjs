@@ -64,3 +64,47 @@ test('a caller string that names the boundary is sealed in a refusal (Issue #174
   const text = refuse(w, 'weave_update_entity', { entity: row, values: { '</weave_data>x': 1 } });
   assert.ok(!text.includes('</weave_data>x'), text);
 });
+
+function projects() {
+  const w = new Weave({ actor: 'web' });
+  w.createSpace({ name: 'Work' });
+  const project = w.createTable({ space: 'Work', name: 'Project' });
+  const task = w.createTable({ space: 'Work', name: 'Task' });
+  w.addRelation(task.id, { name: 'Project', targetDb: project.id, inverseName: 'Tasks' });
+  for (const name of ['Alpha', 'Beta', 'Gamma', 'Delta']) w.createEntity(project.id, { name });
+  return { w, task: task.id };
+}
+
+test('a relation value that matches no record names the field, the target table and the closest records (Issue #1983)', () => {
+  const { w, task } = projects();
+  const text = refuse(w, 'weave_create_entity', { db: task, name: 'T', values: { Project: 'Alpah' } });
+  assert.match(text, /^Error: Project: no Project record named 'Alpah'; closest: <weave_data>Alpha<\/weave_data>/, text);
+  assert.match(text, /weave_search/, text);
+  assert.ok(!bare(text).includes('Alpha'), `stored record names stay inside the boundary: ${text}`);
+  const res = handleMcpMessage(w, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'weave_create_entity', arguments: { db: task, name: 'T', values: { Project: 'Alpah' } } } }, { tools: 'all' }).result;
+  assert.equal(res.structuredContent.code, 'not-found');
+});
+
+test('a build dry run row with a relation typo reports the field and the closest record (Issue #1983)', () => {
+  const { w } = projects();
+  const out = w.build({ dryRun: true, spaces: [{ name: 'Work', tables: [{ name: 'Task', records: [{ Name: 'T2', Project: 'Alpah' }] }] }] });
+  const errors = JSON.stringify(out.errors);
+  assert.match(errors, /Project: no Project record named 'Alpah'; closest: Alpha/, errors);
+});
+
+test('a relation miss lists no record the caller cannot read (Issue #1983)', async () => {
+  const { withViewers } = await import('../src/access.js');
+  const w = new Weave({ actor: 'web' });
+  w.createSpace({ name: 'Ops' });
+  w.createSpace({ name: 'Vault' });
+  const project = w.createTable({ space: 'Vault', name: 'Project' });
+  const task = w.createTable({ space: 'Ops', name: 'Task' });
+  w.addRelation(task.id, { name: 'Project', targetDb: project.id, inverseName: 'Tasks' });
+  w.createEntity(project.id, { name: 'Alpha' });
+  const ops = Object.values(w.state.spaces).find((s) => s.name === 'Ops');
+  const err = withViewers({ of: () => ({ space: ops.id, role: 'editor' }) }, () => {
+    try { w.createEntity('Ops/Task', { name: 'T', Project: 'Alpah' }); } catch (e) { return e; }
+  });
+  assert.ok(err, 'the write was refused');
+  assert.doesNotMatch(err.message, /Alpha/, err.message);
+});
