@@ -3849,9 +3849,14 @@ export class Weave {
       const copy = this.#buildCopy();
       const tryOut = () => copy.#buildRun(spec, { keepGoing: true, skipExistingRows, enforceFill });
       const trial = viewer ? withViewers({ of: (w) => (w === copy ? viewer : undefined) }, tryOut) : tryOut();
-      if (dryRun || trial.errors.length) {
-        if (dryRun && !trial.errors.length) this.#buildProven = proof;
-        return { ok: !trial.errors.length, ...(dryRun ? { dryRun: true } : {}), ...trial };
+      if (dryRun) {
+        if (!trial.errors.length) this.#buildProven = proof;
+        return { ok: !trial.errors.length, dryRun: true, ...trial };
+      }
+      if (trial.errors.length) {
+        const { created: planned, ...rest } = trial;
+        const created = Object.fromEntries(Object.keys(planned).map((k) => [k, 0]));
+        return { ok: false, written: false, message: 'Nothing was written: fix every error and run the build again. planned holds what the build would have created.', ...rest, created, planned };
       }
     }
     const run = this.#oneSave(() => this.#buildRun(spec, { keepGoing: false, skipExistingRows, enforceFill }));
