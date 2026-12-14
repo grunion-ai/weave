@@ -141,6 +141,7 @@ const SYSTEM_SPACE_ICON = 'lucide:settings';
 const LEGACY_SYSTEM_SPACE_NAME = 'workspace';
 const answersLegacySystem = (sp, name) => sp?.system === 'workspace' && String(name).toLowerCase() === LEGACY_SYSTEM_SPACE_NAME;
 
+const shownValue = (raw) => (typeof raw === 'string' ? `'${raw}'` : JSON.stringify(raw) ?? String(raw));
 function notFound(message, kind, given, names) {
   const near = nearestNames(given, names);
   return new WeaveError(near.length ? `${message}; ${kind}: ${near.join(', ')}` : message, 'not-found');
@@ -8397,19 +8398,20 @@ export class Weave {
     return d;
   }
 
-  #coerceDate(config, raw) {
+  #coerceDate(config, raw, name = null) {
+    const field = name == null ? '' : `${name}: `;
     if (config.zone === 'instant') {
       const v = DG.coerceInstant(raw);
-      if (!v) throw new WeaveError(`'${raw}' is not a valid date and time`, 'invalid');
+      if (!v) throw new WeaveError(`${field}${shownValue(raw)} is not a valid date and time${name == null ? '' : '; send a date and time, e.g. 2026-12-14T09:30:00Z'}`, 'invalid');
       return v;
     }
     if (config.grain == null) {
       const p = DG.partsOf(raw);
       const full = p?.y != null && p.m != null && p.d != null;
-      if (Number.isNaN(Date.parse(raw)) || (!full && (p || !/\b\d{4}\b/.test(String(raw))))) throw new WeaveError(`'${raw}' is not a valid date`, 'invalid');
+      if (Number.isNaN(Date.parse(raw)) || (!full && (p || !/\b\d{4}\b/.test(String(raw))))) throw new WeaveError(`${field}${shownValue(raw)} is not a valid date${name == null ? '' : '; send a date, e.g. 2026-12-14'}`, 'invalid');
       return String(raw);
     }
-    try { return DG.coerce(config, raw); } catch (e) { throw new WeaveError(e.message, 'invalid'); }
+    try { return DG.coerce(config, raw); } catch (e) { throw new WeaveError(`${field}${e.message}`, 'invalid'); }
   }
   #validateValue(field, raw) {
     if (raw == null || raw === '') return isBoolType(field.type) ? false : null;
@@ -8435,7 +8437,7 @@ export class Weave {
       }
       case 'number': {
         const n = Number(raw);
-        if (!Number.isFinite(n)) throw new WeaveError(`'${raw}' is not a number`, 'invalid');
+        if (!Number.isFinite(n)) throw new WeaveError(`${field.name}: ${shownValue(raw)} is not a number; send a number, e.g. 12.5`, 'invalid');
         return n;
       }
       case 'rating': {
@@ -8444,11 +8446,11 @@ export class Weave {
         return ratingValue(n, field.config.max);
       }
       case 'date':
-        return this.#coerceDate(field.config, raw);
+        return this.#coerceDate(field.config, raw, field.name);
       case 'daterange': {
         const { start, end } = raw ?? {};
         if (start == null || end == null || start === '' || end === '') throw new WeaveError('Date range needs valid start and end', 'invalid');
-        return { start: this.#coerceDate(field.config, start), end: this.#coerceDate(field.config, end) };
+        return { start: this.#coerceDate(field.config, start, field.name), end: this.#coerceDate(field.config, end, field.name) };
       }
       case 'checkbox':
         return Boolean(raw);

@@ -83,7 +83,7 @@ test(`importCSV of ${ROWS} rows commits once and keeps every good row when one r
   assert.equal(seen.outer, 1, 'one transaction for the whole import');
   assert.deepEqual([...seen.outside], [], 'no write ran outside it');
   assert.equal(result.created, ROWS - 1);
-  assert.deepEqual(result.errors, [{ row: 702, error: "'lots' is not a number" }]);
+  assert.deepEqual(result.errors, [{ row: 702, error: "Count: 'lots' is not a number; send a number, e.g. 12.5" }]);
   const again = reopen(w);
   assert.equal(rowsOf(again, 'Entry').length, ROWS - 1, 'the rows before and after the refused one are on disk');
 });
