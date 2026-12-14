@@ -1,0 +1,1 @@
+- MCP fill-rule hints, and every other hint on a reply that carries no other stored text, now wrap stored space, table, field, option and state names in `<weave_data>` the way the refusal for the same miss does, so a name written by another workspace user reaches an agent marked as data (Issue #1971).

@@ -63,7 +63,13 @@ function storedNames(weave, own) {
   const names = new Set();
   const keep = (x) => { if (!x.system && x.name && !own.has(x.name)) names.add(seal(x.name)); };
   for (const sp of Object.values(weave.state.spaces)) keep(sp);
-  for (const t of Object.values(weave.state.tables)) { keep(t); for (const f of Object.values(t.fields)) keep(f); }
+  for (const t of Object.values(weave.state.tables)) {
+    keep(t);
+    for (const f of Object.values(t.fields)) {
+      keep(f);
+      if (!t.system) for (const c of [...(f.config?.options ?? []), ...(f.config?.states ?? [])]) keep(c);
+    }
+  }
   return names;
 }
 function ownSpans(text, own) {
@@ -82,17 +88,24 @@ function sealDetail(v, own, key = null) {
   if (!v || typeof v !== 'object') return v;
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [/^[a-z][a-zA-Z\d]*$/.test(k) ? k : sealDetail(k, own), sealDetail(x, own, k)]));
 }
+function sealNames(text, stored, own) {
+  const names = stored.filter((n) => text.includes(n)).sort((x, y) => y.length - x.length);
+  if (!names.length) return text;
+  const spans = ownSpans(text, own);
+  const sent = (at, n) => spans.some(([from, to]) => from <= at && at + n.length <= to);
+  return text.replace(new RegExp(`(?<!${NAME_EDGE})(?:${names.map(escapeRe).join('|')})(?!${NAME_EDGE})`, 'gu'), (n, at) => (sent(at, n) ? n : `<weave_data>${n}</weave_data>`));
+}
+function sealHints(weave, args, result) {
+  if (!Array.isArray(result?.hints) || !result.hints.some((h) => typeof h === 'string')) return result;
+  const own = sentNames(args);
+  const stored = [...storedNames(weave, own)];
+  return { ...result, hints: result.hints.map((h) => (typeof h === 'string' ? sealNames(seal(h), stored, own) : h)) };
+}
 function sealRefusal(weave, args, res) {
   const { error: raw, code, rpc, ...detail } = res.structuredContent;
-  let error = seal(raw);
   const own = sentNames(args);
   const records = (Array.isArray(detail.closest) ? detail.closest : []).filter((n) => typeof n === 'string' && n && !own.has(n)).map(seal);
-  const names = [...new Set([...storedNames(weave, own), ...records])].filter((n) => error.includes(n)).sort((x, y) => y.length - x.length);
-  if (names.length) {
-    const spans = ownSpans(error, own);
-    const sent = (at, n) => spans.some(([from, to]) => from <= at && at + n.length <= to);
-    error = error.replace(new RegExp(`(?<!${NAME_EDGE})(?:${names.map(escapeRe).join('|')})(?!${NAME_EDGE})`, 'gu'), (n, at) => (sent(at, n) ? n : `<weave_data>${n}</weave_data>`));
-  }
+  const error = sealNames(seal(raw), [...new Set([...storedNames(weave, own), ...records])], own);
   return { ...res, content: [{ type: 'text', text: `Error: ${error}` }], structuredContent: { ...sealDetail(detail, own), error, code, rpc } };
 }
 export const COMPACT_TOOLS = new Set([
@@ -514,7 +527,8 @@ export function handleMcpMessage(weave, msg, { version = VERSION, caller = null,
         const args = params.arguments ?? {};
         try {
           const result = callTool(weave, params.name, args, caller);
-          return reply(textResult(result, storedSource(weave, params.name, args, result)));
+          const source = storedSource(weave, params.name, args, result);
+          return reply(textResult(source ? result : sealHints(weave, args, result), source));
         } catch (err) {
           return reply(sealRefusal(weave, args, mcpToolError(err)));
         }
