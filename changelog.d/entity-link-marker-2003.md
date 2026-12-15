@@ -1,0 +1,1 @@
+- **Unused entity-link marker constant removed** (Issue #2003): `ENTITY_LINK_MARKER` in `public/doc-editor.js` had no reader; the slash menu builds the same marker through `refMarker('entity')`.
