@@ -5186,7 +5186,7 @@ async function readAndDrawTable(db, dbId, search, cold = false, gen = navDraw) {
     ...(where ? { where } : {}),
     ...(gridSort(db) ? { sort: gridSort(db) } : {}),
     ...(search ? { search } : {}),
-    ...(whole ? { limit: -1 } : { limit: globalThis.WeaveGridWindow.PAGE, offset: 0 }),
+    ...(whole ? { limit: -1, shape: 'board' } : { limit: globalThis.WeaveGridWindow.PAGE, offset: 0 }),
     ...(group ? { groupBy: db.view.id } : {}),
     includeDeleted: showDeleted,
     fields: gridFields(db),
@@ -5247,8 +5247,17 @@ function gridFields(db) {
   return [...names];
 }
 
+function widenRow(item) {
+  item.raw ??= {};
+  for (const [name, value] of Object.entries(item.fields ?? {})) if (!(name in item.raw)) item.raw[name] = value;
+  item.docs ??= {};
+  return item;
+}
 function graftChips(db, res) {
-  for (const item of res?.items ?? []) if (item.deletedAt) item.deleted = true;
+  for (const item of res?.items ?? []) {
+    widenRow(item);
+    if (item.deletedAt) item.deleted = true;
+  }
   if (!res?.chips) return res;
   const rels = db.fields.filter((f) => f.type === 'relation' || lookupTargetOf(db, f)?.type === 'relation').map((f) => f.name);
   for (const item of res.items ?? []) {
@@ -6387,7 +6396,7 @@ async function readAndDrawBoard(db, dbId, search, gen = navDraw) {
   const names = [nameFieldOf(db)?.name, s.chip?.name, ...s.levels.map((l) => l.f.name), s.completedBy?.name, s.dateField?.name,
     ...boardCardFields(db).map((f) => f.name), boardCore.coverField(db)?.name,
     ...(sort ?? []).map((x) => x.field).filter((n) => db.fields.some((f) => f.name === n))].filter(Boolean);
-  const base = { fields: [...new Set(names)], relations: 'chip', limit: -1 };
+  const base = { fields: [...new Set(names)], relations: 'chip', limit: -1, shape: 'board' };
   const filtered = !!(where || search);
   const [, result, everyone, domains] = await Promise.all([
     boardView(),
