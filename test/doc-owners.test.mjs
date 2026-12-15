@@ -73,6 +73,19 @@ test('DEVELOPMENT.md names exactly the required checks the workflows run', () =>
   }
 });
 
+test('Daily flow gives each required check the local command that reproduces it', () => {
+  const flow = section(DEV, '## Daily flow');
+  const syntax = read('.github/workflows/dev.yml').match(/- name: Syntax\n\s+run: (.+)\n/)[1].trim();
+  assert.ok(flow.includes(`\`${syntax}\``), `Daily flow quotes the Dev gate syntax command from dev.yml: ${syntax}`);
+  assert.match(flow, /`node bin\/weave\.js serve --port 4401[^`]*`/, 'Daily flow names the Dev gate boot command');
+  assert.match(flow, /`npm test -- --affected --base=origin\/main`/, 'Daily flow names the PR gate local command');
+  const scan = read('.github/workflows/security.yml').match(/run: (node scripts\/security-scan\.mjs[^\n]*)\n/)[1].trim();
+  assert.ok(flow.includes(`\`${scan}\``), `Daily flow names the security scan command from security.yml: ${scan}`);
+  for (const tool of ['semgrep', 'zizmor', 'gitleaks', 'actionlint', 'hadolint']) {
+    assert.match(flow, new RegExp(`\\b${tool}\\b`), `Daily flow says the security scan needs ${tool} installed`);
+  }
+});
+
 test('test runs have one policy: targeted locally, the full suite on CI', () => {
   const runs = section(DEV, '## Running tests');
   assert.ok(runs, 'DEVELOPMENT.md has a Running tests section');
