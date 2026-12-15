@@ -12,7 +12,6 @@ const DEFERRED_INSERTS = {
   '⁣code⁣': { md: '```\ncode\n```', select: 'code' },
   '⁣divider⁣': { md: '\n***\n\n', caretAfter: true },
 };
-const ENTITY_LINK_MARKER = refMarker('entity');
 const REF_MARKER_RE = /⁣ref:(entity|table|space)⁣/;
 const holdsCommandMarker = (v) => REF_MARKER_RE.test(v)
   || globalThis.WeaveEditorLib.BLOCK_MARKER_RE.test(v)
