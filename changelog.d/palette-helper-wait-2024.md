@@ -1,1 +1,0 @@
-- **Palette browser helper waits for the drawn list** (Issue #2024): `palette()` in the palette browser suite waits for `#cmdk-results` to carry the query it opened with, including the empty one, so a first open that beats the lazy `/command-palette.js` no longer reads the bare shell.
