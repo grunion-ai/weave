@@ -1,0 +1,2187 @@
+{
+ "spaces": [
+  {
+   "name": "System",
+   "icon": "lucide:settings",
+   "system": "workspace",
+   "description": "The workspace itself: its spaces and tables, as records."
+  }
+ ],
+ "tables": [
+  {
+   "name": "Spaces",
+   "system": "spaces",
+   "description": "Every space in this workspace, as a record. Creating a record creates the space; renaming it renames the space; hard-deleting it deletes the space and everything in it.",
+   "icon": "",
+   "space": "space:System",
+   "publicIdCounter": 1,
+   "workflowPanel": false,
+   "fields": [
+    {
+     "name": "Name",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Description",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Template",
+     "type": "checkbox",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Tables",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Tables",
+      "many": true,
+      "inverseFieldId": "field:Tables.Space"
+     }
+    },
+    {
+     "name": "Workflows",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Workflows",
+      "many": true,
+      "inverseFieldId": "field:Workflows.Spaces"
+     }
+    },
+    {
+     "name": "Workspace",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Workspaces",
+      "many": false,
+      "inverseFieldId": "field:Workspaces.Spaces"
+     }
+    }
+   ],
+   "unordered": [],
+   "views": [
+    {
+     "id": "view:Spaces.Standard",
+     "name": "Standard",
+     "fields": [
+      "field:Spaces.Name",
+      "field:Spaces.Description",
+      "field:Spaces.Template",
+      "field:Spaces.Tables",
+      "field:Spaces.Workflows",
+      "field:Spaces.Workspace"
+     ]
+    }
+   ],
+   "rows": [
+    {
+     "row": "row:Spaces:space:System",
+     "sysId": "space:System",
+     "deleted": false,
+     "values": {
+      "field:Spaces.Description": "The workspace itself: its spaces and tables, as records.",
+      "field:Spaces.Name": "System",
+      "field:Spaces.Tables": [
+       "row:Tables:table:Spaces",
+       "row:Tables:table:Tables",
+       "row:Tables:table:Fields",
+       "row:Tables:table:Views",
+       "row:Tables:table:Workflows",
+       "row:Tables:table:Failed Deliveries",
+       "row:Tables:table:Runs",
+       "row:Tables:table:Users",
+       "row:Tables:table:Workspaces",
+       "row:Tables:table:Integrations",
+       "row:Tables:table:Forms"
+      ],
+      "field:Spaces.Workspace": "row:Workspaces:workspace"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Tables",
+   "system": "tables",
+   "description": "Every table in this workspace, as a record related to its space. Creating a record creates the table; renaming it renames the table; hard-deleting it deletes the table and its records.",
+   "icon": "",
+   "space": "space:System",
+   "publicIdCounter": 11,
+   "workflowPanel": false,
+   "fields": [
+    {
+     "name": "Name",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Description",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Space",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Spaces",
+      "many": false,
+      "inverseFieldId": "field:Spaces.Tables"
+     }
+    },
+    {
+     "name": "Field Order",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Hidden Fields",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Filter",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Sort",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Hide Rollups",
+     "type": "checkbox",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Fields",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Fields",
+      "many": true,
+      "inverseFieldId": "field:Fields.Table"
+     }
+    },
+    {
+     "name": "Views",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Views",
+      "many": true,
+      "inverseFieldId": "field:Views.Table"
+     }
+    },
+    {
+     "name": "Workflows",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Workflows",
+      "many": true,
+      "inverseFieldId": "field:Workflows.Tables"
+     }
+    },
+    {
+     "name": "Workspace",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Workspaces",
+      "many": false,
+      "inverseFieldId": "field:Workspaces.Tables"
+     }
+    },
+    {
+     "name": "Forms",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Forms",
+      "many": true,
+      "inverseFieldId": "field:Forms.Table"
+     }
+    }
+   ],
+   "unordered": [],
+   "views": [
+    {
+     "id": "view:Tables.Standard",
+     "name": "Standard",
+     "fields": [
+      "field:Tables.Name",
+      "field:Tables.Description",
+      "field:Tables.Space",
+      "field:Tables.Field Order",
+      "field:Tables.Hidden Fields",
+      "field:Tables.Filter",
+      "field:Tables.Sort",
+      "field:Tables.Hide Rollups",
+      "field:Tables.Fields",
+      "field:Tables.Views",
+      "field:Tables.Workflows",
+      "field:Tables.Workspace",
+      "field:Tables.Forms"
+     ]
+    }
+   ],
+   "rows": [
+    {
+     "row": "row:Tables:table:Failed Deliveries",
+     "sysId": "table:Failed Deliveries",
+     "deleted": false,
+     "values": {
+      "field:Tables.Description": "Every webhook or API call an automation could not deliver after its last retry, as a record: the rule, the record that fired it, the request it sent with any credential held by name, each attempt and the last error. Set Status to Replay to send it again; the steps after it then run.",
+      "field:Tables.Field Order": "Name, Description, Status, Workflow, Record, Request, Attempts, Last Error, Last Attempt, Workspace",
+      "field:Tables.Hide Rollups": true,
+      "field:Tables.Name": "Failed Deliveries",
+      "field:Tables.Space": "row:Spaces:space:System",
+      "field:Tables.Views": [
+       "row:Views:view:Failed Deliveries.Standard"
+      ],
+      "field:Tables.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Tables:table:Fields",
+     "sysId": "table:Fields",
+     "deleted": false,
+     "values": {
+      "field:Tables.Description": "Every field of every table, as a record related to its table and carrying its definition. Creating a record creates the column; renaming it renames the column; editing its Definition changes the config of a value-type field, while relation, lookup, rollup, formula and view fields change through weave_update_field and weave_add_relation; hard-deleting it deletes the column.",
+      "field:Tables.Field Order": "Name, Description, Table, Type, Definition, Workspace",
+      "field:Tables.Hide Rollups": true,
+      "field:Tables.Name": "Fields",
+      "field:Tables.Space": "row:Spaces:space:System",
+      "field:Tables.Views": [
+       "row:Views:view:Fields.Standard"
+      ],
+      "field:Tables.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Tables:table:Forms",
+     "sysId": "table:Forms",
+     "deleted": false,
+     "values": {
+      "field:Tables.Description": "Every form in this workspace, as a row: the table it files into, the fields it shows in order with their labels and defaults, the fields the server fills, whether it is on, and who may submit. Submitting a form creates exactly one record in its table, written by the submitter, who needs no write access to that table.",
+      "field:Tables.Field Order": "Name, Description, Table, Fields, Hidden, Enabled, Share only, Floor, Kind",
+      "field:Tables.Hide Rollups": true,
+      "field:Tables.Name": "Forms",
+      "field:Tables.Space": "row:Spaces:space:System",
+      "field:Tables.Views": [
+       "row:Views:view:Forms.Standard"
+      ],
+      "field:Tables.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Tables:table:Integrations",
+     "sysId": "table:Integrations",
+     "deleted": false,
+     "values": {
+      "field:Tables.Description": "Every outside tool this workspace talks to with an API key, as a row: its provider, the one host its key may reach, whether the key works and when it was last used. The key goes in once, is tested on save and never comes back out: weave keeps only its last four characters as a hint.",
+      "field:Tables.Field Order": "Name, Description, On, Provider, Host, Credential, Key Hint, State, Connected As, Health Reason, Last Checked, Last Used, Poll Budget, Workspace",
+      "field:Tables.Hide Rollups": true,
+      "field:Tables.Name": "Integrations",
+      "field:Tables.Space": "row:Spaces:space:System",
+      "field:Tables.Views": [
+       "row:Views:view:Integrations.Standard"
+      ],
+      "field:Tables.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Tables:table:Runs",
+     "sysId": "table:Runs",
+     "deleted": false,
+     "values": {
+      "field:Tables.Description": "External task runs, their completion, deadline and HTML confirmation delivery. Start and update through the run API; a successful dispatch is not task completion.",
+      "field:Tables.Field Order": "Name, Description, Status, Recipient, Started, Finished, Deadline, Summary, Error, Session URL, Workflow, Record, Key, Mail Status, Mail Attempts, Mail Error, Mail Provider ID, Mail Next Attempt, Workspace",
+      "field:Tables.Hide Rollups": true,
+      "field:Tables.Name": "Runs",
+      "field:Tables.Space": "row:Spaces:space:System",
+      "field:Tables.Views": [
+       "row:Views:view:Runs.Standard"
+      ],
+      "field:Tables.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Tables:table:Spaces",
+     "sysId": "table:Spaces",
+     "deleted": false,
+     "values": {
+      "field:Tables.Description": "Every space in this workspace, as a record. Creating a record creates the space; renaming it renames the space; hard-deleting it deletes the space and everything in it.",
+      "field:Tables.Field Order": "Name, Description, Template, Tables, Workflows, Workspace",
+      "field:Tables.Hide Rollups": true,
+      "field:Tables.Name": "Spaces",
+      "field:Tables.Space": "row:Spaces:space:System",
+      "field:Tables.Views": [
+       "row:Views:view:Spaces.Standard"
+      ],
+      "field:Tables.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Tables:table:Tables",
+     "sysId": "table:Tables",
+     "deleted": false,
+     "values": {
+      "field:Tables.Description": "Every table in this workspace, as a record related to its space. Creating a record creates the table; renaming it renames the table; hard-deleting it deletes the table and its records.",
+      "field:Tables.Field Order": "Name, Description, Space, Field Order, Hidden Fields, Filter, Sort, Hide Rollups, Fields, Views, Workflows, Workspace, Forms",
+      "field:Tables.Hide Rollups": true,
+      "field:Tables.Name": "Tables",
+      "field:Tables.Space": "row:Spaces:space:System",
+      "field:Tables.Views": [
+       "row:Views:view:Tables.Standard"
+      ],
+      "field:Tables.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Tables:table:Users",
+     "sysId": "table:Users",
+     "deleted": false,
+     "values": {
+      "field:Tables.Description": "Every account and pending invite in this workspace, as a record. A record with an Email invites that person at its Role; a record with Kind Agent and no Email makes an agent account and shows its token once. Editing Role or Name changes the account; deleting the record revokes the invite or deletes the account.",
+      "field:Tables.Field Order": "Name, Description, Email, Role, Status, Kind, Avatar, Identities, Last Seen, Created, Workspace",
+      "field:Tables.Hide Rollups": true,
+      "field:Tables.Name": "Users",
+      "field:Tables.Space": "row:Spaces:space:System",
+      "field:Tables.Views": [
+       "row:Views:view:Users.Standard"
+      ],
+      "field:Tables.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Tables:table:Views",
+     "sysId": "table:Views",
+     "deleted": false,
+     "values": {
+      "field:Tables.Description": "Every view over every table, as a record related to its table: the columns it shows in order, its state filter and its sort. The first view of a table is its default. Creating a record creates the view; editing it edits the view; deleting it deletes the view.",
+      "field:Tables.Field Order": "Name, Description, Table, Fields, Filter, Sort, Search, Default, Position, Frozen, Widths, Density, Show Deleted, Rollup Row, Layout, Group, Groups, Picture, Workspace",
+      "field:Tables.Hide Rollups": true,
+      "field:Tables.Name": "Views",
+      "field:Tables.Space": "row:Spaces:space:System",
+      "field:Tables.Views": [
+       "row:Views:view:Views.Standard"
+      ],
+      "field:Tables.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Tables:table:Workflows",
+     "sysId": "table:Workflows",
+     "deleted": false,
+     "values": {
+      "field:Tables.Description": "Every workflow in this workspace, as a row: an On switch, the tables and spaces it touches, its executable script, version, state, health, last run, and a mermaid diagram of itself.",
+      "field:Tables.Field Order": "Name, On, Description, Tables, Spaces, Script, Version, State, Health, Health Reason, Last Run, Diagram, Type, Failed Deliveries, Workspace, When, Then",
+      "field:Tables.Hidden Fields": "Description, Tables, Spaces, Script, Version, State, Health Reason, Diagram, Type, Failed Deliveries, Workspace",
+      "field:Tables.Hide Rollups": true,
+      "field:Tables.Name": "Workflows",
+      "field:Tables.Space": "row:Spaces:space:System",
+      "field:Tables.Views": [
+       "row:Views:view:Workflows.Standard"
+      ],
+      "field:Tables.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Tables:table:Workspaces",
+     "sysId": "table:Workspaces",
+     "deleted": false,
+     "values": {
+      "field:Tables.Description": "This workspace as a record. Its spaces, tables, fields and workflows relate back to it. Workspaces are created and deleted through the hub, not as records.",
+      "field:Tables.Field Order": "Name, Description, Spaces, Tables, Fields, Workflows, Views, Users, Integrations, Failed Deliveries, Runs",
+      "field:Tables.Hide Rollups": true,
+      "field:Tables.Name": "Workspaces",
+      "field:Tables.Space": "row:Spaces:space:System",
+      "field:Tables.Views": [
+       "row:Views:view:Workspaces.Standard"
+      ],
+      "field:Tables.Workspace": "row:Workspaces:workspace"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Fields",
+   "system": "fields",
+   "description": "Every field of every table, as a record related to its table and carrying its definition. Creating a record creates the column; renaming it renames the column; editing its Definition changes the config of a value-type field, while relation, lookup, rollup, formula and view fields change through weave_update_field and weave_add_relation; hard-deleting it deletes the column.",
+   "icon": "",
+   "space": "space:System",
+   "publicIdCounter": 0,
+   "workflowPanel": false,
+   "fields": [
+    {
+     "name": "Name",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Description",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Table",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Tables",
+      "many": false,
+      "inverseFieldId": "field:Tables.Fields"
+     }
+    },
+    {
+     "name": "Type",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Definition",
+     "type": "field",
+     "system": true,
+     "config": {
+      "types": [
+       "text",
+       "number",
+       "rating",
+       "date",
+       "daterange",
+       "checkbox",
+       "toggle",
+       "url",
+       "email",
+       "select",
+       "multiselect",
+       "workflow",
+       "document",
+       "field",
+       "key",
+       "attachments",
+       "avatar"
+      ],
+      "depth": 4
+     }
+    },
+    {
+     "name": "Workspace",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Workspaces",
+      "many": false,
+      "inverseFieldId": "field:Workspaces.Fields"
+     }
+    }
+   ],
+   "unordered": [],
+   "views": [
+    {
+     "id": "view:Fields.Standard",
+     "name": "Standard",
+     "fields": [
+      "field:Fields.Name",
+      "field:Fields.Description",
+      "field:Fields.Table",
+      "field:Fields.Type",
+      "field:Fields.Definition",
+      "field:Fields.Workspace"
+     ]
+    }
+   ],
+   "rows": []
+  },
+  {
+   "name": "Views",
+   "system": "views",
+   "description": "Every view over every table, as a record related to its table: the columns it shows in order, its state filter and its sort. The first view of a table is its default. Creating a record creates the view; editing it edits the view; deleting it deletes the view.",
+   "icon": "",
+   "space": "space:System",
+   "publicIdCounter": 11,
+   "workflowPanel": false,
+   "fields": [
+    {
+     "name": "Name",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Description",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Table",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Tables",
+      "many": false,
+      "inverseFieldId": "field:Tables.Views"
+     }
+    },
+    {
+     "name": "Fields",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Filter",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Sort",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Search",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Default",
+     "type": "checkbox",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Position",
+     "type": "number",
+     "system": true,
+     "config": {
+      "decimals": 0
+     }
+    },
+    {
+     "name": "Frozen",
+     "type": "number",
+     "system": true,
+     "config": {
+      "decimals": 0
+     }
+    },
+    {
+     "name": "Widths",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Density",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Show Deleted",
+     "type": "checkbox",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Rollup Row",
+     "type": "checkbox",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Layout",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Group",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Groups",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Picture",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Workspace",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Workspaces",
+      "many": false,
+      "inverseFieldId": "field:Workspaces.Views"
+     }
+    }
+   ],
+   "unordered": [],
+   "views": [
+    {
+     "id": "view:Views.Standard",
+     "name": "Standard",
+     "fields": [
+      "field:Views.Name",
+      "field:Views.Description",
+      "field:Views.Table",
+      "field:Views.Fields",
+      "field:Views.Filter",
+      "field:Views.Sort",
+      "field:Views.Search",
+      "field:Views.Default",
+      "field:Views.Position",
+      "field:Views.Frozen",
+      "field:Views.Widths",
+      "field:Views.Density",
+      "field:Views.Show Deleted",
+      "field:Views.Rollup Row",
+      "field:Views.Layout",
+      "field:Views.Group",
+      "field:Views.Groups",
+      "field:Views.Picture",
+      "field:Views.Workspace"
+     ]
+    }
+   ],
+   "rows": [
+    {
+     "row": "row:Views:view:Failed Deliveries.Standard",
+     "sysId": "view:Failed Deliveries.Standard",
+     "deleted": false,
+     "values": {
+      "field:Views.Default": true,
+      "field:Views.Density": null,
+      "field:Views.Fields": "Name, Description, Status, Workflow, Record, Request, Attempts, Last Error, Last Attempt, Workspace",
+      "field:Views.Filter": null,
+      "field:Views.Frozen": 0,
+      "field:Views.Group": null,
+      "field:Views.Groups": null,
+      "field:Views.Layout": null,
+      "field:Views.Name": "Standard",
+      "field:Views.Picture": null,
+      "field:Views.Position": 0,
+      "field:Views.Rollup Row": false,
+      "field:Views.Search": null,
+      "field:Views.Show Deleted": false,
+      "field:Views.Sort": null,
+      "field:Views.Table": "row:Tables:table:Failed Deliveries",
+      "field:Views.Widths": null,
+      "field:Views.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Views:view:Fields.Standard",
+     "sysId": "view:Fields.Standard",
+     "deleted": false,
+     "values": {
+      "field:Views.Default": true,
+      "field:Views.Density": null,
+      "field:Views.Fields": "Name, Description, Table, Type, Definition, Workspace",
+      "field:Views.Filter": null,
+      "field:Views.Frozen": 0,
+      "field:Views.Group": null,
+      "field:Views.Groups": null,
+      "field:Views.Layout": null,
+      "field:Views.Name": "Standard",
+      "field:Views.Picture": null,
+      "field:Views.Position": 0,
+      "field:Views.Rollup Row": false,
+      "field:Views.Search": null,
+      "field:Views.Show Deleted": false,
+      "field:Views.Sort": null,
+      "field:Views.Table": "row:Tables:table:Fields",
+      "field:Views.Widths": null,
+      "field:Views.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Views:view:Forms.Standard",
+     "sysId": "view:Forms.Standard",
+     "deleted": false,
+     "values": {
+      "field:Views.Default": true,
+      "field:Views.Density": null,
+      "field:Views.Fields": "Name, Description, Table, Fields, Hidden, Enabled, Share only, Floor, Kind",
+      "field:Views.Filter": null,
+      "field:Views.Frozen": 0,
+      "field:Views.Group": null,
+      "field:Views.Groups": null,
+      "field:Views.Layout": null,
+      "field:Views.Name": "Standard",
+      "field:Views.Picture": null,
+      "field:Views.Position": 0,
+      "field:Views.Rollup Row": false,
+      "field:Views.Search": null,
+      "field:Views.Show Deleted": false,
+      "field:Views.Sort": null,
+      "field:Views.Table": "row:Tables:table:Forms",
+      "field:Views.Widths": null,
+      "field:Views.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Views:view:Integrations.Standard",
+     "sysId": "view:Integrations.Standard",
+     "deleted": false,
+     "values": {
+      "field:Views.Default": true,
+      "field:Views.Density": null,
+      "field:Views.Fields": "Name, Description, On, Provider, Host, Credential, Key Hint, State, Connected As, Health Reason, Last Checked, Last Used, Poll Budget, Workspace",
+      "field:Views.Filter": null,
+      "field:Views.Frozen": 0,
+      "field:Views.Group": null,
+      "field:Views.Groups": null,
+      "field:Views.Layout": null,
+      "field:Views.Name": "Standard",
+      "field:Views.Picture": null,
+      "field:Views.Position": 0,
+      "field:Views.Rollup Row": false,
+      "field:Views.Search": null,
+      "field:Views.Show Deleted": false,
+      "field:Views.Sort": null,
+      "field:Views.Table": "row:Tables:table:Integrations",
+      "field:Views.Widths": null,
+      "field:Views.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Views:view:Runs.Standard",
+     "sysId": "view:Runs.Standard",
+     "deleted": false,
+     "values": {
+      "field:Views.Default": true,
+      "field:Views.Density": null,
+      "field:Views.Fields": "Name, Description, Status, Recipient, Started, Finished, Deadline, Summary, Error, Session URL, Workflow, Record, Key, Mail Status, Mail Attempts, Mail Error, Mail Provider ID, Mail Next Attempt, Workspace",
+      "field:Views.Filter": null,
+      "field:Views.Frozen": 0,
+      "field:Views.Group": null,
+      "field:Views.Groups": null,
+      "field:Views.Layout": null,
+      "field:Views.Name": "Standard",
+      "field:Views.Picture": null,
+      "field:Views.Position": 0,
+      "field:Views.Rollup Row": false,
+      "field:Views.Search": null,
+      "field:Views.Show Deleted": false,
+      "field:Views.Sort": null,
+      "field:Views.Table": "row:Tables:table:Runs",
+      "field:Views.Widths": null,
+      "field:Views.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Views:view:Spaces.Standard",
+     "sysId": "view:Spaces.Standard",
+     "deleted": false,
+     "values": {
+      "field:Views.Default": true,
+      "field:Views.Density": null,
+      "field:Views.Fields": "Name, Description, Template, Tables, Workflows, Workspace",
+      "field:Views.Filter": null,
+      "field:Views.Frozen": 0,
+      "field:Views.Group": null,
+      "field:Views.Groups": null,
+      "field:Views.Layout": null,
+      "field:Views.Name": "Standard",
+      "field:Views.Picture": null,
+      "field:Views.Position": 0,
+      "field:Views.Rollup Row": false,
+      "field:Views.Search": null,
+      "field:Views.Show Deleted": false,
+      "field:Views.Sort": null,
+      "field:Views.Table": "row:Tables:table:Spaces",
+      "field:Views.Widths": null,
+      "field:Views.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Views:view:Tables.Standard",
+     "sysId": "view:Tables.Standard",
+     "deleted": false,
+     "values": {
+      "field:Views.Default": true,
+      "field:Views.Density": null,
+      "field:Views.Fields": "Name, Description, Space, Field Order, Hidden Fields, Filter, Sort, Hide Rollups, Fields, Views, Workflows, Workspace, Forms",
+      "field:Views.Filter": null,
+      "field:Views.Frozen": 0,
+      "field:Views.Group": null,
+      "field:Views.Groups": null,
+      "field:Views.Layout": null,
+      "field:Views.Name": "Standard",
+      "field:Views.Picture": null,
+      "field:Views.Position": 0,
+      "field:Views.Rollup Row": false,
+      "field:Views.Search": null,
+      "field:Views.Show Deleted": false,
+      "field:Views.Sort": null,
+      "field:Views.Table": "row:Tables:table:Tables",
+      "field:Views.Widths": null,
+      "field:Views.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Views:view:Users.Standard",
+     "sysId": "view:Users.Standard",
+     "deleted": false,
+     "values": {
+      "field:Views.Default": true,
+      "field:Views.Density": null,
+      "field:Views.Fields": "Name, Description, Email, Role, Status, Kind, Avatar, Identities, Last Seen, Created, Workspace",
+      "field:Views.Filter": null,
+      "field:Views.Frozen": 0,
+      "field:Views.Group": null,
+      "field:Views.Groups": null,
+      "field:Views.Layout": null,
+      "field:Views.Name": "Standard",
+      "field:Views.Picture": null,
+      "field:Views.Position": 0,
+      "field:Views.Rollup Row": false,
+      "field:Views.Search": null,
+      "field:Views.Show Deleted": false,
+      "field:Views.Sort": null,
+      "field:Views.Table": "row:Tables:table:Users",
+      "field:Views.Widths": null,
+      "field:Views.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Views:view:Views.Standard",
+     "sysId": "view:Views.Standard",
+     "deleted": false,
+     "values": {
+      "field:Views.Default": true,
+      "field:Views.Density": null,
+      "field:Views.Fields": "Name, Description, Table, Fields, Filter, Sort, Search, Default, Position, Frozen, Widths, Density, Show Deleted, Rollup Row, Layout, Group, Groups, Picture, Workspace",
+      "field:Views.Filter": null,
+      "field:Views.Frozen": 0,
+      "field:Views.Group": null,
+      "field:Views.Groups": null,
+      "field:Views.Layout": null,
+      "field:Views.Name": "Standard",
+      "field:Views.Picture": null,
+      "field:Views.Position": 0,
+      "field:Views.Rollup Row": false,
+      "field:Views.Search": null,
+      "field:Views.Show Deleted": false,
+      "field:Views.Sort": null,
+      "field:Views.Table": "row:Tables:table:Views",
+      "field:Views.Widths": null,
+      "field:Views.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Views:view:Workflows.Standard",
+     "sysId": "view:Workflows.Standard",
+     "deleted": false,
+     "values": {
+      "field:Views.Default": true,
+      "field:Views.Density": null,
+      "field:Views.Fields": "On, Name, When, Then, Health, Last Run",
+      "field:Views.Filter": null,
+      "field:Views.Frozen": 0,
+      "field:Views.Group": null,
+      "field:Views.Groups": null,
+      "field:Views.Layout": null,
+      "field:Views.Name": "Standard",
+      "field:Views.Picture": null,
+      "field:Views.Position": 0,
+      "field:Views.Rollup Row": false,
+      "field:Views.Search": null,
+      "field:Views.Show Deleted": false,
+      "field:Views.Sort": null,
+      "field:Views.Table": "row:Tables:table:Workflows",
+      "field:Views.Widths": "When 280, Then 320",
+      "field:Views.Workspace": "row:Workspaces:workspace"
+     }
+    },
+    {
+     "row": "row:Views:view:Workspaces.Standard",
+     "sysId": "view:Workspaces.Standard",
+     "deleted": false,
+     "values": {
+      "field:Views.Default": true,
+      "field:Views.Density": null,
+      "field:Views.Fields": "Name, Description, Spaces, Tables, Fields, Workflows, Views, Users, Integrations, Failed Deliveries, Runs",
+      "field:Views.Filter": null,
+      "field:Views.Frozen": 0,
+      "field:Views.Group": null,
+      "field:Views.Groups": null,
+      "field:Views.Layout": null,
+      "field:Views.Name": "Standard",
+      "field:Views.Picture": null,
+      "field:Views.Position": 0,
+      "field:Views.Rollup Row": false,
+      "field:Views.Search": null,
+      "field:Views.Show Deleted": false,
+      "field:Views.Sort": null,
+      "field:Views.Table": "row:Tables:table:Workspaces",
+      "field:Views.Widths": null,
+      "field:Views.Workspace": "row:Workspaces:workspace"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Workflows",
+   "system": "workflows",
+   "description": "Every workflow in this workspace, as a row: an On switch, the tables and spaces it touches, its executable script, version, state, health, last run, and a mermaid diagram of itself.",
+   "icon": "",
+   "space": "space:System",
+   "publicIdCounter": 0,
+   "workflowPanel": true,
+   "fields": [
+    {
+     "name": "Name",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "On",
+     "type": "toggle",
+     "system": true,
+     "config": {
+      "on": "On",
+      "off": "Off"
+     }
+    },
+    {
+     "name": "Description",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Tables",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Tables",
+      "many": true,
+      "inverseFieldId": "field:Tables.Workflows"
+     }
+    },
+    {
+     "name": "Spaces",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Spaces",
+      "many": true,
+      "inverseFieldId": "field:Spaces.Workflows"
+     }
+    },
+    {
+     "name": "Script",
+     "type": "document",
+     "system": true,
+     "config": {
+      "kind": "code"
+     }
+    },
+    {
+     "name": "Version",
+     "type": "number",
+     "system": true,
+     "config": {
+      "decimals": 0
+     }
+    },
+    {
+     "name": "State",
+     "type": "workflow",
+     "system": true,
+     "config": {
+      "states": [
+       {
+        "id": "setup-incomplete",
+        "name": "Setup incomplete",
+        "category": "not-started",
+        "default": true
+       },
+       {
+        "id": "ready",
+        "name": "Ready",
+        "category": "done",
+        "default": false
+       }
+      ]
+     }
+    },
+    {
+     "name": "Health",
+     "type": "select",
+     "system": true,
+     "config": {
+      "options": [
+       {
+        "id": "healthy",
+        "name": "Healthy",
+        "hue": "green",
+        "icon": "",
+        "color": "#2ea043"
+       },
+       {
+        "id": "warning",
+        "name": "Warning",
+        "hue": "amber",
+        "icon": "",
+        "color": "#f59f00"
+       },
+       {
+        "id": "failed",
+        "name": "Failed",
+        "hue": "red",
+        "icon": "",
+        "color": "#e5484d"
+       },
+       {
+        "id": "no-runs",
+        "name": "No runs",
+        "hue": "slate",
+        "icon": "",
+        "color": ""
+       }
+      ]
+     }
+    },
+    {
+     "name": "Health Reason",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Last Run",
+     "type": "date",
+     "system": true,
+     "config": {
+      "time": true
+     }
+    },
+    {
+     "name": "Diagram",
+     "type": "document",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Type",
+     "type": "select",
+     "system": true,
+     "config": {
+      "options": []
+     }
+    },
+    {
+     "name": "Failed Deliveries",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Failed Deliveries",
+      "many": true,
+      "inverseFieldId": "field:Failed Deliveries.Workflow"
+     }
+    },
+    {
+     "name": "Workspace",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Workspaces",
+      "many": false,
+      "inverseFieldId": "field:Workspaces.Workflows"
+     }
+    },
+    {
+     "name": "When",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Then",
+     "type": "text",
+     "system": true,
+     "config": {}
+    }
+   ],
+   "unordered": [],
+   "views": [
+    {
+     "id": "view:Workflows.Standard",
+     "name": "Standard",
+     "fields": [
+      "field:Workflows.On",
+      "field:Workflows.Name",
+      "field:Workflows.When",
+      "field:Workflows.Then",
+      "field:Workflows.Health",
+      "field:Workflows.Last Run"
+     ],
+     "widths": {
+      "field:Workflows.When": 280,
+      "field:Workflows.Then": 320
+     },
+     "phoneRow": {
+      "lead": "field:Workflows.Health",
+      "chips": [
+       "field:Workflows.On",
+       "field:Workflows.When",
+       "field:Workflows.Then"
+      ],
+      "wrap": true
+     }
+    }
+   ],
+   "rows": []
+  },
+  {
+   "name": "Failed Deliveries",
+   "system": "deliveries",
+   "description": "Every webhook or API call an automation could not deliver after its last retry, as a record: the rule, the record that fired it, the request it sent with any credential held by name, each attempt and the last error. Set Status to Replay to send it again; the steps after it then run.",
+   "icon": "",
+   "space": "space:System",
+   "publicIdCounter": 0,
+   "workflowPanel": false,
+   "fields": [
+    {
+     "name": "Name",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Description",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Status",
+     "type": "select",
+     "system": true,
+     "config": {
+      "options": [
+       {
+        "id": "failed",
+        "name": "Failed",
+        "hue": "red",
+        "icon": "",
+        "color": "#e5484d"
+       },
+       {
+        "id": "replay",
+        "name": "Replay",
+        "hue": "blue",
+        "icon": "",
+        "color": "#4769eb"
+       },
+       {
+        "id": "delivered",
+        "name": "Delivered",
+        "hue": "green",
+        "icon": "",
+        "color": "#2ea043"
+       }
+      ]
+     }
+    },
+    {
+     "name": "Workflow",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Workflows",
+      "many": false,
+      "inverseFieldId": "field:Workflows.Failed Deliveries"
+     }
+    },
+    {
+     "name": "Record",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Request",
+     "type": "document",
+     "system": true,
+     "config": {
+      "kind": "code"
+     }
+    },
+    {
+     "name": "Attempts",
+     "type": "document",
+     "system": true,
+     "config": {
+      "kind": "code"
+     }
+    },
+    {
+     "name": "Last Error",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Last Attempt",
+     "type": "date",
+     "system": true,
+     "config": {
+      "time": true
+     }
+    },
+    {
+     "name": "Workspace",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Workspaces",
+      "many": false,
+      "inverseFieldId": "field:Workspaces.Failed Deliveries"
+     }
+    }
+   ],
+   "unordered": [],
+   "views": [
+    {
+     "id": "view:Failed Deliveries.Standard",
+     "name": "Standard",
+     "fields": [
+      "field:Failed Deliveries.Name",
+      "field:Failed Deliveries.Description",
+      "field:Failed Deliveries.Status",
+      "field:Failed Deliveries.Workflow",
+      "field:Failed Deliveries.Record",
+      "field:Failed Deliveries.Request",
+      "field:Failed Deliveries.Attempts",
+      "field:Failed Deliveries.Last Error",
+      "field:Failed Deliveries.Last Attempt",
+      "field:Failed Deliveries.Workspace"
+     ]
+    }
+   ],
+   "rows": []
+  },
+  {
+   "name": "Runs",
+   "system": "runs",
+   "description": "External task runs, their completion, deadline and HTML confirmation delivery. Start and update through the run API; a successful dispatch is not task completion.",
+   "icon": "",
+   "space": "space:System",
+   "publicIdCounter": 0,
+   "workflowPanel": false,
+   "fields": [
+    {
+     "name": "Name",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Description",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Status",
+     "type": "select",
+     "system": true,
+     "config": {
+      "options": [
+       {
+        "id": "queued",
+        "name": "queued",
+        "hue": "slate",
+        "icon": "",
+        "color": ""
+       },
+       {
+        "id": "running",
+        "name": "running",
+        "hue": "slate",
+        "icon": "",
+        "color": ""
+       },
+       {
+        "id": "succeeded",
+        "name": "succeeded",
+        "hue": "green",
+        "icon": "",
+        "color": "#2ea043"
+       },
+       {
+        "id": "failed",
+        "name": "failed",
+        "hue": "red",
+        "icon": "",
+        "color": "#e5484d"
+       },
+       {
+        "id": "timed-out",
+        "name": "timed-out",
+        "hue": "red",
+        "icon": "",
+        "color": "#e5484d"
+       }
+      ]
+     }
+    },
+    {
+     "name": "Recipient",
+     "type": "email",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Started",
+     "type": "date",
+     "system": true,
+     "config": {
+      "time": true
+     }
+    },
+    {
+     "name": "Finished",
+     "type": "date",
+     "system": true,
+     "config": {
+      "time": true
+     }
+    },
+    {
+     "name": "Deadline",
+     "type": "date",
+     "system": true,
+     "config": {
+      "time": true
+     }
+    },
+    {
+     "name": "Summary",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Error",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Session URL",
+     "type": "url",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Workflow",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Record",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Key",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Mail Status",
+     "type": "select",
+     "system": true,
+     "config": {
+      "options": [
+       {
+        "id": "disabled",
+        "name": "disabled",
+        "hue": "slate",
+        "icon": "",
+        "color": ""
+       },
+       {
+        "id": "pending",
+        "name": "pending",
+        "hue": "slate",
+        "icon": "",
+        "color": ""
+       },
+       {
+        "id": "sending",
+        "name": "sending",
+        "hue": "slate",
+        "icon": "",
+        "color": ""
+       },
+       {
+        "id": "sent",
+        "name": "sent",
+        "hue": "green",
+        "icon": "",
+        "color": "#2ea043"
+       },
+       {
+        "id": "failed",
+        "name": "failed",
+        "hue": "red",
+        "icon": "",
+        "color": "#e5484d"
+       }
+      ]
+     }
+    },
+    {
+     "name": "Mail Attempts",
+     "type": "number",
+     "system": true,
+     "config": {
+      "decimals": 0
+     }
+    },
+    {
+     "name": "Mail Error",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Mail Provider ID",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Mail Next Attempt",
+     "type": "date",
+     "system": true,
+     "config": {
+      "time": true
+     }
+    },
+    {
+     "name": "Workspace",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Workspaces",
+      "many": false,
+      "inverseFieldId": "field:Workspaces.Runs"
+     }
+    }
+   ],
+   "unordered": [],
+   "views": [
+    {
+     "id": "view:Runs.Standard",
+     "name": "Standard",
+     "fields": [
+      "field:Runs.Name",
+      "field:Runs.Description",
+      "field:Runs.Status",
+      "field:Runs.Recipient",
+      "field:Runs.Started",
+      "field:Runs.Finished",
+      "field:Runs.Deadline",
+      "field:Runs.Summary",
+      "field:Runs.Error",
+      "field:Runs.Session URL",
+      "field:Runs.Workflow",
+      "field:Runs.Record",
+      "field:Runs.Key",
+      "field:Runs.Mail Status",
+      "field:Runs.Mail Attempts",
+      "field:Runs.Mail Error",
+      "field:Runs.Mail Provider ID",
+      "field:Runs.Mail Next Attempt",
+      "field:Runs.Workspace"
+     ]
+    }
+   ],
+   "rows": []
+  },
+  {
+   "name": "Users",
+   "system": "users",
+   "description": "Every account and pending invite in this workspace, as a record. A record with an Email invites that person at its Role; a record with Kind Agent and no Email makes an agent account and shows its token once. Editing Role or Name changes the account; deleting the record revokes the invite or deletes the account.",
+   "icon": "",
+   "space": "space:System",
+   "publicIdCounter": 0,
+   "workflowPanel": false,
+   "fields": [
+    {
+     "name": "Name",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Description",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Email",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Role",
+     "type": "select",
+     "system": true,
+     "config": {
+      "options": [
+       {
+        "id": "architect",
+        "name": "Architect",
+        "hue": "purple",
+        "icon": "",
+        "color": "#8e4ec6"
+       },
+       {
+        "id": "editor",
+        "name": "Editor",
+        "hue": "blue",
+        "icon": "",
+        "color": "#4769eb"
+       },
+       {
+        "id": "observer",
+        "name": "Observer",
+        "hue": "slate",
+        "icon": "",
+        "color": ""
+       }
+      ]
+     }
+    },
+    {
+     "name": "Status",
+     "type": "select",
+     "system": true,
+     "config": {
+      "options": [
+       {
+        "id": "invited",
+        "name": "Invited",
+        "hue": "amber",
+        "icon": "",
+        "color": "#f59f00"
+       },
+       {
+        "id": "active",
+        "name": "Active",
+        "hue": "green",
+        "icon": "",
+        "color": "#2ea043"
+       }
+      ]
+     }
+    },
+    {
+     "name": "Kind",
+     "type": "select",
+     "system": true,
+     "config": {
+      "options": [
+       {
+        "id": "person",
+        "name": "Person",
+        "hue": "slate",
+        "icon": "",
+        "color": ""
+       },
+       {
+        "id": "agent",
+        "name": "Agent",
+        "hue": "slate",
+        "icon": "",
+        "color": ""
+       }
+      ]
+     }
+    },
+    {
+     "name": "Avatar",
+     "type": "avatar",
+     "system": true,
+     "config": {
+      "shape": "round"
+     }
+    },
+    {
+     "name": "Identities",
+     "type": "number",
+     "system": true,
+     "config": {
+      "decimals": 0
+     }
+    },
+    {
+     "name": "Last Seen",
+     "type": "date",
+     "system": true,
+     "config": {
+      "time": true
+     }
+    },
+    {
+     "name": "Created",
+     "type": "date",
+     "system": true,
+     "config": {
+      "time": true
+     }
+    },
+    {
+     "name": "Workspace",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Workspaces",
+      "many": false,
+      "inverseFieldId": "field:Workspaces.Users"
+     }
+    }
+   ],
+   "unordered": [],
+   "views": [
+    {
+     "id": "view:Users.Standard",
+     "name": "Standard",
+     "fields": [
+      "field:Users.Name",
+      "field:Users.Description",
+      "field:Users.Email",
+      "field:Users.Role",
+      "field:Users.Status",
+      "field:Users.Kind",
+      "field:Users.Avatar",
+      "field:Users.Identities",
+      "field:Users.Last Seen",
+      "field:Users.Created",
+      "field:Users.Workspace"
+     ]
+    }
+   ],
+   "rows": []
+  },
+  {
+   "name": "Workspaces",
+   "system": "workspaces",
+   "description": "This workspace as a record. Its spaces, tables, fields and workflows relate back to it. Workspaces are created and deleted through the hub, not as records.",
+   "icon": "",
+   "space": "space:System",
+   "publicIdCounter": 1,
+   "workflowPanel": false,
+   "fields": [
+    {
+     "name": "Name",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Description",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Spaces",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Spaces",
+      "many": true,
+      "inverseFieldId": "field:Spaces.Workspace"
+     }
+    },
+    {
+     "name": "Tables",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Tables",
+      "many": true,
+      "inverseFieldId": "field:Tables.Workspace"
+     }
+    },
+    {
+     "name": "Fields",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Fields",
+      "many": true,
+      "inverseFieldId": "field:Fields.Workspace"
+     }
+    },
+    {
+     "name": "Workflows",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Workflows",
+      "many": true,
+      "inverseFieldId": "field:Workflows.Workspace"
+     }
+    },
+    {
+     "name": "Views",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Views",
+      "many": true,
+      "inverseFieldId": "field:Views.Workspace"
+     }
+    },
+    {
+     "name": "Users",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Users",
+      "many": true,
+      "inverseFieldId": "field:Users.Workspace"
+     }
+    },
+    {
+     "name": "Integrations",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Integrations",
+      "many": true,
+      "inverseFieldId": "field:Integrations.Workspace"
+     }
+    },
+    {
+     "name": "Failed Deliveries",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Failed Deliveries",
+      "many": true,
+      "inverseFieldId": "field:Failed Deliveries.Workspace"
+     }
+    },
+    {
+     "name": "Runs",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Runs",
+      "many": true,
+      "inverseFieldId": "field:Runs.Workspace"
+     }
+    }
+   ],
+   "unordered": [],
+   "views": [
+    {
+     "id": "view:Workspaces.Standard",
+     "name": "Standard",
+     "fields": [
+      "field:Workspaces.Name",
+      "field:Workspaces.Description",
+      "field:Workspaces.Spaces",
+      "field:Workspaces.Tables",
+      "field:Workspaces.Fields",
+      "field:Workspaces.Workflows",
+      "field:Workspaces.Views",
+      "field:Workspaces.Users",
+      "field:Workspaces.Integrations",
+      "field:Workspaces.Failed Deliveries",
+      "field:Workspaces.Runs"
+     ]
+    }
+   ],
+   "rows": [
+    {
+     "row": "row:Workspaces:workspace",
+     "sysId": "workspace",
+     "deleted": false,
+     "values": {
+      "field:Workspaces.Description": null,
+      "field:Workspaces.Name": "personal-workspace",
+      "field:Workspaces.Spaces": [
+       "row:Spaces:space:System"
+      ],
+      "field:Workspaces.Tables": [
+       "row:Tables:table:Spaces",
+       "row:Tables:table:Tables",
+       "row:Tables:table:Fields",
+       "row:Tables:table:Views",
+       "row:Tables:table:Workflows",
+       "row:Tables:table:Failed Deliveries",
+       "row:Tables:table:Runs",
+       "row:Tables:table:Users",
+       "row:Tables:table:Workspaces",
+       "row:Tables:table:Integrations",
+       "row:Tables:table:Forms"
+      ],
+      "field:Workspaces.Views": [
+       "row:Views:view:Spaces.Standard",
+       "row:Views:view:Tables.Standard",
+       "row:Views:view:Fields.Standard",
+       "row:Views:view:Views.Standard",
+       "row:Views:view:Workflows.Standard",
+       "row:Views:view:Failed Deliveries.Standard",
+       "row:Views:view:Runs.Standard",
+       "row:Views:view:Users.Standard",
+       "row:Views:view:Workspaces.Standard",
+       "row:Views:view:Integrations.Standard",
+       "row:Views:view:Forms.Standard"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "Integrations",
+   "system": "integrations",
+   "description": "Every outside tool this workspace talks to with an API key, as a row: its provider, the one host its key may reach, whether the key works and when it was last used. The key goes in once, is tested on save and never comes back out: weave keeps only its last four characters as a hint.",
+   "icon": "",
+   "space": "space:System",
+   "publicIdCounter": 0,
+   "workflowPanel": false,
+   "fields": [
+    {
+     "name": "Name",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Description",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "On",
+     "type": "toggle",
+     "system": true,
+     "config": {
+      "on": "On",
+      "off": "Off"
+     }
+    },
+    {
+     "name": "Provider",
+     "type": "select",
+     "system": true,
+     "config": {
+      "options": [
+       {
+        "id": "fibery",
+        "name": "Fibery",
+        "hue": "slate",
+        "icon": "",
+        "color": ""
+       },
+       {
+        "id": "generic-api-key",
+        "name": "Generic API key",
+        "hue": "slate",
+        "icon": "",
+        "color": ""
+       }
+      ]
+     }
+    },
+    {
+     "name": "Host",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Credential",
+     "type": "key",
+     "system": true,
+     "config": {
+      "kind": "apikey",
+      "keystore": "local"
+     }
+    },
+    {
+     "name": "Key Hint",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "State",
+     "type": "workflow",
+     "system": true,
+     "config": {
+      "states": [
+       {
+        "id": "setup-incomplete",
+        "name": "Setup incomplete",
+        "category": "not-started",
+        "default": true
+       },
+       {
+        "id": "checking",
+        "name": "Checking",
+        "category": "in-progress",
+        "default": false
+       },
+       {
+        "id": "connected",
+        "name": "Connected",
+        "category": "done",
+        "default": false
+       },
+       {
+        "id": "failed",
+        "name": "Failed",
+        "category": "canceled",
+        "default": false
+       }
+      ]
+     }
+    },
+    {
+     "name": "Connected As",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Health Reason",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Last Checked",
+     "type": "date",
+     "system": true,
+     "config": {
+      "time": true
+     }
+    },
+    {
+     "name": "Last Used",
+     "type": "date",
+     "system": true,
+     "config": {
+      "time": true
+     }
+    },
+    {
+     "name": "Poll Budget",
+     "type": "number",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Workspace",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Workspaces",
+      "many": false,
+      "inverseFieldId": "field:Workspaces.Integrations"
+     }
+    }
+   ],
+   "unordered": [],
+   "views": [
+    {
+     "id": "view:Integrations.Standard",
+     "name": "Standard",
+     "fields": [
+      "field:Integrations.Name",
+      "field:Integrations.Description",
+      "field:Integrations.On",
+      "field:Integrations.Provider",
+      "field:Integrations.Host",
+      "field:Integrations.Credential",
+      "field:Integrations.Key Hint",
+      "field:Integrations.State",
+      "field:Integrations.Connected As",
+      "field:Integrations.Health Reason",
+      "field:Integrations.Last Checked",
+      "field:Integrations.Last Used",
+      "field:Integrations.Poll Budget",
+      "field:Integrations.Workspace"
+     ]
+    }
+   ],
+   "rows": []
+  },
+  {
+   "name": "Forms",
+   "system": "forms",
+   "description": "Every form in this workspace, as a row: the table it files into, the fields it shows in order with their labels and defaults, the fields the server fills, whether it is on, and who may submit. Submitting a form creates exactly one record in its table, written by the submitter, who needs no write access to that table.",
+   "icon": "",
+   "space": "space:System",
+   "publicIdCounter": 0,
+   "workflowPanel": false,
+   "fields": [
+    {
+     "name": "Name",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Description",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Table",
+     "type": "relation",
+     "system": true,
+     "config": {
+      "targetDb": "table:Tables",
+      "many": false,
+      "inverseFieldId": "field:Tables.Forms"
+     }
+    },
+    {
+     "name": "Fields",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Hidden",
+     "type": "text",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Enabled",
+     "type": "checkbox",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Share only",
+     "type": "checkbox",
+     "system": true,
+     "config": {}
+    },
+    {
+     "name": "Floor",
+     "type": "select",
+     "system": true,
+     "config": {
+      "options": [
+       {
+        "id": "observer",
+        "name": "Observer",
+        "hue": "slate",
+        "icon": "",
+        "color": ""
+       },
+       {
+        "id": "anonymous",
+        "name": "Anonymous",
+        "hue": "slate",
+        "icon": "",
+        "color": ""
+       }
+      ]
+     }
+    },
+    {
+     "name": "Kind",
+     "type": "select",
+     "system": true,
+     "config": {
+      "options": [
+       {
+        "id": "row",
+        "name": "Row",
+        "hue": "slate",
+        "icon": "",
+        "color": ""
+       },
+       {
+        "id": "bug-report",
+        "name": "Bug report",
+        "hue": "slate",
+        "icon": "",
+        "color": ""
+       }
+      ]
+     }
+    }
+   ],
+   "unordered": [],
+   "views": [
+    {
+     "id": "view:Forms.Standard",
+     "name": "Standard",
+     "fields": [
+      "field:Forms.Name",
+      "field:Forms.Description",
+      "field:Forms.Table",
+      "field:Forms.Fields",
+      "field:Forms.Hidden",
+      "field:Forms.Enabled",
+      "field:Forms.Share only",
+      "field:Forms.Floor",
+      "field:Forms.Kind"
+     ]
+    }
+   ],
+   "rows": []
+  }
+ ]
+}
