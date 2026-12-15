@@ -9334,6 +9334,10 @@ function docEditorKind() {
   const kind = WeavePrefs.read('weave.editor');
   return kind === 'crepe' || kind === 'tiptap' ? kind : 'vditor';
 }
+function loadDocEditor() {
+  const kind = docEditorKind();
+  return kind === 'tiptap' ? loadTiptap() : kind === 'crepe' ? loadCrepe() : loadVditor();
+}
 const docBubbles = new Set();
 
 const REF_CHIP_DEBOUNCE = 250;
@@ -10057,8 +10061,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         docEd = ed;
       };
       const kind = docEditorKind();
-      const load = kind === 'tiptap' ? loadTiptap : kind === 'crepe' ? loadCrepe : loadVditor;
-      load().then(mount, (err) => {
+      loadDocEditor().then(mount, (err) => {
         if (!host.isConnected) return;
         mountSourceEditor();
         toast(err.message, true);
@@ -12552,7 +12555,7 @@ healthNow().catch(() => {});
 if (!location.hash || location.hash === '#/') bootHomeReads = homeReads();
 withPageLoader(() => loadSchema().then(renderRoute).catch(paintRouteError)).finally(() => {
   closeBootReads();
-  setTimeout(() => loadVditor().catch(() => {}), 1500);
+  setTimeout(() => loadDocEditor().catch(() => {}), 1500);
 });
 wireSearchButton();
 buildWsRail();
