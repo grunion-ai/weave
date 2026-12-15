@@ -1756,6 +1756,7 @@ export class Weave {
   #cutoffs = 0;
 
   #computing = [];
+  #bootstrapping = false;
 
   constructor({ path = null, actor = 'local', keystorePath = null, store = null, keystoreEnv = null, keyStore = null, revisionWindowMs = DOC_REVISION_WINDOW_MS, name = null, localKeyAccess = null } = {}) {
     this.actor = actor;
@@ -5805,6 +5806,15 @@ export class Weave {
   }
 
   #ensureMetaTables() {
+    const was = this.#bootstrapping;
+    this.#bootstrapping = true;
+    try { this.#buildMetaTables(); } finally { this.#bootstrapping = was; }
+    this.#syncAll();
+    this.#migrateAutomations();
+    this.#settleWorkflows();
+  }
+
+  #buildMetaTables() {
     const s = this.state;
     let ws = Object.values(s.spaces).find((x) => x.system === 'workspace');
     if (!ws) {
@@ -5954,9 +5964,6 @@ export class Weave {
       this.save();
     }
     ensureFormColumns(this, this.#sysTable('forms') ?? mkTable('Forms', 'forms', FORMS_DESCRIPTION), tablesT);
-    this.#syncAll();
-    this.#migrateAutomations();
-    this.#settleWorkflows();
   }
 
   #doubledSystemKinds() {
@@ -6063,6 +6070,7 @@ export class Weave {
   }
 
   #syncTableRow(db) {
+    if (this.#bootstrapping) return undefined;
     const t = this.#sysTable('tables');
     if (!t) return undefined;
     if (db.system && this.registryHost) return undefined;
