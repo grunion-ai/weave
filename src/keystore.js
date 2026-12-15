@@ -5,13 +5,13 @@ import { join, dirname } from 'node:path';
 import { userInfo } from 'node:os';
 import { WeaveError } from './store.js';
 
-export const KEYSTORE_KINDS = ['file', 'keychain'];
+const KEYSTORE_KINDS = ['file', 'keychain'];
 export const SECURITY = '/usr/bin/security';
-export const INDEX_SERVICE = 'weave:keystore';
-export const KEYCHAIN_ACCOUNT = 'weave';
+const INDEX_SERVICE = 'weave:keystore';
+const KEYCHAIN_ACCOUNT = 'weave';
 const MISSING = 44;
 
-export const keyFilePath = (path) => path.replace(/\.json$/, '') + '.key';
+const keyFilePath = (path) => path.replace(/\.json$/, '') + '.key';
 
 export const keystoreFilePath = (value) => (value && !KEYSTORE_KINDS.includes(value) ? value : null);
 

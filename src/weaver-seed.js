@@ -102,7 +102,7 @@ function seedShowcaseBase(w) {
 }
 
 const SPARK_KEYS = '[Peer joined]';
-export const SHOWCASE_ADDITIONS = [
+const SHOWCASE_ADDITIONS = [
   { table: 'People', fields: [
     { after: 'Age', name: 'Skill', type: 'rating', config: { max: 5, icon: 'lucide:star' } },
     { after: 'Skill', name: 'Joined', type: 'date' },
@@ -304,7 +304,7 @@ Workspace → spaces → tables → entities. Multiple workspaces share one web 
   return w;
 }
 
-export function ensureReleaseTable(w) {
+function ensureReleaseTable(w) {
   const table = (qualified) => w.listTables().find((t) => `${w.getSpace(t.spaceId)?.name}/${t.name}` === qualified);
   const existing = table('Development/Release');
   if (existing) return existing;

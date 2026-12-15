@@ -119,7 +119,7 @@ export const AVATAR_SHAPES = ['round', 'square'];
 const AVATAR_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 const SEARCHED_VALUE_TYPES = new Set(['text', 'url', 'email']);
 const REGISTRY_HITS = new Set(['workspaces', 'spaces', 'tables', 'views']);
-export const LOCKED_NAME = 'Private';
+const LOCKED_NAME = 'Private';
 export const UPGRADE_FLOOR = 'v0.4.4';
 function refuseBeforeFloor(state) {
   if (state.version === 2 && !state.databases && state.meta?.percentFractional) return;
@@ -128,7 +128,7 @@ function refuseBeforeFloor(state) {
 const RESERVED_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
 const own = (o, k) => (o != null && Object.hasOwn(o, k) ? o[k] : undefined);
 const PASTED_ENTITY = /^\s*(?:(?:[a-z][a-z0-9+.-]*:\/\/[^/\s]+)?(?:\/w\/[^/\s]+)?\/e\/)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[/?#]\S*)?\s*$/i;
-export const pastedEntityId = (ref) => PASTED_ENTITY.exec(String(ref ?? '').replace(/%2f/gi, '/'))?.[1].toLowerCase() ?? null;
+const pastedEntityId = (ref) => PASTED_ENTITY.exec(String(ref ?? '').replace(/%2f/gi, '/'))?.[1].toLowerCase() ?? null;
 const byPosition = (list) => list.map((x, i) => [x, i])
   .sort(([a, i], [b, j]) => (Number.isInteger(a.position) ? a.position : Infinity) - (Number.isInteger(b.position) ? b.position : Infinity) || i - j)
   .map(([x]) => x);
@@ -153,7 +153,7 @@ function refuseReserved(kind, name) {
   if (RESERVED_NAMES.has(String(name).trim())) throw new WeaveError(`'${String(name).trim()}' is reserved and cannot name a ${kind}`, 'invalid');
 }
 
-export function sniffImage(bytes) {
+function sniffImage(bytes) {
   const b = Buffer.from(bytes ?? []);
   const at = (hex, i = 0) => b.subarray(i, i + hex.length / 2).toString('hex') === hex;
   if (at('89504e470d0a1a0a')) return 'image/png';
@@ -281,8 +281,8 @@ function unknownOperator(op) {
   return new WeaveError(`Unknown operator '${op}'; nearest: '${near}'. Operators: ${WHERE_OPS.join(', ')}`, 'invalid');
 }
 export const VIEW_SHAPES = ['chip', 'card'];
-export const QUERY_SHAPES = ['full', 'row'];
-export function pageNumber(name, value, { negative = false } = {}) {
+const QUERY_SHAPES = ['full', 'row'];
+function pageNumber(name, value, { negative = false } = {}) {
   const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
   if (!Number.isInteger(n) || (n < 0 && !negative)) throw new WeaveError(`${name} must be a whole number of rows, not '${value}'`, 'invalid');
   return n;
@@ -325,7 +325,7 @@ function checkQueryDocs(where, sort) {
   });
 }
 
-export function leanRow(row) {
+function leanRow(row) {
   const raw = {};
   for (const [name, value] of Object.entries(row.raw ?? {})) {
     if (value !== row.fields?.[name]) raw[name] = value;
@@ -1294,7 +1294,7 @@ const CONFIG_ENUMS = {
   key: () => ({ kind: CREDENTIAL_KINDS, keystore: KEYSTORES }),
 };
 
-export function tolerateConfig(type, config) {
+function tolerateConfig(type, config) {
   const dropped = [];
   if (!config || typeof config !== 'object') return dropped;
   for (const [key, list] of Object.entries(CONFIG_ENUMS[type]?.() ?? {})) {
