@@ -484,7 +484,7 @@ README screenshots are regenerated with `node scripts/screenshots.mjs`.
 - [@tabler/core](https://github.com/tabler/tabler) 1.4.0, MIT © Paweł Kuna & The Tabler Authors
 - [Lucide](https://github.com/lucide-icons/lucide) (no version recorded; icon shapes, with motion CSS from movingicons.dev under MIT), ISC © Lucide Contributors
 - [DejaVu Sans](https://dejavu-fonts.github.io/) 2.37 (`DejaVuSans.ttf`, PDF export Unicode fallback), Bitstream Vera license © Bitstream, Inc.; DejaVu changes public domain; Arev glyphs © Tavmjong Bah (full text in `src/vendor/fonts/DejaVuSans-LICENSE.txt`)
-- [decklet](https://github.com/grunion-ai/decklet) 0.3.3+cf73916 (the slide engine, pinned by commit), MIT
+- [decklet](https://github.com/grunion-ai/decklet) 0.14.0+67f82e9 (the slide engine, pinned by commit), MIT (full text in `src/vendor/decklet/LICENSE`)
 - [Lobe Icons](https://github.com/lobehub/lobe-icons) 1.95.1 (brand marks), MIT © LobeHub
 - [Milkdown Crepe](https://github.com/Milkdown/milkdown) 7.23.0 (the document editor behind the `weave.editor` switch, bundled with its MIT, ISC, BSD and MPL-2.0 OR Apache-2.0 dependencies listed in `public/vendor/crepe/THIRD-PARTY.txt`), MIT © Mirone (full text in `public/vendor/crepe/LICENSE`)
 - [Tiptap](https://github.com/ueberdosis/tiptap) 3.35.0 (the document editor behind `weave.editor` = `tiptap`, bundled with ProseMirror, marked, lowlight and highlight.js; the 54 packages and their MIT and BSD-3-Clause licenses are in `public/vendor/tiptap/THIRD-PARTY.txt`), MIT © Tiptap GmbH (full text in `public/vendor/tiptap/LICENSE`)
