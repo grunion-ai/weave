@@ -2,6 +2,11 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.235 (2026-12-15)
+
+- **Block bar selection case survives a split paragraph** (Issue #1905): the mark-bubble browser case selects the first word across every text node in the paragraph. Vditor's undo caret marker splits the caret's text node, so the old `firstChild` selection threw IndexSizeError on a loaded shard.
+- **Palette browser helper waits for the drawn list** (Issue #2024): `palette()` in the palette browser suite waits for `#cmdk-results` to carry the query it opened with, including the empty one, so a first open that beats the lazy `/command-palette.js` no longer reads the bare shell.
+
 ## v0.4.234 (2026-12-14)
 
 - **A 10 MB email-shaped run renders instead of throwing** (Issue #2025): the bare-email autolink in `src/markdown.js` now matches within a 255-character window, so `x@` followed by millions of `b.` labels no longer overflows the regex stack, and an address longer than 254 characters is left as text.
