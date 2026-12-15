@@ -318,8 +318,8 @@ test('a 10 MB email-shaped run renders without a stack overflow and links nothin
   const run = 'b.'.repeat(5_000_000);
   for (const input of ['x@' + run, '<x@' + run]) {
     const html = renderMarkdown(input);
-    const longest = Math.max(0, ...[...html.matchAll(/<a [^>]*>([^<]*)<\/a>/g)].map((m) => m[1].length));
-    assert.ok(longest <= 254, `longest link text ${longest}`);
+    const linkTexts = [...html.matchAll(/<a [^>]*>([^<]*)<\/a>/g)].map((link) => link[1]);
+    assert.deepEqual(linkTexts.filter((text) => text.length > 254), []);
   }
   const edge = 'a'.repeat(64) + '@' + 'b'.repeat(63) + '.' + 'c'.repeat(63) + '.' + 'd'.repeat(61);
   assert.equal(edge.length, 254);
