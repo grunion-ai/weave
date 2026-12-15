@@ -90,6 +90,7 @@ if (s) {
             assert.equal(space.color, m.secondary, 'the space crumb is muted text, as the mockup draws it');
             assert.equal(record.color, m.secondary, 'the record number is muted text, as the mockup draws it');
             assert.ok(record.weight < 600, `the record number is not bold (${record.weight})`);
+            assert.equal(m.sepGaps.length, 2, `two separators sit between the three crumbs: ${JSON.stringify(m.sepGaps)}`);
             const afters = m.sepGaps.map((g) => g.after);
             assert.ok(Math.max(...afters) - Math.min(...afters) <= 0.5, `every crumb sits the same distance after its separator: ${JSON.stringify(m.sepGaps)}`);
             for (const [i, look] of m.looks.entries()) {
