@@ -281,7 +281,7 @@ function unknownOperator(op) {
   return new WeaveError(`Unknown operator '${op}'; nearest: '${near}'. Operators: ${WHERE_OPS.join(', ')}`, 'invalid');
 }
 export const VIEW_SHAPES = ['chip', 'card'];
-const QUERY_SHAPES = ['full', 'row'];
+const QUERY_SHAPES = ['full', 'row', 'board'];
 function pageNumber(name, value, { negative = false } = {}) {
   const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
   if (!Number.isInteger(n) || (n < 0 && !negative)) throw new WeaveError(`${name} must be a whole number of rows, not '${value}'`, 'invalid');
@@ -338,6 +338,20 @@ function leanRow(row) {
     raw,
     ...(row.deletedAt ? { deletedAt: row.deletedAt } : {}),
   };
+}
+const BOARD_DROPS = ['db', 'dbId', 'url'];
+const BOARD_STAMPS = { createdAt: 'Created At', createdBy: 'Created By', modifiedBy: 'Modified By' };
+function boardRow(row, asked) {
+  const out = { ...row };
+  for (const k of BOARD_DROPS) delete out[k];
+  for (const [k, column] of Object.entries(BOARD_STAMPS)) if (!asked.has(column)) delete out[k];
+  if (!out.deletedAt) delete out.deletedAt;
+  const raw = {};
+  for (const [name, value] of Object.entries(row.raw ?? {})) if (value !== row.fields?.[name]) raw[name] = value;
+  if (Object.keys(raw).length) out.raw = raw;
+  else delete out.raw;
+  if (out.docs && !Object.keys(out.docs).length) delete out.docs;
+  return out;
 }
 export const DESCRIPTION_SIZES = ['none', 'small', 'medium', 'large'];
 const DESCRIPTION_CHARS = { small: 0, medium: 120, large: 320 };
@@ -9479,7 +9493,7 @@ export class Weave {
     if (fields != null && !Array.isArray(fields)) throw new WeaveError('fields must be a list of field names', 'invalid');
     if (fields && select) throw new WeaveError('Ask for select or fields, not both: select is a flat projection, fields cuts the entity', 'invalid');
     if (relations != null && relations !== 'full' && relations !== 'chip') throw new WeaveError(`relations must be 'full' or 'chip' (got '${relations}')`, 'invalid');
-    if (!QUERY_SHAPES.includes(shape ?? 'full')) throw new WeaveError(`shape must be 'full' or 'row' (got '${shape}')`, 'invalid');
+    if (!QUERY_SHAPES.includes(shape ?? 'full')) throw new WeaveError(`shape must be 'full', 'row' or 'board' (got '${shape}')`, 'invalid');
     const pick = fields && { ids: new Set() };
     for (const name of fields ?? []) {
       const f = this.findField(db, name);
@@ -9543,9 +9557,11 @@ export class Weave {
     const groups = grouped ? this.#viewGroups(db, grouped, rows) : null;
     rows = rows.slice(offset, limit == null || limit < 0 ? undefined : offset + limit);
     const nextOffset = rows.length && offset + rows.length < total ? offset + rows.length : null;
+    const asked = new Set(fields ?? []);
     const items = rows.map((e) => {
       if (!select) {
         const row = this.#readEntityIn(e.id, { pick, chips });
+        if (shape === 'board') return boardRow(row, asked);
         return shape === 'row' ? leanRow(row) : row;
       }
       const out = { id: e.id, publicId: e.publicId, name: this.entityName(e) };
