@@ -1,1 +1,0 @@
-- The table menu guide and the menu contract now list Open trash, Add description… and the phone's Add icon…, with when each shows (Issue #2006).
