@@ -111,7 +111,15 @@ commit subject or a changelog fragment names.
    a monolith or a `test/lib/` helper) and `security scan` (the `security`
    workflow: the secret, workflow, Dockerfile and code scanners, about a minute).
    `Dev gate` and `PR gate` skip draft pull requests. The branch does not have
-   to be up to date with main.
+   to be up to date with main. Reproduce each check locally before pushing:
+   - `Dev gate`: `find bin src scripts \( -name '*.js' -o -name '*.mjs' \) -exec node --check {} \;`,
+     then `node bin/weave.js serve --port 4401 --host 127.0.0.1 --data /tmp/dev.db`
+     and poll `http://127.0.0.1:4401/api/health` for `"ok": true`.
+   - `PR gate`: `npm test -- --affected --base=origin/main`.
+   - `security scan`: `node scripts/security-scan.mjs --require-all`. It needs
+     semgrep and zizmor (pip) and the gitleaks, actionlint and hadolint
+     binaries on `PATH`, at the versions `security.yml` pins. Without
+     `--require-all` a scanner that is missing is skipped instead of failing.
 4. Fix a red check by pushing again; a new push cancels the superseded run. A
    red `security scan` says in its log whether it found something in the code
    or could not fetch a scanner (Verification, below).
