@@ -2,6 +2,10 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.237 (2026-12-15)
+
+- **Decks print fully built** (Issue #2026): weave now composes decks with decklet 0.14.0 (67f82e9) in place of the August 0.3.3 pin, so the PDF button and print pages draw animated rows fully built, keep each row in its stacking order, and save no longer opens an Open dialog on a web page. Decks pick up the new runtime the next time weave composes them. Gate: `test/deck.test.mjs`.
+
 ## v0.4.236 (2026-12-15)
 
 - **A new workspace builds its system registry in half the time** (Issue #1628): `new Weave()` no longer re-syncs a Tables registry row after every system field it adds; the rows are synced once when the registry is complete. Registry row updates during construction fall from 141 to 11 and a warm in-memory construction from about 5.0 ms to about 2.4 ms, with the registry contents unchanged.
