@@ -681,7 +681,7 @@ function mountDocEditor(host, { value, placeholder, onInput: hand, onBlur, autoF
   holdDocFrames(host);
   const editor = new Vditor(host, {
     mode: 'ir',
-    cdn: '/vendor/vditor',
+    cdn: editorBase('vditor'),
     value,
     placeholder,
     lang: 'en_US',
@@ -706,7 +706,7 @@ function mountDocEditor(host, { value, placeholder, onInput: hand, onBlur, autoF
     preview: {
       markdown: { sanitize: true },
       hljs: { enable: true, style: t.hljs, lineNumber: false },
-      theme: { current: t.content, path: '/vendor/vditor/dist/css/content-theme' },
+      theme: { current: t.content, path: `${editorBase('vditor')}/dist/css/content-theme` },
       math: { engine: 'KaTeX' },
     },
     hint: { emoji: window.weaveIconRegistry?.emojiTable() ?? {}, emojiPath: '/vendor/icons', extend: [{ key: '/', hint: slashHint }, { key: '#', hint: entityHint }] },

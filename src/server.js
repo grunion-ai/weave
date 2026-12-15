@@ -608,6 +608,9 @@ export function hostCheckFor({ host, env = process.env }) {
   return { enforce: false, warning: `weave: bound to ${host} with neither WEAVE_ORIGIN nor WEAVE_ALLOWED_HOSTS set, so any Host header is answered; set one to refuse DNS-rebound requests` };
 }
 
+const VENDOR_DIR = /^\/vendor\/[a-z0-9-]+$/;
+const VENDOR_BASE = /(\bdata-[a-z]+=")(\/vendor\/[a-z0-9-]+)"/g;
+const PINNED_VENDOR = /^(\/vendor\/[a-z0-9-]+)@([0-9a-f]{12})(\/.+)$/;
 const ASSET_REF = /(\b(?:src|href)="|\bfrom ")(\/[^"?#]+\.(?:js|mjs|css|svg|ico|png))"/g;
 export function createAssetVersions(dir) {
   const known = new Map();
@@ -622,8 +625,27 @@ export function createAssetVersions(dir) {
     known.set(full, { mtimeMs: st.mtimeMs, size: st.size, v });
     return v;
   };
-  const rewrite = (html) => html.replace(ASSET_REF, (all, lead, url) => { const v = version(url); return v ? `${lead}${url}?v=${v}"` : all; });
-  return { version, rewrite };
+  const dirs = new Map();
+  const base = (vendorDir) => {
+    if (!VENDOR_DIR.test(vendorDir)) return null;
+    if (dirs.has(vendorDir)) return dirs.get(vendorDir);
+    const root = join(dir, vendorDir);
+    let v = null;
+    try {
+      const hash = createHash('sha1');
+      for (const f of readdirSync(root, { recursive: true }).map(String).sort()) {
+        const full = join(root, f);
+        if (statSync(full).isFile()) hash.update(f).update('\0').update(readFileSync(full)).update('\0');
+      }
+      v = hash.digest('hex').slice(0, 12);
+    } catch {}
+    dirs.set(vendorDir, v);
+    return v;
+  };
+  const rewrite = (html) => html
+    .replace(ASSET_REF, (all, lead, url) => { const v = version(url); return v ? `${lead}${url}?v=${v}"` : all; })
+    .replace(VENDOR_BASE, (all, lead, dir) => { const v = base(dir); return v ? `${lead}${dir}@${v}"` : all; });
+  return { version, base, rewrite };
 }
 
 const SHELL_TITLE = /<title>[^<]*<\/title>/;
@@ -694,10 +716,13 @@ export function createServer(defaultWeave, { workspaces = {}, build = () => null
   });
   const minified = createMinified();
   const serveStatic = (path, rx, { head = null } = {}) => {
-    const file = path === '/' ? '/index.html'
-      : path === '/favicon.ico' ? '/brand/favicon.ico'
-      : path === '/vendor/vditor/dist/js/mermaid/mermaid.min.js' ? '/vendor/mermaid.min.js'
-      : path;
+    const pinned = PINNED_VENDOR.exec(path);
+    const asked = pinned ? `${pinned[1]}${pinned[3]}` : path;
+    const aliased = asked === '/vendor/vditor/dist/js/mermaid/mermaid.min.js';
+    const file = asked === '/' ? '/index.html'
+      : asked === '/favicon.ico' ? '/brand/favicon.ico'
+      : aliased ? '/vendor/mermaid.min.js'
+      : asked;
     const full = join(PUBLIC_DIR, file.replace(/\.\./g, ''));
     if (!existsSync(full) || full.endsWith('/')) return null;
     const match = rx?.header?.('if-none-match');
@@ -712,7 +737,8 @@ export function createServer(defaultWeave, { workspaces = {}, build = () => null
     const { mtime, size } = st;
     const headers = {
       'Content-Type': MIME[extname(full)] ?? 'application/octet-stream',
-      'Cache-Control': v ? (v === assets.version(file) ? IMMUTABLE : 'no-cache') : file.startsWith('/vendor/') ? VENDOR_CACHE : 'no-cache',
+      'Cache-Control': pinned && !aliased ? (pinned[2] === assets.base(pinned[1]) ? IMMUTABLE : 'no-cache')
+        : v ? (v === assets.version(file) ? IMMUTABLE : 'no-cache') : file.startsWith('/vendor/') ? VENDOR_CACHE : 'no-cache',
       'Last-Modified': mtime.toUTCString(),
       ETag: `W/"${size.toString(16)}-${Math.floor(mtime.getTime()).toString(16)}"`,
     };
