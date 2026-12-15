@@ -259,6 +259,36 @@ for (const [shape, unit] of [['image openers', '!['], ['double-bracket openers',
   });
 }
 
+function fastestMs(run) {
+  let best = Infinity;
+  for (let k = 0; k < 3; k++) {
+    const t = performance.now();
+    run();
+    best = Math.min(best, performance.now() - t);
+  }
+  return best;
+}
+
+for (const [shape, unit] of [['an email-shaped run with dots', 'a.'], ['an email-shaped run after one at sign', 'b.'], ['a run with a second at sign', 'c.']]) {
+  test(`an unclosed autolink opener followed by ${shape} renders in time linear in its length (Issue #2022)`, () => {
+    const head = shape.includes('after one') || shape.includes('second') ? '<x@' : '<';
+    const tail = shape.includes('second') ? '@' : '';
+    const text = (n) => head + unit.repeat(n) + tail;
+    const small = fastestMs(() => renderMarkdown(text(5000)));
+    const large = fastestMs(() => renderMarkdown(text(20000)));
+    assert.ok(large <= small * 8 + 10, `four times the text took ${(large / small).toFixed(1)} times as long (${small.toFixed(1)} ms then ${large.toFixed(1)} ms)`);
+  });
+}
+
+test('angle-bracket autolinks render exactly as they did before the bounded scan (Issue #2022)', () => {
+  const edge = [
+    '<https://e.com/a?b=1&c=2> <mailto:a@b.co> <a@b.co> <a.b+c@d.e.f>',
+    '<a@b> <a@.b> <a@b.> <@b.c> <a@b@c.d> <a@b.c d> <a b@c.d> <https://e.com <x>',
+    '<<a@b.co>> <a@b.c<d> <javascript:alert(1)> <ftp://x.y/z> <1a:b> <b>bold</b>',
+  ];
+  assert.deepEqual(edge.map((e) => renderMarkdown(e)), ["<p><a href=\"https://e.com/a?b=1&amp;c=2\" target=\"_blank\" rel=\"noopener\">https://e.com/a?b=1&amp;c=2</a> <a href=\"mailto:a@b.co\">mailto:a@b.co</a> <a href=\"mailto:a@b.co\">a@b.co</a> <a href=\"mailto:a.b+c@d.e.f\">a.b+c@d.e.f</a></p>\n","<p>&lt;a@b&gt; &lt;a@.b&gt; &lt;a@b.&gt; &lt;@b.c&gt; &lt;a@<a href=\"mailto:b@c.d\">b@c.d</a>&gt; &lt;<a href=\"mailto:a@b.c\">a@b.c</a> d&gt; <a b@c.d> &lt;<a href=\"https://e.com\" target=\"_blank\" rel=\"noopener\">https://e.com</a> <x></p>\n","<p>&lt;<a href=\"mailto:a@b.co\">a@b.co</a>&gt; &lt;<a href=\"mailto:a@b.c\">a@b.c</a><d> &lt;javascript:alert(1)&gt; &lt;ftp://x.y/z&gt; &lt;1a:b&gt; <b>bold</b></p>\n"]);
+});
+
 test('links, images and mentions render exactly as they did before the linear scan (Issue #1997)', () => {
   const edge = [
     '![](x.png) and ![alt](y.png "t") and ![a](z.png \'q\')',
