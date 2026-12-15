@@ -2,6 +2,10 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.238 (2026-12-15)
+
+- A board, and a grid grouped into sections, read their rows in a new `shape: 'board'` that leaves out the per-row `db`, `dbId` and `url`, the creation stamps unless their column is drawn, an empty `docs`, a null `deletedAt`, and every raw value equal to its display value; the browser rebuilds the raw values from the fields. Each row keeps its revision, so a save after a drag is still checked. A 2,000-row read with one field is under 250 bytes a row. REST, MCP and the CLI keep their own shapes, and `url` stays in the default envelope (Issue #1992).
+
 ## v0.4.237 (2026-12-15)
 
 - **Decks print fully built** (Issue #2026): weave now composes decks with decklet 0.14.0 (67f82e9) in place of the August 0.3.3 pin, so the PDF button and print pages draw animated rows fully built, keep each row in its stacking order, and save no longer opens an Open dialog on a web page. Decks pick up the new runtime the next time weave composes them. Gate: `test/deck.test.mjs`.
