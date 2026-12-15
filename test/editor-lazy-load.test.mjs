@@ -18,11 +18,16 @@ test('the document editor is not render-blocking: index.html names its files in 
 
 test('the editor mounts only after its files load (Issue #989)', () => {
   assert.match(APP, /function loadVditor\(\)/);
-  assert.match(APP, /const load = kind === 'tiptap' \? loadTiptap : kind === 'crepe' \? loadCrepe : loadVditor;\n\s+load\(\)\.then\(mount, /, 'the editor waits for its assets');
+  assert.match(APP, /loadDocEditor\(\)\.then\(mount, /, 'the editor waits for its assets');
   assert.match(APP, /function loadTiptap\(\)/);
   assert.match(APP, /import\('\/vendor\/tiptap\/tiptap\.js'\)[\s\S]{0,80}lazyScript\('\/doc-editor\.js'\)/, 'Tiptap mounts after its module and doc-editor.js');
   assert.match(APP, /function loadCrepe\(\)/);
   assert.match(APP, /Promise\.all\(\[styled, code, lazyScript\('\/doc-editor\.js'\)/, 'Crepe mounts after its stylesheet, its module and doc-editor.js');
+});
+
+test('boot preloads only the editor the weave.editor preference mounts (Issue #1993)', () => {
+  assert.match(APP, /setTimeout\(\(\) => loadDocEditor\(\)\.catch\(\(\) => \{\}\), 1500\)/);
+  assert.doesNotMatch(APP, /setTimeout\(\(\) => loadVditor\(\)/, 'boot never preloads Vditor unconditionally');
 });
 
 function loadingContext() {
@@ -89,7 +94,8 @@ for (const kind of ['vditor', 'crepe', 'tiptap']) for (const fail of [false, tru
       });
       const start = APP.indexOf('    const mountEditor = () => {');
       const end = APP.indexOf('    const mountSourceEditor = () => {', start);
-      runInContext(`${APP.slice(start, end)}\nmountEditor();`, context);
+      const loader = APP.match(/function loadDocEditor\(\) \{[\s\S]*?\n\}/)[0];
+      runInContext(`${loader}\n${APP.slice(start, end)}\nmountEditor();`, context);
       context.host.isConnected = !dismissed;
       if (fail) reject(new Error('asset failed')); else resolve();
       await pending.catch(() => {});

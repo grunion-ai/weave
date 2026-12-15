@@ -1,0 +1,1 @@
+- **Boot preloads only the editor you use** (Issue #1993): the 1.5 s speculative preload after the first route now loads the editor the `weave.editor` preference mounts, so Tiptap and Crepe users no longer download about 80 KB of Vditor on every page load.
