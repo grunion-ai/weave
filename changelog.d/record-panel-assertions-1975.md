@@ -1,1 +1,0 @@
-- **Record-panel browser cases check what they name** (Issue #1975): the hover-chip case now asserts the chip fill equals the resolved `--tblr-bg-surface` colour in both themes, and the header case asserts exactly two separator gaps before comparing their spacing, so an empty separator list no longer passes.

@@ -2,6 +2,14 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.234 (2026-12-14)
+
+- **A 10 MB email-shaped run renders instead of throwing** (Issue #2025): the bare-email autolink in `src/markdown.js` now matches within a 255-character window, so `x@` followed by millions of `b.` labels no longer overflows the regex stack, and an address longer than 254 characters is left as text.
+- **Unused entity-link marker constant removed** (Issue #2003): `ENTITY_LINK_MARKER` in `public/doc-editor.js` had no reader; the slash menu builds the same marker through `refMarker('entity')`.
+- The table menu guide and the menu contract now list Open trash, Add description… and the phone's Add icon…, with when each shows (Issue #2006).
+- **Record-panel browser cases check what they name** (Issue #1975): the hover-chip case now asserts the chip fill equals the resolved `--tblr-bg-surface` colour in both themes, and the header case asserts exactly two separator gaps before comparing their spacing, so an empty separator list no longer passes.
+- **Every src export has an importer** (Issue #2001): 51 exports that nothing outside their own module referenced are now module-private, and `test/unused-exports.test.mjs` fails when a src or bin export gains no reference outside its file.
+
 ## v0.4.233 (2026-12-14)
 
 - **Long unclosed autolinks render in linear time** (Issue #2022): an angle-bracket opener followed by a long email-shaped run with no closing bracket now finds its closing bracket once and checks the address without backtracking, so 40,000 characters render in under a millisecond where they took about 370.
