@@ -235,5 +235,42 @@ for (const engine of ['chromium', 'webkit']) {
         assert.match(got, /\*\*loud\*\* quiet/);
       } finally { await page.close(); }
     });
+
+    const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABh6FO1AAAAABJRU5ErkJggg==';
+    const surfaces = {
+      vditor: '.doc-section[data-doc-field="Description"] .vditor-ir [contenteditable="true"]',
+      crepe: '.wv-crepe .ProseMirror[contenteditable="true"]',
+      tiptap: '.wv-tiptap .ProseMirror[contenteditable="true"]',
+    };
+    if (engine === 'chromium') for (const [kind, sel] of Object.entries(surfaces)) {
+      test(`${engine}: a png dropped into ${kind} attaches to the record once and lands as one image (Issue #2000)`, async () => {
+        const id = weave.createEntity(table, { name: `Drop into ${kind}` }).id;
+        const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+        try {
+          await page.addInitScript((k) => localStorage.setItem('weave.editor', k), kind);
+          await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+          await addDocument(page);
+          await page.waitForSelector(sel, { timeout: 30000 });
+          await page.click(sel);
+          await page.evaluate(({ sel, png }) => {
+            const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+            const data = new DataTransfer();
+            data.items.add(new File([bytes], 'dot.png', { type: 'image/png' }));
+            document.querySelector(sel).dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+          }, { sel, png: PNG_B64 });
+          let doc = '';
+          for (let i = 0; i < 60 && !/\/api\/files\//.test(doc); i++) {
+            await page.evaluate(() => window.__weaveFlushDocSaves());
+            doc = weave.getDoc(id, 'Description') ?? '';
+            await page.waitForTimeout(100);
+          }
+          await page.waitForTimeout(500);
+          await page.evaluate(() => window.__weaveFlushDocSaves());
+          doc = weave.getDoc(id, 'Description') ?? '';
+          assert.equal(weave.readEntity(id).files?.length ?? 0, 1, 'the png attaches to the record exactly once');
+          assert.equal((doc.match(/!\[[^\]]*\]\([^)]*\/api\/files\/[\w-]+\)/g) ?? []).length, 1, `the png lands as one image: ${doc}`);
+        } finally { await page.close(); }
+      });
+    }
   }
 }

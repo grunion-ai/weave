@@ -1,0 +1,1 @@
+- The Crepe and Tiptap document editors now share one helper for paste and drop upload, save on blur and editor registration, so a fix to any of them lands in both (Issue #2000).
