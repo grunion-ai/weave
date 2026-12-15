@@ -1,1 +1,0 @@
-- **Each required check names its local command** (Issue #2016): DEVELOPMENT.md Daily flow now lists the command that reproduces `Dev gate`, `PR gate` and `security scan` before a push, with the scanners the security scan needs. Gate: `test/doc-owners.test.mjs`.
