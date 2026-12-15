@@ -27,6 +27,18 @@ if (s) {
     const bar = document.querySelector('.doc-editor .vditor-toolbar');
     return !bar || getComputedStyle(bar).display === 'none' || bar.offsetHeight === 0;
   }, null, { timeout: 10000 });
+  const selectChars = (page, nth, length) => page.evaluate(([n, len]) => {
+    const p = document.querySelectorAll('.vditor-ir .vditor-reset > p')[n - 1];
+    const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    const r = document.createRange();
+    let t = walk.nextNode();
+    r.setStart(t, 0);
+    for (let left = len; t; t = walk.nextNode()) {
+      if (left <= t.length) { r.setEnd(t, left); break; }
+      left -= t.length;
+    }
+    getSelection().removeAllRanges(); getSelection().addRange(r);
+  }, [nth, length]);
   const bar = (page, nth) => page.evaluate((n) => {
     const el = document.querySelector('.doc-editor .vditor-toolbar');
     const b = el.getBoundingClientRect();
@@ -75,17 +87,25 @@ if (s) {
     try {
       await clickInto(page, 2);
       await shown(page);
-      await page.evaluate(() => {
-        const t = document.querySelectorAll('.vditor-ir .vditor-reset > p')[1].firstChild;
-        const r = document.createRange();
-        r.setStart(t, 0); r.setEnd(t, 6);
-        getSelection().removeAllRanges(); getSelection().addRange(r);
-      });
+      await selectChars(page, 2, 6);
       await page.waitForFunction(() => !document.querySelector('.doc-editor .vditor-toolbar').classList.contains('wv-bar-block'), null, { timeout: 5000 });
       const b = await bar(page, 2);
       assert.equal(b.on, true);
       for (const t of ['bold', 'italic', 'link']) assert.ok(b.order.includes(t), `the selection bubble holds ${t}`);
       assert.ok(!b.order.includes('wv-insert'), 'insert stays on the block bar');
+    } finally { await page.close(); }
+  });
+
+  test('on a desktop a selection shows the mark bubble when the caret split the paragraph into several text nodes (Issue #1905)', async () => {
+    const page = await open();
+    try {
+      await clickInto(page, 2);
+      await shown(page);
+      await page.evaluate(() => document.querySelectorAll('.vditor-ir .vditor-reset > p')[1].firstChild.splitText(3));
+      await selectChars(page, 2, 6);
+      await page.waitForFunction(() => !document.querySelector('.doc-editor .vditor-toolbar').classList.contains('wv-bar-block'), null, { timeout: 5000 });
+      assert.equal(await page.evaluate(() => getSelection().toString()), 'Second', 'the selection spans the split');
+      assert.equal((await bar(page, 2)).on, true);
     } finally { await page.close(); }
   });
 

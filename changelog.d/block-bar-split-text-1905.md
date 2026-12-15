@@ -1,0 +1,1 @@
+- **Block bar selection case survives a split paragraph** (Issue #1905): the mark-bubble browser case selects the first word across every text node in the paragraph. Vditor's undo caret marker splits the caret's text node, so the old `firstChild` selection threw IndexSizeError on a loaded shard.
