@@ -851,6 +851,20 @@ function docUploadStrip(host) {
   return strip;
 }
 
+function wireDocMount(editor, { host, root, pull, entityId, hand, readOnly }) {
+  const takeFiles = (e, data) => {
+    if (readOnly || !data?.files?.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    uploadDocFiles(data.files, entityId, () => editor, hand, host);
+  };
+  root.addEventListener('paste', (e) => takeFiles(e, e.clipboardData), true);
+  root.addEventListener('drop', (e) => takeFiles(e, e.dataTransfer), true);
+  host.addEventListener('focusout', () => { pull(); flushDocSaves(); });
+  docPulls.set(editor, pull);
+  liveEditors.add(editor);
+}
+
 async function uploadDocFiles(files, entityId, getEditor, onInput, host = null) {
   if (!entityId) return 'This document has no record to attach to';
   const input = host?.querySelector(DOC_UPLOAD_INPUT);
@@ -1626,26 +1640,14 @@ function mountCrepeEditor(host, { value, entityId, placeholder, onInput: hand, o
     else if (autoFocus) editor.focus();
   });
   crepeCellCaret(M, crepe, root);
-  const takeFiles = (e, data) => {
-    if (readOnly || !data?.files?.length) return;
-    e.preventDefault();
-    e.stopPropagation();
-    uploadDocFiles(data.files, entityId, () => editor, hand, host);
-  };
-  root.addEventListener('paste', (e) => takeFiles(e, e.clipboardData), true);
-  root.addEventListener('drop', (e) => takeFiles(e, e.dataTransfer), true);
-  host.addEventListener('focusout', () => {
-    if (!ready) return;
-    const v = current();
-    if (v !== handed) { handed = v; hand(v); }
-    flushDocSaves();
+  wireDocMount(editor, {
+    host, root, entityId, hand, readOnly,
+    pull: () => {
+      if (!ready) return;
+      const v = current();
+      if (v !== handed) { handed = v; hand(v); }
+    },
   });
-  docPulls.set(editor, () => {
-    if (!ready) return;
-    const v = current();
-    if (v !== handed) { handed = v; hand(v); }
-  });
-  liveEditors.add(editor);
   return editor;
 }
 
@@ -2016,17 +2018,7 @@ function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, 
     if (now.length === marks.length && now.every((m, i) => m === marks[i])) return;
     tt.view.dispatch(tt.state.tr.setMeta(marksKey, marks));
   };
-  const takeFiles = (e, data) => {
-    if (readOnly || !data?.files?.length) return;
-    e.preventDefault();
-    e.stopPropagation();
-    uploadDocFiles(data.files, entityId, () => editor, hand, host);
-  };
-  root.addEventListener('paste', (e) => takeFiles(e, e.clipboardData), true);
-  root.addEventListener('drop', (e) => takeFiles(e, e.dataTransfer), true);
-  host.addEventListener('focusout', () => { push(); flushDocSaves(); });
-  docPulls.set(editor, push);
-  liveEditors.add(editor);
+  wireDocMount(editor, { host, root, entityId, hand, readOnly, pull: push });
   queueMicrotask(() => {
     scheduleDecorFor(host);
     if (autoFocus && !readOnly) tt.commands.focus('end');
