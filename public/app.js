@@ -9284,6 +9284,9 @@ function vditorTheme() {
   return { ui: dark ? 'dark' : 'classic', content: dark ? 'dark' : 'light', hljs: dark ? 'github-dark' : 'github' };
 }
 
+function editorBase(name) {
+  return document.querySelector('#editor-bases')?.dataset[name] ?? `/vendor/${name}`;
+}
 let vditorLoading = null;
 function loadVditor() {
   vditorLoading ??= new Promise((resolve, reject) => {
@@ -9305,13 +9308,13 @@ function loadVditor() {
 let crepeLoading = null;
 function loadCrepe() {
   crepeLoading ??= new Promise((resolve, reject) => {
-    const css = el('link', { rel: 'stylesheet', href: '/vendor/crepe/crepe.css' });
+    const css = el('link', { rel: 'stylesheet', href: `${editorBase('crepe')}/crepe.css` });
     const failed = () => new Error('The editor did not load. Showing the source instead; reload to try again.');
     const styled = new Promise((ok, fail) => {
       css.addEventListener('load', ok, { once: true });
       css.addEventListener('error', () => fail(failed()), { once: true });
     });
-    const code = import('/vendor/crepe/crepe.js').then((m) => { globalThis.WeaveCrepe = m; }, () => { throw failed(); });
+    const code = import(`${editorBase('crepe')}/crepe.js`).then((m) => { globalThis.WeaveCrepe = m; }, () => { throw failed(); });
     const tpl = document.querySelector('#vditor-assets');
     if (tpl) tpl.before(css); else document.head.append(css);
     Promise.all([styled, code, lazyScript('/doc-editor.js').catch(() => { throw failed(); })])
@@ -9322,7 +9325,7 @@ function loadCrepe() {
 let tiptapLoading = null;
 function loadTiptap() {
   tiptapLoading ??= Promise.all([
-    import('/vendor/tiptap/tiptap.js').then((m) => { globalThis.WeaveTiptap = m; }),
+    import(`${editorBase('tiptap')}/tiptap.js`).then((m) => { globalThis.WeaveTiptap = m; }),
     lazyScript('/doc-editor.js'),
   ]).then(() => {}, () => {
     tiptapLoading = null;

@@ -20,7 +20,7 @@ test('the editor mounts only after its files load (Issue #989)', () => {
   assert.match(APP, /function loadVditor\(\)/);
   assert.match(APP, /loadDocEditor\(\)\.then\(mount, /, 'the editor waits for its assets');
   assert.match(APP, /function loadTiptap\(\)/);
-  assert.match(APP, /import\('\/vendor\/tiptap\/tiptap\.js'\)[\s\S]{0,80}lazyScript\('\/doc-editor\.js'\)/, 'Tiptap mounts after its module and doc-editor.js');
+  assert.match(APP, /import\(`\$\{editorBase\('tiptap'\)\}\/tiptap\.js`\)[\s\S]{0,80}lazyScript\('\/doc-editor\.js'\)/, 'Tiptap mounts after its module and doc-editor.js');
   assert.match(APP, /function loadCrepe\(\)/);
   assert.match(APP, /Promise\.all\(\[styled, code, lazyScript\('\/doc-editor\.js'\)/, 'Crepe mounts after its stylesheet, its module and doc-editor.js');
 });
