@@ -1,1 +1,0 @@
-- The Tiptap bubble toolbar test now fails when the italic button saves no bold-italic markdown, and its save wait fails instead of returning a stale doc when the expected text never arrives (Issue #1999).
