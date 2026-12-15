@@ -2430,9 +2430,9 @@ export function cliMiss(given, sub) {
   return new WeaveError(`Unknown ${command} subcommand '${sub}'. Try: ${subs.join(', ')}`);
 }
 
-export const cliRest = (cmd, args) => (cmd.cli.sub && args[0] === cmd.cli.sub ? args.slice(1) : args);
+const cliRest = (cmd, args) => (cmd.cli.sub && args[0] === cmd.cli.sub ? args.slice(1) : args);
 
-export function cliArgs(cmd, positional, flags, helpers) {
+function cliArgs(cmd, positional, flags, helpers) {
   const a = {};
   cmd.cli.positional?.forEach((k, i) => { if (positional[i] !== undefined) a[k] = positional[i]; });
   if (cmd.cli.rest) a[cmd.cli.rest] = positional.slice(cmd.cli.positional?.length ?? 0);
@@ -2470,7 +2470,7 @@ export function matchRoute(method, path) {
   return null;
 }
 
-export function httpArgs(hit, body, searchParams, ctx = {}) {
+function httpArgs(hit, body, searchParams, ctx = {}) {
   const a = { ...(body && typeof body === 'object' && !Array.isArray(body) ? body : {}) };
   for (const q of hit.cmd.http.query ?? []) if (searchParams.has(q)) a[q] = searchParams.get(q);
   Object.assign(a, hit.params);

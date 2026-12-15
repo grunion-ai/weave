@@ -30,7 +30,7 @@ export function deckRole(db, tables = null) {
   return null;
 }
 
-export function parseJsonDoc(text) {
+function parseJsonDoc(text) {
   const raw = String(text ?? '').trim();
   if (!raw) return null;
   const fenced = raw.match(/```(?:json|js|javascript)?\s*\n([\s\S]*?)\n?```/);

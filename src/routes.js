@@ -30,7 +30,7 @@ export const decodePath = (pathname) => {
   catch { throw new WeaveError('Malformed percent-escape in the path', 'invalid'); }
 };
 
-export const ifMatchRevision = (header) => {
+const ifMatchRevision = (header) => {
   const tag = String(header ?? '').split(',')[0].trim().replace(/^W\//, '').replace(/^"|"$/g, '');
   return tag && tag !== '*' ? tag : null;
 };

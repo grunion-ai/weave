@@ -161,7 +161,7 @@ export function gzipOutcome({ status, headers, body }, acceptEncoding, { cache =
   return { headers: { ...headers, Vary: vary, 'Content-Encoding': 'gzip' }, body: zipped };
 }
 
-export const etagMatches = (header, etag) => !!header && String(header).split(',').map((t) => t.trim().replace(/^W\//, '')).some((t) => t === '*' || t === etag.slice(2));
+const etagMatches = (header, etag) => !!header && String(header).split(',').map((t) => t.trim().replace(/^W\//, '')).some((t) => t === '*' || t === etag.slice(2));
 
 const API_PATH = /^(?:\/w\/[^/]+)?\/api\//;
 export function revalidateApi(outcome, { method, path, ifNoneMatch }) {
@@ -177,9 +177,9 @@ const sized = (status, headers, body) => (status < 200 || status === 204 || stat
   ? headers : { ...headers, 'Content-Length': Buffer.byteLength(body ?? '') });
 
 const WRITES = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-export const requestIsHttps = (req, trustProxy) => !!req.socket?.encrypted
+const requestIsHttps = (req, trustProxy) => !!req.socket?.encrypted
   || (trustProxy && String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim().toLowerCase() === 'https');
-export function crossSiteWrite(req, { origin = null, trustProxy = false } = {}) {
+function crossSiteWrite(req, { origin = null, trustProxy = false } = {}) {
   if (!WRITES.has(req.method)) return false;
   if (String(req.headers['sec-fetch-site'] ?? '').toLowerCase() === 'cross-site') return true;
   const from = req.headers.origin;
@@ -190,14 +190,14 @@ export function crossSiteWrite(req, { origin = null, trustProxy = false } = {}) 
   return !ok.includes(String(from).toLowerCase());
 }
 
-export const CSP_REPORT_PATH = '/csp-report';
+const CSP_REPORT_PATH = '/csp-report';
 const CSP_FRAME_SOURCES = "'self' https://challenges.cloudflare.com https://*.protect.clerk.com https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com";
-export const CSP_ENFORCED = `frame-src ${CSP_FRAME_SOURCES}; object-src 'none'; base-uri 'self'; form-action 'self'`;
-export const CSP_REPORT_ONLY = `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; ${CSP_ENFORCED}; report-uri ${CSP_REPORT_PATH}`;
-export const TIMED_PATH = '/api/health';
+const CSP_ENFORCED = `frame-src ${CSP_FRAME_SOURCES}; object-src 'none'; base-uri 'self'; form-action 'self'`;
+const CSP_REPORT_ONLY = `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; ${CSP_ENFORCED}; report-uri ${CSP_REPORT_PATH}`;
+const TIMED_PATH = '/api/health';
 export const appTiming = (ns) => `app;dur=${(Number(ns) / 1e6).toFixed(1)}`;
 export const frameAncestorsFromEnv = (env = process.env) => String(env.WEAVE_FRAME_ANCESTORS ?? '').split(',').map((o) => o.trim()).filter(Boolean);
-export function securityHeaders(headers, { https = false, frameAncestors = [] } = {}) {
+function securityHeaders(headers, { https = false, frameAncestors = [] } = {}) {
   const html = /^text\/html/i.test(headers['Content-Type'] ?? '');
   const own = headers['Content-Security-Policy'];
   const ancestors = ["frame-ancestors 'self'", ...frameAncestors].join(' ');

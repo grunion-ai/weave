@@ -351,7 +351,7 @@ export function syncHandbook(w, { force = false } = {}) {
   return { applied: true, created: missing.length, updated: stale.length, hash };
 }
 
-export const FORMATTING_PAGE = 'Every construct on one page';
+const FORMATTING_PAGE = 'Every construct on one page';
 
 function formattingPage() {
   const reference = [

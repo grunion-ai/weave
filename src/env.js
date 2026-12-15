@@ -1,7 +1,7 @@
 import { realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-export const GUIDE_FILE = new URL('./handbook/guides/environment-reference.md', import.meta.url);
+const GUIDE_FILE = new URL('./handbook/guides/environment-reference.md', import.meta.url);
 
 const INTRO = 'Every variable weave reads, its default, and what breaks when it is wrong. Precedence is the same everywhere: a CLI flag beats the environment, the environment beats the default. This page is rendered from `src/env.js`, and `test/env-registry.test.mjs` refuses a build where the code reads a variable that file does not list or the page has drifted from it.';
 

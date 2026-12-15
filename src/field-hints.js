@@ -171,7 +171,7 @@ export function resolveFill(own) {
   return isPlain(own) ? { ...TABLE_DESCRIPTION_STANDARD, ...own } : TABLE_DESCRIPTION_STANDARD;
 }
 
-export function wordBand(words) {
+function wordBand(words) {
   if (Array.isArray(words)) return words;
   if (typeof words === 'number') return [Math.ceil(words * 0.75), Math.floor(words * 1.25)];
   return null;
@@ -184,7 +184,7 @@ export function countWords(text) {
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-export function hasPart(text, name) {
+function hasPart(text, name) {
   const label = escapeRe(name);
   const re = new RegExp(`^[ \\t]*(?:#{1,6}[ \\t]+|[-*+][ \\t]+)?(?:\\*\\*|__)?${label}(?:\\*\\*|__)?[ \\t]*(?::|$)`, 'imu');
   return re.test(String(text ?? ''));

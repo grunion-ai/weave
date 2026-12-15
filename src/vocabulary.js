@@ -35,7 +35,7 @@ export const OPTION_COLORS = Object.entries(RAMP.HUE_HEX).map(([name, value]) =>
 });
 
 const REGISTRY = sharedGlobal('weaveIconRegistry');
-export const ICON_FORM = 'lucide:<name>';
+const ICON_FORM = 'lucide:<name>';
 const FIELD_DIALOG_CORE = sharedGlobal('fieldDialogCore');
 export const ICONS = FIELD_DIALOG_CORE.ICON_INVENTORY;
 

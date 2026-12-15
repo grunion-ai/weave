@@ -359,7 +359,7 @@ export function toolTable() {
   return ['| Tool | What it does | Effect |', '| --- | --- | --- |', ...TOOLS.map((t) => `| \`${t.name}\` | ${t.annotations.title} | ${effect(t.annotations)} |`)].join('\n');
 }
 
-export function toolProfile(env = process.env) {
+function toolProfile(env = process.env) {
   return env.WEAVE_MCP_TOOLS === 'all' ? 'all' : 'core';
 }
 export function listTools(profile = toolProfile()) {

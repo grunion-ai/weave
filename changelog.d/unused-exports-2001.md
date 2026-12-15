@@ -1,0 +1,1 @@
+- **Every src export has an importer** (Issue #2001): 51 exports that nothing outside their own module referenced are now module-private, and `test/unused-exports.test.mjs` fails when a src or bin export gains no reference outside its file.
