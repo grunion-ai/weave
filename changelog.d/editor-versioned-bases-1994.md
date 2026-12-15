@@ -1,1 +1,0 @@
-- **Editor files cache for a year** (Issue #1994): the page names each editor directory at a content-versioned base (`/vendor/<editor>@<hash>/`), and Tiptap, Crepe with its chunks, and Vditor's lute, i18n, icon and theme files load from it with an immutable Cache-Control, so a doc open after an hour away makes no revalidation requests for them.

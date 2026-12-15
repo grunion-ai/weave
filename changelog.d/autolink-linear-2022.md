@@ -1,1 +1,0 @@
-- **Long unclosed autolinks render in linear time** (Issue #2022): an angle-bracket opener followed by a long email-shaped run with no closing bracket now finds its closing bracket once and checks the address without backtracking, so 40,000 characters render in under a millisecond where they took about 370.
