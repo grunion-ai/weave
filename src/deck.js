@@ -1,6 +1,6 @@
 import { WeaveError } from './engine.js';
-import { create } from './vendor/decklet/create.mjs';
-import { validate } from './vendor/decklet/validate.mjs';
+import { create } from './vendor/decklet/bin/create.mjs';
+import { validate } from './vendor/decklet/bin/validate.mjs';
 
 export const DECK = Object.freeze({
   slides: 'Slides',
