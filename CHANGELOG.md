@@ -2,6 +2,11 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.236 (2026-12-15)
+
+- **A new workspace builds its system registry in half the time** (Issue #1628): `new Weave()` no longer re-syncs a Tables registry row after every system field it adds; the rows are synced once when the registry is complete. Registry row updates during construction fall from 141 to 11 and a warm in-memory construction from about 5.0 ms to about 2.4 ms, with the registry contents unchanged.
+- **Each required check names its local command** (Issue #2016): DEVELOPMENT.md Daily flow now lists the command that reproduces `Dev gate`, `PR gate` and `security scan` before a push, with the scanners the security scan needs. Gate: `test/doc-owners.test.mjs`.
+
 ## v0.4.235 (2026-12-15)
 
 - **Block bar selection case survives a split paragraph** (Issue #1905): the mark-bubble browser case selects the first word across every text node in the paragraph. Vditor's undo caret marker splits the caret's text node, so the old `firstChild` selection threw IndexSizeError on a loaded shard.
