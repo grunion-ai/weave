@@ -2,6 +2,12 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.233 (2026-12-14)
+
+- **Long unclosed autolinks render in linear time** (Issue #2022): an angle-bracket opener followed by a long email-shaped run with no closing bracket now finds its closing bracket once and checks the address without backtracking, so 40,000 characters render in under a millisecond where they took about 370.
+- **Boot preloads only the editor you use** (Issue #1993): the 1.5 s speculative preload after the first route now loads the editor the `weave.editor` preference mounts, so Tiptap and Crepe users no longer download about 80 KB of Vditor on every page load.
+- **Editor files cache for a year** (Issue #1994): the page names each editor directory at a content-versioned base (`/vendor/<editor>@<hash>/`), and Tiptap, Crepe with its chunks, and Vditor's lute, i18n, icon and theme files load from it with an immutable Cache-Control, so a doc open after an hour away makes no revalidation requests for them.
+
 ## v0.4.232 (2026-12-14)
 
 - The Crepe and Tiptap document editors now share one helper for paste and drop upload, save on blur and editor registration, so a fix to any of them lands in both (Issue #2000).
