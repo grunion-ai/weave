@@ -2,6 +2,13 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.232 (2026-12-14)
+
+- The Crepe and Tiptap document editors now share one helper for paste and drop upload, save on blur and editor registration, so a fix to any of them lands in both (Issue #2000).
+- Space rollups apply their where filter through one shared function, so the stored rollup value and the narrowed or grouped table stats filter rows the same way (Issue #2002).
+- The Tiptap bubble toolbar test now fails when the italic button saves no bold-italic markdown, and its save wait fails instead of returning a stale doc when the expected text never arrives (Issue #1999).
+- A where clause nested more than 64 and/or groups deep is refused with an invalid error naming the limit, instead of overflowing the stack into an internal error (Issue #1988).
+
 ## v0.4.231 (2026-12-14)
 
 - MCP fill-rule hints, and every other hint on a reply that carries no other stored text, now wrap stored space, table, field, option and state names in `<weave_data>` the way the refusal for the same miss does, so a name written by another workspace user reaches an agent marked as data (Issue #1971).
