@@ -1,0 +1,1 @@
+- **A 10 MB email-shaped run renders instead of throwing** (Issue #2025): the bare-email autolink in `src/markdown.js` now matches within a 255-character window, so `x@` followed by millions of `b.` labels no longer overflows the regex stack, and an address longer than 254 characters is left as text.

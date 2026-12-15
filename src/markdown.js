@@ -311,8 +311,8 @@ function renderInline(text, resolveMention, rawHtml = true) {
         }
       }
       if (/[A-Za-z0-9]/.test(src[i]) && src.slice(i, i + MAX_EMAIL).includes('@')) {
-        const mail = src.slice(i).match(BARE_EMAIL);
-        const html = mail && autolinkHtml(`mailto:${mail[0]}`, mail[0]);
+        const mail = src.slice(i, i + MAX_EMAIL + 1).match(BARE_EMAIL);
+        const html = mail && mail[0].length <= MAX_EMAIL && autolinkHtml(`mailto:${mail[0]}`, mail[0]);
         if (html) {
           out += html;
           i += mail[0].length;

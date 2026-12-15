@@ -313,3 +313,16 @@ test('a list whose first item is indented renders balanced nested HTML (Issue #1
   assert.equal(renderMarkdown('  - a\n- b'), '<ul><li>a</li><li>b</li></ul>\n');
   assert.equal(renderMarkdown('  - a\n    - b\n- c'), '<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>\n');
 });
+
+test('a 10 MB email-shaped run renders without a stack overflow and links nothing past 254 characters (Issue #2025)', () => {
+  const run = 'b.'.repeat(5_000_000);
+  for (const input of ['x@' + run, '<x@' + run]) {
+    const html = renderMarkdown(input);
+    const longest = Math.max(0, ...[...html.matchAll(/<a [^>]*>([^<]*)<\/a>/g)].map((m) => m[1].length));
+    assert.ok(longest <= 254, `longest link text ${longest}`);
+  }
+  const edge = 'a'.repeat(64) + '@' + 'b'.repeat(63) + '.' + 'c'.repeat(63) + '.' + 'd'.repeat(61);
+  assert.equal(edge.length, 254);
+  assert.match(renderMarkdown(`mail ${edge} now`), new RegExp(`<a href="mailto:${edge}">${edge}</a>`), 'a 254-character address still links');
+  assert.doesNotMatch(renderMarkdown(`mail ${edge}e now`), /<a /, 'a 255-character address is not an address');
+});
