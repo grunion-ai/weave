@@ -433,7 +433,8 @@ listed under [Third-party](#third-party-vendored-pinned).
 
 **Where does my data actually live?**
 In `<workspace>.db`, a plain SQLite file, plus a `files/` directory for
-attachments. Open it with `sqlite3`, back it up with `cp`, commit it if you
+attachments. Open it with `sqlite3` (its tables and columns are in
+[docs/persistence.md](docs/persistence.md#tables)), back it up with `cp`, commit it if you
 like. `node bin/weave.js export` dumps the whole thing as readable JSON.
 
 **Can multiple people use one instance?**
