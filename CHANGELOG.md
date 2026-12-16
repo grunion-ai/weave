@@ -2,6 +2,10 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.239 (2026-12-15)
+
+- Issue #1590: `docs/api.md` lists every registry REST route with its method, path, role and command, and `docs/persistence.md` lists every SQLite table with its columns; `scripts/agent-docs.mjs` writes both and `test/docs-drift.test.mjs` fails when either falls behind the code.
+
 ## v0.4.238 (2026-12-15)
 
 - A board, and a grid grouped into sections, read their rows in a new `shape: 'board'` that leaves out the per-row `db`, `dbId` and `url`, the creation stamps unless their column is drawn, an empty `docs`, a null `deletedAt`, and every raw value equal to its display value; the browser rebuilds the raw values from the fields. Each row keeps its revision, so a save after a drag is still checked. A 2,000-row read with one field is under 250 bytes a row. REST, MCP and the CLI keep their own shapes, and `url` stays in the default envelope (Issue #1992).
