@@ -110,6 +110,28 @@ Two rules for operators:
   `.db` a running process holds (`heldOpen`), and `--force` does not override
   that.
 
+## Tables
+
+Each `.db` holds the tables below, made by the `SCHEMA` statement in
+`src/store.js`. Most rows keep their object as JSON in a `json` column, which
+`json_extract` reads in `sqlite3`. `node scripts/agent-docs.mjs` writes the
+table from that statement.
+
+<!-- storage:start -->
+| Table | Columns | Indexes and triggers | Holds |
+| --- | --- | --- | --- |
+| `audit_log` | `seq` INTEGER key, `at` TEXT not null, `actor` TEXT, `action` TEXT, `detail` TEXT |  | Every audited action, uncapped |
+| `automations` | `id` TEXT key, `json` TEXT not null |  | One JSON row per automation |
+| `changes` | `seq` INTEGER key, `entity_id` TEXT not null |  | Ids of changed records, written by triggers on `entities`, the last `JOURNAL_CAP` rows |
+| `doc_revisions` | `seq` INTEGER key, `entity_id` TEXT not null, `field_id` TEXT not null, `at` TEXT not null, `actor` TEXT, `text` TEXT not null, `len` INTEGER not null, `restored_from` INTEGER | index `idx_doc_revisions` | Full text of each document revision, the last `DOC_REVISION_CAP` per record and field |
+| `entities` | `id` TEXT key, `db_id` TEXT not null, `public_id` INTEGER, `updated_at` TEXT, `json` TEXT not null | index `idx_entities_db`, index `idx_entities_pid`, trigger `changes_on_delete`, trigger `changes_on_insert`, trigger `changes_on_update` | One JSON row per record, with its table and public number pulled out for the indexes |
+| `file_storage` | `file_id` TEXT key, `at` TEXT not null, `json` TEXT not null |  | Page storage an HTML attachment keeps, one JSON object per file |
+| `spaces` | `id` TEXT key, `json` TEXT not null |  | One JSON row per space |
+| `tables` | `id` TEXT key, `json` TEXT not null |  | One JSON row per table, its fields and views inside |
+| `undo_log` | `seq` INTEGER key, `json` TEXT not null, `actor` TEXT |  | Undo entries, the last `UNDO_CAP` per actor |
+| `weave_meta` | `id` INTEGER key, `json` TEXT not null |  | Workspace settings (`state.meta`) as one JSON row |
+<!-- storage:end -->
+
 ## Where each rule lives
 
 | Symbol | File | Value |

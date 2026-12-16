@@ -46,7 +46,7 @@ also adds `Company.Deals`, and a rollup over `Deals` totals them per company.
 | --- | --- | --- |
 | MCP over stdio | `node bin/weave.js mcp --data <file.db>` (`weave mcp --data <file>`) | you are an MCP client and the workspace is a local file; the default |
 | MCP over HTTP | `POST /api/mcp` on a running `weave serve`; `/mcp` with a sign-in provider | the workspace lives on a server, local or hosted |
-| REST | `weave serve --data <file.db>`, then routes under `/w/<workspace>/api` (`/api` for the default workspace) | you are writing a script or service |
+| REST | `weave serve --data <file.db>`, then [routes](docs/api.md) under `/w/<workspace>/api` (`/api` for the default) | you are writing a script or service |
 | CLI | `node bin/weave.js <command> --data <file.db>`; `weave build <spec.json> --dry-run` builds from a file | a shell is all you have, or the step belongs in a script |
 | Browser UI | `weave serve`, then http://127.0.0.1:4400 | a person wants to see or edit the result |
 

@@ -19,6 +19,8 @@ explain its design and continuous-improvement commitment.
 | [weave vs Fibery](comparison/fibery.md) | Dated capability comparison, operating tradeoffs and migration checks |
 | [Open-source alternatives compared](comparison/alternatives.md) | weave against NocoDB, Baserow, Grist, and Teable |
 | [Screenshots](screenshots/) | Table, board, phone, entity documents, docked entity, relation map, search. Regenerate with `node scripts/screenshots.mjs` |
+| [REST routes](api.md) | Every route in the command registry with its method, path, role and command, generated from `src/commands.js` |
+| [Persistence](persistence.md) | How a write reaches the `.db`, and its tables and columns |
 | [The grid](grid.md) | Which function owns each visible grid behaviour, which pure core holds its logic, and where a change goes |
 | [Region index](regions.md) | `public/app.js` and `src/engine.js` cut into regions of at most 200 lines, with each grid behaviour placed by line at the commit the architecture map pins |
 

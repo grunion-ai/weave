@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { TOOLS, listTools, primer } from '../src/mcp.js';
 import { VOCABULARY } from '../src/vocabulary.js';
+import { COMMANDS } from '../src/commands.js';
 import { GUIDES, FIELD_DOCS } from '../src/handbook.js';
 import { Weave, FIELD_TYPES } from '../src/engine.js';
 import { renderBlocks, applyBlocks, FILES, LIBRARIES } from '../scripts/agent-docs.mjs';
@@ -96,7 +97,7 @@ test('every count the Handbook states is the count the code has (Issue #1246)', 
 
 const TOOL_NAMES = new Set(TOOLS.map((t) => t.name));
 const unknownTools = (text) => [...text.matchAll(/(?<!<)\bweave_[a-z_]+/g)].map(([name]) => name)
-  .filter((name) => !TOOL_NAMES.has(name) && name !== 'weave_data');
+  .filter((name) => !TOOL_NAMES.has(name) && !['weave_data', 'weave_meta'].includes(name));
 
 const VERBS = new Map([['help', new Set()]]);
 for (const [, command, rest] of HELP.split('\n').map((line) => line.match(/^ {2}([a-z][\w-]*)(.*)$/)).filter(Boolean)) {
@@ -138,6 +139,34 @@ test('every block scripts/agent-docs.mjs generates is current in the doc that ca
   }
   for (const name of ['tool-map', 'cli-map', 'vocabulary']) assert.ok(name in renderBlocks('AGENTS.md'), `AGENTS.md has no generated ${name}`);
   assert.ok('third-party' in renderBlocks('README.md'), 'README.md has no generated third-party list');
+});
+
+test('docs/api.md lists every registry route once and docs/persistence.md every table src/store.js creates (Issue #1590)', () => {
+  assert.ok(FILES.includes('docs/api.md') && FILES.includes('docs/persistence.md'), `scripts/agent-docs.mjs writes ${FILES.join(', ')}`);
+  const routes = blockOf(read('docs/api.md'), 'routes') ?? '';
+  const rows = routes.split('\n').filter((l) => /^\| (GET|HEAD|POST|PUT|PATCH|DELETE)\b/.test(l));
+  const served = COMMANDS.filter((c) => c.http);
+  assert.ok(served.length >= 100, `only ${served.length} registry commands carry an http route`);
+  assert.equal(rows.length, served.length, 'one route row per registry command with an http route');
+  for (const c of served) {
+    const hits = rows.filter((r) => r.endsWith(`| \`${c.name}\` |`));
+    assert.equal(hits.length, 1, `${c.name} appears ${hits.length} times in the route table`);
+    for (const path of [c.http.path, ...(c.http.also ?? [])]) assert.ok(hits[0].includes(`\`${path}\``), `${c.name} row names ${path}`);
+    for (const method of [c.http.method, ...(c.http.methods ?? [])]) assert.ok(hits[0].startsWith(`| ${method}`) || hits[0].includes(`, ${method}`), `${c.name} row names ${method}`);
+  }
+  assert.match(read('AGENTS.md'), /\]\(docs\/api\.md\)/, 'AGENTS.md sends script writers to the route reference');
+  const storage = blockOf(read('docs/persistence.md'), 'storage') ?? '';
+  const ddl = read('src/store.js');
+  const tables = [...ddl.matchAll(/CREATE TABLE IF NOT EXISTS (\w+) \(([^;]*)\);/g)];
+  assert.ok(tables.length >= 10, `only ${tables.length} CREATE TABLE statements found in src/store.js`);
+  for (const [, table, body] of tables) {
+    const hits = storage.split('\n').filter((l) => l.startsWith(`| \`${table}\` |`));
+    assert.equal(hits.length, 1, `${table} appears ${hits.length} times in the storage table`);
+    for (const column of body.split(',').map((part) => part.trim().split(/\s+/)[0]).filter((w) => /^[a-z_]+$/.test(w))) {
+      assert.ok(hits[0].includes(`\`${column}\``), `${table} row names its column ${column}`);
+    }
+  }
+  assert.match(read('README.md'), /\]\(docs\/persistence\.md#tables\)/, 'the README FAQ that sends readers to sqlite3 links the table reference');
 });
 
 test('the drift gate fails when a doc names a tool, CLI verb, view kind, option colour, template count or vendored version the code does not have (Issues #1563, #1586, #1591)', () => {

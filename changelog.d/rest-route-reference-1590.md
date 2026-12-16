@@ -1,0 +1,1 @@
+- Issue #1590: `docs/api.md` lists every registry REST route with its method, path, role and command, and `docs/persistence.md` lists every SQLite table with its columns; `scripts/agent-docs.mjs` writes both and `test/docs-drift.test.mjs` fails when either falls behind the code.
