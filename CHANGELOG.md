@@ -2,6 +2,11 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.240 (2026-12-17)
+
+- Issue #1463: `scripts/quality-scorecard.mjs` reports `Probe answers none extended`, the none answers that name the probe the fix extended (a `test/lib/` module, a baseline or budget file, `test/flicker-fixed.json` or a source gate), beside the raw `Probe answers none` count.
+- Issue #1467: `scripts/review-findings.mjs` groups review findings from a JSON export of merged pull requests by the scorecard repeat classes and prints each class named on two or more PRs, with their numbers, ranked by PR count.
+
 ## v0.4.239 (2026-12-15)
 
 - Issue #1590: `docs/api.md` lists every registry REST route with its method, path, role and command, and `docs/persistence.md` lists every SQLite table with its columns; `scripts/agent-docs.mjs` writes both and `test/docs-drift.test.mjs` fails when either falls behind the code.

@@ -1,1 +1,0 @@
-- Issue #1467: `scripts/review-findings.mjs` groups review findings from a JSON export of merged pull requests by the scorecard repeat classes and prints each class named on two or more PRs, with their numbers, ranked by PR count.
