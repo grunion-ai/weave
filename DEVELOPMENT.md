@@ -956,6 +956,13 @@ node scripts/quality-scorecard.mjs --issues issues.json    # plus the probe answ
 The class-wide test reads file paths, and the repeat classes read subject
 keywords, so small counts are approximate.
 
+`node scripts/review-findings.mjs <prs.json>` reads merged pull requests
+(`[{ "number": n, "body": "…", "comments": [{ "body": "…" }] }]`, a `gh api`
+export) and prints each repeat class from the scorecard's `RULE_CLASSES` that
+two or more of them name in the body or a review comment, with the PR numbers,
+ranked by PR count (Issue #1467). Fetching the export and filing a probe or lint
+row for a class that repeats is a routine step outside weave.
+
 ## Flicker loop
 
 A flicker is something the reader saw that should not have been there: a node
