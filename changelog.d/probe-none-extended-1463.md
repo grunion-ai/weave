@@ -1,0 +1,1 @@
+- Issue #1463: `scripts/quality-scorecard.mjs` reports `Probe answers none extended`, the none answers that name the probe the fix extended (a `test/lib/` module, a baseline or budget file, `test/flicker-fixed.json` or a source gate), beside the raw `Probe answers none` count.
