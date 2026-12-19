@@ -856,7 +856,9 @@ upgrade moves the pin in the same change that re-renders the map (Issue #1936).
 
 The map shows where the store sits. The rules a write path must keep (mark every
 changed record, one save per call, refresh before a read, the log caps, shared
-`files/`, backup) are in [docs/persistence.md](docs/persistence.md).
+`files/`, backup) are in [docs/persistence.md](docs/persistence.md). What the engine
+caches for reads, what each key holds and what drops it are in
+[docs/architecture/read-model.md](docs/architecture/read-model.md).
 
 ### Document editors
 
