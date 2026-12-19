@@ -2,6 +2,10 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.241 (2026-12-19)
+
+- **Stray registry rows** (Issue #976): the registry report now reads the Spaces rows too, and names a row whose Workspace points outside the registry. `rebuildRegistry` removes those rows, so a host workspace left holding another workspace's spaces after a legacy registry enrollment can be repaired instead of showing them as its own.
+
 ## v0.4.240 (2026-12-17)
 
 - Issue #1463: `scripts/quality-scorecard.mjs` reports `Probe answers none extended`, the none answers that name the probe the fix extended (a `test/lib/` module, a baseline or budget file, `test/flicker-fixed.json` or a source gate), beside the raw `Probe answers none` count.
