@@ -1,1 +1,0 @@
-- **Stray registry rows** (Issue #976): the registry report now reads the Spaces rows too, and names a row whose Workspace points outside the registry. `rebuildRegistry` removes those rows, so a host workspace left holding another workspace's spaces after a legacy registry enrollment can be repaired instead of showing them as its own.
