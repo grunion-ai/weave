@@ -26,14 +26,34 @@ Shipped, and every Guide the change contradicts, after landing.
   `node bin/weave.js --data ~/.weave/weave.db query Issue --where '[["Name","contains","<words>"]]'`.
   A match there is a lead to confirm on the canonical tracker before you cite it.
 
+## Ship a change
+
+Enough for a routine change. Read further only when the change touches a concern
+in the table below.
+
+1. Find or file the tracker row, and read the Guides about it:
+   [The tracker](DEVELOPMENT.md#the-tracker).
+2. Work in your own worktree, off fresh main: [Daily flow](DEVELOPMENT.md#daily-flow).
+3. Write the failing test, then the fix, and run the files you touched:
+   [Running tests](DEVELOPMENT.md#running-tests).
+4. Add the changelog fragment and check the house style:
+   [The rules](CONTRIBUTING.md#the-rules).
+5. Run each required check's local command:
+   [Required checks](DEVELOPMENT.md#required-checks).
+6. Open the pull request, review your own diff and arm auto-merge:
+   [Daily flow](DEVELOPMENT.md#daily-flow).
+7. Once it lands, update the row and every Guide the change contradicts:
+   [The tracker](DEVELOPMENT.md#the-tracker).
+
 ## House rules
 
 | Concern | Owner | Gate |
 | --- | --- | --- |
 | Tests first; a bug fix lands with a test that failed before it | [CONTRIBUTING.md › The rules](CONTRIBUTING.md#the-rules) | Review |
-| Running tests: targeted locally, the full suite on CI, browser waits, ledgers | [DEVELOPMENT.md › Running tests](DEVELOPMENT.md#running-tests) | `test/test-runner.test.mjs`, `test/temp-dirs.test.mjs` |
+| Running tests: targeted locally, the full suite on CI, browser waits | [DEVELOPMENT.md › Running tests](DEVELOPMENT.md#running-tests) | `test/test-runner.test.mjs`, `test/temp-dirs.test.mjs` |
 | Landing: branch, pull request, self-review, auto-merge, required checks | [DEVELOPMENT.md › Daily flow](DEVELOPMENT.md#daily-flow) | Branch protection, `test/doc-owners.test.mjs` |
-| What the PR and main gates run, the sheriff and the dev soak | [DEVELOPMENT.md › Verification](DEVELOPMENT.md#verification) | `test/ci-test.test.mjs`, `test/sheriff.test.mjs` |
+| The JSON baselines in `test/` and when each may move | [DEVELOPMENT.md › Ledgers](DEVELOPMENT.md#ledgers) | `test/docs-drift.test.mjs` |
+| What the PR and main gates run, the dev supervisor, the test manager, the sheriff and the dev soak | [DEVELOPMENT.md › Maintainer internals](DEVELOPMENT.md#maintainer-internals) | `test/ci-test.test.mjs`, `test/sheriff.test.mjs` |
 | Releasing, in order | [DEVELOPMENT.md › Releasing](DEVELOPMENT.md#releasing) | `test/development-sync.test.mjs` |
 | Dev and production deploys; never hand-deploy Railway | [DEVELOPMENT.md › Production promotion](DEVELOPMENT.md#production-promotion) | `test/claude-md-promotion.test.mjs` |
 | The Quality mirror is generated from the test files | [DEVELOPMENT.md › The tracker](DEVELOPMENT.md#the-tracker) | `test/quality-mirror.test.mjs` |

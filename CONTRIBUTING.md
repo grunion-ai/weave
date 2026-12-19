@@ -39,7 +39,7 @@ Every change follows these. This list is their one home; other docs point here.
 
    `npm test` alone runs every suite, and CI runs them all on your pull request
    and again on main. [DEVELOPMENT.md › Running tests](DEVELOPMENT.md#running-tests)
-   has the flags, the browser helpers and the ledgers.
+   has the flags and the browser helpers, and links the ledgers.
 
 2. **Zero runtime dependencies.** Nothing goes in `dependencies`. Storage is
    `node:sqlite`, built into Node. Third-party code is **vendored and pinned**
