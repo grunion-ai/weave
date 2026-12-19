@@ -127,6 +127,7 @@ function refuseBeforeFloor(state) {
 }
 const RESERVED_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
 const own = (o, k) => (o != null && Object.hasOwn(o, k) ? o[k] : undefined);
+const STRAY_REGISTRY_ROW = new Set(['row describes nothing that exists', 'row belongs to another workspace']);
 const PASTED_ENTITY = /^\s*(?:(?:[a-z][a-z0-9+.-]*:\/\/[^/\s]+)?(?:\/w\/[^/\s]+)?\/e\/)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[/?#]\S*)?\s*$/i;
 const pastedEntityId = (ref) => PASTED_ENTITY.exec(String(ref ?? '').replace(/%2f/gi, '/'))?.[1].toLowerCase() ?? null;
 const byPosition = (list) => list.map((x, i) => [x, i])
@@ -5127,6 +5128,10 @@ export class Weave {
     return wsRow?.sysId ?? null;
   }
   #ownerOf(row) { return this.#engineOf(this.#wsIdOfRow(row)); }
+  #spaceAnywhere(id) {
+    for (const w of this.#engines()) { const space = own(w.state.spaces, id); if (space) return { owner: w, space }; }
+    return null;
+  }
   #tableAnywhere(id) {
     for (const w of this.#engines()) { const table = own(w.state.tables, id); if (table) return { owner: w, table }; }
     return null;
@@ -5998,7 +6003,7 @@ export class Weave {
 
     let rows = 0;
     const engines = this.registryHost ? [this] : [this, ...this.members];
-    const mine = new Set(engines.map((w) => w.state.meta.id));
+    const mine = new Set(this.#engines().map((w) => w.state.meta.id));
     for (const db of engines.flatMap((w) => w.listTables())) {
       if (db.system) continue;
       const tableRow = rowOf('tables', db.id);
@@ -6026,13 +6031,19 @@ export class Weave {
     }
     const reg = this.#reg;
     for (const [kind, sysTable, lookup] of [
+      ['space', this.#sysTable('spaces'), (id) => this.#spaceAnywhere(id)],
       ['table', tablesT, (id) => this.#tableAnywhere(id)],
       ['field', fieldsT, (id) => this.#fieldOwner(id)],
       ['view', this.#sysTable('views'), (id) => this.#viewAnywhere(id)],
     ]) {
       if (!sysTable) continue;
       for (const row of reg.listEntities(sysTable.id)) {
-        if (!mine.has(this.#wsIdOfRow(row))) continue;
+        const workspaceId = this.#wsIdOfRow(row);
+        if (workspaceId && !mine.has(workspaceId)) {
+          problems.push({ kind, name: this.entityName(row), problem: 'row belongs to another workspace', rowId: row.id });
+          continue;
+        }
+        if (!mine.has(workspaceId)) continue;
         if (row.sysId && !lookup(row.sysId)) {
           problems.push({ kind, name: this.entityName(row), problem: 'row describes nothing that exists', rowId: row.id });
         }
@@ -6047,7 +6058,7 @@ export class Weave {
     for (const w of engines) w.#syncAll();
     const reg = this.#reg;
     for (const p of before) {
-      if (p.problem === 'row describes nothing that exists' && p.rowId) {
+      if (STRAY_REGISTRY_ROW.has(p.problem) && p.rowId) {
         const row = reg.state.entities[p.rowId];
         if (row) reg.#metaSync(() => reg.deleteEntity(row.id, { hard: true }));
       }

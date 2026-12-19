@@ -209,3 +209,40 @@ test('a hard delete of a workspace migrated out of the legacy hub registry leave
   assert.deepEqual(leftovers(r, ids), []);
   assert.deepEqual(r.registryReport().problems, []);
 });
+
+const stranded = () => {
+  const r = root();
+  const m = member();
+  m.joinRegistry(r);
+  r.members = [];
+  m.registryHost = null;
+  return { r, m };
+};
+
+test('a registry row left behind by a workspace outside the registry is a problem', () => {
+  const { r } = stranded();
+  const problems = r.registryReport().problems;
+  assert.equal(problems.find((p) => p.kind === 'space' && p.name === 'Dev')?.problem, 'row belongs to another workspace');
+  assert.equal(problems.find((p) => p.kind === 'table' && p.name === 'Task')?.problem, 'row belongs to another workspace');
+  assert.deepEqual(problems.filter((p) => ['Docs', 'Guide', 'System'].includes(p.name)), []);
+  assert.ok(problems.every((p) => p.rowId));
+});
+
+test('the registry repair drops the stranded rows and keeps the host\'s own spaces and their tables', () => {
+  const { r } = stranded();
+  const docsId = rowNamed(r, 'System/Spaces', 'Docs').id;
+  assert.deepEqual(r.rebuildRegistry().remaining, []);
+  assert.equal(rowNamed(r, 'System/Spaces', 'Dev'), undefined);
+  assert.equal(rowNamed(r, 'System/Tables', 'Task'), undefined);
+  assert.equal(rowNamed(r, 'System/Fields', 'Cost'), undefined);
+  assert.equal(rowNamed(r, 'System/Spaces', 'Docs').id, docsId);
+  assert.equal(rowNamed(r, 'System/Tables', 'Guide').values[field(r, 'System/Tables', 'Space').id], docsId);
+  assert.deepEqual(r.registryReport().problems, []);
+});
+
+test('a member reading the hub registry does not call the host\'s own rows foreign', () => {
+  const r = root();
+  const m = member();
+  m.joinRegistry(r);
+  assert.deepEqual(m.registryReport().problems, []);
+});
