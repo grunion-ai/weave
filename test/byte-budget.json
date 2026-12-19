@@ -327,6 +327,10 @@
     "/paywall.css": {
       "gzip": 1490,
       "br": 1264
+    },
+    "/entity-view-core.js": {
+      "gzip": 587,
+      "br": 533
     }
   },
   "raised": {
