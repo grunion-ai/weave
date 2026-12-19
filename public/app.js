@@ -9496,7 +9496,7 @@ const docFolds = new Set();
 const DOC_DECOR = [docBubbles, refChipLayers, docCodeAuto, docCodeRaw, docRails, docFolds];
 
 function docFoldState(entityId, field, next) {
-  const key = `weave-doc-folds:${entityId}:${field}`;
+  const key = weaveEntityView.headingFoldsKey(entityId, field);
   if (next === undefined) return new Set(WeavePrefs.list(key));
   WeavePrefs.write(key, JSON.stringify([...next]));
   return next;
@@ -9525,11 +9525,8 @@ function refreshHeadingFolds(st) {
   const levels = blocks.map((b, i) => (echo && i === 0 ? null : /^H[1-6]$/.test(b.tagName) ? +b.tagName[1] : null));
   const folded = docFoldState(st.entityId, st.field);
   const headKey = (h) => `${h.tagName[1]}:${headText(h)}`;
-  const hide = new Set();
-  levels.forEach((lvl, i) => {
-    if (lvl == null || !folded.has(headKey(blocks[i]))) return;
-    for (const j of lib.foldRange(levels, i)) hide.add(j);
-  });
+  const keys = blocks.map((b, i) => (levels[i] == null ? null : headKey(b)));
+  const hide = weaveEntityView.foldedBlocks(levels, keys, folded, lib.foldRange);
   const marks = blocks.map((_, i) => [echo && i === 0 ? 'wv-title-echo' : '', hide.has(i) ? 'wv-folded' : ''].filter(Boolean).join(' '));
   const markBlocks = root.closest('.wv-crepe, .wv-tiptap')?.weaveMarkBlocks;
   if (markBlocks) markBlocks(marks);
@@ -9543,16 +9540,14 @@ function refreshHeadingFolds(st) {
   const carets = [];
   levels.forEach((lvl, i) => {
     if (lvl == null || blocks[i].offsetParent === null) return;
-    const key = headKey(blocks[i]);
+    const key = keys[i];
     const isFolded = folded.has(key);
     const r = blocks[i].getBoundingClientRect();
     carets.push(disclosure('doc-fold' + (isFolded ? ' folded' : ''), !isFolded, {
       title: isFolded ? 'Unfold section' : 'Fold section',
       style: `top:${r.top - base.top + r.height / 2}px;`,
       onclick: () => {
-        const next = docFoldState(st.entityId, st.field);
-        next.has(key) ? next.delete(key) : next.add(key);
-        docFoldState(st.entityId, st.field, next);
+        docFoldState(st.entityId, st.field, weaveEntityView.toggled(docFoldState(st.entityId, st.field), key));
         refreshHeadingFolds(st);
         for (const rail of docRails) rail.schedule();
       },
@@ -9649,7 +9644,7 @@ function teardownDocEditors() {
 function dropDecor(st) { clearTimeout(st.timer); st.stop?.(); (st.layer ?? st.rail)?.remove(); }
 
 function docSectionCollapse(entityId, field, next) {
-  const key = `weave-doc-collapsed:${entityId}:${field}`;
+  const key = weaveEntityView.sectionFoldKey(entityId, field);
   if (next === undefined) return WeavePrefs.read(key) === '1';
   WeavePrefs.write(key, next ? '1' : '');
   return next;
@@ -9809,8 +9804,8 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   const fills = [];
   const repaints = [];
   const repaint = (fill) => { repaints.push(fill); if (later) fills.push(fill); };
-  const holds = (name) => !later || (!!entity.fields && name in entity.fields);
-  const holdsDoc = (name) => !later || (!!entity.docs && name in entity.docs);
+  const holds = (name) => weaveEntityView.arrived(later, entity.fields, name);
+  const holdsDoc = (name) => weaveEntityView.arrived(later, entity.docs, name);
   const asNode = (x) => (x?.nodeType ? x : document.createTextNode(x ?? ''));
   const streamed = (f, draw) => {
     let node = asNode(holds(f.name) ? draw() : el('span', { class: 'fieldrow-pending' }));
@@ -10134,9 +10129,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   };
 
 
-  const VALUES_BLOCK = '@values';
-  const FILES_BLOCK = '@files';
-  const DECK_BLOCK = '@deck';
+  const { VALUES: VALUES_BLOCK, FILES: FILES_BLOCK, DECK: DECK_BLOCK } = weaveEntityView;
   const SHEET_FIELD_TYPES = new Set(['workflow', 'select', 'multiselect', 'relation']);
   const SHEET_HANDS_OFF = 'button, a, input, select, textarea, [contenteditable], .fieldrow-label';
   const relationCount = (v) => (Array.isArray(v) ? v.length : v == null ? 0 : 1);
@@ -10325,9 +10318,6 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
       body);
     blocks.set(DECK_BLOCK, section);
   }
-  const given = db.bodyBlocks ?? [VALUES_BLOCK];
-  const named = (given.includes(FILES_BLOCK) ? given : given.flatMap((k) => (k === VALUES_BLOCK ? [k, FILES_BLOCK] : [k])))
-    .flatMap((k) => (k === FILES_BLOCK ? [k, DECK_BLOCK] : [k]));
   let filesCard = null;
   let placed = false;
   const drawFiles = () => {
@@ -10345,16 +10335,15 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
       handle('the files'), filesCaret, el('span', { class: 'block-name' }, `Files · ${loose.length}`));
     filesCard = wireBlock(FILES_BLOCK, el('div', { class: 'entity-files-card' }, filesHead, filesBody, ...pages), [filesHead.querySelector('.opt-grip'), filesHead]);
     if (!placed) return;
-    const order = [...named, ...blocks.keys()];
-    const next = order.slice(order.indexOf(FILES_BLOCK) + 1).map((k) => blocks.get(k)).find((n) => n?.isConnected);
+    const next = weaveEntityView.blocksAfter(FILES_BLOCK, db.bodyBlocks, [...blocks.keys()]).map((k) => blocks.get(k)).find((n) => n.isConnected);
     if (next) next.before(filesCard); else left.append(filesCard);
   };
   drawFiles();
   if (later) fills.push(drawFiles);
 
-  for (const key of [...named, ...blocks.keys()]) {
+  for (const key of weaveEntityView.blockOrder(db.bodyBlocks, [...blocks.keys()])) {
     const node = blocks.get(key);
-    if (node && !node.isConnected) left.append(node);
+    if (!node.isConnected) left.append(node);
   }
   placed = true;
   let appears = appearsAsPanel(db, entity, refresh);

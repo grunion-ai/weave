@@ -887,9 +887,8 @@ test('the entity body is blocks, and every block carries a reposition anchor', (
   assert.match(body, /wireBlock\(f\.name, section, \[section\.querySelector\('\.opt-grip'\), section\.querySelector\('\.doc-section-head'\)\]\)/,
     'a document is anchored, and still draggable by its whole head');
 
-  assert.match(body, /given\.includes\(FILES_BLOCK\) \? given : given\.flatMap\(\(k\) => \(k === VALUES_BLOCK \? \[k, FILES_BLOCK\] : \[k\]\)\)/,
-    'an unplaced Files card sits directly under the fields (Feature #357)');
-  assert.match(body, /k === FILES_BLOCK \? \[k, DECK_BLOCK\] : \[k\]/, 'the deck or slide preview follows the Files card (Feature #357)');
+  assert.match(body, /weaveEntityView\.blockOrder\(db\.bodyBlocks, \[\.\.\.blocks\.keys\(\)\]\)/,
+    'the page takes its block order from the core, whose order test/entity-view-core.test.mjs holds (Feature #357, Issue #1690)');
   assert.match(body, /blocks\.set\(DECK_BLOCK, section\)/, 'the deck section takes its place in the body order instead of the top of the page');
 
   const rf = fnBody('reorderField');
@@ -1828,7 +1827,7 @@ test('a record page save applies the entity it returned, and the grid repaints f
   assert.match(fnBody('renderEntityView'), /frame\(fresh\) !== frame\(entity\)\) return refresh\(\);/, 'a save that changes the name, face, cover or files still redraws the page');
 });
 
-const SOURCE_GREP_CEILING = { greps: 546, bodies: 171, renderTable: 8 };
+const SOURCE_GREP_CEILING = { greps: 545, bodies: 171, renderTable: 8 };
 
 test('the source greps only come down: a behaviour a browser suite proves loses its regex here', () => {
   const self = read('test/ui-contract.test.mjs');

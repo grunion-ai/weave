@@ -1,0 +1,1 @@
+- The order of the blocks on a record page and its fold state now come from `public/entity-view-core.js`, plain functions with node tests, so a change to either no longer needs a browser run to prove it. The page draws as before (Issue #1690).
