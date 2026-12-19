@@ -23,6 +23,7 @@ const section = (doc, heading) => {
 const slug = (heading) => heading.trim().toLowerCase().replace(/[^\p{L}\p{N} -]/gu, '').replace(/ /g, '-');
 const anchors = (doc) => new Set(doc.split('\n').filter((l) => /^#{1,6} /.test(l)).map((l) => slug(l.replace(/^#+ /, ''))));
 
+const ORIENTATION_BYTES = 25000;
 const REQUIRED = [['Dev gate', 'dev.yml'], ['PR gate', 'pr.yml'], ['security scan', 'security.yml']];
 
 test('CLAUDE.md is a routing table: every route resolves to an owner heading and every gate exists', () => {
@@ -86,6 +87,43 @@ test('Daily flow gives each required check the local command that reproduces it'
   }
 });
 
+const shipLinks = () => {
+  const ship = section(CLAUDE, '## Ship a change');
+  assert.ok(ship, 'CLAUDE.md has a Ship a change block');
+  return { ship, links: [...ship.matchAll(/\]\(([^)#\s]+)#([^)\s]+)\)/g)].map(([, path, anchor]) => `${path}#${anchor}`) };
+};
+
+test('CLAUDE.md Ship a change links each step to its owner heading and restates none of it (Issue #2015)', () => {
+  const { ship, links } = shipLinks();
+  const steps = ship.split('\n').filter((l) => /^\d+\. /.test(l));
+  assert.ok(steps.length >= 5 && steps.length <= 8, `the block has ${steps.length} steps`);
+  for (const step of ship.split(/\n(?=\d+\. )/).slice(1)) assert.match(step, /\]\([^)#\s]+#[^)\s]+\)/, `the step links its owner: ${step}`);
+  for (const owner of ['DEVELOPMENT.md#the-tracker', 'DEVELOPMENT.md#daily-flow', 'DEVELOPMENT.md#running-tests', 'DEVELOPMENT.md#required-checks', 'CONTRIBUTING.md#the-rules']) {
+    assert.ok(links.includes(owner), `the block links ${owner}`);
+  }
+  assert.ok(CLAUDE.indexOf('\n## Ship a change\n') < CLAUDE.indexOf('\n## House rules\n'), 'a routine change reads it before the full table');
+  const required = section(DEV, '### Required checks');
+  assert.ok(required, 'DEVELOPMENT.md has a Required checks heading for the block to link');
+  for (const [check] of REQUIRED) {
+    assert.match(required, new RegExp(`\\n- \`${check}\`: \`[^\`]+\``), `Required checks gives ${check} a local command`);
+    assert.ok(!ship.includes(check), `the block leaves ${check} to its owner`);
+  }
+});
+
+test('a routine change is oriented without the maintainer internals, and within a byte budget (Issue #2015)', () => {
+  const internals = section(DEV, '## Maintainer internals');
+  assert.ok(internals, 'DEVELOPMENT.md groups the internals under one maintainer heading');
+  for (const h of ['Dev supervisor', 'Ledgers', 'Shared test manager', 'Verification', 'Sheriff', 'Dev smoke and soak']) {
+    assert.match(internals, new RegExp(`\\n#{3,4} ${h}\\n`), `Maintainer internals holds ${h}`);
+  }
+  const { links } = shipLinks();
+  const inside = anchors(internals);
+  for (const link of links) assert.ok(!(link.startsWith('DEVELOPMENT.md#') && inside.has(link.split('#')[1])), `the block sends a routine change into the internals: ${link}`);
+  const read = [CLAUDE, CONTRIBUTING, section(DEV, '## The tracker'), section(DEV, '## Daily flow'), section(DEV, '## Running tests')];
+  const bytes = read.reduce((n, doc) => n + Buffer.byteLength(doc), 0);
+  assert.ok(bytes <= ORIENTATION_BYTES, `orienting for a routine change reads ${bytes} bytes, over ${ORIENTATION_BYTES}; move internals under Maintainer internals`);
+});
+
 test('test runs have one policy: targeted locally, the full suite on CI', () => {
   const runs = section(DEV, '## Running tests');
   assert.ok(runs, 'DEVELOPMENT.md has a Running tests section');
@@ -93,9 +131,11 @@ test('test runs have one policy: targeted locally, the full suite on CI', () => 
   assert.match(runs, /npm test -- --targeted/);
   assert.match(runs, /Never invoke bare `node --test`/);
   assert.match(runs, /\.github\/test-tools/, 'the Playwright pin browser runs install');
+  assert.match(runs, /\]\(#ledgers\)/, 'Running tests sends a red ledger to its table');
+  const ledgers = section(DEV, '### Ledgers');
   for (const ledger of ['a11y-baseline', 'byte-budget', 'click-budget', 'cutoff-baseline', 'feedback-budget', 'flicker-fixed', 'onboarding-steps', 'render-budget', 'touch-baseline', 'touch-held', 'ui-surface-baseline', 'vitals-budget']) {
     assert.ok(existsSync(join(ROOT, `test/${ledger}.json`)), `test/${ledger}.json exists`);
-    assert.match(runs, new RegExp(`test/${ledger}\\.json`), `Running tests lists the ${ledger} ledger`);
+    assert.match(ledgers, new RegExp(`test/${ledger}\\.json`), `Ledgers lists the ${ledger} ledger`);
   }
   assert.doesNotMatch(DEV, /Use `npm test` for full verification|Full landing verification remains mandatory|optional, for debugging a failure/, 'no second policy');
   const repoMap = section(AGENTS, '### Repo map');
