@@ -9,8 +9,8 @@
   const blockOrder = (given, drawn) => [...new Set([...named(given ?? undefined), ...drawn])].filter((k) => drawn.includes(k));
 
   const blocksAfter = (key, given, drawn) => {
-    const order = [...named(given ?? undefined), ...drawn];
-    return order.slice(order.indexOf(key) + 1).filter((k) => drawn.includes(k));
+    const order = blockOrder(given, drawn);
+    return order.slice(order.indexOf(key) + 1);
   };
 
   const arrived = (waiting, read, name) => !waiting || (!!read && name in read);

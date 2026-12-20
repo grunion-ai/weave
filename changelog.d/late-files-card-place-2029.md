@@ -1,0 +1,1 @@
+- **The Files card sits in the same place in the docked panel and on the full page** (Issue #2029): when the Files card belongs at the end of a record, because Fields is the last block or someone dragged the card there, the docked panel now draws it last. It used to jump above the blocks it should follow when the file list arrived after the first paint.

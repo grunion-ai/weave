@@ -41,6 +41,25 @@ test('a Files card that arrives late goes before the first block the order puts 
   assert.equal(V.blocksAfter('@files', ['@values', 'Description'], ['Description', '@values', '@deck', '@files'])[0], '@deck');
 });
 
+test('nothing follows a Files card that belongs at the end (Issue #2029)', () => {
+  assert.deepEqual(V.blocksAfter('@files', ['Description', '@values'], ['Description', '@values', '@files']), []);
+  assert.deepEqual(V.blocksAfter('@files', ['@values', 'Description', '@files'], ['Description', '@values', '@files']), []);
+});
+
+test('a late Files card lands where a full page load draws it, for every body order (Issue #2029)', () => {
+  const orders = (keys) => (keys.length < 2 ? [keys] : keys.flatMap((k) => orders(keys.filter((x) => x !== k)).map((rest) => [k, ...rest])));
+  const given = [undefined, ...orders(['@values', 'Description', 'Peers']), ...orders(['@values', '@files', 'Description', 'Peers']), ['@values'], ['Description', '@values']];
+  for (const order of given) {
+    for (const early of [['Description', '@values', 'Peers'], ['Description', '@values', 'Peers', '@deck'], ['Description', 'Peers']]) {
+      const drawn = [...early, '@files'];
+      const page = V.blockOrder(order, early);
+      const next = V.blocksAfter('@files', order, drawn)[0];
+      page.splice(next ? page.indexOf(next) : page.length, 0, '@files');
+      assert.deepEqual(page, V.blockOrder(order, drawn), `order ${order}, drawn ${early}`);
+    }
+  }
+});
+
 test('a field is ready when nothing is pending or the first read already carried it', () => {
   assert.equal(V.arrived(false, undefined, 'Owner'), true);
   assert.equal(V.arrived(true, undefined, 'Owner'), false);
