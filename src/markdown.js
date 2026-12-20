@@ -16,6 +16,10 @@ const CHIP_CSS = readFileSync(new URL('../public/chip.css', import.meta.url), 'u
 const FAVICON = `data:image/svg+xml,${encodeURIComponent(readFileSync(new URL('../public/brand/weave-favicon.svg', import.meta.url), 'utf8'))}`;
 const EXPORT_NOTE = `<style>pre.mermaid { text-align: left; }</style>
 <p class="wv-export-note">Diagrams, typeset maths and code highlighting are not in this file. Re-export with <code>--origin &lt;weave url&gt;</code> to link them.</p>`;
+const ICON_RUN = new RegExp(ICON_TOKEN.source.slice(1), 'g');
+export function stripIcons(text) {
+  return String(text ?? '').replace(ICON_RUN, (token, name) => (ICONS.inline(name) ? name : token));
+}
 export function inlineIconHtml(token) {
   const hit = ICONS.inline(token);
   if (!hit) return null;

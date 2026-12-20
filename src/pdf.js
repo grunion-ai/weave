@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { parseBlocks, hideEscapes, showEscapes } from './markdown.js';
+import { parseBlocks, hideEscapes, showEscapes, stripIcons } from './markdown.js';
 
 const HELV = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
 const HELV_BOLD = [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584];
@@ -247,6 +247,7 @@ function textWidth(font, text, size) {
 }
 
 const MATH_RUN = /\$(?!\d)([^$\n]+)\$/g;
+const CODE_RUN = /`([^`]+)`/g;
 
 export function stripInline(text) {
   const maths = [];
@@ -254,7 +255,12 @@ export function stripInline(text) {
     maths.push(tex);
     return `\u0001${maths.length - 1}\u0001`;
   });
-  return restoreMaths(showEscapes(hideEscapes(held)
+  const codes = [];
+  const bare = hideEscapes(held).replace(CODE_RUN, (_, code) => {
+    codes.push(code);
+    return `\u0002${codes.length - 1}\u0002`;
+  });
+  const plain = stripIcons(bare)
     .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
     .replace(/\[\[([^\]]+)\]\]/g, '$1')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -262,8 +268,12 @@ export function stripInline(text) {
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/~~([^~]+)~~/g, '$1')
     .replace(/\*([^*]+)\*/g, '$1')
-    .replace(/`([^`]+)`/g, (_, code) => showEscapes(code, true))
-    .replace(/_([^_]+)_/g, '$1')), maths);
+    .replace(/_([^_]+)_/g, '$1');
+  return restoreMaths(showEscapes(restoreCodes(plain, codes)), maths);
+}
+
+function restoreCodes(text, codes) {
+  return codes.length ? String(text).replace(/\u0002(\d+)\u0002/g, (m, n) => (codes[Number(n)] === undefined ? m : showEscapes(codes[Number(n)], true))) : text;
 }
 
 function restoreMaths(text, maths) {
