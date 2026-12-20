@@ -53,7 +53,7 @@ in the table below.
 | Running tests: targeted locally, the full suite on CI, browser waits | [DEVELOPMENT.md › Running tests](DEVELOPMENT.md#running-tests) | `test/test-runner.test.mjs`, `test/temp-dirs.test.mjs` |
 | Landing: branch, pull request, self-review, auto-merge, required checks | [DEVELOPMENT.md › Daily flow](DEVELOPMENT.md#daily-flow) | Branch protection, `test/doc-owners.test.mjs` |
 | The JSON baselines in `test/` and when each may move | [DEVELOPMENT.md › Ledgers](DEVELOPMENT.md#ledgers) | `test/docs-drift.test.mjs` |
-| What the PR and main gates run, the dev supervisor, the test manager, the sheriff and the dev soak | [DEVELOPMENT.md › Maintainer internals](DEVELOPMENT.md#maintainer-internals) | `test/ci-test.test.mjs`, `test/sheriff.test.mjs` |
+| The gates, dev supervisor, test manager, sheriff and dev soak | [DEVELOPMENT.md › Maintainer internals](DEVELOPMENT.md#maintainer-internals) | `test/ci-test.test.mjs`, `test/sheriff.test.mjs` |
 | Releasing, in order | [DEVELOPMENT.md › Releasing](DEVELOPMENT.md#releasing) | `test/development-sync.test.mjs` |
 | Dev and production deploys; never hand-deploy Railway | [DEVELOPMENT.md › Production promotion](DEVELOPMENT.md#production-promotion) | `test/claude-md-promotion.test.mjs` |
 | The Quality mirror is generated from the test files | [DEVELOPMENT.md › The tracker](DEVELOPMENT.md#the-tracker) | `test/quality-mirror.test.mjs` |
@@ -63,14 +63,15 @@ in the table below.
 | Zero runtime dependencies; vendored code pinned in the lock | [CONTRIBUTING.md › The rules](CONTRIBUTING.md#the-rules) | `test/security/vendor-lock.test.mjs`, `test/tabler-trim.test.mjs` |
 | No build step | [CONTRIBUTING.md › The rules](CONTRIBUTING.md#the-rules) | Review |
 | Both themes, Tabler tokens, the surface table | [CONTRIBUTING.md › The rules](CONTRIBUTING.md#the-rules) | `test/surface-palette.test.mjs`, `test/theme-loop-guard.test.mjs` |
+| Breakpoints, row density, the phone list | [DESIGN.md › Responsive layout](DESIGN.md#responsive-layout) | `test/responsive-doc.test.mjs` |
 | Never commit workspace data | [CONTRIBUTING.md › The rules](CONTRIBUTING.md#the-rules) | `.gitignore` |
 | Copy about weave | [SOUL.md](SOUL.md) | Review |
 | The Node floor | [CONTRIBUTING.md › Setup](CONTRIBUTING.md#setup) | `engines` in `package.json` |
 | A new `src/` or `bin/` module goes on the architecture map | [DEVELOPMENT.md › Architecture map](DEVELOPMENT.md#architecture-map) | `test/architecture-map.test.mjs` |
 | Where a grid behaviour lives in `public/app.js` | [docs/grid.md](docs/grid.md) | `test/grid-map.test.mjs` |
-| How a write reaches the `.db`: the dirty set, one save per call, refresh, caps, backups | [docs/persistence.md](docs/persistence.md) | `test/persistence-doc.test.mjs` |
+| How a write reaches the `.db`: saves, refresh, caps, backups | [docs/persistence.md](docs/persistence.md) | `test/persistence-doc.test.mjs` |
 | Read caches and what drops them | [read-model.md](docs/architecture/read-model.md) | `test/read-model-doc.test.mjs` |
-| The code graph agents query before reading files, and how to refresh it | [docs/graph.md](docs/graph.md) | `test/code-graph.test.mjs` |
+| The code graph agents query before reading files | [docs/graph.md](docs/graph.md) | `test/code-graph.test.mjs` |
 | Brand assets come from the kit, never drawn by hand | [brand/kit/README.md](brand/kit/README.md) | `test/brand-kit.test.mjs` |
 | The agent surface: primer, tool map, CLI and generated blocks | [AGENTS.md › Using weave](AGENTS.md#using-weave) | `test/agent-front-door.test.mjs`, `test/docs-drift.test.mjs` |
-| Demos, and the local main instance on `:4400` | [DEVELOPMENT.md › Local instance](DEVELOPMENT.md#local-instance) | Review |
+| Demos and the local instance on `:4400` | [DEVELOPMENT.md › Local instance](DEVELOPMENT.md#local-instance) | Review |
