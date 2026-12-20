@@ -1,1 +1,0 @@
-- A browser test, `test/vditor-overrides-browser.test.mjs`, holds the styles `public/style.css` lays over the vendored Vditor editor, one named case per group of rules. A Vditor bump turns it red until someone checks the rules against the new version, and the README's third-party section says to run it (Issue #1719).

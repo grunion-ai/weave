@@ -1,1 +1,0 @@
-- `CLAUDE.md` has a short "Ship a change" block that links each step to its owner, and `DEVELOPMENT.md` groups the dev supervisor, ledgers, test manager and CI gates under "Maintainer internals". Orienting for a routine change reads about 23 KB, down from about 55 KB, and a test holds it under 25 KB (Issue #2015).

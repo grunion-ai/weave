@@ -2,6 +2,13 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.242 (2026-12-19)
+
+- The order of the blocks on a record page and its fold state now come from `public/entity-view-core.js`, plain functions with node tests, so a change to either no longer needs a browser run to prove it. The page draws as before (Issue #1690).
+- **The engine's read caches are written down** (Issue #1617): `docs/architecture/read-model.md` states what the engine keeps in memory, what each cache key holds, which writes drop a cached answer, and how to add a cache that checks itself. `test/read-model-doc.test.mjs` fails when the page and the code name different caches or key parts. The engine itself is unchanged and stays one file.
+- `CLAUDE.md` has a short "Ship a change" block that links each step to its owner, and `DEVELOPMENT.md` groups the dev supervisor, ledgers, test manager and CI gates under "Maintainer internals". Orienting for a routine change reads about 23 KB, down from about 55 KB, and a test holds it under 25 KB (Issue #2015).
+- A browser test, `test/vditor-overrides-browser.test.mjs`, holds the styles `public/style.css` lays over the vendored Vditor editor, one named case per group of rules. A Vditor bump turns it red until someone checks the rules against the new version, and the README's third-party section says to run it (Issue #1719).
+
 ## v0.4.241 (2026-12-19)
 
 - **Stray registry rows** (Issue #976): the registry report now reads the Spaces rows too, and names a row whose Workspace points outside the registry. `rebuildRegistry` removes those rows, so a host workspace left holding another workspace's spaces after a legacy registry enrollment can be repaired instead of showing them as its own.
