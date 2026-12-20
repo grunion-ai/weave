@@ -870,13 +870,11 @@ async function uploadDocFiles(files, entityId, getEditor, onInput, host = null) 
   if (input) input.value = '';
   const key = host?.parentNode ? docUploadStrip(host).dataset.uploadKey : `doc:${entityId}`;
   const seen = api('GET', `/entities/${entityId}`).then((e) => new Set((e.files ?? []).map((x) => x.id)), () => null);
-  const mine = new Set();
   uploadState(key).ctl = {
     send: (f, progress) => streamUpload(`/entities/${entityId}/files`, { entity: entityId, file: f }, progress),
-    known: () => seen.then((ids) => ids && new Set([...ids, ...mine])),
+    known: () => seen,
     found: (f, before) => landedFile(entityId, f, before),
     landed: (f, meta) => {
-      mine.add(meta.id);
       const url = `${WS_PREFIX}/api/files/${meta.id}`;
       const mime = f.type || '';
       const md = /^image\/(png|jpeg|gif|webp)$/.test(mime) ? `![](${url})`

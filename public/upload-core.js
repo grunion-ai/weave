@@ -3,6 +3,7 @@
   const NAME_MAX = 48;
   const MB = 1048576;
   const RESTART_WAIT_MS = [2000, 5000, 10000];
+  const LOOKUP_MS = 5000;
   const RESTARTING = 'Server restarting';
 
   const sizeText = (n) => {
@@ -41,7 +42,7 @@
     return 'refused';
   }
 
-  const maybeStored = (err) => ['timeout', 'restarting', 'server'].includes(reasonOf(err));
+  const maybeStored = (err) => err?.kind === 'offline' || err?.status === 401 || ['timeout', 'restarting', 'server'].includes(reasonOf(err));
 
   function failure(file, err) {
     const name = shortName(file.name);
@@ -101,5 +102,5 @@
   }
   const serverError = (status, error) => (!error || status === 507 || (status >= 500 && /^Internal error\b/.test(error)) ? null : error);
 
-  root.uploadCore = { LIMIT, NAME_MAX, RESTART_WAIT_MS, RESTARTING, sizeText, tooBig, nearFull, shortName, reasonOf, maybeStored, failure, emptyText, summary, statusText, serverError };
+  root.uploadCore = { LIMIT, NAME_MAX, RESTART_WAIT_MS, LOOKUP_MS, RESTARTING, sizeText, tooBig, nearFull, shortName, reasonOf, maybeStored, failure, emptyText, summary, statusText, serverError };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -63,7 +63,7 @@ const uploadStates = new Map();
 let uploadSeq = 0;
 const fileTooBig = (file) => (uploadCore.tooBig(file) ? uploadCore.failure(file, { kind: 'too-large' }).message : null);
 const uploadState = (key) => {
-  if (!uploadStates.has(key)) uploadStates.set(key, { jobs: [], ctl: {}, refreshing: null, again: false });
+  if (!uploadStates.has(key)) uploadStates.set(key, { jobs: [], ctl: {}, landed: new Set(), refreshing: null, again: false });
   return uploadStates.get(key);
 };
 const uploadHostsFor = (key) => [...document.querySelectorAll('[data-upload-key]')].filter((n) => n.dataset.uploadKey === key);
@@ -114,11 +114,9 @@ function sendUpload(path, body, onProgress = () => {}, raw = null) {
 }
 
 async function landedFile(entityId, file, before, fieldName = null) {
-  const seen = await before;
-  if (!seen) return null;
   const e = await api('GET', `/entities/${entityId}`);
   const inField = fieldName == null ? null : [].concat(e.raw?.[fieldName] ?? []);
-  return (e.files ?? []).find((x) => x.name === file.name && x.size === file.size && !seen.has(x.id) && (!inField || inField.includes(x.id))) ?? null;
+  return (e.files ?? []).find((x) => x.name === file.name && x.size === file.size && !before.has(x.id) && (!inField || inField.includes(x.id))) ?? null;
 }
 
 const withErrorId = (text, id) => {
@@ -222,6 +220,7 @@ async function runJobs(key, jobs) {
     };
     const land = async (data) => {
       st.jobs = st.jobs.filter((x) => x !== job);
+      if (data?.id) st.landed.add(data.id);
       await st.ctl.landed?.(file, data);
       results.push({ ok: true, name: file.name, size: file.size });
       landed += 1;
@@ -232,8 +231,12 @@ async function runJobs(key, jobs) {
       paintUploads(key);
       continue;
     }
-    const before = st.ctl.known?.();
-    const stored = async () => st.ctl.found?.(file, before)?.catch?.(() => null);
+    job.before = Promise.resolve(job.before).then((ids) => ids ?? st.ctl.known?.()).catch(() => null);
+    const lookUp = async () => {
+      const ids = await job.before;
+      return ids && st.ctl.found?.(file, new Set([...ids, ...st.landed]));
+    };
+    const stored = (ms) => Promise.race([lookUp().catch(() => null), new Promise((r) => { if (ms) setTimeout(r, ms, null); })]);
     const repaint = () => { for (const t of document.querySelectorAll(`[data-upload-job="${job.id}"]`)) if (!t.classList.contains('is-failed')) paintUploadTile(t, job); };
     const progress = (p) => {
       job.percent = Math.min(100, Math.max(job.percent, Math.floor(p * 100)));
@@ -241,8 +244,8 @@ async function runJobs(key, jobs) {
       repaint();
     };
     try {
-      let data;
-      for (const wait of [...uploadWaits(), null]) {
+      let data = job.unsure ? await stored(uploadCore.LOOKUP_MS) : null;
+      for (const wait of data ? [] : [...uploadWaits(), null]) {
         try {
           data = await st.ctl.send(file, progress);
           break;
@@ -257,7 +260,9 @@ async function runJobs(key, jobs) {
       }
       await land(data);
     } catch (err) {
-      const kept = uploadCore.maybeStored(err) ? await stored() : null;
+      const lost = uploadCore.maybeStored(err);
+      job.unsure ||= lost;
+      const kept = lost ? await stored(err.kind === 'offline' ? uploadCore.LOOKUP_MS : null) : null;
       if (kept) await land(kept); else fail(err);
     }
     paintUploads(key);
@@ -4514,9 +4519,8 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
     const known = new Set((item.files ?? []).map((x) => x.id));
     uploadState(upKey).ctl = {
       send: (file, progress) => streamUpload(`/entities/${id}/fields/${encodeURIComponent(f.name)}/files`, { entity: id, field: f.name, file }, progress),
-      known: () => new Set(known),
+      known: () => known,
       found: (file, before) => landedFile(id, file, before, f.name),
-      landed: (file, meta) => { if (meta?.id) known.add(meta.id); },
       refresh: saved,
       choose: compact ? null : () => uploadHostsFor(upKey).find((n) => n.isConnected)?.querySelector('input[type=file]')?.click(),
     };

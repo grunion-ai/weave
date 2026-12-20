@@ -54,6 +54,12 @@ const SCENARIOS = [
     expect: () => ({ landed: ['gateway-stored.pdf'], failed: [], toast: null, waiting: true, tries: { 'gateway-stored.pdf': 1 } }) },
   { id: 'picker-offline-retry', entry: 'picker', files: [file('offline.pdf', 10 * KB)], faults: { 'offline.pdf': 'offline' }, retry: true,
     expect: (n) => ({ landed: [], failed: [{ name: 'offline.pdf', tile: TILE.offline, retry: true }], toast: red(MSG.offline(n['offline.pdf']), RETRY) }) },
+  { id: 'picker-reset-stored', entry: 'picker', files: [file('reset-stored.pdf', 10 * KB)], faults: { 'reset-stored.pdf': 'resetStored' },
+    expect: () => ({ landed: ['reset-stored.pdf'], failed: [], toast: null, tries: { 'reset-stored.pdf': 1 } }) },
+  { id: 'picker-resent-stored', entry: 'picker', files: [file('resent.pdf', 10 * KB)], faults: { 'resent.pdf': 'resentStored' },
+    expect: () => ({ landed: ['resent.pdf'], failed: [], toast: null, tries: { 'resent.pdf': 1 } }) },
+  { id: 'doc-reset-stored', entry: 'doc', files: [file('reset-doc.pdf', 10 * KB)], faults: { 'reset-doc.pdf': 'resetStored' },
+    expect: () => ({ landed: ['reset-doc.pdf'], failed: [], toast: null, tries: { 'reset-doc.pdf': 1 } }) },
   { id: 'picker-batch-middle-fails', entry: 'picker', files: [file('a.pdf', 10 * KB), file('b.pdf', 10 * KB), file('c.pdf', 10 * KB)], faults: { 'b.pdf': '500' },
     expect: () => ({ landed: ['a.pdf', 'c.pdf'], failed: [{ name: 'b.pdf', tile: TILE.server, retry: true, mono: ERROR_ID }], toast: amber(MSG.oneFailed(2, 3, 'b.pdf', `error ${ERROR_ID}`), RETRY), mono: ERROR_ID }) },
   { id: 'drop-batch-middle-fails', entry: 'drop', files: [file('one.pdf', 100 * KB), file('two.pdf', 100 * KB), file('three.pdf', 100 * KB)], faults: { 'two.pdf': '502html' },
@@ -138,4 +144,82 @@ if (s) test('an older file of the same name and size is never taken for a lost u
   } finally {
     await context.close().catch(() => {});
   }
+});
+
+async function lostRow(name) {
+  const row = s.weave.createEntity(s.weave.getEntity(world.rows['picker-10k'].id).dbId, { name });
+  s.weave.setDoc(row.id, 'upload target paragraph\n', 'Description');
+  const context = await s.browser.newContext();
+  const page = await context.newPage();
+  await page.goto(`${s.base}/#/entity/${row.id}`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('.attach-box');
+  const net = { cut: true, reads: 0, sent: 0 };
+  const lose = async (whenGone) => {
+    await page.route(`**/api/entities/${row.id}`, (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      net.reads += 1;
+      return net.cut && net.sent ? whenGone(route) : route.continue();
+    });
+    await page.route('**/api/uploads', async (route) => {
+      if (route.request().method() !== 'PUT') return route.continue();
+      net.sent += 1;
+      if (!net.cut) return route.continue();
+      await route.fetch();
+      if (net.offline) await context.setOffline(true);
+      return route.abort('connectionreset');
+    });
+  };
+  const pick = (...names) => page.setInputFiles('.attach-box input[type=file]', names.map((n) => ({ name: n, mimeType: 'text/plain', buffer: Buffer.alloc(KB) })));
+  const settled = () => page.waitForFunction(() => !document.querySelector('[data-upload-key][aria-busy="true"]') && !document.querySelector('[data-upload-job]'), null, { timeout: 30_000 });
+  const stored = () => s.weave.getEntity(row.id).files.map((f) => f.name);
+  const failed = page.locator('.attach-item.is-failed');
+  return { row, context, page, net, lose, pick, settled, stored, failed, retry: () => failed.first().getByRole('button', { name: 'Retry' }).click() };
+}
+
+const GONE = {
+  'answers nothing': { gone: () => {}, offline: false, within: 8000 },
+  'is off, and the browser says so': { gone: (route) => route.continue(), offline: true, within: 2000 },
+};
+for (const [how, { gone, offline, within }] of Object.entries(GONE)) {
+  if (s) test(`a file stored before the network ${how} shows No connection soon, and Retry finds it (Issue #2035)`, async () => {
+    const t = await lostRow(`gone ${how}`);
+    try {
+      t.net.offline = offline;
+      await t.lose(gone);
+      const at = Date.now();
+      await t.pick('gone.txt');
+      await t.failed.waitFor({ timeout: 20_000 });
+      const took = Date.now() - at;
+      assert.equal(await t.failed.locator('.attach-fail-why').textContent(), TILE.offline);
+      assert.ok(took < within, `the tile took ${took} ms, over ${within} ms`);
+      assert.deepEqual(t.stored(), ['gone.txt'], 'the server had stored it');
+      if (offline) {
+        await t.retry();
+        await t.page.waitForFunction(() => !document.querySelector('[data-upload-key][aria-busy="true"]'));
+        assert.equal(await t.failed.count(), 1, 'a Retry with no network fails again');
+      }
+      t.net.cut = false;
+      await t.context.setOffline(false);
+      await t.retry();
+      await t.settled();
+      assert.deepEqual(t.stored(), ['gone.txt'], 'one copy');
+      assert.equal(t.net.sent, 1, 'the file was not sent again');
+    } finally { await t.context.close().catch(() => {}); }
+  });
+}
+
+if (s) test('Retry sends a file that was lost, though a twin of it landed in the same batch (Issue #2035)', async () => {
+  const t = await lostRow('twins');
+  try {
+    let puts = 0;
+    await t.page.route('**/api/uploads', (route) => (route.request().method() === 'PUT' && ++puts === 1 ? route.abort('connectionreset') : route.continue()));
+    await t.pick('twin.txt', 'twin.txt');
+    await t.failed.waitFor({ timeout: 20_000 });
+    await t.page.waitForFunction(() => !document.querySelector('[data-upload-key][aria-busy="true"]'));
+    assert.deepEqual(t.stored(), ['twin.txt']);
+    await t.retry();
+    await t.settled();
+    assert.deepEqual(t.stored(), ['twin.txt', 'twin.txt'], 'the second twin is its own file');
+    assert.equal(puts, 3);
+  } finally { await t.context.close().catch(() => {}); }
 });

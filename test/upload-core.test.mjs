@@ -66,11 +66,11 @@ test('a 5xx with no request id asks for no id anywhere (Issue #1417)', () => {
   assert.equal(U.failure({ name: 'deck.pdf', size: 10 }, { status: 500, id: 'ab12cd34' }).id, 'ab12cd34', 'a real id is still carried');
 });
 
-test('a lost answer or any 5xx but a full disk may hide a stored file (Issue #2033)', () => {
-  for (const err of [{ kind: 'timeout' }, { status: 504 }, { status: 500 }, { status: 500, id: 'ab12cd34' }, { status: 502 }, { status: 503 }, { status: 520 }]) {
+test('a lost connection, a spent grant, a lost answer or any 5xx but a full disk may hide a stored file (Issues #2033, #2035)', () => {
+  for (const err of [{ kind: 'offline' }, { status: 401 }, { kind: 'timeout' }, { status: 504 }, { status: 500 }, { status: 500, id: 'ab12cd34' }, { status: 502 }, { status: 503 }, { status: 520 }]) {
     assert.equal(U.maybeStored(err), true, JSON.stringify(err));
   }
-  for (const err of [{ kind: 'too-large' }, { status: 413 }, { status: 507 }, { status: 400, code: 'incomplete-upload' }, { status: 403 }, { status: 429 }, { kind: 'offline' }]) {
+  for (const err of [{ kind: 'too-large' }, { status: 413 }, { status: 507 }, { status: 400, code: 'incomplete-upload' }, { status: 403 }, { status: 429 }, { code: 'offline' }]) {
     assert.equal(U.maybeStored(err), false, JSON.stringify(err));
   }
 });
