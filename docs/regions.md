@@ -2,7 +2,7 @@
 
 `public/app.js` (12,566 lines) and `src/engine.js` (12,554 lines) are too long to read whole. This page cuts each one into regions of at most 200 lines along its declarations and names what every region declares, so a change opens the right 200 lines first. The first table places each behaviour of the [grid map](grid.md) by line.
 
-`node scripts/region-index.mjs` generates this page at commit [`78e10c3`](https://github.com/grunion-ai/weave/tree/78e10c3dfb169abee625c1ced11768a0ad27ec16), the commit the [architecture map](architecture/README.md) pins, so every line number is a line at that commit, and `node scripts/architecture.mjs` rewrites the page each time it re-pins the map. Code merged since the pin can shift a range by a few lines: `node scripts/region-index.mjs --now` prints these tables for your checkout. `test/region-index.test.mjs` fails when this page differs from what the script renders at the pin.
+`node scripts/region-index.mjs` generates this page at commit [`714c6c6`](https://github.com/grunion-ai/weave/tree/714c6c69fedcf8e70cb4936787683102ec9c6cad), the commit the [architecture map](architecture/README.md) pins, so every line number is a line at that commit, and `node scripts/architecture.mjs` rewrites the page each time it re-pins the map. Code merged since the pin can shift a range by a few lines: `node scripts/region-index.mjs --now` prints these tables for your checkout. `test/region-index.test.mjs` fails when this page differs from what the script renders at the pin.
 
 ## Grid behaviours
 
@@ -30,7 +30,7 @@ A name with no file is in `public/app.js`, and "in" names the function a declara
 | The grid decides whether it fits its pane | `refit` 6808-6820 in `renderTable`, `renderTable` 6794-8271 (1,478 lines, 8 regions below), `fitGridScroller` 2662-2668 |
 | Sideways scroll state | no declaration to place: `scroll` |
 | A clipped cell says so, and spills on hover | `markClippedCells` 3006-3036, `fitChips` 2909-2930, `showCellPop` 2773-2828, `hideCellPop` 2835-2837, `gridRightEdge` 2766-2772 |
-| Row height | `public/style.css` 1-3244, `gridDensity` 3041-3045, `saveGridDensity` 3046-3053, `checkRowPitch` 2933-2942, `rowH` 7625-7630 in `renderTable` |
+| Row height | `public/style.css` 1-3242, `gridDensity` 3041-3045, `saveGridDensity` 3046-3053, `checkRowPitch` 2933-2942, `rowH` 7625-7630 in `renderTable` |
 | Sort, filter, group and search | `public/list-core.js` 1-190, `gridSort` 5272-5275, `filterWhere` 4975-4977, `tableGroup` 5170-5174, `setTableSearch` 5091-5098 |
 | The view pane that configures all four | `renderViewPane` 5985-6054, `paneFilters` 5922-5942, `paneWrite` 5652-5663 |
 | Footer totals | `rollupCells` 5781-5783, `footStatLists` 5830-5857, `footRollupWrite` 5870-5895 |

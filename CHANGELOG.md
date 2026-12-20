@@ -2,6 +2,12 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.243 (2026-12-19)
+
+- **The stylesheet drops two rules that did nothing** (Issue #2031): the border and background rule for an editor nested inside another editor's frame, which matched no editor on any record surface, and a repeated copy of the editor's position rule. Documents look the same.
+- **The Files card sits in the same place in the docked panel and on the full page** (Issue #2029): when the Files card belongs at the end of a record, because Fields is the last block or someone dragged the card there, the docked panel now draws it last. It used to jump above the blocks it should follow when the file list arrived after the first paint.
+- **A server error with no request id no longer asks for one** (Issue #1417): when a 5xx arrives without an id, such as an error page from the hosting edge, the upload tile reads "Server error" and the message says to press Retry. A failed read says to try again in a minute, and a failed write says to refresh and check whether the change saved. Errors that carry an id still show it and ask for it.
+
 ## v0.4.242 (2026-12-19)
 
 - The order of the blocks on a record page and its fold state now come from `public/entity-view-core.js`, plain functions with node tests, so a change to either no longer needs a browser run to prove it. The page draws as before (Issue #1690).
