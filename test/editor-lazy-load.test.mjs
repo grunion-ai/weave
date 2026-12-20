@@ -32,12 +32,18 @@ test('boot preloads only the editor the weave.editor preference mounts (Issue #1
 
 function loadingContext() {
   const nodes = [];
+  const head = [];
   const context = createContext({
     window: {},
-    document: { querySelector: () => null, head: { append() {} } },
+    document: {
+      querySelector: () => null,
+      head: { append(node) { head.push(node); } },
+      getElementById: (id) => head.find((n) => n.id === id && !n.removed) ?? null,
+    },
     lazyScript: () => Promise.resolve(),
-    el: (tag) => {
-      const node = { tag, handlers: {}, addEventListener(name, handler) { this.handlers[name] = handler; }, remove() { this.removed = true; } };
+    editorBase: (name) => `/vendor/${name}`,
+    el: (tag, attrs = {}) => {
+      const node = { tag, id: attrs.id, handlers: {}, addEventListener(name, handler) { this.handlers[name] = handler; }, remove() { this.removed = true; } };
       nodes.push(node);
       return node;
     },
@@ -52,12 +58,15 @@ test('concurrent editor loads still wait for CSS after the script defines Vditor
   context.window.Vditor = function () {};
   nodes[1].handlers.load();
   const second = context.loadVditor();
-  assert.equal(second, first);
   nodes[0].handlers.load();
-  await second;
-  assert.equal(nodes.length, 2);
+  await new Promise((tick) => setTimeout(tick, 0));
+  assert.equal(nodes.length, 3, 'the icon script is the only asset the second call adds');
+  assert.equal(nodes[2].id, 'vditorIconScript', 'the icon script carries the id Vditor reads (Issue #2032)');
+  nodes[2].handlers.load();
+  await Promise.all([first, second]);
+  assert.equal(nodes.length, 3);
   await context.loadVditor();
-  assert.equal(nodes.length, 2);
+  assert.equal(nodes.length, 3, 'a later load reuses the icon script already in the page');
 });
 
 test('a failed stylesheet can retry after the script has already loaded', async () => {
@@ -72,6 +81,8 @@ test('a failed stylesheet can retry after the script has already loaded', async 
   assert.equal(nodes.length, 4);
   nodes[2].handlers.load();
   nodes[3].handlers.load();
+  await new Promise((tick) => setTimeout(tick, 0));
+  nodes[4].handlers.load();
   await retry;
 });
 
