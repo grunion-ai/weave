@@ -89,6 +89,12 @@ the data directory shares that folder. `writeFileDurable` writes each one to
 so a crash leaves either the whole file or a `.tmp` file. An in-memory
 workspace keeps bytes as base64 in `state.fileBlobs` instead.
 
+An upload writes its bytes, its record entry and, when it names a field, the
+field value inside one `store.batch`, through `#attaching`. If the batch fails,
+the engine deletes the bytes it wrote once memory is back to the committed
+state (Issue #2034). A new verb that stores a file on a record belongs in
+`#attaching` too.
+
 Before it deletes a file, the engine checks `siblingNames(id)`: if any other
 `.db` in the folder mentions the id, or a sibling cannot be read, the file
 stays. A change that moves workspaces between folders has to keep this check
@@ -139,6 +145,7 @@ table from that statement.
 | `#mark` | `src/engine.js` | |
 | `#dirtyAll` | `src/engine.js` | |
 | `#oneSave` | `src/engine.js` | |
+| `#attaching` | `src/engine.js` | |
 | `maybeRefresh` | `src/engine.js` | |
 | `changedExternally` | `src/store.js` | |
 | `PRAGMA data_version` | `src/store.js` | |
