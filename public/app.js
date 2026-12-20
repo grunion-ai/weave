@@ -114,7 +114,8 @@ function sendUpload(path, body, onProgress = () => {}, raw = null) {
 }
 
 async function landedFile(entityId, file, before, fieldName = null) {
-  const seen = (await before) ?? new Set();
+  const seen = await before;
+  if (!seen) return null;
   const e = await api('GET', `/entities/${entityId}`);
   const inField = fieldName == null ? null : [].concat(e.raw?.[fieldName] ?? []);
   return (e.files ?? []).find((x) => x.name === file.name && x.size === file.size && !seen.has(x.id) && (!inField || inField.includes(x.id))) ?? null;
@@ -232,6 +233,7 @@ async function runJobs(key, jobs) {
       continue;
     }
     const before = st.ctl.known?.();
+    const stored = async () => st.ctl.found?.(file, before)?.catch?.(() => null);
     const repaint = () => { for (const t of document.querySelectorAll(`[data-upload-job="${job.id}"]`)) if (!t.classList.contains('is-failed')) paintUploadTile(t, job); };
     const progress = (p) => {
       job.percent = Math.min(100, Math.max(job.percent, Math.floor(p * 100)));
@@ -249,12 +251,13 @@ async function runJobs(key, jobs) {
           job.state = 'restarting';
           repaint();
           await new Promise((r) => setTimeout(r, wait));
+          data = await stored();
+          if (data) break;
         }
       }
       await land(data);
     } catch (err) {
-      const lost = err.kind === 'timeout' || err.status === 504;
-      const kept = lost ? await st.ctl.found?.(file, before)?.catch?.(() => null) : null;
+      const kept = uploadCore.maybeStored(err) ? await stored() : null;
       if (kept) await land(kept); else fail(err);
     }
     paintUploads(key);
@@ -3756,7 +3759,7 @@ function avatarUpload(entityId, fieldName, done) {
         entity: entityId, field: fieldName, file: f, preview: false,
       }, progress),
       known: () => api('GET', `/entities/${entityId}`).then((e) => new Set((e.files ?? []).map((x) => x.id))),
-      found: (f, before) => landedFile(entityId, f, before),
+      found: (f, before) => landedFile(entityId, f, before, fieldName),
       refresh: done,
       choose,
     };

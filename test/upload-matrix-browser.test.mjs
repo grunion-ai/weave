@@ -44,6 +44,14 @@ const SCENARIOS = [
     expect: (n) => ({ landed: [], failed: [{ name: 'slow.pdf', tile: TILE.timeout, retry: true }], toast: red(MSG.timeout(n['slow.pdf']), RETRY), waiting: false, tries: { 'slow.pdf': 1 } }) },
   { id: 'picker-504-stored', entry: 'picker', files: [file('stored.pdf', 10 * KB)], faults: { 'stored.pdf': '504stored' },
     expect: () => ({ landed: ['stored.pdf'], failed: [], toast: null }) },
+  { id: 'picker-500-html-stored', entry: 'picker', files: [file('edge-stored.pdf', 10 * KB)], faults: { 'edge-stored.pdf': '500htmlStored' },
+    expect: () => ({ landed: ['edge-stored.pdf'], failed: [], toast: null, tries: { 'edge-stored.pdf': 1 } }) },
+  { id: 'doc-500-html-stored', entry: 'doc', files: [file('edge-doc.pdf', 10 * KB)], faults: { 'edge-doc.pdf': '500htmlStored' },
+    expect: () => ({ landed: ['edge-doc.pdf'], failed: [], toast: null, tries: { 'edge-doc.pdf': 1 } }) },
+  { id: 'picker-500-id-stored', entry: 'picker', files: [file('bug-stored.pdf', 10 * KB)], faults: { 'bug-stored.pdf': '500stored' },
+    expect: () => ({ landed: ['bug-stored.pdf'], failed: [], toast: null, tries: { 'bug-stored.pdf': 1 } }) },
+  { id: 'drop-502-stored', entry: 'drop', files: [file('gateway-stored.pdf', 10 * KB)], faults: { 'gateway-stored.pdf': '502stored' },
+    expect: () => ({ landed: ['gateway-stored.pdf'], failed: [], toast: null, waiting: true, tries: { 'gateway-stored.pdf': 1 } }) },
   { id: 'picker-offline-retry', entry: 'picker', files: [file('offline.pdf', 10 * KB)], faults: { 'offline.pdf': 'offline' }, retry: true,
     expect: (n) => ({ landed: [], failed: [{ name: 'offline.pdf', tile: TILE.offline, retry: true }], toast: red(MSG.offline(n['offline.pdf']), RETRY) }) },
   { id: 'picker-batch-middle-fails', entry: 'picker', files: [file('a.pdf', 10 * KB), file('b.pdf', 10 * KB), file('c.pdf', 10 * KB)], faults: { 'b.pdf': '500' },
@@ -103,6 +111,30 @@ if (s) test('a record save or read that meets a restart, a full disk or a bug sa
     assert.equal(await said('PATCH', json(507, { error: 'The weave server is out of storage, so nothing was saved. Ask whoever runs your weave to add storage.', code: 'storage-full' })), 'The weave server is out of storage, so nothing was saved. Ask whoever runs your weave to add storage.');
     assert.equal(await said('PATCH', json(500, { error: 'Internal error (request 9f8e7d6c)', code: 'internal', id: '9f8e7d6c' })), 'The weave server hit a bug, so nothing was saved. Include error 9f8e7d6c when you report it to whoever runs your weave.');
     assert.equal(JSON.stringify(s.weave.getEntity(id).values), before, 'no failed save reached the row');
+  } finally {
+    await context.close().catch(() => {});
+  }
+});
+
+if (s) test('an older file of the same name and size is never taken for a lost upload (Issue #2033)', async () => {
+  const row = s.weave.createEntity(s.weave.getEntity(world.rows['doc-10k'].id).dbId, { name: 'twin' });
+  s.weave.setDoc(row.id, 'upload target paragraph\n', 'Description');
+  const older = s.weave.attachFile(row.id, { name: 'twin.txt', mime: 'text/plain', bytes: Buffer.alloc(KB) });
+  const context = await s.browser.newContext();
+  const page = await context.newPage();
+  try {
+    await page.goto(`${s.base}/#/entity/${row.id}`, { waitUntil: 'networkidle' });
+    const input = page.locator('.doc-editor .vditor-toolbar [data-type="upload"] input[type="file"]');
+    await input.waitFor({ state: 'attached', timeout: 20_000 });
+    let reads = 0;
+    await page.route(`**/api/entities/${row.id}`, (route) => (route.request().method() === 'GET' && ++reads === 1 ? route.fulfill(html(500)) : route.continue()));
+    await page.route('**/api/uploads', (route) => (route.request().method() === 'PUT' ? route.fulfill(html(500)) : route.continue()));
+    await input.setInputFiles({ name: 'twin.txt', mimeType: 'text/plain', buffer: Buffer.alloc(KB) });
+    await page.waitForFunction(() => document.querySelector('[data-upload-job].is-failed') || window.__weaveEditors.values().next().value.getValue().includes('/api/files/'), null, { timeout: 20_000 });
+    assert.ok(reads >= 1, 'the read that lists the files already there was refused');
+    assert.equal(await page.locator('.attach-item.is-failed .attach-fail-why').textContent(), TILE.serverNoId);
+    const md = await page.evaluate(() => window.__weaveEditors.values().next().value.getValue());
+    assert.ok(!md.includes(older.id), 'the document links the older file as if it were the new one');
   } finally {
     await context.close().catch(() => {});
   }

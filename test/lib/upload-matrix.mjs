@@ -145,6 +145,9 @@ async function faults(page, s) {
     if (fault === '504') return route.fulfill({ status: 504, contentType: 'text/html', body: HTML_504 });
     if (fault === 'offline') return route.abort('internetdisconnected');
     if (fault === '504stored') { await route.fetch(); return route.fulfill({ status: 504, contentType: 'text/html', body: HTML_504 }); }
+    if (fault === '500htmlStored') { await route.fetch(); return route.fulfill({ status: 500, contentType: 'text/html', body: HTML_500 }); }
+    if (fault === '500stored') { await route.fetch(); return route.fulfill(json(500, { error: `Internal error (request ${ERROR_ID})`, code: 'internal', id: ERROR_ID })); }
+    if (fault === '502stored') { if (tries[name] > 1) return route.continue(); await route.fetch(); return route.fulfill({ status: 502, contentType: 'text/html', body: HTML_502 }); }
     if (fault === 'hangStored') { await route.fetch(); return held(); }
     if (fault === 'hang') return held();
     return route.continue();
