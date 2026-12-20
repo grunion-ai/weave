@@ -1,6 +1,6 @@
 ---
 name: Weave
-description: Product-wide text, corner, spacing, button and elevation rules for weave, with the public status page's own palette, type and layout.
+description: Product-wide text, corner, spacing, button, responsive layout and elevation rules for weave, with the public status page's own palette, type and layout.
 colors:
   brand-blue: "#2563eb"
   canvas-light: "#eceff3"
@@ -43,7 +43,7 @@ rounded:
 
 This is the design record for every weave surface. `brand/README.md` holds the identity: the rope mark, the wordmark, the palette and the Surfaces table every app colour comes from. `PRODUCT.md` records what the product is for.
 
-Five sections hold rules that every surface in the app follows, and a test holds the app to each one: Text, Corners, Spacing, Buttons and Elevation & Depth. The tokens they name sit in one block at the top of `public/style.css`.
+Six sections hold rules that every surface in the app follows, and a test holds the app to each one: Text, Corners, Spacing, Buttons, Responsive layout and Elevation & Depth. The tokens for text, corners, spacing, buttons and elevation sit in one block at the top of `public/style.css`.
 
 The front matter tokens and the Colors, Typography, Layout, Shapes and Components sections describe the public status page in `public/status.html`, `public/status.css` and `public/status.js`. The status page loads only `status.css`, so it keeps its own palette, type sizes and corners.
 
@@ -124,6 +124,58 @@ Every button takes its size from one table, so two buttons of the same kind cann
 A step is a class: `.wv-btn-xs` to `.wv-btn-xl`, with `.btn` as `lg` and `.btn-sm` as `md`. Tabler's own button variables read the step, so a `.btn` gets its height from `--wv-btn-h`, not from its padding. `.wv-btn-square` makes an icon-only button a square at its step's height. A phone rule that grows a button to 44 px switches its step variables to the touch row; it never writes a pixel size of its own.
 
 `test/button-sizes-browser.test.mjs` walks the workspace home, a table, the View panel, a docked record and a record page at 1440 and 390 px wide and fails on a visible button whose height and horizontal padding match no row. `test/button-held.json` holds today's exceptions under Issue #1880. `test/button-baseline.json` counts the raw padding, height, min-height and width declarations still written on button selectors (32, from 75), and the count may only fall.
+
+## Responsive layout
+
+The app has two formats: phone up to 719 px wide and desktop from 720 px (Feature #379). `test/shell-breakpoints.test.mjs` holds that switch, and `test/responsive-doc.test.mjs` fails when a table in this section and the source disagree (Issue #1713). The start page and the status page load neither `style.css` nor `app.js` and keep breakpoints of their own.
+
+### Breakpoints
+
+Give a new rule the 719 or 720 px switch. The other window widths each serve the one surface named here.
+
+| Width query | Measured on | What changes |
+| --- | --- | --- |
+| `max-width: 719px` | Window | Phone format: tables read as lists, menus and pickers open as bottom sheets, the sidebar is a drawer. `dockCoversScreen` in `public/app.js` |
+| `min-width: 720px` | Window | Desktop format |
+| `max-width: 1199px` | Window | The sidebar starts hidden. `tightShell` in `public/app.js` |
+| `max-width: 999.98px` | Window | Toasts span the top of the window |
+| `max-width: 700px` | Window | A toolbar's search box fills the free width, and its control labels stop at 110 px |
+| `min-width: 601px` | Window | The last frozen column draws its edge line once the grid scrolls sideways |
+| `max-width: 480px` | Window | The onboarding dialog tightens its padding and wraps its buttons |
+| `max-width: 359px` | `entity-body` | A record's field names stack above their values, in desktop format |
+| `min-width: 820px` | `entity-body` | A record's fields take two columns |
+| `min-width: 1220px` | `entity-body` | A record's fields take three columns |
+| `max-width: 820px` | `entity-split` | A record's side column drops below its fields |
+
+`entity-body` and `entity-split` are container queries, so a docked record follows its panel's width, not the window's. Input type is a separate question from width: `hover: hover` guards what only a pointer can reveal, and `pointer: coarse` sizes touch targets on a screen of any width.
+
+### Row density
+
+The grid carries its density as `data-density`, written by `public/app.js`, and `style.css` sets the tokens from it.
+
+| Density | Row, `--wv-row-h` | Cell, `--wv-cell-h` | Text lines, `--wv-lines` | Row in the phone list |
+| --- | --- | --- | --- | --- |
+| Compact | 32 px | 24 px | 1 | 68 px |
+| Comfortable | 44 px | 28 px | 1 | 88 px |
+| Spacious | 72 px | 56 px | 3 | 118 px |
+
+### Phone list
+
+In phone format a table page draws each row as a name line with a line of chips under it. The markup is the desktop grid's own cells. `public/phone-row.js` decides which fields show from the view's phone row setting, `public/app.js` writes the marks below, and `style.css` only reads them.
+
+| Mark | On | Meaning |
+| --- | --- | --- |
+| `.list-name` | A span in the ID cell | The record's name; hidden on desktop |
+| `.phone-lead` | A span in the ID cell | The lead field's chip, beside the name |
+| `data-phone-chip` | A field cell | The cell shows as a chip; the value is its place in the line, from 1 |
+| `.phone-only` | A field cell | A chip whose field is not a visible column, so desktop hides it |
+| `data-phone-labels` | The grid | Each chip carries its field's name |
+| `data-phone-wrap` | The grid | Chips wrap onto a second line, and the name keeps to one line except at Spacious |
+| `.list-hide` | A chip cell | The chip did not fit the row |
+| `data-more` | A chip cell | The `+N` count of what did not fit, drawn after the last chip shown |
+| `.phone-count-only` | A chip cell | No chip fitted, so the cell shows its count alone |
+
+`fitPhoneChipLines` measures the row and owns the last three marks: it clears them, then writes them again, on every fit.
 
 ## Layout
 

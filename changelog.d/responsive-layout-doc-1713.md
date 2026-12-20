@@ -1,0 +1,1 @@
+- **The design record covers breakpoints, row density and the phone list** (Issue #1713): `DESIGN.md` has a Responsive layout section that lists each width where the app changes shape, the row heights of each density, and the attributes and classes `public/app.js` writes for the phone list. `test/responsive-doc.test.mjs` fails when a table there and the source disagree.
