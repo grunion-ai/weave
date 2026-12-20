@@ -28,6 +28,10 @@ const SCENARIOS = [
     expect: (n) => ({ landed: [], failed: [{ name: 'big.pdf', tile: TILE.over, retry: false }], toast: red(MSG.over(n['big.pdf'], '2 MB'), CHOOSE) }) },
   { id: 'picker-500-retry', entry: 'picker', files: [file('five-hundred.pdf', 10 * KB)], faults: { 'five-hundred.pdf': '500' }, retry: true,
     expect: (n) => ({ landed: [], failed: [{ name: 'five-hundred.pdf', tile: TILE.server, retry: true, mono: ERROR_ID }], toast: red(MSG.server(n['five-hundred.pdf']), RETRY), mono: ERROR_ID, waiting: false, tries: { 'five-hundred.pdf': 1 } }) },
+  { id: 'picker-500-html-retry', entry: 'picker', files: [file('edge.pdf', 10 * KB)], faults: { 'edge.pdf': '500html' }, retry: true,
+    expect: (n) => ({ landed: [], failed: [{ name: 'edge.pdf', tile: TILE.serverNoId, retry: true }], toast: red(MSG.serverNoId(n['edge.pdf']), RETRY), waiting: false, tries: { 'edge.pdf': 1 } }) },
+  { id: 'picker-batch-500-html', entry: 'picker', files: [file('first.pdf', 10 * KB), file('second.pdf', 10 * KB)], faults: { 'second.pdf': '500html' },
+    expect: () => ({ landed: ['first.pdf'], failed: [{ name: 'second.pdf', tile: TILE.serverNoId, retry: true }], toast: amber(MSG.oneFailed(1, 2, 'second.pdf', 'server error'), RETRY) }) },
   { id: 'drop-502-html', entry: 'drop', files: [file('gateway.pdf', MB)], faults: { 'gateway.pdf': '502html' },
     expect: (n) => ({ landed: [], failed: [{ name: 'gateway.pdf', tile: TILE.restarting, retry: true }], toast: red(MSG.restarting(n['gateway.pdf']), RETRY), waiting: true, tries: { 'gateway.pdf': 4 } }) },
   { id: 'picker-502-then-lands', entry: 'picker', files: [file('restart.pdf', 10 * KB)], faults: { 'restart.pdf': '502twice' },
@@ -73,7 +77,7 @@ for (const c of matrixCases(s, world, SCENARIOS)) test(...c);
 const html = (status) => ({ status, contentType: 'text/html', body: `<html><body><h1>${status}</h1></body></html>` });
 const json = (status, body) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
-if (s) test('a record save or read that meets a restart, a full disk or a bug says which (Issues #1413, #1416, #1418)', async () => {
+if (s) test('a record save or read that meets a restart, a full disk or a bug says which (Issues #1413, #1416, #1417, #1418)', async () => {
   const context = await s.browser.newContext();
   const page = await context.newPage();
   try {
@@ -94,6 +98,8 @@ if (s) test('a record save or read that meets a restart, a full disk or a bug sa
     assert.equal(await said('PATCH', html(504)), 'The weave server took too long to answer. Refresh the page to see whether your change saved, and make it again if not.');
     assert.equal(await said('GET', html(504)), 'The weave server took too long to answer. Try again in a minute.');
     assert.equal(await said('GET', json(500, { error: 'Internal error (request 9f8e7d6c)', code: 'internal', id: '9f8e7d6c' })), 'The weave server hit a bug. Include error 9f8e7d6c when you report it to whoever runs your weave.');
+    assert.equal(await said('GET', html(500)), 'The server returned an error. Try again in a minute.');
+    assert.equal(await said('PATCH', html(500)), 'The server returned an error. Refresh the page to see whether your change saved, and make it again if not.');
     assert.equal(await said('PATCH', json(507, { error: 'The weave server is out of storage, so nothing was saved. Ask whoever runs your weave to add storage.', code: 'storage-full' })), 'The weave server is out of storage, so nothing was saved. Ask whoever runs your weave to add storage.');
     assert.equal(await said('PATCH', json(500, { error: 'Internal error (request 9f8e7d6c)', code: 'internal', id: '9f8e7d6c' })), 'The weave server hit a bug, so nothing was saved. Include error 9f8e7d6c when you report it to whoever runs your weave.');
     assert.equal(JSON.stringify(s.weave.getEntity(id).values), before, 'no failed save reached the row');

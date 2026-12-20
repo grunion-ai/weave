@@ -29,7 +29,7 @@
     return stem.slice(0, head).join('') + '…' + (tail > 0 ? stem.slice(-tail).join('') : '') + ext.join('');
   }
 
-  const errorId = (err) => (typeof err?.id === 'string' && err.id ? err.id : `HTTP ${err?.status}`);
+  const hasId = (id) => typeof id === 'string' && id !== '';
 
   function reasonOf(err) {
     if (err?.kind === 'too-large' || err?.status === 413 || err?.code === 'too-large') return 'too-large';
@@ -50,7 +50,8 @@
       case 'storage-full': return { reason, tile: 'Storage full', retry: false, message: `The weave server is out of storage, so ${name} was not saved. Ask whoever runs your weave to add storage; uploads will work again after that.` };
       case 'restarting': return { reason, tile: 'Still restarting', retry: true, message: `The weave server is still restarting, so ${name} was not saved. Try again in a minute.` };
       case 'server': {
-        const id = errorId(err);
+        const id = err.id;
+        if (!hasId(id)) return { reason, tile: 'Server error', retry: true, message: `The server returned an error, so ${name} was not saved. Press Retry to upload it again.` };
         return { reason, id, tile: `Error ${id}`, retry: true, message: `The weave server hit a bug, so ${name} was not saved. Include error ${id} when you report it to whoever runs your weave.` };
       }
       case 'offline': return { reason, tile: 'No connection', retry: true, message: `Could not reach the server; ${name} was not saved. Check your connection.` };
@@ -92,7 +93,8 @@
     if (status === 504) return read ? 'The weave server took too long to answer. Try again in a minute.' : 'The weave server took too long to answer. Refresh the page to see whether your change saved, and make it again if not.';
     if ([502, 503].includes(status)) return read ? 'The weave server is restarting. Try again in a minute.' : 'The weave server is restarting, so nothing was saved. Try again in a minute.';
     if (status === 507) return 'The weave server is out of storage, so nothing was saved. Ask whoever runs your weave to add storage.';
-    if (status >= 500) return `The weave server hit a bug${read ? '' : ', so nothing was saved'}. Include error ${errorId({ id, status })} when you report it to whoever runs your weave.`;
+    if (status >= 500 && !hasId(id)) return read ? 'The server returned an error. Try again in a minute.' : 'The server returned an error. Refresh the page to see whether your change saved, and make it again if not.';
+    if (status >= 500) return `The weave server hit a bug${read ? '' : ', so nothing was saved'}. Include error ${id} when you report it to whoever runs your weave.`;
     return `The server refused the request (HTTP ${status})`;
   }
   const serverError = (status, error) => (!error || status === 507 || (status >= 500 && /^Internal error\b/.test(error)) ? null : error);
