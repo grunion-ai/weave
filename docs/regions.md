@@ -1,8 +1,8 @@
 # Region index
 
-`public/app.js` (12,577 lines) and `src/engine.js` (12,554 lines) are too long to read whole. This page cuts each one into regions of at most 200 lines along its declarations and names what every region declares, so a change opens the right 200 lines first. The first table places each behaviour of the [grid map](grid.md) by line.
+`public/app.js` (12,566 lines) and `src/engine.js` (12,554 lines) are too long to read whole. This page cuts each one into regions of at most 200 lines along its declarations and names what every region declares, so a change opens the right 200 lines first. The first table places each behaviour of the [grid map](grid.md) by line.
 
-`node scripts/region-index.mjs` generates this page at commit [`c4e43ad`](https://github.com/grunion-ai/weave/tree/c4e43ad866643f7ce32fc8559751103c3584f0fe), the commit the [architecture map](architecture/README.md) pins, so every line number is a line at that commit, and `node scripts/architecture.mjs` rewrites the page each time it re-pins the map. Code merged since the pin can shift a range by a few lines: `node scripts/region-index.mjs --now` prints these tables for your checkout. `test/region-index.test.mjs` fails when this page differs from what the script renders at the pin.
+`node scripts/region-index.mjs` generates this page at commit [`78e10c3`](https://github.com/grunion-ai/weave/tree/78e10c3dfb169abee625c1ced11768a0ad27ec16), the commit the [architecture map](architecture/README.md) pins, so every line number is a line at that commit, and `node scripts/architecture.mjs` rewrites the page each time it re-pins the map. Code merged since the pin can shift a range by a few lines: `node scripts/region-index.mjs --now` prints these tables for your checkout. `test/region-index.test.mjs` fails when this page differs from what the script renders at the pin.
 
 ## Grid behaviours
 
@@ -17,11 +17,11 @@ A name with no file is in `public/app.js`, and "in" names the function a declara
 | Which columns are drawn | `visibleCols` 6787-6791, `gridFields` 5239-5248, `fieldVisibilityPopover` 6570-6767, `dropDrawnColumn` 6769-6778 |
 | Only the rows near the viewport are in the DOM | `public/grid-window.js` 1-55, `rewindow` 7712-7723 in `renderTable`, `paint` 7677-7711 in `renderTable`, `renderTable` 6794-8271 (1,478 lines, 8 regions below) |
 | The next page is fetched as the reader scrolls | `gridPager` 5277-5323, `WeaveGridWindow.feedFor` public/grid-window.js 26-31 |
-| The loading state | `gridHold` 11503-11508, `paintGridWait` 11514-11529, `showGridLoader` 11546-11560, `hideGridLoader` 11561-11565, `resetGridWait` 11566-11572 |
+| The loading state | `gridHold` 11492-11497, `paintGridWait` 11503-11518, `showGridLoader` 11535-11549, `hideGridLoader` 11550-11554, `resetGridWait` 11555-11561 |
 | A cell rests, opens and commits | `activateCell` 2638-2658, `openCellPicker` 2629-2636, `editorFor` 4294-4642 (349 lines, 2 regions below) |
-| A commit writes and the grid catches up | `renderTable` 6794-8271 (1,478 lines, 8 regions below), `patchRows` 7759-7787 in `renderTable`, `refreshView` 11271-11276, `undoPatch` 11246-11251, `bulkPatch` 5224-5228 |
-| A write in the docked pane reaches the row behind it | `surfaceBehind` 9848-9848 in `renderEntityView`, `tellSurface` 9849-9849 in `renderEntityView`, `docSaved` 9850-9854 in `renderEntityView` |
-| A new row is added and takes focus | `newRowTray` 11786-11880, `focusNewRow` 2719-2741, `focusGridRow` 11278-11282 |
+| A commit writes and the grid catches up | `renderTable` 6794-8271 (1,478 lines, 8 regions below), `patchRows` 7759-7787 in `renderTable`, `refreshView` 11260-11265, `undoPatch` 11235-11240, `bulkPatch` 5224-5228 |
+| A write in the docked pane reaches the row behind it | `surfaceBehind` 9843-9843 in `renderEntityView`, `tellSurface` 9844-9844 in `renderEntityView`, `docSaved` 9845-9849 in `renderEntityView` |
+| A new row is added and takes focus | `newRowTray` 11775-11869, `focusNewRow` 2719-2741, `focusGridRow` 11267-11271 |
 | Focus and scroll survive a redraw | `rememberGridFocus` 2164-2173, `restoreGridFocus` 2175-2189, `keepScroll` 8900-8919 |
 | The keyboard moves the cursor | `public/grid-keymap.js` 1-106, `gridMoves` 5230-5237 |
 | A range is selected, copied and filled | `public/grid-range.js` 1-192, `public/selection-core.js` 1-62, `repaintRange` 6825-6825 in `renderTable`, `paintSelection` 6837-6856 in `renderTable` |
@@ -35,9 +35,9 @@ A name with no file is in `public/app.js`, and "in" names the function a declara
 | The view pane that configures all four | `renderViewPane` 5985-6054, `paneFilters` 5922-5942, `paneWrite` 5652-5663 |
 | Footer totals | `rollupCells` 5781-5783, `footStatLists` 5830-5857, `footRollupWrite` 5870-5895 |
 | A row becomes a card on a phone | `public/phone-row.js` 1-101, `phoneRowOf` 2946-2951, `phoneLeadEl` 2952-2963, `fitPhoneChipLines` 2972-3005 |
-| The phone action bar | `installPhoneBar` 11711-11724, `syncPhoneBar` 11881-11892 |
+| The phone action bar | `installPhoneBar` 11700-11713, `syncPhoneBar` 11870-11881 |
 | Which fields the card shows | `phoneRowPopover` 5546-5619 |
-| A related table on a record page | `relatedGrid` 10678-10802, `subtableOf` 10804-10812, `subtableChips` 10815-10823, `subtablePopover` 10825-10859 |
+| A related table on a record page | `relatedGrid` 10667-10791, `subtableOf` 10793-10801, `subtableChips` 10804-10812, `subtablePopover` 10814-10848 |
 
 ## public/app.js
 
@@ -97,25 +97,25 @@ A name with no file is in `public/app.js`, and "in" names the function a declara
 | 8865-9062 | `openDeleteWorkspace`, `boardView`, `openFieldDialog`, `fieldConfigToast`, `rolledBackText`, `SCROLL_PANES`, `keepScroll`, `editFieldDialog`, `reorderBlocks`, `reorderField`, `addFieldMenuButton`, `FOOT_LABELS`, `FOOT_NUMERIC`, `footPickerLabel`, `footAggregatesFor`, `spaceRollupName`, `RATING_SCALE_FOOT`, `spaceRollupEntry`, `renderFooter`, `footStatsPath`, `fillFooter` |
 | 9063-9257 | `footerPicker`, `spaceStatTiles`, `showSpace`, `appendSpaceDetails`, `systemSpaceNote`, `useTemplateButton`, `useTemplateDialog` |
 | 9258-9454 | `spaceTablesCard`, `relationMap`, `relationMapCard`, `liveEditors`, `pendingDocSaves`, `docPulls`, `vditorTheme`, `editorBase`, `vditorLoading`, `loadVditor`, `crepeLoading`, `loadCrepe`, `tiptapLoading`, `loadTiptap`, `docEditorKind`, `loadDocEditor`, `docBubbles`, `REF_CHIP_DEBOUNCE`, `refChipLayers`, `docCodeAuto`, `docCodeRaw`, `scrollRest`, `scrollMoved`, `resizeFrame`, `DASH_READING_LINE`, `docRails`, `attachDashRail`, `DOC_BLOCK_ROOT`, `headText`, `sectionTexts`, `docBlocks`, `titleEchoOf` |
-| 9455-9650 | `refreshDashRail`, `docFolds`, `DOC_DECOR`, `docFoldState`, `attachHeadingFolds`, `refreshHeadingFolds`, `__weaveEditors`, `__weaveDocSaves`, `__weaveFlushDocSaves`, `retheme`, `docBases`, `docBaseOf`, `noteDocBase`, `sendDoc`, `docConflict`, `scheduleDocSave`, `flushDocSave`, `whenEl`, `flushDocSaves`, `leaveDocs`, `teardownDocEditors`, `dropDecor` |
-| 9651-9803 | `docSectionCollapse`, `foldCaret`, `appearsAsPanel`, `showEntity`, `nextStateButton`, `nextStateFor`, `pageGo`, `entityHop`, `entityRefs`, `panelViewOf`, `FILLED_WHEN_OFF`, `blankValue`, `emptyFieldsOpen`, `foldEmptyFields` |
-| 9804-9967 | in `renderEntityView`: `repaint`, `holds`, `holdsDoc`, `asNode`, `streamed`, `surfaceBehind`, `tellSurface`, `docSaved`, `frame`, `saved`, `recordCtx`, `emptyFieldsSync`, `openEye`, `drawFab`, `shownRefPanels`, `openSide` |
-| 9968-10158 | in `renderEntityView`: `docSection`, `relationCount`, `coverEl`, `placeCover`, `anchor`, `restingGrip`, `handle` |
-| 10159-10358 | in `renderEntityView`: `wireBlock`, `dragRow`, `named`, `drawFiles` |
-| 10359-10404 | in `renderEntityView`: `refCard`, `drawRefs` |
-| 10405-10560 | `activityPanel`, `quickCreate`, `newUserDialog`, `tableTray`, `runStarter`, `emptyWorkspace`, `onboardingAsked`, `maybeOnboard` |
-| 10561-10677 | `onboard`, `SCHEMA_OPEN_KEY`, `schemaDisclosure`, `fieldTray`, `addFieldDialog` |
-| 10678-10867 | `relatedGrid`, `subtableOf`, `chipTriple`, `subtableChips`, `subtableWrites`, `subtablePopover`, `ACTIVITY_PAGE`, `openActivityLog` |
-| 10868-11059 | `showView`, `homeReads`, `bootHomeReads`, `workspaceSystemCard`, `savedPagesCard`, `showHome`, `appendWorkspaceDetails`, `ROLE_LABELS`, `currentWsName`, `RECENT_KEY`, `RECENT_KEEP`, `readRecents`, `noteRecent`, `noteEntityRecent`, `marked`, `wireSearchButton`, `paletteShell` |
-| 11060-11252 | `openPalette`, `relationTargets`, `linkSearch`, `gestures`, `GESTURE_CAP`, `UNDO_WINDOW`, `CLAIM_CAP`, `UNDO_REFUSED`, `keptLine`, `undoToast`, `undoKey`, `pendingClaims`, `looseIds`, `ENTITY_UNDO`, `BULK_UNDO`, `undoEntriesOf`, `newGesture`, `noteWrite`, `pinClaims`, `claimOwn`, `undoQueue`, `undoOwn`, `stepBackOwn`, `unlinkWithUndo`, `undoPatch` |
-| 11253-11452 | `undoGesture`, `refreshView`, `focusGridRow`, `KEY_SHEET_ANYWHERE`, `KEY_SHEET_TABLE`, `openKeySheet`, `LOADER_CYCLE_MS`, `LOADER_SHOW_AFTER_MS`, `LOADER_POSE_FROM`, `LOADER_POSE_TO`, `LOADER_EXIT_RATE`, `LOADER_HOLD_MS`, `LOADER_FADE_MS`, `SKELETON_SHOW_AFTER_MS`, `LOADER_CAPTION_AFTER_MS`, `LOADER_RETRY_AFTER_MS`, `LOADER_CAPTION_TEXT`, `LOADER_RETRY_LABEL`, `loading`, `initPageLoader`, `showPageLoader`, `paintLoaderWait`, `paintLoaderRetry`, `clearLoaderWait`, `hidePageLoader`, `stillLoader`, `ropeAnimations`, `settleLoader` |
-| 11453-11645 | `keepLoader`, `withPageLoader`, `gridWait`, `gridHold`, `markGridWait`, `paintGridWait`, `gridLoaderNode`, `placeGridLoader`, `showGridLoader`, `hideGridLoader`, `resetGridWait`, `paintSkeleton`, `skeleton`, `scheduleSkeleton`, `cancelSkeleton`, `syncDocTitle`, `renderRoute`, `rememberRoute`, `navDraw`, `navOwns` |
-| 11646-11785 | `dispatchRoute`, `paintRouteError`, `renderRouteSafely`, `installPhoneBar`, `phoneBarAction`, `NEW_ROW_CHOICES`, `NEW_ROW_OPTIONS`, `rowNoun`, `sheetGrip` |
-| 11786-11938 | `newRowTray`, `syncPhoneBar`, `ensureNavMenu`, `route`, `redock` |
-| 11939-12106 | `buildWsRail`, `wsSpec`, `servesBareRoot`, `bareRootWs`, `wsHref`, `wsApiPrefix`, `wsApi`, `wsLogoButton`, `uploadWorkspaceLogo`, `removeWorkspaceLogo`, `wireWsNew`, `tightShell`, `navPeekDwell`, `closeNavPeek`, `showNavCollapsed`, `setNavCollapsed` |
-| 12107-12296 | `wireNavCollapse`, `NAV_WIDTH`, `wireNavResize`, `NAV_KEY_OWNERS`, `wireNavHold`, `labelNavMenu` |
-| 12297-12444 | `navMenuButton`, `wireSkipLink`, `THEME_ICONS`, `THEME_LABELS`, `THEME_MEDIA`, `themePref`, `applyTheme`, `cycleTheme`, `wireTheme`, `syncSchema`, `bugGlyph`, `bugRecorder`, `bugDraft`, `installBugReporter`, `bugTrigger`, `closeBugPanel` |
-| 12445-12577 | `openBugPanel` |
+| 9455-9652 | `refreshDashRail`, `docFolds`, `DOC_DECOR`, `docFoldState`, `attachHeadingFolds`, `refreshHeadingFolds`, `__weaveEditors`, `__weaveDocSaves`, `__weaveFlushDocSaves`, `retheme`, `docBases`, `docBaseOf`, `noteDocBase`, `sendDoc`, `docConflict`, `scheduleDocSave`, `flushDocSave`, `whenEl`, `flushDocSaves`, `leaveDocs`, `teardownDocEditors`, `dropDecor`, `docSectionCollapse` |
+| 9653-9798 | `foldCaret`, `appearsAsPanel`, `showEntity`, `nextStateButton`, `nextStateFor`, `pageGo`, `entityHop`, `entityRefs`, `panelViewOf`, `FILLED_WHEN_OFF`, `blankValue`, `emptyFieldsOpen`, `foldEmptyFields` |
+| 9799-9962 | in `renderEntityView`: `repaint`, `holds`, `holdsDoc`, `asNode`, `streamed`, `surfaceBehind`, `tellSurface`, `docSaved`, `frame`, `saved`, `recordCtx`, `emptyFieldsSync`, `openEye`, `drawFab`, `shownRefPanels`, `openSide` |
+| 9963-10151 | in `renderEntityView`: `docSection`, `relationCount`, `coverEl`, `placeCover`, `anchor`, `restingGrip`, `handle` |
+| 10152-10350 | in `renderEntityView`: `wireBlock`, `dragRow`, `drawFiles` |
+| 10351-10393 | in `renderEntityView`: `refCard`, `drawRefs` |
+| 10394-10549 | `activityPanel`, `quickCreate`, `newUserDialog`, `tableTray`, `runStarter`, `emptyWorkspace`, `onboardingAsked`, `maybeOnboard` |
+| 10550-10666 | `onboard`, `SCHEMA_OPEN_KEY`, `schemaDisclosure`, `fieldTray`, `addFieldDialog` |
+| 10667-10856 | `relatedGrid`, `subtableOf`, `chipTriple`, `subtableChips`, `subtableWrites`, `subtablePopover`, `ACTIVITY_PAGE`, `openActivityLog` |
+| 10857-11048 | `showView`, `homeReads`, `bootHomeReads`, `workspaceSystemCard`, `savedPagesCard`, `showHome`, `appendWorkspaceDetails`, `ROLE_LABELS`, `currentWsName`, `RECENT_KEY`, `RECENT_KEEP`, `readRecents`, `noteRecent`, `noteEntityRecent`, `marked`, `wireSearchButton`, `paletteShell` |
+| 11049-11241 | `openPalette`, `relationTargets`, `linkSearch`, `gestures`, `GESTURE_CAP`, `UNDO_WINDOW`, `CLAIM_CAP`, `UNDO_REFUSED`, `keptLine`, `undoToast`, `undoKey`, `pendingClaims`, `looseIds`, `ENTITY_UNDO`, `BULK_UNDO`, `undoEntriesOf`, `newGesture`, `noteWrite`, `pinClaims`, `claimOwn`, `undoQueue`, `undoOwn`, `stepBackOwn`, `unlinkWithUndo`, `undoPatch` |
+| 11242-11441 | `undoGesture`, `refreshView`, `focusGridRow`, `KEY_SHEET_ANYWHERE`, `KEY_SHEET_TABLE`, `openKeySheet`, `LOADER_CYCLE_MS`, `LOADER_SHOW_AFTER_MS`, `LOADER_POSE_FROM`, `LOADER_POSE_TO`, `LOADER_EXIT_RATE`, `LOADER_HOLD_MS`, `LOADER_FADE_MS`, `SKELETON_SHOW_AFTER_MS`, `LOADER_CAPTION_AFTER_MS`, `LOADER_RETRY_AFTER_MS`, `LOADER_CAPTION_TEXT`, `LOADER_RETRY_LABEL`, `loading`, `initPageLoader`, `showPageLoader`, `paintLoaderWait`, `paintLoaderRetry`, `clearLoaderWait`, `hidePageLoader`, `stillLoader`, `ropeAnimations`, `settleLoader` |
+| 11442-11634 | `keepLoader`, `withPageLoader`, `gridWait`, `gridHold`, `markGridWait`, `paintGridWait`, `gridLoaderNode`, `placeGridLoader`, `showGridLoader`, `hideGridLoader`, `resetGridWait`, `paintSkeleton`, `skeleton`, `scheduleSkeleton`, `cancelSkeleton`, `syncDocTitle`, `renderRoute`, `rememberRoute`, `navDraw`, `navOwns` |
+| 11635-11774 | `dispatchRoute`, `paintRouteError`, `renderRouteSafely`, `installPhoneBar`, `phoneBarAction`, `NEW_ROW_CHOICES`, `NEW_ROW_OPTIONS`, `rowNoun`, `sheetGrip` |
+| 11775-11927 | `newRowTray`, `syncPhoneBar`, `ensureNavMenu`, `route`, `redock` |
+| 11928-12095 | `buildWsRail`, `wsSpec`, `servesBareRoot`, `bareRootWs`, `wsHref`, `wsApiPrefix`, `wsApi`, `wsLogoButton`, `uploadWorkspaceLogo`, `removeWorkspaceLogo`, `wireWsNew`, `tightShell`, `navPeekDwell`, `closeNavPeek`, `showNavCollapsed`, `setNavCollapsed` |
+| 12096-12285 | `wireNavCollapse`, `NAV_WIDTH`, `wireNavResize`, `NAV_KEY_OWNERS`, `wireNavHold`, `labelNavMenu` |
+| 12286-12433 | `navMenuButton`, `wireSkipLink`, `THEME_ICONS`, `THEME_LABELS`, `THEME_MEDIA`, `themePref`, `applyTheme`, `cycleTheme`, `wireTheme`, `syncSchema`, `bugGlyph`, `bugRecorder`, `bugDraft`, `installBugReporter`, `bugTrigger`, `closeBugPanel` |
+| 12434-12566 | `openBugPanel` |
 
 ## src/engine.js
 
