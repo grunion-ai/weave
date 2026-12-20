@@ -87,7 +87,7 @@ if (s) {
     } finally { await page.close(); }
   });
 
-  test('a photo set as the avatar before its answer was lost reads as saved (Issue #2033)', async () => {
+  for (const [lost, answer] of [['answer', (route) => route.fulfill({ status: 500, contentType: 'text/html', body: '<h1>500</h1>' })], ['connection', (route) => route.abort('connectionreset')]]) test(`a photo set as the avatar before its ${lost} was lost reads as saved (Issues #2033, #2035)`, async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     try {
       await page.goto(`${base}/#/entity/${row.id}`, { waitUntil: 'networkidle' });
@@ -96,11 +96,11 @@ if (s) {
       await page.route('**/api/uploads', async (route) => {
         if (route.request().method() !== 'PUT') return route.continue();
         await route.fetch();
-        return route.fulfill({ status: 500, contentType: 'text/html', body: '<h1>500</h1>' });
+        return answer(route);
       });
       const before = weave.getEntity(row.id).files.length;
       const shown = await page.evaluate(() => document.querySelector('.av-control img')?.getAttribute('src') ?? null);
-      await input.setInputFiles({ name: 'whole.png', mimeType: 'image/png', buffer: PNG });
+      await input.setInputFiles({ name: `${lost}.png`, mimeType: 'image/png', buffer: PNG });
       await page.waitForFunction((src) => document.querySelector('.wv-toast') || (document.querySelector('.av-control img')?.getAttribute('src') ?? null) !== src, shown, { timeout: 20_000 });
       assert.equal(await page.locator('.wv-toast').count(), 0, 'no failure is reported');
       assert.equal(weave.getEntity(row.id).files.length, before + 1, 'and the photo is stored once');
