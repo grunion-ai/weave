@@ -1,0 +1,1 @@
+- **The stylesheet drops two rules that did nothing** (Issue #2031): the border and background rule for an editor nested inside another editor's frame, which matched no editor on any record surface, and a repeated copy of the editor's position rule. Documents look the same.

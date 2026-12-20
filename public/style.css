@@ -941,7 +941,6 @@ a.wv-start-template { text-decoration: none; }
 
 .ref-backlinks { display: flex; flex-wrap: wrap; gap: 8px; }
 
-.doc-editor { position: relative; }
 .wv-tiptap { position: relative; }
 .wv-tiptap .ProseMirror [contenteditable="false"] { white-space: normal; }
 .wv-tiptap .ProseMirror img.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; }
@@ -1323,7 +1322,6 @@ button.wv-act-subject { border: 0; background: none; padding: 0; text-align: lef
 }
 .doc-section-head > .doc-dl { margin-left: auto; }
 .doc-editor { border: 0; }
-.doc-editor .vditor { border: 0; background: transparent; }
 .doc-editor { position: relative; }
 .doc-editor .vditor-toolbar { display: none; position: absolute; z-index: var(--wv-z-spill); width: max-content;
   max-width: 100%; background: var(--tblr-bg-surface); border: 1px solid var(--tblr-border-color);
