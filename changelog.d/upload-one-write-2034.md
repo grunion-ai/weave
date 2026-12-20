@@ -1,1 +1,0 @@
-- **An upload to a field is stored whole or not at all** (Issue #2034): weave saved the file to the record and then saved the field, so a database error between the two left the file on the record while the page said nothing had changed, and each retry added another copy. Both now commit together. A refused upload also leaves no bytes in `files/`.

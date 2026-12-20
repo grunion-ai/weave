@@ -2,6 +2,12 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.244 (2026-12-20)
+
+- **Retry after a lost connection no longer stores a second copy** (Issue #2035): when the connection drops during an upload, weave reads the record before it reports a failure, for up to 5 seconds. It does the same when the browser resends the upload after a reset and the server refuses the repeat. Retry also reads the record first after any failure that can hide a stored file, so a file stored just before the network went is found once it is back.
+- **An upload to a field is stored whole or not at all** (Issue #2034): weave saved the file to the record and then saved the field, so a database error between the two left the file on the record while the page said nothing had changed, and each retry added another copy. Both now commit together. A refused upload also leaves no bytes in `files/`.
+- **An upload the server stored before answering with an error is no longer sent twice** (Issue #2033): when an upload gets a 5xx, weave now reads the record before it reports a failure, as it already did after a 504 or a timeout. It also reads the record before each automatic retry after a 502 or 503. A file that landed shows as saved, with no Retry.
+
 ## v0.4.243 (2026-12-19)
 
 - **The stylesheet drops two rules that did nothing** (Issue #2031): the border and background rule for an editor nested inside another editor's frame, which matched no editor on any record surface, and a repeated copy of the editor's position rule. Documents look the same.

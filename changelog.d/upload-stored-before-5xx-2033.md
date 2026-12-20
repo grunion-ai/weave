@@ -1,1 +1,0 @@
-- **An upload the server stored before answering with an error is no longer sent twice** (Issue #2033): when an upload gets a 5xx, weave now reads the record before it reports a failure, as it already did after a 504 or a timeout. It also reads the record before each automatic retry after a 502 or 503. A file that landed shows as saved, with no Retry.
