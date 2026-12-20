@@ -10,10 +10,11 @@ const DOC = [
   '- [ ] an open task\n- [x] a finished task', '```js\nconst a = 1;\n```', 'Last paragraph.',
 ].join('\n\n') + '\n';
 
-let id;
+let id, tableId;
 const s = await launch('vditor overrides', (weave) => {
   weave.createSpace({ name: 'Scratch' });
   const notes = weave.createTable({ space: 'Scratch', name: 'Note' });
+  tableId = notes.id;
   id = weave.createEntity(notes, { name: 'Overrides', doc: DOC }).id;
 });
 
@@ -73,9 +74,39 @@ if (s) {
   });
 
   contract('the editor has no frame or panel of its own', [
-    ['.doc-editor.vditor', { 'border-top-width': '0px' }],
+    ['.doc-editor.vditor', {
+      'border-top-width': '0px', 'border-right-width': '0px', 'border-bottom-width': '0px', 'border-left-width': '0px', 'background-color': CLEAR,
+    }],
     [ROOT, { 'background-color': CLEAR }],
   ]);
+
+  test('every stylesheet rule for the editor frame matches an editor somewhere (Issue #2031)', async () => {
+    const surfaces = [
+      ['a record page', 'vditor', `#/entity/${id}`, '#main .doc-editor .vditor-ir > .vditor-reset'],
+      ['the docked panel', 'vditor', `#/table/${tableId}`, '#dock .doc-editor .vditor-ir > .vditor-reset'],
+      ['a record page on crepe', 'crepe', `#/entity/${id}`, '#main .doc-editor .wv-crepe .ProseMirror'],
+      ['a record page on tiptap', 'tiptap', `#/entity/${id}`, '#main .doc-editor .wv-tiptap .ProseMirror'],
+    ];
+    const matches = new Map();
+    for (const [surface, kind, route, ready] of surfaces) {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+      try {
+        await page.addInitScript((editor) => localStorage.setItem('weave.editor', editor), kind);
+        await page.goto(`${base}/${route}`, { waitUntil: 'networkidle' });
+        if (surface === 'the docked panel') await page.click(`tr[data-eid="${id}"] .open-link`);
+        await page.waitForSelector(ready);
+        const found = await page.evaluate(() => {
+          const sheet = [...document.styleSheets].find((s) => new URL(s.href ?? 'about:blank').pathname.endsWith('/style.css'));
+          const frame = /^(?:\.(?:doc-editor|vditor)(?![\w-])[ >]*)+$/;
+          return [...sheet.cssRules].flatMap((r) => r.selectorText?.split(',').map((x) => x.trim()) ?? [])
+            .filter((selector) => frame.test(selector)).map((selector) => [selector, !!document.querySelector(selector)]);
+        });
+        for (const [selector, hit] of new Map(found)) matches.set(selector, [...(matches.get(selector) ?? []), ...(hit ? [surface] : [])]);
+      } finally { await page.close(); }
+    }
+    assert.deepEqual(matches.get('.doc-editor'), surfaces.map(([surface]) => surface), 'every surface mounts its editor in a .doc-editor host');
+    assert.deepEqual([...matches].filter(([, on]) => on.length === 0).map(([selector]) => selector), [], 'frame rules that match no editor');
+  });
 
   contract('the text starts at the edge of the section at the document size', [
     [ROOT, { 'padding-top': '0px', 'padding-right': '0px', 'padding-bottom': '0px', 'padding-left': '0px', 'font-size': 'var(--fs-doc)' }],
