@@ -9319,7 +9319,19 @@ function loadVditor() {
     document.head.append(js);
     both.then(() => resolve(), (err) => { vditorLoading = null; css.remove(); js.remove(); reject(err); });
   });
-  return vditorLoading;
+  return vditorLoading.then(loadVditorIcons);
+}
+const VDITOR_ICON_SCRIPT = 'vditorIconScript';
+let vditorIconsLoading = null;
+function loadVditorIcons() {
+  if (document.getElementById(VDITOR_ICON_SCRIPT)) return vditorIconsLoading ?? Promise.resolve();
+  vditorIconsLoading = new Promise((done) => {
+    const js = el('script', { id: VDITOR_ICON_SCRIPT, src: `${editorBase('vditor')}/dist/js/icons/ant.js` });
+    js.addEventListener('load', () => done(), { once: true });
+    js.addEventListener('error', () => { js.remove(); done(); }, { once: true });
+    document.head.append(js);
+  });
+  return vditorIconsLoading;
 }
 let crepeLoading = null;
 function loadCrepe() {
