@@ -66,6 +66,15 @@ test('a 5xx with no request id asks for no id anywhere (Issue #1417)', () => {
   assert.equal(U.failure({ name: 'deck.pdf', size: 10 }, { status: 500, id: 'ab12cd34' }).id, 'ab12cd34', 'a real id is still carried');
 });
 
+test('a lost answer or any 5xx but a full disk may hide a stored file (Issue #2033)', () => {
+  for (const err of [{ kind: 'timeout' }, { status: 504 }, { status: 500 }, { status: 500, id: 'ab12cd34' }, { status: 502 }, { status: 503 }, { status: 520 }]) {
+    assert.equal(U.maybeStored(err), true, JSON.stringify(err));
+  }
+  for (const err of [{ kind: 'too-large' }, { status: 413 }, { status: 507 }, { status: 400, code: 'incomplete-upload' }, { status: 403 }, { status: 429 }, { kind: 'offline' }]) {
+    assert.equal(U.maybeStored(err), false, JSON.stringify(err));
+  }
+});
+
 test('a 413 that names its own limit is reported against that limit', () => {
   assert.equal(U.failure({ name: 'a.pdf', size: 3 * MB }, { status: 413, limit: 2 * MB }).message, 'a.pdf is 3 MB, over the 2 MB limit, so it was not saved.');
 });

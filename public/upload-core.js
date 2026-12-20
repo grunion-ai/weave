@@ -41,6 +41,8 @@
     return 'refused';
   }
 
+  const maybeStored = (err) => ['timeout', 'restarting', 'server'].includes(reasonOf(err));
+
   function failure(file, err) {
     const name = shortName(file.name);
     const reason = reasonOf(err);
@@ -99,5 +101,5 @@
   }
   const serverError = (status, error) => (!error || status === 507 || (status >= 500 && /^Internal error\b/.test(error)) ? null : error);
 
-  root.uploadCore = { LIMIT, NAME_MAX, RESTART_WAIT_MS, RESTARTING, sizeText, tooBig, nearFull, shortName, reasonOf, failure, emptyText, summary, statusText, serverError };
+  root.uploadCore = { LIMIT, NAME_MAX, RESTART_WAIT_MS, RESTARTING, sizeText, tooBig, nearFull, shortName, reasonOf, maybeStored, failure, emptyText, summary, statusText, serverError };
 })(typeof window !== 'undefined' ? window : globalThis);
