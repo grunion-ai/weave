@@ -2,6 +2,10 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.246 (2026-12-20)
+
+- **The design record covers breakpoints, row density and the phone list** (Issue #1713): `DESIGN.md` has a Responsive layout section that lists each width where the app changes shape, the row heights of each density, and the attributes and classes `public/app.js` writes for the phone list. `test/responsive-doc.test.mjs` fails when a table there and the source disagree.
+
 ## v0.4.245 (2026-12-20)
 
 - **The copy button on a code block always draws the same icon** (Issue #2032): weave now loads Vditor's icon set before it mounts the editor, so a code block gets the sprite icon on every load. Which of the two drawings showed used to depend on whether the icon file arrived before the first render, and the choice was never repaired.
