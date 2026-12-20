@@ -11961,9 +11961,14 @@ export class Weave {
     this.state.fileBlobs[id] = buf.toString('base64');
   }
 
-  attachFile(entityId, { name, mime = 'application/octet-stream', bytes, staged = null, preview = null }) {
+  attachFile(entityId, fileInput) {
     this.#mayWriteRow(entityId);
     const e = this.getEntity(entityId);
+    const upload = this.#checkUpload(fileInput);
+    return this.#attaching((made) => this.#storeUpload(e, upload, made));
+  }
+
+  #checkUpload({ name, mime = 'application/octet-stream', bytes, staged = null, preview = null }) {
     const buf = staged ? null : Buffer.isBuffer(bytes) ? bytes : Buffer.from(String(bytes), 'base64');
     const size = staged ? staged.size : buf.length;
     if (size > FILE_MAX_BYTES) throw new WeaveError(`${name} is ${mbText(size)}; files can be up to ${mbText(FILE_MAX_BYTES)}`, 'too-large');
@@ -11981,7 +11986,24 @@ export class Weave {
         throw new WeaveError(`This workspace holds ${mbText(held)} of files and can hold ${mbText(limit)}, so ${name} (${mbText(adding)}) was not attached. Delete files here, or ask whoever runs your weave to raise the workspace file limit`, 'storage-full');
       }
     }
+    return { name, mime, size, buf, staged, small, smallType };
+  }
+
+  #attaching(run) {
+    const made = [];
+    try {
+      return this.store.batch(() => run(made));
+    } catch (err) {
+      for (const file of made) {
+        if (!this.#fileHolder(file.id)) for (const blob of fileBlobIds(file)) this.#dropBlob(blob);
+      }
+      throw err;
+    }
+  }
+
+  #storeUpload(e, { name, mime, size, buf, staged, small, smallType }, made) {
     const file = { id: staged ? staged.id : uuid(), name: String(name), size, mime, createdAt: nowISO() };
+    made.push(file);
     if (staged) this.#adoptBlob(file.id);
     else this.#writeBlob(file.id, buf);
     if (small) {
@@ -12010,10 +12032,13 @@ export class Weave {
       if (!mime) throw new WeaveError('An avatar must be a PNG, JPEG, GIF or WebP image', 'unsupported-type');
       fileInput = { ...fileInput, mime, ...(staged ? {} : { bytes: head }) };
     }
-    const file = this.attachFile(e.id, fileInput);
-    const cur = Array.isArray(e.values[field.id]) ? e.values[field.id] : [];
-    this.updateEntity(e.id, { [field.name]: field.type === 'avatar' || field.config.multiple === false ? [file.id] : [...cur, file.id] });
-    return file;
+    const upload = this.#checkUpload(fileInput);
+    return this.#attaching((made) => {
+      const file = this.#storeUpload(e, upload, made);
+      const cur = Array.isArray(e.values[field.id]) ? e.values[field.id] : [];
+      this.updateEntity(e.id, { [field.name]: field.type === 'avatar' || field.config.multiple === false ? [file.id] : [...cur, file.id] });
+      return file;
+    });
   }
 
   #fileHolders = null;
