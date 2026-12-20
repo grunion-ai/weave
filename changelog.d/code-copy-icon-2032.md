@@ -1,1 +1,0 @@
-- **The copy button on a code block always draws the same icon** (Issue #2032): weave now loads Vditor's icon set before it mounts the editor, so a code block gets the sprite icon on every load. Which of the two drawings showed used to depend on whether the icon file arrived before the first render, and the choice was never repaired.
