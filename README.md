@@ -491,6 +491,10 @@ README screenshots are regenerated with `node scripts/screenshots.mjs`.
 - [Tiptap](https://github.com/ueberdosis/tiptap) 3.35.0 (the document editor behind `weave.editor` = `tiptap`, bundled with ProseMirror, marked, lowlight and highlight.js; the 54 packages and their MIT and BSD-3-Clause licenses are in `public/vendor/tiptap/THIRD-PARTY.txt`), MIT © Tiptap GmbH (full text in `public/vendor/tiptap/LICENSE`)
 <!-- third-party:end -->
 
+After a Vditor bump, run `npm test -- --targeted test/vditor-overrides-browser.test.mjs`.
+Each case names a group of `public/style.css` rules that restyle Vditor, and the
+file records the Vditor version those rules were last checked against.
+
 ## Security
 
 Authentication is off until an architect runs `weave workspace require-auth`
