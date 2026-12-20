@@ -2,6 +2,11 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.245 (2026-12-20)
+
+- **The copy button on a code block always draws the same icon** (Issue #2032): weave now loads Vditor's icon set before it mounts the editor, so a code block gets the sprite icon on every load. Which of the two drawings showed used to depend on whether the icon file arrived before the first render, and the choice was never repaired.
+- **An icon token exports as a word, not as a pair of colons** (Issue #1603): a PDF built from a document that uses `:check:` used to carry the literal token, because the exporter's inline stripper was the one inline reader that knew nothing about icons. It now asks the same icon set the editor and the HTML renderer ask, and drops the colons only for names that set knows. The stripper also leaves a code span alone, so markdown inside backticks reaches the page as it was written.
+
 ## v0.4.244 (2026-12-20)
 
 - **Retry after a lost connection no longer stores a second copy** (Issue #2035): when the connection drops during an upload, weave reads the record before it reports a failure, for up to 5 seconds. It does the same when the browser resends the upload after a reset and the server refuses the repeat. Retry also reads the record first after any failure that can hide a stored file, so a file stored just before the network went is found once it is back.
