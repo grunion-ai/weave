@@ -17,6 +17,7 @@ export const ERROR_ID = 'c0ffee12';
 export const MSG = {
   over: (n, size) => `${n} is ${size}, over the 10 MB limit, so it was not saved.`,
   server: (n, id = ERROR_ID) => `The weave server hit a bug, so ${n} was not saved. Include error ${id} when you report it to whoever runs your weave.`,
+  serverNoId: (n) => `The server returned an error, so ${n} was not saved. Press Retry to upload it again.`,
   restarting: (n) => `The weave server is still restarting, so ${n} was not saved. Try again in a minute.`,
   storage: (n) => `The weave server is out of storage, so ${n} was not saved. Ask whoever runs your weave to add storage; uploads will work again after that.`,
   restartingInBatch: (done, total, n) => `${done} of ${total} files uploaded. ${n} was not saved: the server is still restarting.`,
@@ -28,11 +29,12 @@ export const MSG = {
   empty: (n) => `${n} is empty and was saved anyway. Remove it if that was a mistake.`,
   many: (total) => `${total} files uploaded.`,
 };
-export const TILE = { over: 'Over 10 MB', server: `Error ${ERROR_ID}`, restarting: 'Still restarting', waiting: 'Server restarting', storage: 'Storage full', offline: 'No connection', timeout: 'Timed out' };
+export const TILE = { over: 'Over 10 MB', server: `Error ${ERROR_ID}`, serverNoId: 'Server error', restarting: 'Still restarting', waiting: 'Server restarting', storage: 'Storage full', offline: 'No connection', timeout: 'Timed out' };
 export const RETRY_WAIT_MS = [30, 60, 90];
 export const RETRY = 'Retry';
 export const CHOOSE = 'Choose another file';
 
+const HTML_500 = '<html><head><title>500 Internal Server Error</title></head><body><center><h1>500 Internal Server Error</h1></center></body></html>';
 const HTML_502 = '<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center></body></html>';
 const HTML_503 = '<html><head><title>503 Service Unavailable</title></head><body><center><h1>503 Service Unavailable</h1></center></body></html>';
 const HTML_504 = '<html><head><title>504 Gateway Time-out</title></head><body><center><h1>504 Gateway Time-out</h1></center></body></html>';
@@ -135,6 +137,7 @@ async function faults(page, s) {
     tries[name] = (tries[name] ?? 0) + 1;
     if (fault === '413') return route.fulfill(json(413, { error: 'This upload is larger than 10.0 MB, the most a file can be', code: 'too-large', limit: LIMIT }));
     if (fault === '500') return route.fulfill(json(500, { error: `Internal error (request ${ERROR_ID})`, code: 'internal', id: ERROR_ID }));
+    if (fault === '500html') return route.fulfill({ status: 500, contentType: 'text/html', body: HTML_500 });
     if (fault === '507') return route.fulfill(json(507, { error: 'The weave server is out of storage, so nothing was saved. Ask whoever runs your weave to add storage.', code: 'storage-full' }));
     if (fault === '502html') return route.fulfill({ status: 502, contentType: 'text/html', body: HTML_502 });
     if (fault === '503') return route.fulfill({ status: 503, contentType: 'text/html', body: HTML_503 });
