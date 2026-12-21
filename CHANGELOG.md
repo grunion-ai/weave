@@ -2,6 +2,11 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.248 (2026-12-21)
+
+- **The editor preload no longer writes to a page with no document on it** (Issue #2037): 1.5 seconds after boot weave loads the document editor in the background, and since Issue #2032 that also drew the editor's icon sprite into the page, one extra render in the middle of whatever you were doing in a table. The icon file is still fetched ahead of time. The sprite is drawn when the first document opens.
+- Opening a record in Safari while the editor styles are still loading no longer raises a "ResizeObserver loop completed with undelivered notifications" error (Issue #2040).
+
 ## v0.4.247 (2026-12-21)
 
 - The weekly compatibility jobs run the shard plan one shard after another, so Node 22.16 returns a pass or a fail instead of being cancelled at 60 minutes (Issue #2039).
