@@ -110,6 +110,26 @@ if (s) {
     } finally { await page.close(); }
   });
 
+  test('a frozen chip keeps its field label in the phone list, at every width of phone format (Issue #2038)', async () => {
+    const db = issueTable();
+    weave.tableView(`${db.id}/${weave.tableView(db.id).views[0].id}`, {
+      fields: ['Status', 'Name', 'Severity'], frozen: 1, phoneRow: { lead: 'Severity', chips: ['Status'], labels: true },
+    });
+    const page = await openGrid(db);
+    const label = () => page.evaluate(() => {
+      const cell = document.querySelector('.wv-grid tbody tr.entity-row td[data-field="Status"]');
+      const { content, position, opacity } = getComputedStyle(cell, '::before');
+      return { frozen: !!document.querySelector('.wv-grid.wv-frozen-fields'), chip: 'phoneChip' in cell.dataset, content, position, opacity };
+    });
+    try {
+      for (const width of [WIDTH.phone, 601, WIDTH.widestPhoneFormat]) {
+        await page.setViewportSize({ width, height: 700 });
+        await page.waitForFunction(() => getComputedStyle(document.querySelector('.wv-grid')).display === 'block');
+        assert.deepEqual(await label(), { frozen: true, chip: true, content: '"Status"', position: 'static', opacity: '1' }, `${width}px: the label reads Status in the row`);
+      }
+    } finally { await page.close(); }
+  });
+
   test('the edge is drawn by an overlay on the sticky cell, never by recolouring its border (Issue #1031)', async () => {
     const page = await openGrid(issueTable({ frozen: 1 }));
     try {

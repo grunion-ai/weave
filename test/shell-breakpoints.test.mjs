@@ -2,10 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DESKTOP_MIN, PHONE_MAX, TRAY_HIDDEN_MAX, TRAY_SHOWN_MIN, WIDTH } from './lib/viewports.mjs';
+import { widthQueries } from './lib/width-queries.mjs';
 
 const read = (path) => readFileSync(new URL(`../public/${path}`, import.meta.url), 'utf8');
 const CSS = read('style.css');
 const APP = read('app.js');
+const EXCEPTIONS = {
+  'style.css': { 'max-width: 999.98px': 'toasts sit at the top of the window up to this width; where they belong from 720 px is open in Issue #2041' },
+  'app.js': { [`max-width: ${TRAY_HIDDEN_MAX}px`]: 'tightShell, the sidebar switch (Feature #379)' },
+};
+const windowWidths = (source) => widthQueries(source).filter((q) => q.startsWith('window ')).map((q) => q.slice('window '.length));
+const onSwitch = (query) => {
+  const [, edge, px] = query.match(/^(min|max)-width: ([\d.]+)px$/);
+  return edge === 'max' ? Number(px) <= PHONE_MAX : Number(px) === DESKTOP_MIN;
+};
 
 test('the shell has two width switches, read from public/app.js (Features #377, #379)', () => {
   assert.equal(PHONE_MAX, 719);
@@ -17,17 +27,22 @@ test('the shell has two width switches, read from public/app.js (Features #377, 
   assert.ok(WIDTH.halfLaptop - 24 >= DESKTOP_MIN, 'a half-screen window keeps desktop format with room for tile margins and a scrollbar');
 });
 
-test('every width query in the stylesheet sits inside phone format or starts desktop format (Feature #377)', () => {
-  const used = [...CSS.matchAll(/@media[^{]*?\((max|min)-width: (\d+)px\)/g)].map((m) => ({ edge: m[1], px: Number(m[2]) }));
+for (const [file, source] of Object.entries({ 'style.css': CSS, 'app.js': APP })) {
+  test(`every width query in ${file} sits inside phone format, starts desktop format or is a named exception (Feature #377, Issue #2038)`, () => {
+    const strays = windowWidths(source).filter((q) => !onSwitch(q));
+    assert.deepEqual([...new Set(strays)].sort(), Object.keys(EXCEPTIONS[file]).sort(), 'a desktop rule that starts anywhere but the switch, or a phone rule that reaches past it, brings back an in-between layout');
+  });
+}
+
+test('both sides of the switch are in use in the stylesheet (Feature #377)', () => {
+  const used = windowWidths(CSS);
   assert.ok(used.length > 40, `the stylesheet still carries its width queries: ${used.length}`);
-  const strays = used.filter((q) => (q.edge === 'max' ? q.px > PHONE_MAX : q.px !== DESKTOP_MIN)).map((q) => `${q.edge}-width: ${q.px}px`);
-  assert.deepEqual([...new Set(strays)], [], 'a desktop rule that starts anywhere but the switch, or a phone rule that reaches past it, brings back an in-between layout');
-  assert.ok(used.some((q) => q.edge === 'max' && q.px === PHONE_MAX) && used.some((q) => q.edge === 'min' && q.px === DESKTOP_MIN), 'both sides of the switch are in use');
+  assert.ok(used.includes(`max-width: ${PHONE_MAX}px`) && used.includes(`min-width: ${DESKTOP_MIN}px`));
 });
 
-test('every width query in the app script is one of the two named ones (Feature #377)', () => {
-  const named = [...APP.matchAll(/const (\w+) = matchMedia\('\((?:max|min)-width: (\d+)px\)'\)/g)].map((m) => `${m[1]}:${m[2]}`);
+test('every matchMedia width in the app script is one of the two named ones (Feature #377)', () => {
+  const named = [...APP.matchAll(/const (\w+) = matchMedia\('\((?:max|min)-width: ([\d.]+)px\)'\)/g)].map((m) => `${m[1]}:${m[2]}`);
   assert.deepEqual(named.sort(), [`dockCoversScreen:${PHONE_MAX}`, `tightShell:${TRAY_HIDDEN_MAX}`].sort());
-  const inline = [...APP.matchAll(/matchMedia\('\((?:max|min)-width: \d+px\)'\)/g)].length;
+  const inline = [...APP.matchAll(/matchMedia\([^)]*(?:max|min)-width/g)].length;
   assert.equal(inline, named.length, 'no unnamed width query hides in the script');
 });

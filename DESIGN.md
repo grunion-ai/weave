@@ -127,20 +127,19 @@ A step is a class: `.wv-btn-xs` to `.wv-btn-xl`, with `.btn` as `lg` and `.btn-s
 
 ## Responsive layout
 
-The app has two formats: phone up to 719 px wide and desktop from 720 px (Feature #379). `test/shell-breakpoints.test.mjs` holds that switch, and `test/responsive-doc.test.mjs` fails when a table in this section and the source disagree (Issue #1713). The start page and the status page load neither `style.css` nor `app.js` and keep breakpoints of their own.
+The app has two formats: phone up to 719 px wide and desktop from 720 px (Feature #379). `test/shell-breakpoints.test.mjs` holds that switch and names each exception, and `test/responsive-doc.test.mjs` fails when a table in this section and the source disagree (Issue #1713). The start page and the status page load neither `style.css` nor `app.js` and keep breakpoints of their own.
 
 ### Breakpoints
 
-Give a new rule the 719 or 720 px switch. The other window widths each serve the one surface named here.
+Give a new rule the 719 or 720 px switch. The other window widths each serve the one surface named here. A width the breakpoint test refuses needs an entry in its `EXCEPTIONS`, with the reason.
 
 | Width query | Measured on | What changes |
 | --- | --- | --- |
 | `max-width: 719px` | Window | Phone format: tables read as lists, menus and pickers open as bottom sheets, the sidebar is a drawer. `dockCoversScreen` in `public/app.js` |
 | `min-width: 720px` | Window | Desktop format |
 | `max-width: 1199px` | Window | The sidebar starts hidden. `tightShell` in `public/app.js` |
-| `max-width: 999.98px` | Window | Toasts span the top of the window |
+| `max-width: 999.98px` | Window | Toasts span the top of the window. A named exception to the switch until Issue #2041 settles where they sit from 720 px |
 | `max-width: 700px` | Window | A toolbar's search box fills the free width, and its control labels stop at 110 px |
-| `min-width: 601px` | Window | The last frozen column draws its edge line once the grid scrolls sideways |
 | `max-width: 480px` | Window | The onboarding dialog tightens its padding and wraps its buttons |
 | `max-width: 359px` | `entity-body` | A record's field names stack above their values, in desktop format |
 | `min-width: 820px` | `entity-body` | A record's fields take two columns |
