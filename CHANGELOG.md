@@ -2,6 +2,10 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.249 (2026-12-21)
+
+- A frozen field shown as a chip in the phone list keeps its label in windows 601 to 719 px wide. The last frozen column's edge line now starts at the 720 px desktop switch, and the breakpoint test reads decimal widths and the queries inside `public/app.js` (Issue #2038).
+
 ## v0.4.248 (2026-12-21)
 
 - **The editor preload no longer writes to a page with no document on it** (Issue #2037): 1.5 seconds after boot weave loads the document editor in the background, and since Issue #2032 that also drew the editor's icon sprite into the page, one extra render in the middle of whatever you were doing in a table. The icon file is still fetched ahead of time. The sprite is drawn when the first document opens.
