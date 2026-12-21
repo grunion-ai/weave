@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { plan, validate, digest, touchedBrowser, unitReach, prPlan, eagerAssets, planNotice, reachTokens, reachNamed, SMOKE, ONBOARDING, REACH_CAP, REACH_SPREAD, newestAttempts, durationsFrom, weightWith, TREND, gating, currentPlan, QUARANTINE, shardCode, aggregate } from '../scripts/ci-test.mjs';
 import { testFiles, lanes } from '../scripts/test.mjs';
-import { existsSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { tempDir } from './lib/temp.mjs';
 
@@ -176,6 +177,36 @@ test('every job that rebuilds the manifest reads the same durations (Issue #966)
   assert.doesNotMatch(jobs.gate, /pattern: plan-\*|pattern: '?\*/, 'the shard results and the durations land in separate directories');
   assert.match(jobs.gate, /pattern: ci-\*\n          path: ci-results\n/,
     'the durations artifact is named plan-history so the ci-* pattern never mixes a past run\'s shard results into this run\'s evidence');
+});
+
+test('a compatibility job runs every shard of the plan in turn and is red when any shard is red (Issue #2039)', (t) => {
+  const workflow = readFileSync('.github/workflows/test.yml', 'utf8');
+  const job = workflow.slice(workflow.indexOf('\n  compatibility:\n'));
+  assert.doesNotMatch(job, /npm test/, 'the test manager ends any one run at 60 minutes, and the whole suite on one runner needs longer');
+  assert.match(job, /\n    needs: plan\n/, 'the shards come from the plan job');
+  assert.match(job, /pattern: plan-history\n          path: ci-history\n          merge-multiple: true\n/, 'and weigh by its durations');
+  assert.match(job, /\n          WEAVE_CI_HISTORY: ci-history\n/);
+  assert.match(job, /\n          MATRIX: \$\{\{ needs\.plan\.outputs\.matrix \}\}\n/);
+  assert.ok(Number(/\n    timeout-minutes: (\d+)\n/.exec(job)[1]) >= 120, 'the shards of one main run add up to about 87 minutes');
+
+  const block = /- name: Run every shard in turn\n[\s\S]*?        run: \|\n((?: {10}.*\n)+)/.exec(job);
+  assert.ok(block, 'the job has the shard step');
+  const script = block[1].replace(/^ {10}/gm, '');
+  const dir = tempDir('weave-compat-');
+  writeFileSync(join(dir, 'node'), '#!/bin/sh\necho "$*" >> "$CALLS"\ntest "$3" != "$RED"\n', { mode: 0o755 });
+  const step = (include, red) => {
+    const calls = join(dir, `calls-${red}-${include.length}`);
+    writeFileSync(calls, '');
+    const { status } = spawnSync('bash', ['-e', '-c', script], {
+      encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, MATRIX: JSON.stringify({ include }), CALLS: calls, RED: red },
+    });
+    return { status, ran: readFileSync(calls, 'utf8').split('\n').filter(Boolean) };
+  };
+  const shards = [{ id: 'unit-1', lane: 'unit' }, { id: 'browser-1', lane: 'browser' }, { id: 'browser-2', lane: 'browser' }];
+  const ran = shards.map(({ id }) => `scripts/ci-test.mjs run ${id}`);
+  assert.deepEqual(step(shards, 'none'), { status: 0, ran });
+  assert.deepEqual(step(shards, 'unit-1'), { status: 1, ran }, 'a red shard leaves the later ones running and the job red');
+  assert.notEqual(step([], 'none').status, 0, 'a plan with no shard is never a pass');
 });
 
 test('the pull request plan weighs shards by the last green main run\'s durations, and every PR job rebuilds the same manifest (Issue #1673)', () => {
