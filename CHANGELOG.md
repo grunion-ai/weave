@@ -2,6 +2,10 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.247 (2026-12-21)
+
+- The weekly compatibility jobs run the shard plan one shard after another, so Node 22.16 returns a pass or a fail instead of being cancelled at 60 minutes (Issue #2039).
+
 ## v0.4.246 (2026-12-20)
 
 - **The design record covers breakpoints, row density and the phone list** (Issue #1713): `DESIGN.md` has a Responsive layout section that lists each width where the app changes shape, the row heights of each density, and the attributes and classes `public/app.js` writes for the phone list. `test/responsive-doc.test.mjs` fails when a table there and the source disagree.
