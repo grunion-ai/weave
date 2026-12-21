@@ -1,1 +1,0 @@
-- Opening a record in Safari while the editor styles are still loading no longer raises a "ResizeObserver loop completed with undelivered notifications" error (Issue #2040).
