@@ -26,7 +26,7 @@ test('the editor mounts only after its files load (Issue #989)', () => {
 });
 
 test('boot preloads only the editor the weave.editor preference mounts (Issue #1993)', () => {
-  assert.match(APP, /setTimeout\(\(\) => loadDocEditor\(\)\.catch\(\(\) => \{\}\), 1500\)/);
+  assert.match(APP, /setTimeout\(\(\) => preloadDocEditor\(\)\.catch\(\(\) => \{\}\), 1500\)/);
   assert.doesNotMatch(APP, /setTimeout\(\(\) => loadVditor\(\)/, 'boot never preloads Vditor unconditionally');
 });
 
@@ -41,9 +41,10 @@ function loadingContext() {
       getElementById: (id) => head.find((n) => n.id === id && !n.removed) ?? null,
     },
     lazyScript: () => Promise.resolve(),
+    WeavePrefs: { read: () => null },
     editorBase: (name) => `/vendor/${name}`,
     el: (tag, attrs = {}) => {
-      const node = { tag, id: attrs.id, handlers: {}, addEventListener(name, handler) { this.handlers[name] = handler; }, remove() { this.removed = true; } };
+      const node = { tag, id: attrs.id, rel: attrs.rel, href: attrs.href, handlers: {}, addEventListener(name, handler) { this.handlers[name] = handler; }, remove() { this.removed = true; } };
       nodes.push(node);
       return node;
     },
@@ -67,6 +68,22 @@ test('concurrent editor loads still wait for CSS after the script defines Vditor
   assert.equal(nodes.length, 3);
   await context.loadVditor();
   assert.equal(nodes.length, 3, 'a later load reuses the icon script already in the page');
+});
+
+test('the boot preload fetches the icon file without running it, and the first mount runs it (Issue #2037)', async () => {
+  const { context, nodes } = loadingContext();
+  const preloading = context.preloadDocEditor();
+  const files = nodes.filter((n) => n.rel !== 'prefetch');
+  assert.deepEqual(nodes.filter((n) => n.rel === 'prefetch').map((n) => n.href), ['/vendor/vditor/dist/js/icons/ant.js']);
+  for (const n of files) n.handlers.load();
+  await preloading;
+  assert.equal(nodes.some((n) => n.id === 'vditorIconScript'), false, 'the preload never runs the icon script');
+  const mounting = context.loadVditor();
+  await new Promise((tick) => setTimeout(tick, 0));
+  const icons = nodes.filter((n) => n.id === 'vditorIconScript');
+  assert.equal(icons.length, 1);
+  icons[0].handlers.load();
+  await mounting;
 });
 
 test('a failed stylesheet can retry after the script has already loaded', async () => {

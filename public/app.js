@@ -9304,7 +9304,7 @@ function editorBase(name) {
   return document.querySelector('#editor-bases')?.dataset[name] ?? `/vendor/${name}`;
 }
 let vditorLoading = null;
-function loadVditor() {
+function loadVditorFiles() {
   vditorLoading ??= new Promise((resolve, reject) => {
     const tpl = document.querySelector('#vditor-assets');
     const css = el('link', { rel: 'stylesheet', href: tpl?.content.querySelector('link')?.getAttribute('href') ?? '/vendor/vditor/dist/index.css' });
@@ -9319,14 +9319,18 @@ function loadVditor() {
     document.head.append(js);
     both.then(() => resolve(), (err) => { vditorLoading = null; css.remove(); js.remove(); reject(err); });
   });
-  return vditorLoading.then(loadVditorIcons);
+  return vditorLoading;
+}
+function loadVditor() {
+  return loadVditorFiles().then(loadVditorIcons);
 }
 const VDITOR_ICON_SCRIPT = 'vditorIconScript';
+const vditorIconUrl = () => `${editorBase('vditor')}/dist/js/icons/ant.js`;
 let vditorIconsLoading = null;
 function loadVditorIcons() {
   if (document.getElementById(VDITOR_ICON_SCRIPT)) return vditorIconsLoading ?? Promise.resolve();
   vditorIconsLoading = new Promise((done) => {
-    const js = el('script', { id: VDITOR_ICON_SCRIPT, src: `${editorBase('vditor')}/dist/js/icons/ant.js` });
+    const js = el('script', { id: VDITOR_ICON_SCRIPT, src: vditorIconUrl() });
     js.addEventListener('load', () => done(), { once: true });
     js.addEventListener('error', () => { js.remove(); done(); }, { once: true });
     document.head.append(js);
@@ -9368,6 +9372,11 @@ function docEditorKind() {
 function loadDocEditor() {
   const kind = docEditorKind();
   return kind === 'tiptap' ? loadTiptap() : kind === 'crepe' ? loadCrepe() : loadVditor();
+}
+function preloadDocEditor() {
+  if (docEditorKind() !== 'vditor') return loadDocEditor();
+  document.head.append(el('link', { rel: 'prefetch', as: 'script', href: vditorIconUrl() }));
+  return loadVditorFiles();
 }
 const docBubbles = new Set();
 
@@ -12575,7 +12584,7 @@ healthNow().catch(() => {});
 if (!location.hash || location.hash === '#/') bootHomeReads = homeReads();
 withPageLoader(() => loadSchema().then(renderRoute).catch(paintRouteError)).finally(() => {
   closeBootReads();
-  setTimeout(() => loadDocEditor().catch(() => {}), 1500);
+  setTimeout(() => preloadDocEditor().catch(() => {}), 1500);
 });
 wireSearchButton();
 buildWsRail();
