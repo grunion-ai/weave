@@ -1244,11 +1244,12 @@ function publishHeaderOn(holder, box, pane) {
   const v = holds ? `${h}px` : '0px';
   if (holder.style.getPropertyValue('--wv-view-h') !== v) holder.style.setProperty('--wv-view-h', v);
 }
+const hasBox = ({ contentRect: { width, height } }) => width > 0 || height > 0;
 function sharedResize(run) {
   const seen = new Set();
   const watch = new ResizeObserver((entries) => {
     for (const node of seen) if (!node.isConnected) { watch.unobserve(node); seen.delete(node); }
-    for (const entry of entries) run(entry.target);
+    for (const { target } of entries.filter(hasBox)) run(target);
   });
   return (node) => { seen.add(node); watch.observe(node); };
 }
@@ -2602,7 +2603,7 @@ function fieldRoute(f, db) {
 }
 
 const cutWatch = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => {
-  for (const { target } of entries) {
+  for (const { target } of entries.filter(hasBox)) {
     const label = target.closest('.fieldrow-label');
     if (!label) continue;
     const cut = target.scrollWidth > target.clientWidth + 0.5;
