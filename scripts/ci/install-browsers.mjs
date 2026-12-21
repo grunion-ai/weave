@@ -22,7 +22,7 @@ export function install(browsers, { run, log, wait, cache, archives, conf }) {
   const cached = debsIn(cache);
   if (cached.length) {
     log(`installing ${cached.length} cached packages from ${cache} with dpkg; the Ubuntu mirror is not contacted`);
-    const dpkg = () => ok('sudo', 'dpkg', '-i', ...cached.map((name) => join(cache, name)));
+    const dpkg = () => ok('sudo', 'dpkg', '-i', '--auto-deconfigure', ...cached.map((name) => join(cache, name)));
     const locked = () => ok('sudo', 'fuser', '/var/lib/dpkg/lock-frontend', '/var/lib/dpkg/lock');
     let installed = dpkg();
     for (let waited = 0; !installed && waited < LOCK_WAIT_SECONDS && locked(); waited += LOCK_POLL_SECONDS) {
