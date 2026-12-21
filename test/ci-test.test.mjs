@@ -198,7 +198,7 @@ test('a compatibility job runs every shard of the plan in turn and is red when a
     const calls = join(dir, `calls-${red}-${include.length}`);
     writeFileSync(calls, '');
     const { status } = spawnSync('bash', ['-e', '-c', script], {
-      encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, MATRIX: JSON.stringify({ include }), CALLS: calls, RED: red },
+      encoding: 'utf8', timeout: 20_000, env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, MATRIX: JSON.stringify({ include }), CALLS: calls, RED: red },
     });
     return { status, ran: readFileSync(calls, 'utf8').split('\n').filter(Boolean) };
   };
