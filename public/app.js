@@ -7264,7 +7264,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     if (frozenShown) {
       const k = at + frozenShown;
       out.push(`${cell(k)}{border-right:1px solid transparent}`,
-        `@media (min-width: 601px){${cell(k)}::before{content:"";position:absolute;top:0;bottom:0;right:0;width:1px;background:var(--tblr-border-color);opacity:0;pointer-events:none}`
+        `@media (min-width: 720px){${cell(k)}::before{content:"";position:absolute;top:0;bottom:0;right:0;width:1px;background:var(--tblr-border-color);opacity:0;pointer-events:none}`
           + `.table-wrap.wv-scrolled-x ${cell(k)}::before{opacity:1}}`);
     }
     if (grabbed && cols.includes(grabbed)) out.push(`${cell(at + cols.indexOf(grabbed) + 1)}{opacity:var(--wv-source-opacity)}`);
