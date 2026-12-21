@@ -511,6 +511,13 @@ durations tolerates their absence in the shell rather than through
 succeeds only after every required job succeeds, and a release can only publish
 a main commit whose `CI gate` succeeded.
 
+The `compatibility` jobs of the scheduled `tests` run take the same shards and
+run them one after another on one bare runner per Node version and system. The
+test manager ends any one run after 60 minutes, and the whole suite in one run
+needs longer than that, so a single `npm test` there never returned a result
+(Issue #2039). A red shard is named in an annotation and leaves the later shards
+running. The trend suites stay out, as they do in every other shard plan.
+
 Only the browser lanes start from the browser image, in both workflows, since a
 unit shard opens no browser (Issue #967). The container expression yields no
 image for a unit shard, which then runs on the bare runner.
