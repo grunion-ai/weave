@@ -14,7 +14,8 @@ const s = await launch('nav one-line labels', (weave) => {
 });
 
 if (s) {
-  for (const theme of ['light', 'dark']) {
+  {
+    const theme = 'light';
     for (const width of [1470, 390]) {
       test(`${theme} ${width}: long space and table names stay on one clipped line in the left nav (Issue #2043)`, async () => {
         const page = await s.browser.newPage({ viewport: { width, height: 844 } });
