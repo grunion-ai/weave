@@ -285,7 +285,7 @@ weave field update Task Description --config '{"required":true}'
 weave field update Task Description --config '{"required":false}'
 ```
 
-`required: null` also clears it; `weave_schema` shows `required: true`. Text, number, date, url, email, select, multiselect, relation and document fields take it; other types ignore the key with a hint.
+`required: null` also clears it; `weave_schema` shows `required: true`. Every type a person fills in takes it: text, number, rating, date, date range, checkbox, toggle, url, email, select, multiselect, workflow, relation, document, attachments, avatar, field and key. Empty means no value, with four cases spelled out: a checkbox or toggle is empty while it is off, because off is what an untouched one holds, so a required one must be on; a rating is empty at 0; a date range needs both ends; and a file field (attachments, avatar) or a field-definition field is filled after the record exists, so the record is created without it, counts as missing until it has one, and then cannot lose its last. Lookup, rollup, formula and view fields are computed, so they ignore the key with a hint.
 
 Each person can switch enforcement off for their own browser in Settings; the fields stay marked. The REST header `X-Weave-Required: off` waives it per request. MCP has no waiver.
 

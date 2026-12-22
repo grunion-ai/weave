@@ -2608,7 +2608,7 @@ const requiredMark = () => el('span', { class: 'field-mark field-required', titl
 function requiredAsks(db, given = {}) {
   if (!db || db.system || requiredOff()) return [];
   const name = nameFieldOf(db)?.name;
-  return db.fields.filter((f) => f.required && f.name !== name && f.default == null && !(f.name in given));
+  return db.fields.filter((f) => f.required && f.name !== name && f.default == null && !(f.name in given) && !fieldDialogCore.REQUIRED_AFTER_CREATE.includes(f.type));
 }
 const requiredControls = (asks) => asks.map((f) => el('label', { class: 'new-row-field required-ask', dataset: { field: f.name } },
   el('span', { class: 'new-row-label' }, fieldNameLabel(f)), prefillControl(f)));
@@ -4902,6 +4902,10 @@ function prefillControl(f, value) {
     const on = /^(true|1|yes)$/.test(v) || (!!f.on && v === String(f.on).toLowerCase());
     return el('input', { type: 'checkbox', name, class: 'form-check-input', ...(on ? { checked: '' } : {}) });
   }
+  if (f.type === 'daterange') {
+    const end = (part) => el('input', { type: 'date', name: `${name}::${part}`, class: 'form-control', 'aria-label': `${name} ${part}`, value: value?.[part] ?? null });
+    return el('span', { class: 'new-row-range', dataset: { range: name } }, end('start'), end('end'));
+  }
   if (f.type === 'document' || manyRelation(f)) {
     const text = Array.isArray(value) ? value.join('\n') : value ?? '';
     return el('textarea', { name, class: 'form-control', rows: 3 }, text);
@@ -4912,6 +4916,11 @@ function prefillControl(f, value) {
 function prefillValues(form, fields) {
   const values = {};
   for (const f of fields) {
+    if (f.type === 'daterange') {
+      const [start, end] = ['start', 'end'].map((part) => form?.elements.namedItem(`${f.name}::${part}`)?.value);
+      if (start && end) values[f.name] = { start, end };
+      continue;
+    }
     const node = form?.elements.namedItem(f.name);
     if (!node) continue;
     if (node.type === 'checkbox') { if (node.checked) values[f.name] = true; continue; }

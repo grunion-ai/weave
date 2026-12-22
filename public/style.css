@@ -2801,6 +2801,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
 .new-row-field { display: flex; flex-direction: column; gap: 8px; margin: 0; }
 .new-row-fields { display: flex; flex-direction: column; gap: 16px; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .new-row-field + .new-row-fields:not(:empty) { margin-top: 16px; }
+.new-row-range { display: flex; gap: 8px; }
 .new-row-label { font-size: var(--fs-grid); font-weight: 500; color: var(--tblr-secondary); }
 .new-row-name { width: 100%; min-height: 44px; resize: none; padding: 8px 12px; border: 2px solid var(--tblr-primary); border-radius: var(--wv-radius-control); background: var(--tblr-bg-forms, var(--tblr-bg-surface)); color: var(--tblr-body-color); font: inherit; font-size: var(--fs-doc); outline: 0; }
 .new-row-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border: 1px solid var(--tblr-border-color); border-radius: var(--wv-radius-control); overflow: hidden; }

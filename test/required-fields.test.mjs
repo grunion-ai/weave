@@ -99,29 +99,93 @@ test('a write cannot empty a required field, and a record that predates the rule
   assert.match(failed[0].error, /cannot be emptied/, 'a bulk set is held to it row by row');
 });
 
-test('required applies only where a record can be born with the value', () => {
-  const { w, tasks } = fresh();
-  w.updateField(tasks, 'Done', { config: { required: true } });
-  assert.equal(fieldOf(w, 'Done').required, undefined, 'a checkbox always has a value');
-  w.addField(tasks, { name: 'Files', type: 'attachments', config: { required: true } });
-  assert.equal(fieldOf(w, 'Files').required, undefined, 'a file is uploaded to a record that already exists');
-  for (const type of ['text', 'number', 'date', 'url', 'email', 'select', 'multiselect', 'relation', 'document']) {
+const FILLED_TYPES = ['text', 'number', 'rating', 'date', 'daterange', 'checkbox', 'toggle', 'url', 'email', 'select', 'multiselect', 'workflow', 'relation', 'document', 'attachments', 'avatar', 'field', 'key'];
+
+test('every type a person fills in takes required, computed types do not, and the registry takes none', () => {
+  const { w } = fresh();
+  for (const type of FILLED_TYPES) {
     assert.ok(FIELD_TYPE_VOCABULARY.find((v) => v.type === type).config.includes('required'), `${type} lists required`);
   }
-  for (const type of ['checkbox', 'toggle', 'workflow', 'formula', 'lookup', 'rollup', 'attachments', 'view']) {
+  for (const type of ['formula', 'lookup', 'rollup', 'view']) {
     assert.ok(!FIELD_TYPE_VOCABULARY.find((v) => v.type === type).config.includes('required'), `${type} does not`);
   }
+  assert.deepEqual(FIELD_TYPE_VOCABULARY.map((v) => v.type).filter((t) => !FILLED_TYPES.includes(t)).sort(), ['formula', 'lookup', 'rollup', 'view'], 'no type is left undecided');
   assert.throws(() => w.updateField(w.getTable('Spaces'), 'Description', { config: { required: true } }), /system/, 'the registry tables take none');
 });
 
-test('a type change keeps required only where the new type can carry it', () => {
+test('a required checkbox or toggle must be on: off is what an untouched one holds', () => {
+  const { w, tasks } = fresh();
+  const old = w.createEntity(tasks, { name: 'Before the rule' });
+  w.updateField(tasks, 'Done', { config: { required: true } });
+  assert.equal(fieldOf(w, 'Done').required, true);
+  assert.equal(fieldOf(w, 'Done').requiredMissing, 1, 'an unticked record counts as missing');
+  assert.throws(() => w.createEntity(tasks, { name: 'Not sent' }), /'Done' is required on Backlog\/Task/);
+  assert.throws(() => w.createEntity(tasks, { name: 'Sent off', values: { Done: false } }), /'Done' is required on Backlog\/Task/);
+  const made = w.createEntity(tasks, { name: 'Ticked', values: { Done: true } });
+  assert.throws(() => w.updateEntity(made.id, { Done: false }), /'Done' is required on Backlog\/Task and cannot be emptied/);
+  w.updateEntity(old.id, { Owner: 'Kyle', Done: false });
+  assert.equal(w.readEntity(old.id).fields.Owner, 'Kyle', 'a record that never had it keeps saving');
+  w.updateField(tasks, 'Done', { config: { required: false } });
+  w.addField(tasks, { name: 'Live', type: 'toggle', config: { on: 'Live', off: 'Draft', required: true } });
+  assert.throws(() => w.createEntity(tasks, { name: 'Draft one', values: { Live: 'Draft' } }), /'Live' is required/);
+  const live = w.createEntity(tasks, { name: 'Live one', values: { Live: 'Live' } });
+  assert.throws(() => w.updateEntity(live.id, { Live: 'Draft' }), /cannot be emptied/);
+});
+
+test('a required rating needs at least one, a date range both ends, a workflow a state and a key a name', () => {
+  const { w, tasks } = fresh();
+  w.addField(tasks, { name: 'Score', type: 'rating', config: { required: true } });
+  assert.throws(() => w.createEntity(tasks, { name: 'Unrated' }), /'Score' is required/);
+  assert.throws(() => w.createEntity(tasks, { name: 'Zero', values: { Score: 0 } }), /'Score' is required/);
+  const rated = w.createEntity(tasks, { name: 'Rated', values: { Score: 3 } });
+  assert.throws(() => w.updateEntity(rated.id, { Score: 0 }), /'Score' is required on Backlog\/Task and cannot be emptied/);
+  w.updateField(tasks, 'Score', { config: { required: false } });
+
+  w.addField(tasks, { name: 'Window', type: 'daterange', config: { required: true } });
+  assert.throws(() => w.createEntity(tasks, { name: 'No window' }), /'Window' is required/);
+  const ranged = w.createEntity(tasks, { name: 'Windowed', values: { Window: { start: '2026-12-01', end: '2026-12-05' } } });
+  assert.throws(() => w.updateEntity(ranged.id, { Window: null }), /'Window' is required on Backlog\/Task and cannot be emptied/);
+  w.updateField(tasks, 'Window', { config: { required: false } });
+
+  w.addField(tasks, { name: 'Phase', type: 'workflow', config: { states: [{ name: 'Idea' }, { name: 'Built', category: 'done' }], required: true } });
+  assert.equal(fieldOf(w, 'Phase').required, true);
+  assert.throws(() => w.createEntity(tasks, { name: 'No phase' }), /'Phase' is required/);
+  assert.ok(w.createEntity(tasks, { name: 'Phased', values: { Phase: 'Idea' } }).id);
+  w.updateField(tasks, 'Phase', { config: { required: false } });
+
+  w.addField(tasks, { name: 'Secret', type: 'key', config: { required: true } });
+  assert.equal(fieldOf(w, 'Secret').required, true);
+  assert.throws(() => w.createEntity(tasks, { name: 'No key' }), /'Secret' is required/);
+});
+
+test('a required file field lets the record be born, counts it until a file lands, then keeps the last file', () => {
+  const { w, tasks } = fresh();
+  w.addField(tasks, { name: 'Files', type: 'attachments', config: { required: true } });
+  assert.equal(fieldOf(w, 'Files').required, true);
+  const made = w.createEntity(tasks, { name: 'Born bare' });
+  assert.equal(fieldOf(w, 'Files').requiredMissing, 1, 'a file is uploaded to a record that already exists, so the gap is counted');
+  const first = w.attachFile(made.id, { name: 'one.txt', mime: 'text/plain', bytes: Buffer.from('one') });
+  w.updateEntity(made.id, { Files: [first.id] });
+  assert.equal(fieldOf(w, 'Files').requiredMissing, undefined);
+  assert.throws(() => w.updateEntity(made.id, { Files: [] }), /'Files' is required on Backlog\/Task and cannot be emptied/);
+  assert.throws(() => w.deleteFile(made.id, first.id), /'Files' is required on Backlog\/Task and cannot be emptied/);
+  assert.equal(w.readEntity(made.id).files.length, 1, 'the refused delete left the file');
+  const second = w.attachFile(made.id, { name: 'two.txt', mime: 'text/plain', bytes: Buffer.from('two') });
+  w.updateEntity(made.id, { Files: [first.id, second.id] });
+  assert.equal(w.deleteFile(made.id, first.id).deleted, true, 'a file that is not the last one goes');
+  w.addField(tasks, { name: 'Face', type: 'avatar', config: { required: true } });
+  assert.equal(fieldOf(w, 'Face').required, true);
+  assert.ok(w.createEntity(tasks, { name: 'No face yet', values: { Files: [] } }).id);
+});
+
+test('a type change keeps required, since every type a person fills in can carry it', () => {
   const { w, tasks } = fresh();
   w.updateField(tasks, 'Owner', { config: { required: true } });
   w.updateField(tasks, 'Owner', { type: 'select', config: { options: ['Kyle'] } });
   assert.equal(fieldOf(w, 'Owner').required, true, 'text to select keeps it');
   w.updateField(tasks, 'Owner', { type: 'workflow' });
   assert.equal(fieldOf(w, 'Owner').type, 'workflow');
-  assert.equal(fieldOf(w, 'Owner').required, undefined, 'a workflow always has a state, so it drops it');
+  assert.equal(fieldOf(w, 'Owner').required, true, 'select to workflow keeps it');
 });
 
 test('required round-trips through a schema document and a JSON export', () => {
@@ -181,7 +245,7 @@ test('MCP sets required on a document field and is always held to it', () => {
   const set = call(w, 'weave_update_field', { db: 'Task', field: 'Description', config: { required: true } });
   assert.equal(set.config.required, true);
   assert.ok(!(set.hints ?? []).some((h) => /Ignored required/.test(h)), 'required is no longer an ignored key on a document');
-  const ignored = call(w, 'weave_add_field', { db: 'Task', name: 'Done', type: 'checkbox', config: { required: true } });
+  const ignored = call(w, 'weave_add_field', { db: 'Task', name: 'Twice', type: 'formula', config: { expression: '1 + 1', required: true } });
   assert.ok((ignored.hints ?? []).some((h) => /Ignored required/.test(h)), 'a type that cannot carry it says so');
   const refused = raw(w, 'weave_create_entity', { db: 'Task', name: 'No words' });
   assert.ok(refused.isError);

@@ -33,7 +33,7 @@ import { ANONYMOUS, RANK, SPACE_ACCESS, viewerOf, viewerFor, spaceRole, workspac
 import { nearestIcons, nearestNames } from './vocabulary.js';
 import { evaluate, check as checkExpression, references as formulaReferences, renameReferences } from './formula.js';
 import { aggregate as aggregateValues, describeNumbers, histogram, distribution, NUMERIC_AGGREGATES } from './stats.js';
-import { FIELD_TYPE_VOCABULARY, REQUIRABLE_TYPES, VOCABULARY } from './vocabulary.js';
+import { FIELD_TYPE_VOCABULARY, REQUIRABLE_TYPES, REQUIRED_AFTER_CREATE_TYPES, VOCABULARY } from './vocabulary.js';
 import { FORMS_DESCRIPTION, ensureFormColumns, refuseOnDocs, adoptForms, normalizeFormValues } from './forms.js';
 import { TRIAL_STAGES } from './mail.js';
 import { INTEGRATIONS_DESCRIPTION, INTEGRATION_KEPT, ensureIntegrationColumns, integrationHost, integrationKeyName, isIntegrationKey, refuseIntegrationKey, cleanSecret, keyHint, redact, checkRequest, readCheck, unreachable, authHeader, INTEGRATION_METHODS, CHECK_TIMEOUT_MS, POLL_BUDGET_DEFAULT } from './integrations.js';
@@ -8290,8 +8290,9 @@ export class Weave {
       }
     }
     const missing = this.#holdsRequired() ? this.#requiredFields(db).filter((f) => {
+      if (REQUIRED_AFTER_CREATE_TYPES.includes(f.type)) return false;
       const sent = Object.entries(values).filter(([key]) => this.findField(db, key) === f).map(([, raw]) => raw);
-      return sent.length ? sent.every(blank) : blank(f.type === 'document' ? e.docs[f.id] : e.values[f.id]);
+      return sent.length ? sent.every((raw) => this.#lacksRequired(f, raw)) : this.#lacksRequired(f, f.type === 'document' ? e.docs[f.id] : e.values[f.id]);
     }) : [];
     if (missing.length) {
       db.publicIdCounter--;
@@ -8352,16 +8353,23 @@ export class Weave {
     return this.#requiredGaps(db, field);
   }
   #requiredGaps(db, field) {
-    const has = field.type === 'document' ? (e) => e.docs?.[field.id] : field.type === 'relation' ? (e) => this.#relationIds(e, field) : (e) => e.values[field.id];
-    return this.listEntities(db.id).filter((e) => blank(has(e))).length;
+    return this.listEntities(db.id).filter((e) => this.#lacksRequired(field, this.#requiredValue(e, field))).length;
+  }
+  #requiredValue(e, field) {
+    return field.type === 'document' ? e.docs?.[field.id] : field.type === 'relation' ? this.#relationIds(e, field) : e.values[field.id];
+  }
+  #lacksRequired(field, raw) {
+    if (blank(raw)) return true;
+    if (field.type === 'rating') return Number(raw) === 0;
+    if (field.type !== 'checkbox' && field.type !== 'toggle') return false;
+    try { return this.#validateValue(field, raw) !== true; } catch { return false; }
   }
   #requiredFields(db) {
     return db.system ? [] : db.fieldOrder.map((id) => db.fields[id]).filter((f) => f?.config?.required && !f.deletedAt);
   }
   #keepRequired(e, db, field, next) {
-    if (!field.config?.required || db.system || !blank(next)) return;
-    const now = field.type === 'document' ? e.docs?.[field.id] : field.type === 'relation' ? this.#relationIds(e, field) : e.values[field.id];
-    if (blank(now)) return;
+    if (!field.config?.required || db.system || !this.#lacksRequired(field, next)) return;
+    if (this.#lacksRequired(field, this.#requiredValue(e, field))) return;
     throw new WeaveError(`'${field.name}' is required on ${this.qualifiedName(db)} and cannot be emptied: send a value for it or leave it unchanged`, 'invalid');
   }
 
@@ -12229,8 +12237,13 @@ export class Weave {
     this.#mayWriteRow(entityId);
     const e = this.getEntity(entityId);
     const had = e.files.find((f) => f.id === fileId);
-    e.files = e.files.filter((f) => f.id !== fileId);
     const db = this.state.tables[e.dbId];
+    if (this.#holdsRequired()) {
+      for (const f of Object.values(db.fields)) {
+        if (isFileField(f) && Array.isArray(e.values[f.id]) && e.values[f.id].includes(fileId)) this.#keepRequired(e, db, f, e.values[f.id].filter((id) => id !== fileId));
+      }
+    }
+    e.files = e.files.filter((f) => f.id !== fileId);
     for (const f of Object.values(db.fields)) {
       if (isFileField(f) && Array.isArray(e.values[f.id]) && e.values[f.id].includes(fileId)) {
         e.values[f.id] = e.values[f.id].filter((id) => id !== fileId);

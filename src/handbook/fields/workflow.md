@@ -33,3 +33,5 @@ A two-state workflow is a legitimate gate — `Pending` → `Approved` says more
 **One workflow per table.** The state a record's chip and card show is read from the first one; a second makes it ambiguous.
 
 A select becomes a workflow the moment its values describe progress rather than kind.
+
+`required` set to `true` means weave refuses to create a record without a state. A workflow with a default state always passes. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.

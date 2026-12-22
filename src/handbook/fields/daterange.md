@@ -29,3 +29,5 @@ Typing into the box works too — `2026-08-01 – 2026-09-15`, `aug 1 to sep 15`
 Half a range is not a range: the server refuses one end, so an unfinished pick stays in the dialog until the other end lands, and one date typed alone into the box is refused with a toast. The elapsed span is computed at read time from the two ends and never stored — a formula wanting it uses `datediff`.
 
 **A sort reads the stored ends, not the painted span.** A range sorts by its start, then by its end, so two spans that open on the same day stack the shorter one first — the way a calendar does. The costume changes nothing: `Oct 1 – Oct 3, 2026` sorts below `Sep 9 – Sep 12, 2026` because October is later, not because `O` beats `S`.
+
+`required` set to `true` means weave refuses to create a record without both ends of the range, and refuses any write that would clear it. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.
