@@ -7,7 +7,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/grunion-ai/weave",
-      "revision": "30534a109b7b1ec7be572bb112a479c64b16b3bb"
+      "revision": "5cac4cbc84af9ff90dd42b37ddca21e2405dfc55"
     }
   },
   "components": [
