@@ -147,7 +147,9 @@ html:has(> body > #app), body:has(> #app) { height: 100%; overflow: hidden; }
 #nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; margin: 0 -12px; padding: 0 12px; }
 .nav-space-row { display: flex; align-items: center; gap: 2px; margin: 8px 0 2px; }
 .nav-space { font-size: var(--fs-meta); text-transform: uppercase; letter-spacing: .06em; color: var(--wv-canvas-muted); }
-a.nav-space { text-decoration: none; display: flex; align-items: center; gap: 8px; }
+a.nav-space { text-decoration: none; display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; }
+.nav-space-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-space .nav-icon, .nav-space-row .nav-caret, .nav-add-table, .nav-space-menu { flex: none; }
 a.nav-space:hover { color: var(--tblr-primary); }
 .nav-add-table { margin-left: auto; opacity: 0; }
 .nav-space-menu { opacity: 0; }

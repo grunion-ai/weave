@@ -1,0 +1,1 @@
+- **A long space name stays on one line in the left nav** (Issue #2043): the space name was a bare text node in its link, so a long name wrapped to three or four lines and pushed the caret, `+` and menu down the row. It now sits in its own `.nav-space-name` label that clips with an ellipsis and carries the full name as its title, matching how table names already render.
