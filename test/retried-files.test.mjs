@@ -49,17 +49,17 @@ function runShard(kinds) {
 test('a file that passes on its retry appears in the shard JSON, beside both of its runs (Issue #1671)', () => {
   const { code, said, result, files } = runShard({ good: 'good', flaky: 'flaky' });
   assert.equal(code, 0, 'the retry still turns the lane green');
-  assert.deepEqual(result.retried, [files.flaky]);
+  assert.deepEqual(result.retried.map((r) => r.file), [files.flaky]);
   assert.deepEqual(result.summaries.filter((s) => s.file === files.flaky).map((s) => s.success), [false, true]);
   assert.match(said, new RegExp(`^# RETRIED and green: 1 file\\(s\\) failed the first run and passed the second: .*${tail(files.flaky)}$`, 'm'));
   const written = JSON.parse(JSON.stringify(result));
-  assert.deepEqual(written.retried, [files.flaky], 'the field survives the JSON the shard uploads');
+  assert.deepEqual(written.retried.map((r) => r.file), [files.flaky], 'the field survives the JSON the shard uploads');
 });
 
 test('a retry that saves one file and not another records the one it saved, and a clean run records none (Issue #1671)', () => {
   const mixed = runShard({ flaky: 'flaky', broken: 'broken' });
   assert.equal(mixed.code, 1);
-  assert.deepEqual(mixed.result.retried, [mixed.files.flaky]);
+  assert.deepEqual(mixed.result.retried.map((r) => r.file), [mixed.files.flaky]);
   assert.match(mixed.said, /^# RETRIED and green: 1 file\(s\)/m);
   assert.match(mixed.said, new RegExp(`^# RETRIED and still red: .*${tail(mixed.files.broken)}$`, 'm'));
   const clean = runShard({ good: 'good' });
@@ -96,13 +96,13 @@ test('one shard result is pinned: every record it carried before, in the same or
   const red = { file: 'test/a.test.mjs', name: 'a', nesting: 0, pass: false };
   const green = { ...red, pass: true };
   const skip = { file: 'test/a.test.mjs', reason: 'semgrep not installed' };
-  const events = [{ type: 'case', data: red }, { type: 'summary', data: failed }, { type: 'case', data: green }, { type: 'summary', data: passed }, { type: 'skip', data: skip }, { type: 'retried', data: { file: 'test/a.test.mjs' } }];
+  const events = [{ type: 'case', data: red }, { type: 'summary', data: failed }, { type: 'case', data: green }, { type: 'summary', data: passed }, { type: 'skip', data: skip }, { type: 'retried', data: { file: 'test/a.test.mjs', cases: [{ name: 'a' }] } }];
   const written = shardResult({ id: 'unit-1', lane: 'unit', files: ['test/a.test.mjs'] }, events, { commit: 'abc', manifest: 'd1', attempt: 2, code: 0, timedOut: false, durationMs: 40 });
   assert.equal(JSON.stringify(written, null, 2), JSON.stringify({
     id: 'unit-1', lane: 'unit', files: ['test/a.test.mjs'],
     commit: 'abc', manifest: 'd1', attempt: 2, code: 0, timedOut: false, durationMs: 40,
     summaries: [failed, passed], skips: [skip], cases: [red, green],
-    retried: ['test/a.test.mjs'],
+    retried: [{ file: 'test/a.test.mjs', cases: [{ name: 'a' }] }],
     stillRed: [],
   }, null, 2));
   assert.deepEqual(shardResult({ id: 'unit-1' }, [{ type: 'summary', data: passed }], {}).retried, []);
@@ -117,7 +117,7 @@ test('one aggregate is pinned: the gate summary prints as it did, then one annot
   const results = [
     shard(0, 1, 0, [ok('test/a.test.mjs', 5)], []),
     shard(1, 1, 1, [bad('test/b-browser.test.mjs', 7), bad('test/b-browser.test.mjs', 6)], []),
-    shard(1, 2, 0, [bad('test/b-browser.test.mjs', 9), ok('test/b-browser.test.mjs', 8)], ['test/b-browser.test.mjs']),
+    shard(1, 2, 0, [bad('test/b-browser.test.mjs', 9), ok('test/b-browser.test.mjs', 8)], [{ file: 'test/b-browser.test.mjs', cases: [{ name: 'the board drags' }] }]),
   ];
   const printed = aggregate(manifest, results, 'abc');
   assert.deepEqual(printed, [
@@ -186,7 +186,8 @@ test('the flake upsert writes one row per file and updates it on repeat (Issue #
   const ledger = stub.rows[0].doc;
   assert.equal(ledger.match(/failed, then passed on the in-shard retry/g).length, 2, 'the repeat lands on the row the first run opened');
   assert.match(ledger, /5c898afaf5 .* in unit-2 .*runs\/43114912798/);
-  assert.match(ledger, /0000000000 .* in unit-1: .*runs\/43200000000/);
+  assert.match(ledger, /0000000000 .* in unit-1 \(no case named\): .*runs\/43200000000/,
+    'a line the reporter named no case for says so, so it never reads as a line written before the names were carried');
 });
 
 test('a Fixed flake row reopens with the new line, an In Progress row only takes it, and a split pair grows no third row (Issue #1671)', async (t) => {
@@ -294,4 +295,77 @@ test('a quarantined file still red writes a flake line on its row and never coun
   assert.deepEqual(unresolvedFiles([{ summaries: [{ file: 'test/q-browser.test.mjs', success: false, counts: { failed: 1 } }] }], quarantine), []);
   assert.match(flakeLine({ at: '2026-11-26', sha: '22ce71ce25aa', url: 'https://github.com/grunion-ai/weave/actions/runs/1', outcome: 'quarantined-red', shard: 'browser-2', cases: ['a modifier click'] }),
     /^2026-11-26 22ce71ce25 failed on both tries while quarantined, so it did not gate the run, in browser-2 \(failing case: a modifier click\): https:/);
+});
+
+test('the flake line carries the error and the call site of the case that failed, and says so when no case was named (Issue #1953)', () => {
+  const at = '2026-12-10';
+  const url = 'https://github.com/grunion-ai/weave/actions/runs/46988355623';
+  const detailed = flakeLine({ at, sha: sha(100), url, outcome: 'retried-green', shard: 'browser-3', job: 143848536511, cases: [{
+    name: 'the dock opens the inline document',
+    error: 'locator.waitFor: Timeout 30000ms exceeded. Call log: - waiting for #dock .document-inline iframe',
+    at: 'test/lib/browser.mjs:41',
+    from: 'test/display-inline-browser.test.mjs:75',
+  }] });
+  assert.match(detailed, /, in browser-3 job=143848536511 \(failing case: the dock opens the inline document — locator\.waitFor: Timeout 30000ms exceeded\. Call log: - waiting for #dock \.document-inline iframe at test\/lib\/browser\.mjs:41, called at test\/display-inline-browser\.test\.mjs:75\): /);
+  const teardown = flakeLine({ at, sha: sha(100), url, outcome: 'retried-green', shard: 'browser-5', cases: [{ error: 'teardown: the server would not close', at: 'test/hook-browser.test.mjs:2' }] });
+  assert.match(teardown, / \(no case named — teardown: the server would not close at test\/hook-browser\.test\.mjs:2\): /);
+  assert.match(flakeLine({ at, sha: sha(100), url, outcome: 'retried-green', shard: 'unit-2', cases: [] }), / in unit-2 \(no case named\): /,
+    'a flake the reporter named nothing for says so, rather than leaving the line silent');
+  assert.equal(flakeLine({ at, sha: sha(100), url, cases: ['a 200 MiB push grows the server by less than its budget'] }),
+    `${at} ${sha(100).slice(0, 10)} failed, then passed on rerun (failing case: a 200 MiB push grows the server by less than its budget): ${url}`,
+    'a name read back off the case records still renders as it did');
+  const one = flakeLine({ at, sha: sha(100), url, cases: [{ name: 'a', error: 'x' }] });
+  const two = flakeLine({ at, sha: sha(100), url, cases: [{ name: 'a', error: 'x' }, { name: 'b', error: 'y' }] });
+  assert.match(one, /\(failing case: a — x\)/);
+  assert.match(two, /\(failing cases: a — x; b — y\)/);
+});
+
+test('the case detail the lane recorded survives the shard JSON and reaches the row (Issue #1953)', async (t) => {
+  const { code, result, files } = runShard({ good: 'good', flaky: 'flaky' });
+  assert.equal(code, 0);
+  assert.deepEqual(result.retried.map((r) => r.file), [files.flaky], 'the retried record still names its file');
+  const [entry] = result.retried;
+  assert.deepEqual(entry.cases.map((c) => [c.name, c.error]), [['flakes once', 'flaked']],
+    'the case and the error of the first run, not only the file');
+  const written = JSON.parse(JSON.stringify(result));
+  assert.deepEqual(written.retried, result.retried, 'the detail survives the JSON the shard uploads');
+  const flakes = retriedFlakes([{ ...result, attempt: 1 }], 1);
+  assert.deepEqual(flakes.map((f) => [f.file, f.shard, f.cases.map((c) => c.error)]), [[files.flaky, 'unit-1', ['flaked']]]);
+  const stub = tracker();
+  t.mock.method(globalThis, 'fetch', stub.fetch);
+  await realIO(env).logRetried({ run: mainRun(46988355623, sha(9)), ...flakes[0], job: 143848536511 });
+  assert.match(stub.rows[0].doc, /in unit-1 job=143848536511 \(failing case: flakes once — flaked\): /);
+});
+
+test('a retried record from before the detail, and a plain file name, still open a row with no case named (Issue #1953)', () => {
+  const legacy = [{ id: 'unit-2', attempt: 1, files: ['test/backup-stream.test.mjs'], retried: [{ file: 'test/backup-stream.test.mjs' }], cases: [] }];
+  assert.deepEqual(retriedFlakes(legacy, 1), [{ file: 'test/backup-stream.test.mjs', shard: 'unit-2', cases: [] }],
+    'a shard result uploaded before this change carries only its file, which is a line with no case named');
+  const named = [{ id: 'unit-2', attempt: 1, files: ['test/backup-stream.test.mjs'], retried: [{ file: 'test/backup-stream.test.mjs' }], cases: [{ file: 'test/backup-stream.test.mjs', name: 'a 200 MiB push', pass: false }] }];
+  assert.deepEqual(retriedFlakes(named, 1)[0].cases, ['a 200 MiB push'], 'the case records stay the fallback when the retried record carries no detail');
+});
+
+const jobsPayload = [
+  { id: 143848536500, name: 'CI gate' },
+  { id: 143848536505, name: 'tests unit-2' },
+  { id: 143848536511, name: 'tests browser-3' },
+  { id: 143848536520, name: 'tests browser-5' },
+];
+
+test('each flake line names the job of the shard that flaked, so the next session fetches one log instead of searching the run (Issue #1953)', async () => {
+  const results = [
+    { id: 'unit-2', attempt: 1, files: ['test/backup-stream.test.mjs'], retried: [{ file: 'test/backup-stream.test.mjs', cases: [] }], cases: [] },
+    { id: 'browser-3', attempt: 1, files: ['test/display-inline-browser.test.mjs'], retried: [{ file: 'test/display-inline-browser.test.mjs', cases: [] }], cases: [] },
+  ];
+  const f = fakeRuns([testsRun({ run_attempt: 1 })], results);
+  const asked = [];
+  f.io.jobs = async (id, attempt) => { asked.push([id, attempt]); return jobsPayload; };
+  await recordRetries(9, f.io, { attempt: 1 });
+  assert.deepEqual(f.logged.map((l) => [l.shard, l.job]), [['unit-2', 143848536505], ['browser-3', 143848536511]]);
+  assert.deepEqual(asked, [[9, 1]], 'one jobs call for the whole run, not one per row');
+  const blind = fakeRuns([testsRun({ run_attempt: 1 })], results);
+  blind.io.jobs = async () => { throw new Error('HTTP 403'); };
+  await recordRetries(9, blind.io, { attempt: 1 });
+  assert.deepEqual(blind.logged.map((l) => l.job), [null, null], 'a jobs call the sheriff cannot make still writes the line');
+  assert.ok(blind.logs.some((l) => l.includes('HTTP 403')), blind.logs.join('\n'));
 });

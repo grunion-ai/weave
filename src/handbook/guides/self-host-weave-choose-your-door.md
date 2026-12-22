@@ -17,7 +17,7 @@ weave on a laptop binds `127.0.0.1` and needs no login. weave on a server needs 
 
 ## Door B was removed
 
-weave used to ship a third door, B: passkeys built into weave, registered from a one-time invite link. It was removed in the 0.4 series, in the first release after 0.4.52 (Feature #243). The CLI verbs `weave account invite` and `weave account remove-credential` and the `/api/auth/register/*` and `/api/auth/login/*` routes went with it. A passkey already stored on an account record stays in the data and is ignored. To keep a person signing in, link their account to a provider identity before you upgrade: `weave account link <name>` prints an invite link for them.
+weave used to ship a third door, B: passkeys built into weave, registered from a one-time invite link. It was removed in the 0.4 series, in the first release after 0.4.52. The CLI verbs `weave account invite` and `weave account remove-credential` and the `/api/auth/register/*` and `/api/auth/login/*` routes went with it. A passkey already stored on an account record stays in the data and is ignored. To keep a person signing in, link their account to a provider identity before you upgrade: `weave account link <name>` prints an invite link for them.
 
 ## Tailscale, stated plainly
 

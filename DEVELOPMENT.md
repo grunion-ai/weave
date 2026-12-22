@@ -102,24 +102,141 @@ commit subject or a changelog fragment names.
    and MCP parity. Check both themes for UI changes and update the Handbook
    where behavior changes.
 3. Self-review, then arm auto-merge: `gh pr merge --auto --squash`.
-   Three checks are required: `Dev gate` (the `dev` workflow: syntax and a
-   boot health check on the image's own Node, read from `.node-version`, about a
-   minute; every other job runs the newer Node the suite is developed on, so a
-   commit that needs it fails a required check instead of production, Issue
-   #1653), `PR gate` (the `pr` workflow: the planned
-   unit and browser shards, ten to twenty minutes, longest when the diff touches
-   a monolith or a `test/lib/` helper) and `security scan` (the `security`
-   workflow: the secret, workflow, Dockerfile and code scanners, about a minute).
-   `Dev gate` and `PR gate` skip draft pull requests. The branch does not have
-   to be up to date with main.
+   [Required checks](#required-checks) has what each one runs and its local
+   command.
 4. Fix a red check by pushing again; a new push cancels the superseded run. A
    red `security scan` says in its log whether it found something in the code
    or could not fetch a scanner (Verification, below).
-5. Every main push swaps dev.weave.grunion.ai to that commit. The dev supervisor
-   boots the new commit beside the serving one, moves traffic only after its
-   health check passes, and keeps the old worker serving when it fails. A failed
-   commit is skipped until main moves. Roll back a bad change by landing its
-   revert. The dev service runs `weave supervise` with `WEAVE_AUTO_UPDATE=1`,
+5. Every main push swaps dev.weave.grunion.ai to that commit. Roll back a bad
+   change by landing its revert. [Dev supervisor](#dev-supervisor) has the swap,
+   the health watch and the automatic rollback.
+
+### Required checks
+
+Three checks are required: `Dev gate` (the `dev` workflow: syntax and a
+boot health check on the image's own Node, read from `.node-version`, about a
+minute; every other job runs the newer Node the suite is developed on, so a
+commit that needs it fails a required check instead of production,
+Issue #1653), `PR gate` (the `pr` workflow: the planned
+unit and browser shards, ten to twenty minutes, longest when the diff touches
+a monolith or a `test/lib/` helper) and `security scan` (the `security`
+workflow: the secret, workflow, Dockerfile and code scanners, about a minute).
+`Dev gate` and `PR gate` skip draft pull requests. The branch does not have
+to be up to date with main. Reproduce each check locally before pushing:
+
+- `Dev gate`: `find bin src scripts \( -name '*.js' -o -name '*.mjs' \) -exec node --check {} \;`,
+  then `node bin/weave.js serve --port 4401 --host 127.0.0.1 --data /tmp/dev.db`
+  and poll `http://127.0.0.1:4401/api/health` for `"ok": true`.
+- `PR gate`: `npm test -- --affected --base=origin/main`.
+- `security scan`: `node scripts/security-scan.mjs --require-all`. It needs
+  semgrep and zizmor (pip) and the gitleaks, actionlint and hadolint
+  binaries on `PATH`, at the versions `security.yml` pins. Without
+  `--require-all` a scanner that is missing is skipped instead of failing.
+
+## Running tests
+
+Local runs are targeted. `npm test -- --targeted <file...>` runs the tests for
+the behaviour you changed before you commit, and reproduces a red shard.
+CI owns full verification: the `PR gate` runs the planned shards on every ready
+pull request and the `CI gate` runs the whole inventory on main (Verification,
+below). `npm test` with no file runs the whole
+inventory too, which a release candidate or a change to the test manager
+itself may want. Never invoke bare `node --test`; an empty selection fails
+before Node starts. File lists must name existing files; use
+`--test-name-pattern='pattern'` or its separate-value form to filter test names.
+
+| Operation | Command |
+| --- | --- |
+| Batch targeted regressions | `npm test -- --targeted test/formula.test.mjs test/service.test.mjs` |
+| Inspect affected selection | `npm test -- --affected --base=origin/main --plan` |
+| Run affected selection | `npm test -- --affected --base=origin/main` |
+| Queue and browser status | `npm test -- --status` |
+| Cancel one queued or active job | `npm test -- --cancel=<id>` |
+| Stop owned jobs and browser | `npm test -- --stop` |
+| Bound one job, milliseconds | `npm test -- --timeout=120000 test/formula.test.mjs` |
+
+Affected selection includes staged, unstaged and untracked files relative to the
+base, plus the commits since it, so `origin/main` keeps committed branch work in
+the selection; fetch first, because an origin/main that has moved on adds its
+files too (Issue #2010). When only tests changed it runs those tests. Any other
+change takes the browser lane the `PR gate` would run (`prSelection` in
+`scripts/ci-test.mjs`, Verification, below): the smoke journeys and the
+browser suites the diff maps to, or every gating browser suite when shared code
+changed (Issue #1641). Its unit lane is narrower than the gate's
+([Affected selection](#affected-selection)). The printed plan names both counts,
+the `PR gate` still runs every gating unit file, and the `CI gate` still runs
+the whole inventory on main.
+
+Every CLI request goes to one per-user manager shared across worktrees. Keep the
+selected tests and the code they reach unchanged while they run, and cancel only
+your own job. A job that prints `# TEST MANAGER NOT ADMITTED: <reason>` and exits
+75 ran no tests. [Shared test manager](#shared-test-manager) has the queue, the
+admission limits and their overrides. When a gate fails on a JSON file in
+`test/`, find its rule in [Ledgers](#ledgers).
+
+### Browser suites
+
+A suite that launches a browser imports `test/lib/browser.mjs` or ends in
+`-browser.test.mjs`; the manager refuses a browser to a unit-only job. Browser
+assertions use `styleOf`, `settled` or `atRest` from `test/lib/browser.mjs`,
+never fixed sleeps. `settled` reads the animations running right now, so it
+answers at once when the interaction has cleared an inline transform and the
+transition it starts has not been resolved yet. `atRest(locator)` is the wait
+for that: it holds until the element has no running animation, its transform is
+identity and its box has stayed put for a frame (Issue #901). A case runs in
+both themes only when it reads paint (Theme loops, below), and
+`WEAVE_CPU_THROTTLE=4` helps reproduce gate-only browser failures.
+
+Browser suites import `playwright` at the version `.github/test-tools/package.json`
+pins. CI installs it with `npm ci --ignore-scripts --prefix .github/test-tools`
+and links `node_modules` to `.github/test-tools/node_modules`. A worktree that
+runs browser suites locally needs the same link; without one the runner refuses
+the browser lane and prints that install line (Issue #1675), so run unit files
+with `--targeted` and leave the browser lane to CI.
+
+A screenshot in a browser suite is for a shots run, never for the gate. Its
+path is rooted in an environment variable, `WEAVE_SHOTS`,
+`WEAVE_DOCS_SCREENSHOTS` or `WEAVE_SHOT_DIR`, so a capture no test reads cannot
+run on every shard: Chromium refuses a full-page capture now and then on a
+loaded runner, which is how two unread captures flaked the status suite for a
+month (Issue #1142). `test/browser-shot-scan.test.mjs` fails on a hardcoded
+path. A screenshot the test itself reads takes no path and keeps its buffer.
+
+### Scratch state
+
+A test that needs a scratch directory calls `tempDir(prefix)` from
+`test/lib/temp.mjs`, which removes every directory it opened when the process
+exits. `test/temp-dirs.test.mjs` refuses a bare `mkdtempSync(join(tmpdir(), ...))`
+anywhere under `test/`, because a suite run outside the manager keeps the
+caller's own `TMPDIR` and leaves those directories on the disk (Issue #1083).
+
+Each lane is spawned with `WEAVE_KEYSTORE` and `WEAVE_DATA` pinned into that
+lane's own temp directory, so a test that builds a `Weave` without a keystore
+path or runs the CLI without `--data` lands in the sandbox instead of the
+developer's `~/.weave` (Issue #949). `test/test-runner.test.mjs` fails when a
+lane resolves either default under the real home directory.
+
+Each lane also pins `WEAVE_KEYCHAIN` to a keychain file in that sandbox and
+preloads a guard that sends `spawn` and `spawnSync` calls for
+`/usr/bin/security` to the `security` on `PATH`, so a keychain store opened by
+mistake never names the login keychain, and a stand-in `security` early on
+`PATH` catches every call. CI unit shards add `--test-timeout=240000`, and
+`test/spawn-timeout.test.mjs` refuses a
+`spawn` or `spawnSync` under `test/` without a `timeout`, so a hung test fails
+by name instead of holding its shard to the job cap (Issue #1817).
+
+## Maintainer internals
+
+For work on the dev supervisor, the test manager, the gates or the sheriff. A
+routine change skips this section. A gate that names a ledger file is the
+exception: read that file's row in [Ledgers](#ledgers).
+
+### Dev supervisor
+
+1. After a main push the dev supervisor boots the new commit beside the serving
+   one, moves traffic only after its health check passes, and keeps the old
+   worker serving when it fails. A failed commit is skipped until main moves.
+   The dev service runs `weave supervise` with `WEAVE_AUTO_UPDATE=1`,
    `WEAVE_TRACK=main` (follow main commits into `releases/c<sha>/`; after every
    swap, failed health check and boot the supervisor deletes every folder under
    `releases/` except the serving commit and the most recently served good one,
@@ -133,7 +250,7 @@ commit subject or a changelog fragment names.
    sleeps to that time instead of failing (Issue #1068).
    `WEAVE_TRACK=branch:<name>` follows another branch, such as a `production`
    promotion branch, with the same `c<sha>` folders and deploy hook.
-6. After every switch the supervisor watches the new release for
+2. After every switch the supervisor watches the new release for
    `WEAVE_WATCH_MS` (default ten minutes). The serving worker exiting, three
    failed `/api/health` polls in a row, or a 5xx share of proxied responses at
    or above `WEAVE_WATCH_5XX_RATE` (default 0.25, over at least 20 responses)
@@ -160,100 +277,19 @@ commit subject or a changelog fragment names.
    death. It is written good at once, and a later
    trip logs an `ALERT` and sets `watch.alert` for a person to act on; old code
    never runs on a schema a newer release migrated.
-7. Before it downloads a release the supervisor reads the free space on the
+3. Before it downloads a release the supervisor reads the free space on the
    releases volume. Under `WEAVE_RELEASE_FREE_MB` (default 128) it fetches
    nothing, records `lastSwap.ok: false` with the free space in the reason, and
    tries again on the next check; the deploy-token read shows `supervisor.disk` with
    `freeMB` and `totalMB`. Grow the Railway volume when that number runs low.
-8. `railway.json` sets `build.watchPatterns` to `/Dockerfile`, `/railway.json`
+4. `railway.json` sets `build.watchPatterns` to `/Dockerfile`, `/railway.json`
    and `/src/supervisor.js`. A push to main that touches none of them builds
    nothing on Railway, so the one-volume container restarts only for an image
    or supervisor change; workers move through the supervisor swap.
 
-## Running tests
-
-Local runs are targeted. `npm test -- --targeted <file...>` runs the tests for
-the behaviour you changed before you commit, and reproduces a red shard.
-CI owns full verification: the `PR gate` runs the planned shards on every ready
-pull request and the `CI gate` runs the whole inventory on main (Verification,
-below). `npm test` with no file runs the whole
-inventory too, which a release candidate or a change to the test manager
-itself may want. Never invoke bare `node --test`; an empty selection fails
-before Node starts. File lists must name existing files; use
-`--test-name-pattern='pattern'` or its separate-value form to filter test names.
-
-| Operation | Command |
-| --- | --- |
-| Batch targeted regressions | `npm test -- --targeted test/formula.test.mjs test/service.test.mjs` |
-| Inspect affected selection | `npm test -- --affected --base=HEAD --plan` |
-| Run affected selection | `npm test -- --affected --base=HEAD` |
-| Queue and browser status | `npm test -- --status` |
-| Cancel one queued or active job | `npm test -- --cancel=<id>` |
-| Stop owned jobs and browser | `npm test -- --stop` |
-| Bound one job, milliseconds | `npm test -- --timeout=120000 test/formula.test.mjs` |
-
-Affected selection includes staged, unstaged and untracked files relative to the
-base. When only tests changed it runs those tests. Any other change takes the
-browser lane the `PR gate` would run (`prSelection` in `scripts/ci-test.mjs`,
-Verification, below): the smoke journeys and the browser suites the diff maps
-to, or every gating browser suite when shared code changed (Issue #1641). Its
-unit lane is narrower than the gate's: `unitReach` keeps the unit files that
-reach a changed `src/`, `bin/` or `scripts/` file through the relative-import
-graph, name it, or read the directory it sits in, which is 33 of 620 for a leaf
-script and 468 for a module the engine imports (Issue #1676). A unit file that names no
-`src/`, `bin/`, `scripts/` or `public/` path at all is kept whatever changed,
-since nothing says what it covers. A change anywhere else, a `package.json` or
-a `public/` asset among them, maps to nothing and so keeps every gating unit
-file. The printed plan names both counts, the `PR gate`
-still runs every gating unit file, and the `CI gate` still runs the whole
-inventory on main.
-
-### Browser suites
-
-A suite that launches a browser imports `test/lib/browser.mjs` or ends in
-`-browser.test.mjs`; the manager refuses a browser to a unit-only job. Browser
-assertions use `styleOf`, `settled` or `atRest` from `test/lib/browser.mjs`,
-never fixed sleeps. `settled` reads the animations running right now, so it
-answers at once when the interaction has cleared an inline transform and the
-transition it starts has not been resolved yet. `atRest(locator)` is the wait
-for that: it holds until the element has no running animation, its transform is
-identity and its box has stayed put for a frame (Issue #901). A case runs in
-both themes only when it reads paint (Theme loops, below), and
-`WEAVE_CPU_THROTTLE=4` helps reproduce gate-only browser failures.
-
-Browser suites import `playwright` at the version `.github/test-tools/package.json`
-pins. CI installs it with `npm ci --ignore-scripts --prefix .github/test-tools`
-and links `node_modules` to `.github/test-tools/node_modules`. A worktree that
-runs browser suites locally needs the same link; without one the runner refuses
-the browser lane and prints that install line (Issue #1675), so run unit files
-with `--targeted` and leave the browser lane to CI.
-
-### Scratch state
-
-A test that needs a scratch directory calls `tempDir(prefix)` from
-`test/lib/temp.mjs`, which removes every directory it opened when the process
-exits. `test/temp-dirs.test.mjs` refuses a bare `mkdtempSync(join(tmpdir(), ...))`
-anywhere under `test/`, because a suite run outside the manager keeps the
-caller's own `TMPDIR` and leaves those directories on the disk (Issue #1083).
-
-Each lane is spawned with `WEAVE_KEYSTORE` and `WEAVE_DATA` pinned into that
-lane's own temp directory, so a test that builds a `Weave` without a keystore
-path or runs the CLI without `--data` lands in the sandbox instead of the
-developer's `~/.weave` (Issue #949). `test/test-runner.test.mjs` fails when a
-lane resolves either default under the real home directory.
-
-Each lane also pins `WEAVE_KEYCHAIN` to a keychain file in that sandbox and
-preloads a guard that sends `spawn` and `spawnSync` calls for
-`/usr/bin/security` to the `security` on `PATH`, so a keychain store opened by
-mistake never names the login keychain, and a stand-in `security` early on
-`PATH` catches every call. CI unit shards add `--test-timeout=240000`, and
-`test/spawn-timeout.test.mjs` refuses a
-`spawn` or `spawnSync` under `test/` without a `timeout`, so a hung test fails
-by name instead of holding its shard to the job cap (Issue #1817).
-
 ### Ledgers
 
-Twenty JSON files in `test/` hold what a gate tolerates or expects today, and
+Twenty-one JSON files in `test/` hold what a gate tolerates or expects today, and
 each one moves only in the change that earns the move.
 
 | Ledger | Gate | Rule |
@@ -277,6 +313,7 @@ each one moves only in the change that earns the move.
 | `test/touch-baseline.json` | `test/phone-touch-baseline-browser.test.mjs` | Phone hit areas under 44 px per platform. A recorded one may not shrink, and a new one is held to 44 px (Issue #1712) |
 | `test/touch-held.json` | `test/phone-touch-targets-browser.test.mjs` | Offenders of the held touch states, one entry per hold in `test/lib/states.mjs` (State catalog) |
 | `test/ui-surface-baseline.json` | `test/ui-catalog.test.mjs` | Routes and overlay triggers the UI catalog harvests that no state in `test/lib/states.mjs` names. A surface with no entry fails by name, and an entry a state now covers fails until it is dropped (State catalog) |
+| `test/view-pane-click-budget.json` | `test/view-pane-clicks-browser.test.mjs` | Real mouse clicks from a closed View pane per goal in `test/lib/view-pane-goals.mjs`, one entry per goal and nothing else. A count above its budget fails, a count below fails until the entry is lowered, and `test/view-pane-click-budget.test.mjs` refuses a raised number unless the same change writes why under `raised["<goal>"]` (Click budget) |
 | `test/vitals-budget.json` | `test/vitals-budget-browser.test.mjs` | LCP, CLS and INP per journey, read on the trend lane (Vitals budget) |
 
 ### Shared test manager
@@ -336,7 +373,18 @@ integration tests; ordinary jobs use the shared default, which is keyed on a has
 worktree with changed manager code gets its own manager, and the old one exits after
 five idle minutes. `--stop` cancels active work, so inspect `--status` first.
 
-## Verification
+### Affected selection
+
+The unit lane of an affected run is narrower than the gate's: `unitReach` keeps
+the unit files that reach a changed `src/`, `bin/` or `scripts/` file through
+the relative-import graph, name it, or read the directory it sits in, which was
+33 of 620 for a leaf script and 468 for a module the engine imports when Issue
+#1676 measured it. A unit file that names no `src/`, `bin/`, `scripts/` or
+`public/` path at all is kept whatever changed, since nothing says what it
+covers. A change anywhere else, a `package.json` or a `public/` asset among
+them, maps to nothing and so keeps every gating unit file.
+
+### Verification
 
 The `pr` workflow runs on every ready pull request. Its plan, `node
 scripts/ci-test.mjs pr-plan`, reuses the full-suite planner: every unit file in
@@ -410,13 +458,18 @@ boot-time `apt-get`, Issues #1230, #1141, #1107), installs the browsers from the
 `~/.cache/ms-playwright` cache, and then asks Playwright's own
 `install-deps --dry-run` whether every system package is present. When one is
 missing it installs the `.deb` files kept in `~/.cache/weave-apt` with one
-`dpkg -i`, which never reaches an Ubuntu mirror and waits up to 300 seconds
-for a dpkg lock the runner's own `apt-get` holds (Issue #1438). `apt-get install
+`dpkg -i --auto-deconfigure`, which never reaches an Ubuntu mirror and waits up
+to 300 seconds for a dpkg lock the runner's own `apt-get` holds (Issue #1438).
+The flag lets dpkg upgrade a package that breaks the installed version of
+another package in the same set (Issue #2042). `apt-get install
 --no-download` of the same files is the wrong tool: it re-resolves them against
 the image's package lists and asks to fetch. That
 cache is keyed on the runner image (`ImageOS` and `ImageVersion`), the pinned
 `PLAYWRIGHT_VERSION` and the browser set, so a new runner image never installs
-another image's packages. Only when the cache is empty, or leaves a dependency
+another image's packages. The dev soak key starts with `apt-soak-` because
+`actions/cache` falls back to any key the asked key is a prefix of, and the soak
+once restored the budgets set and saved only the packages that set lacked
+(Issue #2042). Only when the cache is empty, or leaves a dependency
 missing, does the script run `playwright install --with-deps` against the
 mirror: three attempts with `dpkg --configure -a` between them, reading its
 result, after which it copies the downloaded packages into the cache for the
@@ -463,6 +516,13 @@ durations tolerates their absence in the shell rather than through
 succeeds only after every required job succeeds, and a release can only publish
 a main commit whose `CI gate` succeeded.
 
+The `compatibility` jobs of the scheduled `tests` run take the same shards and
+run them one after another on one bare runner per Node version and system. The
+test manager ends any one run after 60 minutes, and the whole suite in one run
+needs longer than that, so a single `npm test` there never returned a result
+(Issue #2039). A red shard is named in an annotation and leaves the later shards
+running. The trend suites stay out, as they do in every other shard plan.
+
 Only the browser lanes start from the browser image, in both workflows, since a
 unit shard opens no browser (Issue #967). The container expression yields no
 image for a unit shard, which then runs on the bare runner.
@@ -481,6 +541,13 @@ CI and PR gates name it in their aggregate and annotate the run, and after every
 main run the sheriff workflow's `flakes` job appends a line to that file's
 `Error: <test file> flakes on main` row (Issue #1671). A row that keeps growing
 is a test to fix.
+Each `retried` entry carries what the first run failed on: the case name, the
+error, the deepest frame inside `test/` and the call site above it, read off the
+reporter events by `scripts/failed-files.mjs`. The sheriff writes all four onto
+the row with `job=<id>` for the shard's own job, so a session reads the failure
+off the line and fetches one job log instead of searching the run for its shard
+(Issue #1953). A failure that named no case, a teardown among them, writes
+`(no case named)` rather than a silent line.
 A file still red after its retry goes to the `stillRed` list beside it, so a
 file whose process crashed on both runs, and so wrote no `test:summary`, still
 reaches the sheriff as a failing file (Issue #1748).
@@ -495,7 +562,7 @@ sheriff never weighs it as a failing file. A timed out shard, or a red that
 names no still-red file, stays red. Take a file off the list when its flake row
 is Fixed.
 
-### Sheriff
+#### Sheriff
 
 `.github/workflows/sheriff.yml` owns a red main (Feature #320). A failed main
 push `tests` run gets its failed jobs rerun by `scripts/sheriff.mjs`. Only
@@ -573,7 +640,7 @@ job declares its required write permissions. Scope `SHERIFF_TOKEN` to this
 repository only. An escalation or unarmed revert fails the sheriff job after
 writing its evidence. Read-only dry runs still succeed.
 
-### Dev smoke and soak
+#### Dev smoke and soak
 
 `.github/workflows/dev-soak.yml` runs after the `dev` workflow's `Deploy dev`
 job confirms a main commit is serving on dev.weave.grunion.ai. It runs
@@ -693,7 +760,7 @@ Confirm the publication with `gh release list -R grunion-ai/weave --limit 1`.
 Production follows the `production` branch. The hosted supervisor at
 https://weave.grunion.ai runs with `WEAVE_TRACK=branch:production` and a
 `WEAVE_DEPLOY_TOKEN`, so it serves `releases/c<sha>/` folders and swaps, watches
-and rolls back exactly as dev does (Daily flow, steps 5 and 6).
+and rolls back exactly as dev does (Dev supervisor, above).
 
 `.github/workflows/promote.yml` (Feature #322) moves the branch. It runs when a
 `tests` or `dev-soak` run on main completes with success, so a commit promotes
@@ -801,7 +868,31 @@ upgrade moves the pin in the same change that re-renders the map (Issue #1936).
 
 The map shows where the store sits. The rules a write path must keep (mark every
 changed record, one save per call, refresh before a read, the log caps, shared
-`files/`, backup) are in [docs/persistence.md](docs/persistence.md).
+`files/`, backup) are in [docs/persistence.md](docs/persistence.md). What the engine
+caches for reads, what each key holds and what drops it are in
+[docs/architecture/read-model.md](docs/architecture/read-model.md).
+
+### Document editors
+
+A document field mounts one of three editors, chosen per browser by the
+`weave.editor` preference that `docEditorKind()` in `public/app.js` reads
+through `WeavePrefs`. Vditor is the default: any value other than `crepe` or
+`tiptap`, or none, mounts it. All three mounts live in `public/doc-editor.js`.
+
+| `weave.editor` | Editor | Mount | Loader | Browser tests |
+| --- | --- | --- | --- | --- |
+| unset (default) | Vditor, IR mode | `mountDocEditor` | `loadVditor` (`/vendor/vditor/`) | `test/doc-*-browser.test.mjs` |
+| `crepe` | Milkdown Crepe | `mountCrepeEditor` | `loadCrepe` (`/vendor/crepe/`) | `test/crepe-*-browser.test.mjs` |
+| `tiptap` | Tiptap | `mountTiptapEditor` | `loadTiptap` (`/vendor/tiptap/`) | `test/tiptap-*-browser.test.mjs` |
+
+To try another editor, run `localStorage.setItem('weave.editor', 'tiptap')`
+(or `'crepe'`) in the browser console and reload; `localStorage.removeItem('weave.editor')`
+goes back to Vditor. A browser test picks one the same way, with
+`page.addInitScript(() => localStorage.setItem('weave.editor', 'crepe'))`
+before the page loads. A test with no init script runs against Vditor, so a fix
+to the default editor goes in a `doc-*-browser` suite, and a fix to Crepe or
+Tiptap goes in that editor's own suites. `test/doc-owners.test.mjs` reads the
+values `docEditorKind()` accepts and fails when this section stops naming one.
 
 ## Theme loops
 
@@ -844,6 +935,15 @@ appear nowhere in `test/lib/states.mjs` (Issue #1466). A surface added to the
 app enters the catalogue, and so every probe, or fails by name.
 `test/ui-surface-baseline.json` records today's gaps and only shrinks: the gate
 fails on an entry a state now covers.
+
+Each journey state names the route `path` it walks, ids written as `:id`.
+`node scripts/journey-gaps.mjs <paths.json>` reads a list of real route
+sequences with counts (`[{ "steps": [url, ...], "count": n }]`, a PostHog paths
+export), strips origins, the `/w/<slug>` prefix and ids, and prints each
+sequence no journey path or state route contains, ranked by count (Issue
+#1465). Pulling the export and filing the top gaps as journey additions is a
+routine step outside weave. `test/journey-gaps.test.mjs` fails a journey with no
+path.
 
 Every seed also carries the kitchen sink: a Lab/Sample table with all 22
 field types and adversarial values (a 112-character unbroken word as name,
@@ -891,11 +991,19 @@ node scripts/quality-scorecard.mjs --issues issues.json    # plus the probe answ
 | Cut-off instances and fingerprints, A11y entries, Touch holds, Touch baseline entries, Held states | `test/cutoff-baseline.json` (linux), `test/a11y-baseline.json`, the catalog's holds | Falls |
 | Spacing and Z-index on tokens | Declarations in `public/*.css` whose value reads a `var(--…)`, comments stripped | Rises |
 | Probe answers, Probe answers none | The bug report's "Which probe would have caught this?" section on Issue rows updated in the window | None falls |
+| Probe answers none extended | None answers whose text after `none` names the probe the fix extended: a `test/lib/` module, a `*-baseline.json` or `*-budget.json`, `test/flicker-fixed.json` or a static source gate (Issue #1463) | Rises |
 | Escapes | Issue rows created in the window by the in-app bug report (`createdBy` is `bug-report` or `reporter: <name>`): defects a person met after merge that no gate caught | Falls |
 | Reopens | Issue rows whose activity moves Status from Fixed to Open in the window | Falls |
 
 The class-wide test reads file paths, and the repeat classes read subject
 keywords, so small counts are approximate.
+
+`node scripts/review-findings.mjs <prs.json>` reads merged pull requests
+(`[{ "number": n, "body": "…", "comments": [{ "body": "…" }] }]`, a `gh api`
+export) and prints each repeat class from the scorecard's `RULE_CLASSES` that
+two or more of them name in the body or a review comment, with the PR numbers,
+ranked by PR count (Issue #1467). Fetching the export and filing a probe or lint
+row for a class that repeats is a routine step outside weave.
 
 ## Flicker loop
 
@@ -905,8 +1013,12 @@ flipped and flipped back, content that jumped with no input, a screencast
 frame that differs from both neighbours while they match. `test/lib/flicker.mjs`
 is the probe; it walks the journeys and the rest states the state catalog plans
 for it (load, open a table, scroll, edit a cell, open a row, switch view, type
-in a document, trash and undo, flip the theme, the phone journeys, and loading
-the board and list views).
+in a document, trash and undo, flip the theme, switch workspaces, the phone
+journeys, and loading the board and list views). Each journey opens a fresh
+page, so storage starts empty; `switch-workspace` loads one workspace to warm
+the rail cache and then opens the second workspace the grid seed mounts, and
+fails by name when the first paint after the switch draws no rail from that
+cache (Issue #1849).
 
 ```bash
 node scripts/flicker-sweep.mjs                         # 3 runs, keeps what 2 saw

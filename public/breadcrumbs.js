@@ -37,12 +37,22 @@
     return crumbs;
   }
 
-  function dockCrumbs(hops) {
-    if (!hops.length) return [];
-    return [...hops.slice(0, -1).map((h) => rowCrumb(h)), tableCrumb(hops.at(-1))];
+  function spaceCrumb(h) {
+    return { kind: 'space', label: h.space ?? '', href: `#/space/${h.spaceId}`, icon: null, bare: true };
   }
 
-  function foldPlan(widths, box, { from = 1, more = 0, mins = null } = {}) {
+  function recordCrumb(h) {
+    const ref = `${h.table ?? ''} #${h.publicId}`.trim();
+    return { kind: 'record', label: `#${h.publicId}`, href: `#/entity/${h.id}`, icon: null, current: true, title: h.name ? `${ref} \u00b7 ${h.name}` : ref };
+  }
+
+  function dockCrumbs(hops) {
+    if (!hops.length) return [];
+    const h = hops.at(-1);
+    return [...hops.slice(0, -1).map((x) => rowCrumb(x)), spaceCrumb(h), tableCrumb(h), ...(h.publicId != null ? [recordCrumb(h)] : [])];
+  }
+
+  function foldPlan(widths, box, { from = 1, more = 0, mins = null, lead = false } = {}) {
     let w = widths.reduce((a, b) => a + b, 0);
     if (w <= box) return [];
     w += more;
@@ -53,6 +63,7 @@
     }
     const last = widths.length - 2;
     if (!mins || last < Math.max(1, from)) return out;
+    if (lead && last > 0 && foldFloor(widths, out, { more, mins }) > box) out.unshift(0);
     if (foldFloor(widths, out, { more, mins }) > box) out.push(last);
     return out;
   }

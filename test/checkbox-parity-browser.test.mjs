@@ -99,6 +99,85 @@ if (s) {
     });
   }
 
+  const paneChecked = async (page, name, want) => {
+    await page.waitForFunction(([n, w]) => document.querySelector(`#view-pane .table-field-row[data-field="${n}"] input[type="checkbox"]`)?.checked === w, [name, want], { timeout: 10000 }).catch(() => {});
+    return page.locator('#view-pane').getByRole('checkbox', { name, exact: true }).isChecked();
+  };
+  const gridHas = (page, name, want) => page.waitForFunction(([n, w]) => [...document.querySelectorAll('.wv-grid .col-label')].some((h) => h.textContent.trim() === n) === w, [name, want]);
+
+  test('the Fields pane checkbox is read once its write lands, after the grid has already followed (Issue #1775)', async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    let free;
+    const held = new Promise((r) => { free = r; });
+    try {
+      await page.goto(`${base}/#/table/${jobs.id}`, { waitUntil: 'networkidle' });
+      await openPane(page, 'fields');
+      await page.route(`**/tables/${jobs.id}/views/**`, async (route) => {
+        if (route.request().method() === 'PATCH') await held;
+        await route.fallback();
+      });
+      await page.locator('.table-field-row[data-field="Owner"] .eye-label').click();
+      await gridHas(page, 'Owner', false);
+      free();
+      assert.equal(await paneChecked(page, 'Owner', false), false, 'the pane checkbox reads unchecked once the write lands');
+      await page.locator('.table-field-row[data-field="Owner"] .eye-label').click();
+      await gridHas(page, 'Owner', true);
+      assert.equal(await paneChecked(page, 'Owner', true), true, 'and checked again once the second write lands');
+    } finally { free(); await page.close(); }
+  });
+
+  test('the Fields pane checkbox flips on the click and stays flipped while its views write is held (Issue #1962)', async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    let free;
+    const held = new Promise((r) => { free = r; });
+    try {
+      await page.goto(`${base}/#/table/${jobs.id}`, { waitUntil: 'networkidle' });
+      await openPane(page, 'fields');
+      let patches = 0;
+      await page.route(`**/tables/${jobs.id}/views/**`, async (route) => {
+        if (route.request().method() === 'PATCH') { patches++; await held; }
+        await route.fallback();
+      });
+      const box = '#view-pane .table-field-row[data-field="Owner"] input[type="checkbox"]';
+      await page.evaluate((sel) => {
+        window.wvBoxTrace = [];
+        const tick = () => { const b = document.querySelector(sel); if (b) window.wvBoxTrace.push(b.checked); window.wvBoxRaf = requestAnimationFrame(tick); };
+        tick();
+      }, box);
+      await page.locator('.table-field-row[data-field="Owner"] .eye-label').click();
+      await gridHas(page, 'Owner', false);
+      await page.waitForTimeout(300);
+      assert.equal(patches, 1, 'the views write is still held');
+      assert.equal(await page.$eval(box, (b) => b.checked), false, 'the clicked checkbox reads unchecked while the write is held');
+      const trace = await page.evaluate(() => { cancelAnimationFrame(window.wvBoxRaf); return window.wvBoxTrace; });
+      const first = trace.indexOf(false);
+      assert.ok(first >= 0 && trace.slice(first).every((c) => c === false), `once unchecked it never paints checked again: ${trace.join(',')}`);
+      free();
+      await page.waitForLoadState('networkidle');
+      assert.equal(await page.$eval(box, (b) => b.checked), false, 'and stays unchecked once the write lands');
+      await page.locator('.table-field-row[data-field="Owner"] .eye-label').click();
+      await gridHas(page, 'Owner', true);
+      assert.equal(await paneChecked(page, 'Owner', true), true, 'a second click shows it again');
+    } finally { free(); await page.close(); }
+  });
+
+  test('a refused Fields write rolls the pane checkbox and the grid back together (Issue #1962)', async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await page.goto(`${base}/#/table/${jobs.id}`, { waitUntil: 'networkidle' });
+      await openPane(page, 'fields');
+      assert.equal(await paneChecked(page, 'Owner', true), true, 'Owner starts shown');
+      await page.route(`**/tables/${jobs.id}/views/**`, async (route) => {
+        if (route.request().method() === 'PATCH') return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'refused for the test' }) });
+        await route.fallback();
+      });
+      await page.locator('.table-field-row[data-field="Owner"] .eye-label').click();
+      await page.waitForSelector('text=refused for the test');
+      await gridHas(page, 'Owner', true);
+      assert.equal(await paneChecked(page, 'Owner', true), true, 'the pane checkbox reads checked again with the grid');
+    } finally { await page.close(); }
+  });
+
   test('a Fields row is a labelled checkbox: a click on its name flips it and the grid follows (Issue #915)', async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     try {
@@ -107,12 +186,12 @@ if (s) {
       const box = page.locator('#view-pane').getByRole('checkbox', { name: 'Owner', exact: true });
       assert.equal(await box.isChecked(), true);
       await page.locator('.table-field-row[data-field="Owner"] .eye-label').click();
-      await page.waitForFunction(() => ![...document.querySelectorAll('.wv-grid .col-label')].some((h) => h.textContent.trim() === 'Owner'));
-      assert.equal(await box.isChecked(), false);
+      await gridHas(page, 'Owner', false);
+      assert.equal(await paneChecked(page, 'Owner', false), false);
       await box.focus();
       await page.keyboard.press('Space');
-      await page.waitForFunction(() => [...document.querySelectorAll('.wv-grid .col-label')].some((h) => h.textContent.trim() === 'Owner'));
-      assert.equal(await box.isChecked(), true, 'Space flips it from the keyboard');
+      await gridHas(page, 'Owner', true);
+      assert.equal(await paneChecked(page, 'Owner', true), true, 'Space flips it from the keyboard');
     } finally { await page.close(); }
   });
 

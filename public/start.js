@@ -22,7 +22,7 @@
       loading: 'Loading sign-in',
     },
     steps: { of: 'Step {n} of {total}', building: 'Building {title}' },
-    list: { title: 'Your workspaces', signedIn: 'Signed in as', and: ' and ', empty: 'This sign-in has no workspaces yet.', create: 'Create a workspace', limit: 'This sign-in has reached the server\'s workspace limit. Open one of the workspaces above.' },
+    list: { title: 'Your workspaces', signedIn: 'Signed in as', and: ' and ', empty: 'This sign-in has no workspaces yet.', create: 'Create a workspace', limit: 'Each sign-in can create {count} on this server, and this one has. Open a workspace above, or ask support for another.', one: '1 workspace', many: '{n} workspaces' },
     closed: { title: 'This server is invite only', lead: 'Ask the owner of a workspace for an invite link. Opening it adds you to their workspace.' },
     workspace: { title: 'Workspace name and address', lead: 'The name is what people see. The address is the link that opens the workspace.' },
     waiting: { text: '{name} needs a plan before you can start another workspace.', link: 'Open billing' },
@@ -213,6 +213,13 @@
       make('button', { type: 'button', class: 'btn-link', 'aria-label': 'Dismiss', onclick: () => dispatch({ type: 'dismiss' }) }, 'Dismiss'));
   }
 
+  function limitNote() {
+    const n = me.signupLimit ?? 1;
+    return make('div', { class: 'alert note limit', role: 'status', 'data-code': 'signup-limit' },
+      make('span', { class: 'grow' }, fill(COPY.list.limit, { count: n === 1 ? COPY.list.one : fill(COPY.list.many, { n }) })),
+      make('a', { class: 'btn-link', href: '/support' }, COPY.support));
+  }
+
   function waitingNote() {
     if (!me?.waiting) return null;
     const row = (me.rows ?? []).find((r) => r.name === me.waiting);
@@ -372,13 +379,19 @@
       waitingNote(),
       rows.length ? make('ul', { class: 'rows' }, rows) : make('p', { class: 'muted' }, COPY.list.empty),
       me.canCreate && !me.waiting ? make('div', { class: 'actions ws-actions' }, make('button', { type: 'button', class: 'btn btn-primary', 'data-go': 'new', onclick: () => dispatch({ type: 'new' }) }, COPY.list.create))
-        : me.openSignup && !me.waiting ? make('p', { class: 'muted' }, COPY.list.limit) : null,
+        : me.openSignup && !me.waiting ? limitNote() : null,
       foot(),
     ];
   }
 
   function closed() {
     return [make('h1', {}, COPY.closed.title), make('p', { class: 'lead' }, COPY.closed.lead), errorBox(s.error), foot()];
+  }
+
+  function trial() {
+    const { model, render: wall } = globalThis.WeavePaywall;
+    const back = (me.rows ?? []).length ? make('button', { type: 'button', class: 'btn-link', 'data-go': 'back', onclick: () => dispatch({ type: 'back' }) }, COPY.back) : null;
+    return [back, errorBox(s.error), wall(model('pre', me.trialOffer), { onAction: () => dispatch({ type: 'next' }) })];
   }
 
   function workspace() {
@@ -771,7 +784,7 @@
     ];
   }
 
-  const VIEWS = { account, list, closed, workspace, work, build, agent, done };
+  const VIEWS = { account, list, closed, trial, workspace, work, build, agent, done };
   const PAGE_TITLE = document.title;
 
   function notifyConnected() {

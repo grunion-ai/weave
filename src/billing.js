@@ -2,8 +2,8 @@ import { WeaveError } from './store.js';
 
 export const CLERK_API = 'https://api.clerk.com/v1';
 export const PAID_ROLES = new Set(['editor', 'architect']);
-export const FRESH_MS = 60_000;
-export const STALE_MS = 15 * 60_000;
+const FRESH_MS = 60_000;
+const STALE_MS = 15 * 60_000;
 export const DAY_MS = 86_400_000;
 export const TRIAL_DAYS = 14;
 const ORG_ROLE = { architect: 'org:admin', editor: 'org:member' };

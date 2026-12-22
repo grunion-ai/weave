@@ -131,12 +131,21 @@ export function answerOf(md) {
   return !answer || answer === PROBE_UNANSWERED || answer.startsWith('_Unanswered') ? null : answer;
 }
 
+export const PROBE_PATH = new RegExp([
+  String.raw`test\/lib\/[\w-]+\.mjs`,
+  String.raw`[\w-]+-(?:baseline|budget)\.json`,
+  String.raw`test\/flicker-fixed\.json`,
+  ...SOURCE_RULES.map((f) => f.replace(/[./]/g, '\\$&')),
+].join('|'));
+
 export function probeAnswers(rows, { since }) {
-  if (!rows) return { 'Probe answers': null, 'Probe answers none': null };
+  if (!rows) return { 'Probe answers': null, 'Probe answers none': null, 'Probe answers none extended': null };
   const answers = rows.filter((r) => new Date(r.updatedAt) >= since).map((r) => answerOf(r.fields?.Description ?? r.doc)).filter(Boolean);
+  const nones = answers.map((a) => a.replace(/[*_`]/g, '').trim()).filter((a) => /^none\b/i.test(a));
   return {
     'Probe answers': answers.length,
-    'Probe answers none': answers.filter((a) => /^none\b/i.test(a.replace(/[*_`]/g, '').trim())).length,
+    'Probe answers none': nones.length,
+    'Probe answers none extended': nones.filter((a) => PROBE_PATH.test(a.replace(/^none\b/i, ''))).length,
   };
 }
 

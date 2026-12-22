@@ -22,13 +22,17 @@ if (s) {
   async function holdRail(page) {
     const held = [];
     let holding = true;
+    let pass = (route) => route.continue();
+    let arrived;
+    const first = new Promise((resolve) => { arrived = resolve; });
     await page.route(WORKSPACES, (route) => {
-      if (holding && route.request().method() === 'GET') held.push(route);
-      else route.continue();
+      if (holding && route.request().method() === 'GET') { held.push(route); arrived(); }
+      else return pass(route);
     });
     return {
       count: () => held.length,
-      release: async () => { holding = false; for (const r of held.splice(0)) await r.continue(); },
+      arrived: () => first,
+      release: async (through = pass) => { pass = through; holding = false; for (const r of held.splice(0)) await pass(r); },
     };
   }
   const warm = async (page) => {
@@ -75,13 +79,13 @@ if (s) {
     await page.waitForSelector(`${CHIP}.active`, { timeout: 5000 });
     const before = await railOf(page);
     assert.equal(before.length, 2, 'the cache still holds both chips');
-    await page.unroute(WORKSPACES);
-    await page.route(WORKSPACES, async (route) => {
+    await hold.arrived();
+    assert.ok(hold.count() >= 1, 'the read of /api/workspaces is held when the list changes');
+    await hold.release(async (route) => {
       const res = await route.fetch();
       const list = await res.json();
       await route.fulfill({ response: res, json: list.filter((w) => w.name === 'acme') });
     });
-    await hold.release();
     await page.waitForFunction(() => document.querySelectorAll('#ws-list .ws-icon').length === 1);
     const after = await railOf(page);
     assert.deepEqual(after, [before[0]], 'the workspace that went away is gone and the survivor keeps its place');

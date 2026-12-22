@@ -50,17 +50,17 @@ if (s) {
     };
   });
 
-  test('a narrow dock keeps one row: the first crumb, the whole table crumb and Copy permalink stay in the box (Issues #765, #1513, #1878, Feature #377)', async () => {
+  test('a narrow dock keeps one row: the first crumb, the table, the record number and Copy permalink stay in the box (Issues #765, #1513, Features #377, #405)', async () => {
     const page = await walk();
     await page.waitForSelector('#dock .crumb-more');
     assert.equal(await page.locator('#dock').evaluate((n) => Math.round(n.getBoundingClientRect().width)), 550, 'the dock holds its pinned 550 px');
     const m = await read(page);
-    assert.equal(m.count, 6, `every hop is on the trail, none dropped past four (Issue #672): ${m.count}`);
+    assert.equal(m.count, 8, `every hop is on the trail, none dropped past four (Issue #672), then space, table and #id: ${m.count}`);
     assert.ok(m.more, 'the middle folded into a "…" button');
     assert.equal(m.shown[0], 'Step 0', 'the first crumb stays');
-    assert.equal(m.shown.at(-1), 'Steps', 'the trail ends at the table of the docked record (Issue #1878)');
-    assert.equal(m.last.kind, 'crumb-k-table');
-    assert.ok(m.last.l >= m.path.l - 0.5 && m.last.r <= m.path.r + 0.5, `the table crumb is inside the path box: ${JSON.stringify(m)}`);
+    assert.deepEqual(m.shown.slice(-2), ['Steps', `#${chain[5].publicId}`], 'the trail ends at the table and number of the docked record (Feature #405)');
+    assert.equal(m.last.kind, 'crumb-k-record');
+    assert.ok(m.last.l >= m.path.l - 0.5 && m.last.r <= m.path.r + 0.5, `the record crumb is inside the path box: ${JSON.stringify(m)}`);
     assert.ok(m.copy.r <= m.path.r + 0.5 && m.copy.w > 0, `Copy permalink shows whole after it: ${JSON.stringify(m)}`);
     assert.ok(m.path.scroll <= m.path.client + 1, `nothing runs past the box's right edge: ${m.path.scroll} > ${m.path.client}`);
     await page.close();
@@ -84,7 +84,7 @@ if (s) {
       pid: r.querySelector('.crumb-pid')?.textContent, name: r.querySelector('.crumb-nm')?.textContent, svg: !!r.querySelector('svg'),
     })));
     assert.deepEqual(rows.map((r) => r.name), hidden, 'the menu holds exactly the folded crumbs, in trail order');
-    for (const r of rows) {
+    for (const r of rows.filter((x) => x.name !== 'Ops')) {
       assert.match(r.pid, /^#\d+$/, 'each row carries its #id');
       assert.ok(r.svg, 'and its table icon');
     }
@@ -103,7 +103,7 @@ if (s) {
     await page.setViewportSize({ width: 2400, height: 800 });
     await page.waitForFunction(() => !document.querySelector('#dock .crumb-more'));
     const m = await read(page);
-    assert.deepEqual(m.shown, ['Step 0', 'Step 1', 'Step 2', 'Steps'], 'every crumb shows again');
+    assert.deepEqual(m.shown, ['Step 0', 'Step 1', 'Step 2', 'Ops', 'Steps', `#${chain[3].publicId}`], 'every crumb shows again');
     await page.close();
   });
 }

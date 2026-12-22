@@ -59,9 +59,8 @@ if (s) {
     });
   }
 
-  test('phone: the board shows no cut-off attachment chip (Issue #1155)', async (t) => {
+  test('phone: the board shows no cut-off attachment chip (Issue #1155)', async () => {
     const handset = await engineOf(CELLS.phone.engine);
-    if (!handset) return t.skip(`${CELLS.phone.engine} cannot launch here`);
     const page = await handset.newPage({ ...phoneProfile().page, viewport: CELLS.phone.viewport });
     try {
       await open(page, 'light');

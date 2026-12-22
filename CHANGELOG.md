@@ -2,6 +2,299 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.250 (2026-12-21)
+
+- **The budgets and dev soak workflows install their browser packages from the cache again** (Issue #2042): since the runner image of 29 November, dpkg refused the cached set because one package in it breaks the installed version of another, and every run downloaded from the Ubuntu mirror instead. dpkg may now deconfigure the older package while its replacement installs. The dev soak workflow also keeps its packages under a cache key of its own, because its saved set held 3 packages and none of the fonts Chromium needs.
+- **A read cache in a joined registry keys on every engine of that registry** (Issue #2030): `#derivedKey` carried only this engine's hidden spaces and role, so a sorted registry page cached for one viewer was handed to a viewer with different access in another workspace of the registry, and a `Created By` sort kept a renamed account's old name because a schema fingerprint reads one engine's own state. The new `#joinedKey` part carries the hidden spaces, the withheld fields and the schema of every other engine of the registry, and stays empty on an engine that stands alone.
+
+## v0.4.249 (2026-12-21)
+
+- A frozen field shown as a chip in the phone list keeps its label in windows 601 to 719 px wide. The last frozen column's edge line now starts at the 720 px desktop switch, and the breakpoint test reads decimal widths and the queries inside `public/app.js` (Issue #2038).
+
+## v0.4.248 (2026-12-21)
+
+- **The editor preload no longer writes to a page with no document on it** (Issue #2037): 1.5 seconds after boot weave loads the document editor in the background, and since Issue #2032 that also drew the editor's icon sprite into the page, one extra render in the middle of whatever you were doing in a table. The icon file is still fetched ahead of time. The sprite is drawn when the first document opens.
+- Opening a record in Safari while the editor styles are still loading no longer raises a "ResizeObserver loop completed with undelivered notifications" error (Issue #2040).
+
+## v0.4.247 (2026-12-21)
+
+- The weekly compatibility jobs run the shard plan one shard after another, so Node 22.16 returns a pass or a fail instead of being cancelled at 60 minutes (Issue #2039).
+
+## v0.4.246 (2026-12-20)
+
+- **The design record covers breakpoints, row density and the phone list** (Issue #1713): `DESIGN.md` has a Responsive layout section that lists each width where the app changes shape, the row heights of each density, and the attributes and classes `public/app.js` writes for the phone list. `test/responsive-doc.test.mjs` fails when a table there and the source disagree.
+
+## v0.4.245 (2026-12-20)
+
+- **The copy button on a code block always draws the same icon** (Issue #2032): weave now loads Vditor's icon set before it mounts the editor, so a code block gets the sprite icon on every load. Which of the two drawings showed used to depend on whether the icon file arrived before the first render, and the choice was never repaired.
+- **An icon token exports as a word, not as a pair of colons** (Issue #1603): a PDF built from a document that uses `:check:` used to carry the literal token, because the exporter's inline stripper was the one inline reader that knew nothing about icons. It now asks the same icon set the editor and the HTML renderer ask, and drops the colons only for names that set knows. The stripper also leaves a code span alone, so markdown inside backticks reaches the page as it was written.
+
+## v0.4.244 (2026-12-20)
+
+- **Retry after a lost connection no longer stores a second copy** (Issue #2035): when the connection drops during an upload, weave reads the record before it reports a failure, for up to 5 seconds. It does the same when the browser resends the upload after a reset and the server refuses the repeat. Retry also reads the record first after any failure that can hide a stored file, so a file stored just before the network went is found once it is back.
+- **An upload to a field is stored whole or not at all** (Issue #2034): weave saved the file to the record and then saved the field, so a database error between the two left the file on the record while the page said nothing had changed, and each retry added another copy. Both now commit together. A refused upload also leaves no bytes in `files/`.
+- **An upload the server stored before answering with an error is no longer sent twice** (Issue #2033): when an upload gets a 5xx, weave now reads the record before it reports a failure, as it already did after a 504 or a timeout. It also reads the record before each automatic retry after a 502 or 503. A file that landed shows as saved, with no Retry.
+
+## v0.4.243 (2026-12-19)
+
+- **The stylesheet drops two rules that did nothing** (Issue #2031): the border and background rule for an editor nested inside another editor's frame, which matched no editor on any record surface, and a repeated copy of the editor's position rule. Documents look the same.
+- **The Files card sits in the same place in the docked panel and on the full page** (Issue #2029): when the Files card belongs at the end of a record, because Fields is the last block or someone dragged the card there, the docked panel now draws it last. It used to jump above the blocks it should follow when the file list arrived after the first paint.
+- **A server error with no request id no longer asks for one** (Issue #1417): when a 5xx arrives without an id, such as an error page from the hosting edge, the upload tile reads "Server error" and the message says to press Retry. A failed read says to try again in a minute, and a failed write says to refresh and check whether the change saved. Errors that carry an id still show it and ask for it.
+
+## v0.4.242 (2026-12-19)
+
+- The order of the blocks on a record page and its fold state now come from `public/entity-view-core.js`, plain functions with node tests, so a change to either no longer needs a browser run to prove it. The page draws as before (Issue #1690).
+- **The engine's read caches are written down** (Issue #1617): `docs/architecture/read-model.md` states what the engine keeps in memory, what each cache key holds, which writes drop a cached answer, and how to add a cache that checks itself. `test/read-model-doc.test.mjs` fails when the page and the code name different caches or key parts. The engine itself is unchanged and stays one file.
+- `CLAUDE.md` has a short "Ship a change" block that links each step to its owner, and `DEVELOPMENT.md` groups the dev supervisor, ledgers, test manager and CI gates under "Maintainer internals". Orienting for a routine change reads about 23 KB, down from about 55 KB, and a test holds it under 25 KB (Issue #2015).
+- A browser test, `test/vditor-overrides-browser.test.mjs`, holds the styles `public/style.css` lays over the vendored Vditor editor, one named case per group of rules. A Vditor bump turns it red until someone checks the rules against the new version, and the README's third-party section says to run it (Issue #1719).
+
+## v0.4.241 (2026-12-19)
+
+- **Stray registry rows** (Issue #976): the registry report now reads the Spaces rows too, and names a row whose Workspace points outside the registry. `rebuildRegistry` removes those rows, so a host workspace left holding another workspace's spaces after a legacy registry enrollment can be repaired instead of showing them as its own.
+
+## v0.4.240 (2026-12-17)
+
+- Issue #1463: `scripts/quality-scorecard.mjs` reports `Probe answers none extended`, the none answers that name the probe the fix extended (a `test/lib/` module, a baseline or budget file, `test/flicker-fixed.json` or a source gate), beside the raw `Probe answers none` count.
+- Issue #1467: `scripts/review-findings.mjs` groups review findings from a JSON export of merged pull requests by the scorecard repeat classes and prints each class named on two or more PRs, with their numbers, ranked by PR count.
+
+## v0.4.239 (2026-12-15)
+
+- Issue #1590: `docs/api.md` lists every registry REST route with its method, path, role and command, and `docs/persistence.md` lists every SQLite table with its columns; `scripts/agent-docs.mjs` writes both and `test/docs-drift.test.mjs` fails when either falls behind the code.
+
+## v0.4.238 (2026-12-15)
+
+- A board, and a grid grouped into sections, read their rows in a new `shape: 'board'` that leaves out the per-row `db`, `dbId` and `url`, the creation stamps unless their column is drawn, an empty `docs`, a null `deletedAt`, and every raw value equal to its display value; the browser rebuilds the raw values from the fields. Each row keeps its revision, so a save after a drag is still checked. A 2,000-row read with one field is under 250 bytes a row. REST, MCP and the CLI keep their own shapes, and `url` stays in the default envelope (Issue #1992).
+
+## v0.4.237 (2026-12-15)
+
+- **Decks print fully built** (Issue #2026): weave now composes decks with decklet 0.14.0 (67f82e9) in place of the August 0.3.3 pin, so the PDF button and print pages draw animated rows fully built, keep each row in its stacking order, and save no longer opens an Open dialog on a web page. Decks pick up the new runtime the next time weave composes them. Gate: `test/deck.test.mjs`.
+
+## v0.4.236 (2026-12-15)
+
+- **A new workspace builds its system registry in half the time** (Issue #1628): `new Weave()` no longer re-syncs a Tables registry row after every system field it adds; the rows are synced once when the registry is complete. Registry row updates during construction fall from 141 to 11 and a warm in-memory construction from about 5.0 ms to about 2.4 ms, with the registry contents unchanged.
+- **Each required check names its local command** (Issue #2016): DEVELOPMENT.md Daily flow now lists the command that reproduces `Dev gate`, `PR gate` and `security scan` before a push, with the scanners the security scan needs. Gate: `test/doc-owners.test.mjs`.
+
+## v0.4.235 (2026-12-15)
+
+- **Block bar selection case survives a split paragraph** (Issue #1905): the mark-bubble browser case selects the first word across every text node in the paragraph. Vditor's undo caret marker splits the caret's text node, so the old `firstChild` selection threw IndexSizeError on a loaded shard.
+- **Palette browser helper waits for the drawn list** (Issue #2024): `palette()` in the palette browser suite waits for `#cmdk-results` to carry the query it opened with, including the empty one, so a first open that beats the lazy `/command-palette.js` no longer reads the bare shell.
+
+## v0.4.234 (2026-12-14)
+
+- **A 10 MB email-shaped run renders instead of throwing** (Issue #2025): the bare-email autolink in `src/markdown.js` now matches within a 255-character window, so `x@` followed by millions of `b.` labels no longer overflows the regex stack, and an address longer than 254 characters is left as text.
+- **Unused entity-link marker constant removed** (Issue #2003): `ENTITY_LINK_MARKER` in `public/doc-editor.js` had no reader; the slash menu builds the same marker through `refMarker('entity')`.
+- The table menu guide and the menu contract now list Open trash, Add description… and the phone's Add icon…, with when each shows (Issue #2006).
+- **Record-panel browser cases check what they name** (Issue #1975): the hover-chip case now asserts the chip fill equals the resolved `--tblr-bg-surface` colour in both themes, and the header case asserts exactly two separator gaps before comparing their spacing, so an empty separator list no longer passes.
+- **Every src export has an importer** (Issue #2001): 51 exports that nothing outside their own module referenced are now module-private, and `test/unused-exports.test.mjs` fails when a src or bin export gains no reference outside its file.
+
+## v0.4.233 (2026-12-14)
+
+- **Long unclosed autolinks render in linear time** (Issue #2022): an angle-bracket opener followed by a long email-shaped run with no closing bracket now finds its closing bracket once and checks the address without backtracking, so 40,000 characters render in under a millisecond where they took about 370.
+- **Boot preloads only the editor you use** (Issue #1993): the 1.5 s speculative preload after the first route now loads the editor the `weave.editor` preference mounts, so Tiptap and Crepe users no longer download about 80 KB of Vditor on every page load.
+- **Editor files cache for a year** (Issue #1994): the page names each editor directory at a content-versioned base (`/vendor/<editor>@<hash>/`), and Tiptap, Crepe with its chunks, and Vditor's lute, i18n, icon and theme files load from it with an immutable Cache-Control, so a doc open after an hour away makes no revalidation requests for them.
+
+## v0.4.232 (2026-12-14)
+
+- The Crepe and Tiptap document editors now share one helper for paste and drop upload, save on blur and editor registration, so a fix to any of them lands in both (Issue #2000).
+- Space rollups apply their where filter through one shared function, so the stored rollup value and the narrowed or grouped table stats filter rows the same way (Issue #2002).
+- The Tiptap bubble toolbar test now fails when the italic button saves no bold-italic markdown, and its save wait fails instead of returning a stale doc when the expected text never arrives (Issue #1999).
+- A where clause nested more than 64 and/or groups deep is refused with an invalid error naming the limit, instead of overflowing the stack into an internal error (Issue #1988).
+
+## v0.4.231 (2026-12-14)
+
+- MCP fill-rule hints, and every other hint on a reply that carries no other stored text, now wrap stored space, table, field, option and state names in `<weave_data>` the way the refusal for the same miss does, so a name written by another workspace user reaches an agent marked as data (Issue #1971).
+
+## v0.4.230 (2026-12-14)
+
+- CONTRIBUTING gives the screenshot command as `node scripts/screenshots.mjs` and says it shoots a demo built from committed `HEAD` on its own port (`--port` to move it), instead of passing a `--url` flag the script ignores (Issue #2007).
+- The DEVELOPMENT Ledgers table lists `test/view-pane-click-budget.json` with its gate and rule and counts twenty-one JSON files, and the unit-reach figure is dated to the Issue that measured it (Issue #2008).
+- The test runner's RETRYING and flake lines name a file-level failure against its file, with `no case named` and its cause, when the runner is given relative paths, instead of presenting the path as the failing case (Issue #1974).
+
+## v0.4.229 (2026-12-14)
+
+- Card descriptions show a reference as its label and drop escape backslashes, links, images, bold, strike and code marks the same way the editor reads them, instead of showing `[[Table#n|label]]` as written (Issue #1998).
+- A document append over REST and `weave doc set` or `weave doc append` on the command line now answer with the same fill-rule hints `weave_set_doc` returns, so a short or incomplete document is reported on every door (Issue #1973).
+- The `WEAVE_MAX_ROWS` entry in the Environment reference no longer says 500 records is the most the UI asks for in one call: it now names the grouped-table and Board layout reads that load the whole table (Issue #1996).
+- The README Views row and the Fibery comparison name only the table and board layouts, since weave no longer draws a list layout (Issue #2004).
+
+## v0.4.228 (2026-12-14)
+
+- DEVELOPMENT.md now documents the affected-run commands with `--base=origin/main`, so work already committed on a branch is planned as its own selection instead of the full test inventory (Issue #2010).
+- AGENTS.md now explains the table description standard, the `describe` rule on a table and `config.fill` on text and document fields, including when a miss is a hint and when a strict rule refuses an agent write over MCP, and the schema envelope lists `describe` (Issue #1976).
+- The Tiptap and Crepe editors no longer draw a 2 px blue focus ring around the whole document while you type, matching the default editor (Issue #2019).
+- Tabbing through the trial and Buy seats screens now scrolls each focused question and section button clear of the sticky dock, so the focus ring is never hidden behind the fine print or the docked button (Issue #1972).
+
+## v0.4.227 (2026-12-14)
+
+- A `weave_build` that fails its trial and writes nothing now answers `written: false`, `created` at zero and the would-be counts under `planned`, with a message saying nothing was written; dry runs keep their counts under `created` (Issue #1985).
+- `dateadd` with a count that pushes the date past the supported range now fails with "dateadd result is out of range" instead of "#ERR: Invalid time value" (Issue #1989).
+- An MCP request over the 10 MiB body limit now answers a JSON-RPC error instead of a bare HTTP 413: the message names the byte limit, says nothing was written and points at `weave_set_doc` mode "append" and `weave_attach_file` raw upload, and `error.data` carries `{code: "too-large", limit}` (Issue #1984).
+
+## v0.4.226 (2026-12-13)
+
+- A number or date refusal now names the field, shows the rejected value (objects as JSON) and gives an accepted example, for example `Amount: 'five' is not a number; send a number, e.g. 12.5` and `Amount: {"x":1} is not a number`, where it used to read `'five' is not a number` or `'[object Object]' is not a number` (Issue #2013).
+- A relation value that matches no record is refused with the field name, the target table and up to three closest named records the caller can read, for example `Project: no Project record named 'Alpah'; closest: Alpha (weave_search to find one)`. The refusal keeps code `not-found`, and over MCP the record names sit inside `<weave_data>` (Issue #1983).
+- Calling an MCP tool that does not exist is now a `not-found` refusal (rpc -32001) instead of an internal fault, and it names the three closest tools the caller can see and points at `weave_call {name:"help"}`, for example `Unknown tool: weave_create_record; closest: weave_create_entity, weave_create_space, weave_create_table` (Issue #2012).
+- An unknown where-operator now names the nearest accepted operator and lists them all, for example `Unknown operator 'gt'; nearest: '>'. Operators: =, !=, <, <=, >, >=, contains, in, is-empty, not-empty`. SQL-style names (gt, gte, lt, lte, eq, ne) map to their symbols (Issue #2014).
+
+## v0.4.225 (2026-12-13)
+
+- Fill rules, shipped in v0.4.213 and missing from its notes until now: a fill rule says how an agent should write a table description or a text or document field, and weave checks agent writes against it. Every user table follows a default description standard of about 120 words (90-150) in Purpose, Ontology and Relevance parts, plus a States part that names each workflow state and option once the table has them; a table sets `describe` to change the rule or `describe: false` to turn it off, and system tables are skipped. Text and document fields take `config.fill` with the same words and parts. A write that misses its rule lands and answers with hints naming what is missing, but a rule marked strict makes the same miss over MCP an error: `weave_create_table`, `weave_update_table`, `weave_create_entity`, `weave_update_entity`, `weave_set_doc` and `weave_build` writes are refused with that message, while browser and REST writes still land. `weave_set_doc` in append mode answers hints only and is never refused; CSV and JSON import, bulk writes and schema apply are not checked. `weave_ontology` lists tables that miss their rule (Issue #1978).
+- Reading workflow rules no longer writes the data file: listing or describing automations, firing triggers and other rule lookups compile rules without stamping them, so a request that only reads, such as a GET after another process changed the file, never saves. State, Health, When, Then and the Tables, Spaces and Workspace links are still stamped and saved by the writes that change a schema or a Workflows row (Issue #1608).
+
+## v0.4.224 (2026-12-13)
+
+- In an empty document the block bar now appears just under the first line, where it used to sit below the whole 160 px editor and often off screen (Issue #2020).
+- A list whose first item is indented now renders as one balanced list, where it used to close its own list early and leave stray `</undefined>` tags in the page and in HTML and PDF export (Issue #1986).
+- New field's Table picker now lists each table by name with its space beside it, and Move to table searches with the same 'Search table…' hint, so every table pick reads the same (Issue #1957).
+
+## v0.4.223 (2026-12-13)
+
+- A relation chip on a board tile that carries a state segment now moves the state to its own line and keeps the related record name on whole words, instead of one letter per line (Issue #2018).
+- A paste from Google Docs no longer saves a stray `**` line above and below the pasted text, and Docs bold text keeps its bold (Issue #2017).
+- DEVELOPMENT.md gains a Document editors section that names the `weave.editor` switch, Vditor as the default, Crepe and Tiptap behind it, and the browser suites that cover each. The AGENTS.md repo map points to it (Issue #2005).
+
+## v0.4.222 (2026-12-13)
+
+- Rendering markdown full of unclosed image, link or double-bracket openers, or of links whose address never closes, takes time linear in the text, so one such document or request no longer stalls the server for seconds; every link, image and mention renders exactly as before (Issue #1997).
+- An MCP call that leaves out a required argument is refused as invalid, naming the tool, the argument and what it takes: `weave_query {}` answers `weave_query needs db: Table name, Space/Name, or id` instead of `Table 'undefined' not found` (Issue #2011).
+- A PDF export of a long run of text with no spaces (Chinese or Japanese text, a long URL, a pasted hash) wraps in time linear in its length instead of stalling the server, and a long table cell is cut to its column the same way; every line breaks at the same character as before (Issue #1990).
+- Renaming a field keeps a formula that writes a bracketed reference right against `and`, `or` or another word reading the renamed field: `[A]and[B]` becomes `[Total]and[B]` instead of `Totaland[B]`, which read a field that does not exist (Issue #1987).
+
+## v0.4.221 (2026-12-12)
+
+- `weave_apply_schema` refuses a field key the schema document format does not know, in a dry run too, naming the key and the field; AGENTS.md lists the document envelope, including `viaTable` and the `System/Spaces` rollups (Issue #1634).
+
+## v0.4.220 (2026-12-12)
+
+- The Files card on a record no longer carries a **Make a field** button. One click on it added an attachments field to every row of the table from the record page. The card keeps its grip, caret, count and file chips; to give loose files a field, add an attachments field from the field dialog and attach them there (Issue #1963).
+
+## v0.4.219 (2026-12-12)
+
+- Handbook pages read as product documentation again: about fifty lines under `src/handbook/` and the icon library page stopped naming a person or tracker rows, `weave backup` and `weave restore` print `orphaned references` without a tracker number, and a new case in `test/handbook.test.mjs` refuses any Handbook line that names a person or an Issue, PR or Feature row. The space definition test now checks for one short clause plus its place under the heading, so a copy edit that keeps the meaning stays green (Issue #1601).
+- Two Handbook guides the build stopped generating no longer contradict the pages that replaced them. `Door B: passkeys` still taught the removed passkey door, and `Registry at the root` sat beside `Workspace registry`. `src/handbook.js` now lists retired guides with their replacements: a sync renames a retired row to its replacement when that row is absent, and otherwise replaces its text with one line naming the replacement, keeping the row and its id. `weave handbook check` reports a retired page not yet struck as stale and any Guide row nothing in `src/handbook.js` names as undeclared, and the five hand-written guides are listed as kept (Issue #1508).
+
+## v0.4.218 (2026-12-12)
+
+- The a11y gate's command palette state waits for the palette's rows before axe runs, so a slow load of the palette script no longer reads the baselined Recent row as fixed (Issue #1968).
+- In the View pane's Fields list, the checkbox you click now clears at once and stays cleared while the change saves, matching the grid, which already hid the column. The pane was redrawn from the saved view before the write registered, so the box read checked again for the whole round trip. A refused save still puts both the checkbox and the column back (Issue #1962).
+- With rows selected in a long table that fits its pane, the + New row now rests above the selection bar instead of under it. The bar covered the middle of the + New button, so a click there hit the bar and made no record, and the sticky add-row case in `test/sticky-add-row-browser.test.mjs` failed whenever its click landed after the bar finished rising (Issue #1969).
+
+## v0.4.217 (2026-12-12)
+
+- The document outline rail leaves out a first heading that repeats the record name from its first paint. The rail refreshed before the heading folds marked that heading as a title echo, so for a quarter second after every open it listed the record name as its first entry, and a document with the echo plus two headings showed a rail that then vanished. The rail and the folds now share one title-echo check, and `test/tiptap-editor-browser.test.mjs` records every rail the page paints, in Chromium and WebKit (Issue #1904).
+- A grid redraw after a save hands keyboard focus straight back to the cell it was on. The redraw used to restore focus only after its scroll-keeping frame, so for one frame after every trash, bulk edit or other full redraw focus sat on the page body, and a key pressed in that frame went nowhere. `test/trash-undo-browser.test.mjs` counts any fall to the body after a trash, and its cases now put trashed rows back after each case so one red case no longer turns the next ones red (Issue #1483).
+- The modifier-click browser suite waits for each new tab to reach its address before it reads it: the helper drops its 3 s cap on the tab appearing and the fixed sleeps around the click, waits for the clicked element to be at rest, and reads the tab's URL only after it commits. Two cases force the two sightings on the row, a tab whose navigation is held at about:blank and a tab that opens after 3.5 s (Issue #1788).
+- The cold table open suite starts each cold open from a drawn home page: `openCold` waits for the table to leave `#main` before it watches for draws, where it used to wait for `#main`, which the table already filled. On a slow shard the table route could start while the home page was still reading, so the app still held the table's chrome, read the table warm with no cached paint, and the case counted one draw where it wanted two. A new case holds the home reads to force that order (Issue #1810).
+
+## v0.4.216 (2026-12-11)
+
+- The flicker sweep and the click, render and feedback budgets walk a new `switch-workspace` journey: the grid seed mounts a second workspace, the journey loads the first so the rail cache is warm, then opens the second and fails by name when the first paint draws no rail from that cache, so the blank rail of Issue #1283 cannot come back unseen (Issue #1849).
+- The phone dock step-back case in `test/route-race-browser.test.mjs` now waits for the step onto the related record to land before it presses Escape. It holds that record's read to force the window open on every run, where CI lost the race when Escape arrived while the read was still in flight and closed the dock instead of stepping back (Issue #1793).
+- The space home paints once per navigation: `mountSpaceHome` drops an existing `.space-home` before it appends, the guard the workspace home and the phone launcher already carried, so two draws inside one navigation (the shape a rename or a new icon takes, since both redraw without a route change) no longer stack two copies of the page. `test/space-home-view-browser.test.mjs` forces that pair, and a draw that starts while another waits for its home answer, and holds the stale answer back until the fresh one has painted (Issue #1796).
+- Every setup test that skips its way to a new workspace now waits for the build answer before it judges the landing, and `test/start-build-landing-wait.test.mjs` refuses a workspace landing wait that shares its window with a build nobody waited for. A 16 s hold on `POST /api/start/workspaces` reproduced the old shape's `page.waitForURL: Timeout 15000ms exceeded` at `/start?setup=resume`, the error main's browser shards hit on 2026-11-24 (Issue #1488).
+
+## v0.4.215 (2026-12-11)
+
+- The docs drift test now checks what the hand-written docs cite: every backticked repo path and test file must exist, every `WEAVE_` setting must be one a source file reads, and every identifier a doc table pairs with a file (`docs/menu-contract.md`, `docs/persistence.md`) must appear in that file. Fenced code and placeholder tokens are skipped (Issue #1593).
+
+## v0.4.214 (2026-12-10)
+
+- In a record panel narrow enough to stack each field name above its value, a field's description opens under the name and above the value, at the 12px label size. Field descriptions now start hidden every time a record opens or the page reloads: the per-field browser memory is gone, and nothing about them is saved to the view. The info button is unchanged, rows that keep name and value side by side still show the description after the value, and the table description toggle keeps its own memory (Feature #407).
+- `scripts/journey-gaps.mjs` compares real route sequences (a PostHog paths export with counts) with the journeys and states the runtime probes walk, and prints the sequences none of them covers, ranked by count. Every journey in the state catalog now names the route path it walks (Issue #1465).
+- In a stacked record panel, a linked record row's description opens under the field name and above the record card, across the row, instead of squeezing into the narrow grip column one letter per line (Issue #1966).
+
+## v0.4.213 (2026-12-10)
+
+- The block bar browser case for Escape and leaving the editor moves the pointer off the editor after each click, so the hide it waits for reads the focus rule and no longer times out when the bar lands under the resting pointer; a new case checks that Escape hides the bar while the pointer rests on the editor beside it (Issue #1905).
+- On a 272 px phone the docked panel's top row again shows `Stack › Instance › #1` in full after the 4 px spacing grid widened the header's gaps: the dock's separators and its permalink drop their side spacing so the line fits (Feature #405).
+- On a phone the docked record panel's top row shows the whole identity line, `Stack › Instance › #1`, down to a 272 px screen, drawn as the approved mockup draws it: plain text, the space and the number muted, the table a blue link. The crumbs there are no longer filled pills, and the space no longer folds away (Feature #405).
+- On a phone the record number in the docked panel's top row sits the same distance after its `›` as the table name does, instead of touching it (Feature #405).
+- The layout gate no longer counts the phone next-state button as covering a record's last control when the record pane's foot room scrolls that control clear of it, and it still flags the button when the pane cannot scroll far enough; the two Issue #1960 holds are gone from the baseline, and a phone test checks that every control of a short record scrolls above the button (Issue #1960).
+- Every padding, margin, gap and inset in `style.css` and `chip.css` now sits on the 4 px grid: 433 hand-set values of 6, 10, 14, 18 and 22 px and the like moved to their nearest multiple of 4, preferring the multiple of 8 when a value fell halfway, and a test refuses a new one. Where the nearer step would have shrunk a phone touch target, moved a reorder grip or pushed the table's ⋮ away from the sliders button, the value took the other step, so trays keep a 20 px gutter ([[Feature#386]]).
+
+## v0.4.212 (2026-12-10)
+
+- The render, click, feedback and flicker budget suites build their cells with `journeyCells` and look the handset engine up inside the phone case, so a handset that will not launch fails the phone cells by name while the desktop cells still run, and no phone cell can measure on the desktop engine; the dead `if (!handset)` skips are gone from four more suites (Issue #1935).
+- The grid windows its rows on the `--wv-row-h` token it reads off the drawn table, and the two copies of the row heights in `public/grid-window.js` and `public/app.js` are gone, so a density height now changes in `public/style.css` alone; a source gate keeps a new copy from landing (Issue #1718).
+
+## v0.4.211 (2026-12-10)
+
+- The phone Activity crumb case in `test/phone-activity-sheet-browser.test.mjs` waits for the back traversal to land before it reads the history step, since the sheet leaves the page before `history.back()` pops the entry (Issue #1304).
+- The phone option and state row cases in `test/phone-option-row-browser.test.mjs` wait for the field tray to finish sliding in before they measure the rows, since a read taken mid-slide put the name box past the right edge of the screen (Issue #1785).
+
+## v0.4.210 (2026-12-10)
+
+- DEVELOPMENT.md's browser-suite rules name where a screenshot path may point and which gate holds it, so the rule `test/browser-shot-scan.test.mjs` enforces has an owner to read (Issue #1142).
+- Browser suites capture no screenshot a run did not ask for: `test/status-browser.test.mjs` drops the two full-page captures nothing read, which is what made its fits-mobile-and-desktop case flake on a loaded shard with `Protocol error (Page.captureScreenshot)`, and that case now runs in one theme because it reads only geometry. The two forms suites root their captures in `WEAVE_SHOTS` like every other suite, and `test/browser-shot-scan.test.mjs` keeps a hardcoded screenshot path out of `*-browser.test.mjs` (Issue #1142).
+- The Fields pane case in `test/checkbox-parity-browser.test.mjs` waits on the pane checkbox it asserts as well as on the grid, for both the click and the Space halves, since the grid hides the column before the write lands and the pane only follows after it (Issue #1775).
+- `test/deck-fold-browser.test.mjs` waits for the deck section of the record it navigated to, so the slide preview fold case no longer reads the previous slide's folded section after a same-document hash change (Issue #1843).
+- The palette cases in `test/dialog-hold-browser.test.mjs` wait for the palette script to take over its loading shell before pressing Escape, and wait on the refocus instead of reading it once, so the multi-pick case no longer reads a null refocus when Escape reaches the bare shell (Issue #1940).
+- A tight docked panel folds its first crumb before its table, so `Instance › #1` stays in view (Feature #405). On a phone every crumb answers taps across at least 44 px, including the space crumb, which draws no icon.
+- The modifier-click case in `test/entity-dock-default-browser.test.mjs` waits for the relation cell to be at rest before the click and for the new tab to commit its entity URL before reading it, and names the clicked anchor's state when no tab opens (Issue #1778).
+- A sheriff flake line names the case that failed, its error, the deepest frame inside `test/` with its call site, and the job id of the shard that flaked, so a session reads the failure off the row instead of fetching job logs (Issue #1953).
+- The weave mark lines up with its text everywhere it sits beside or above it: on the setup and sign-in page, the status page, the sign-in card, the 404 page and the tasks applet, the mark's box is now its ink, so its left edge meets the heading below, the space to the word equals the CSS gap, and beside the lowercase "weave" it centers on the x-height instead of riding about 2px high (Issue #1959).
+- Crumb links in the phone header are at least as wide as the touch floor, so the space crumb in the docked panel, which draws no icon, keeps its 44 px tap target (Feature #405).
+- The linked record preview's second line skips relation, lookup and rollup fields, so a target table whose Chip view leads with a relation shows its first plain field instead of every related row's name (Issue #1961).
+- On a phone the record number crumb in the docked panel never shrinks, so WebKit no longer cuts `#1` (Feature #405).
+- An empty description in the record panel is one quiet "Add description" row with a plus icon in place of the heading, copy button and placeholder (Feature #396). Clicking it opens the editor with the slash-command hint. A record with a description keeps the full block.
+- The record panel folds empty fields behind one row at the end of Fields, such as "3 empty fields", which expands them in place (Feature #394). Each table view carries its own setting: tick or untick "Fold empty fields" under "This view" in the panel's field menu, or set `showEmptyFields` on the view through the API, CLI or `weave_table_view`. A view folds by default; `showEmptyFields: true` shows every field.
+- Every empty field in the record panel shows one muted placeholder that names the action, such as "Add note", "Add project" or "Add role", in place of a blank cell, a "+ link" button or a dash chip (Feature #393). Clicking it opens the editor that field type already opens. Grid cells keep their own empty look.
+- The docked record panel names the record on one line (Feature #405): its top row reads as a path, space then table then record number, for example `Stack › Instance › #1`. The table stays a blue link with its icon, the space crumb draws none, Copy permalink follows the number, and the second row keeps only the record actions. The record title wraps onto as many lines as it needs with `text-wrap: balance` and is never cut (Feature #406); on a browser without `field-sizing: content` the title refits when the panel narrows, and its height now counts its border so the last line is never clipped.
+- A long unbroken text value in the record panel, such as a vendor ID or token, is set in the monospace stack on one line, cut with an ellipsis, with the full value on hover and a copy button beside it (Feature #402). It keeps the padding, width cap and touch font size of every other text value. It keeps the padding, width cap and touch font size of every other text value.
+- Section headers in the record panel, Fields and Description among them, read in sentence case at medium weight with the collapse chevron at the right end and no field count (Feature #395).
+- A linked row in the record panel renders as a link chip: the target table's icon, the row name in link blue on a light blue tint, and an up-right arrow, with the whole chip opening the row (Feature #398). A long name ends in an ellipsis and shows in full on hover. The hash prefix and the bordered box are gone.
+- A single-value relation in the record panel shows a two-line preview card under the field name: the target table's icon and the full row name, then the target table and one identifying field, such as "Identity · GitHub" (Feature #399). The identifying field is the workflow state the target row's Chip view shows, else the first filled field of that Chip view. Multi-value relations and the folded field summary keep link chips; grid cells keep the plain chip.
+- Relation field labels in the record panel read as the bare field name, "Vendor" instead of "Vendor →" (Feature #397). The folded field summary drops the arrow too. Grid column headers and related sub-table headers keep their route mark, which names the target table on hover.
+
+## v0.4.209 (2026-12-09)
+
+- The free trial gets a paywall on both sides (Feature #391). Before the trial, `/start` opens on an offer that names the end date, the seat price per month and per day, free Observers and the common questions, laid out as open lists with dividers, a light inline button after every section and a floating one docked at the bottom. After the trial, the billing page leads with a convert screen showing what the workspace built, the monthly total for its seats and the same questions; its button sets up billing and opens the checkout. `GET /api/start` carries `trialOffer`, and `GET /api/billing` carries `trialEnded`, `workspace` and `usage` once a trial has ended unpaid.
+- A value chip on a hovered record panel row takes the panel surface fill and a one-pixel border ring, so it stays visible against the row's hover wash in both themes (Feature #404).
+- The record panel gives field values the larger share of a row (Feature #400, Feature #401). The label column takes at most 40% of the row, capped at 150px, so a 248px row keeps a 99px label and the value gets the rest. A field name that no longer fits ends in an ellipsis and shows the full name in a tooltip on keyboard focus, and on hover where the device can hover; a cut label takes keyboard focus, and Enter or Space on an editable one opens the field settings. Below a 360px panel body (a panel under about 424px wide), each row stacks the field name as a small label above a full-width value.
+- The record panel shows a field row's drag grip only on the hovered or keyboard-focused row (Feature #403). Hovering the field block used to light every row's grip at once; the block's own anchor still lights on a hover anywhere in the block.
+- The editor's `#` record hint and the command palette now ask `/api/search` for the same 50 records through one helper, `weavePalette.searchPath`, so a reference and a palette search list the same matches (Issue #781). The hint asked for 12 and the unscoped palette took the server's 25.
+- Shift-clicking a row's checkbox after the grid redraws (a saved value, a refresh) takes the whole span from the last box again, where it used to toggle only the clicked row: the selection anchor now lives in the grid state beside the chosen rows (Issue #1703).
+
+## v0.4.208 (2026-12-09)
+
+- **The inline document gate now asserts the resize it is named for** (Issue #1937): the docked case in `test/display-inline-browser.test.mjs` passed its frame heights to `eventually` and threw the answer away, so a frame that never resized still scored green, and it clicked the row open link straight after a bare `goto`. It now waits for the grid to be painted before the click, reports what the page showed when the dock never paints, takes the collapsed height from a settled box through `atRest`, and asserts both the collapsed height and the growth.
+- **The document editor no longer pulls focus back after you leave it** (Issue #1906): Vditor's deferred undo snapshot put the caret back with `addRange`, which in Chromium refocuses the editor, so a Tab out of the document after Escape could land back inside it up to 800 ms later. The snapshot now drops a caret left behind in an editor that no longer holds focus, and skips the caret restore.
+
+## v0.4.207 (2026-12-08)
+
+- **A delete hold whose sweep is cancelled still completes** (Issue #1801): the press falls back to its own clock for the rest of the sweep, so the button can no longer sit in `holding` with no way out, which is what hung the workspace-delete browser case on main.
+- **The workspace home no longer paints over a page you navigated to** (Issue #1823): `showHome` checks the navigation generation after its reads and after every later await, the way the table and board renderers already do, so a slow home read cannot wipe the table under you.
+- **The ui-contract gate reads less of renderTable as text** (Issue #1696): two rules a behaviour test already proves lose their source regex, and the gate ratchet now counts renderTable pins so no new one lands.
+
+## v0.4.206 (2026-12-08)
+
+- The tracker export no longer hangs when a garbage collection lands between the response headers and the body: it refuses redirects through `redirect: 'manual'` and the status check, because Node's fetch drops the abort deadline of a `redirect: 'error'` request once a GC runs mid-body (Issue #1907).
+- Seven gating tests no longer hold a wall-clock reading under a number of milliseconds (Issue #1933): file-index counts the rows a read visits, update-check asserts `status()` returns before its request settles, space-home-paint asserts the cover and home reads are both sent before either answers, serve-shutdown ticks a mocked `setTimeout` to show the 300 ms drain bound fires and the 5 s default does not, and the three supervisor cases read which refusal fired from its message and the exit code. Their entries leave `KNOWN` in `test/gate-clock-scan.test.mjs`, which now lists none.
+- Group heads in a grouped table stop at the grid's visible edge with the View pane open, and a long per-group breakdown ends in an ellipsis with the full text on hover (Issue #1927). The grid publishes its visible width as `--wv-wrap-w`, which caps the sticky head.
+- At phone width a control scrolled into view (Tab focus, `scrollIntoView`, a find-in-page hit) now stops above the floating bottom search bar instead of under it: `#main` carries a `scroll-padding-bottom` equal to its bottom padding through one `--wv-bar-clear` token (Issue #1949).
+- Tool descriptions in `src/commands.js` and `src/mcp.js` are split into `[...].join(' ')` arrays, so no description source line runs over 300 characters; the text each tool reports is unchanged, and `test/agent-surface.test.mjs` scans for long description lines (Issue #1569).
+- The release unpack memory test no longer fails on a busy runner: live buffers may reach a quarter of the archive (9 MB for the 36 MB fixture), well above the 2 to 3 MB that gunzip and the tar reader hold in flight and well below the 34 to 73 MB a buffering unpack holds (Issue #1484).
+- The rail test that drops a workspace no longer throws "Route is already handled!" on a loaded runner: one route handler holds and then filters the workspace list, with no unroute between them (Issue #1858).
+
+## v0.4.205 (2026-12-07)
+
+- **The identity panel keeps its face when the schema read is slow** (Issue #1836): the account chip looked up its Users row the moment it was drawn, and the workspace rail draws it from `/api/workspaces` while `/api/schema` is still in flight. With no System space in `state.schema` yet, `registryTable('users')` answered null, the users cache answered `done` with no rows and nothing was left to wait on, so the chip kept its hashed initials for the rest of the page. The lookup now runs again from `renderNav`, which the schema read ends with, so the face arrives whichever read lands first. Gate: `test/avatar-faces-browser.test.mjs` (1 new case holds `/api/schema` until `/api/auth/me` has answered and asserts the face replaces the initials), which is the flake `test/avatar-faces-browser.test.mjs` hit on main browser-4 on 2026-11-17 and 2026-11-27.
+- **The retry log names the case that failed** (Issues #1776 and #1503): `scripts/failed-files.mjs` recorded a file path and nothing else, so a `# RETRYING` line could not say whether a real case had failed or the file itself had died in teardown. Node reports a root `after` hook that throws as a file-level `test:fail` whose name is the file path, while that file's own `test:summary` still counts `failed: 0`, which is how a shard log ends up showing a retried file with no failing case in its block. The reporter now writes each failing case name beside its file, `readFailed` still hands the retry bare paths, and the line reads `<file> (<case>; <case>)` or `<file> (no case named)`, so the sheriff's flake rows can say what the gate actually caught. Gate: `test/test-runner.test.mjs` (4 new cases: the tab-separated list the reporter yields, the path-only read the retry uses, the case name in the line, and a teardown failure named with no case).
+- **Math, inline HTML and autolinks reach an export the way the editor draws them** (Issue #1596): the editor renders a document with lute, and every other surface (`.html` and `.pdf` exports, share pages, view and space descriptions, the applet) renders it with weave's own `src/markdown.js`. Twenty-three constructs out of forty-seven drew differently, so a formula exported as `$...$` with its subscripts eaten by emphasis, `<kbd>` arrived as source, a setext heading stayed a paragraph with its underline, `3.` renumbered from one, and a continuation line fell out of its list or quote. Eleven of those are now closed: inline and block math carry a `language-math` element and a served page typesets it with the vendored KaTeX and mhchem, inline HTML passes through minus scripts, frames and event handlers, angle autolinks, bare URLs and bare emails become links, setext headings become headings, an ordered list keeps its start number, a link title becomes an attribute, and a lazy continuation line stays inside its item and its quote. The PDF writer keeps the TeX intact and prints a math block in mono. The nine divergences left are written into `src/handbook/guides/document-formatting.md` and held by name in the new gate. Gate: `test/markdown-parity.test.mjs` (every construct and every handbook formatting sample run through both renderers, with a held list that only shrinks), plus 6 new cases in `test/markdown.test.mjs` and 1 in `test/pdf.test.mjs`.
+- At the open sign-up limit, Your workspaces names how many workspaces a sign-in can create and links to Support for another, and `GET /api/start` carries `signupLimit` under open sign-up. (Issue #1339)
+
+## v0.4.204 (2026-12-06)
+
+- `test/cloud-migrate.test.mjs` no longer fails when another test file migrates a workspace at the same moment. Its check that the migration scratch directory is gone now looks in a temporary directory of its own instead of the machine-wide one, where a parallel file's live migration left a `weave-migrate-*/data` directory that the check took for a leak ([[Issue#1851]]).
+- Fields in the View pane tags a filtered field `Filter`, beside the `Group n` and `Sort n` tags it already drew. Hiding a field it filters on no longer takes the filter off the screen: the row keeps its tag with its checkbox clear, so a view showing 36 of 117 records says which field cut them ([[Issue#1944]]).
+- An HTML introduction no longer reveals the record's fields while its page is still arriving. The height script inside the frame used to report the height of a half-parsed page (22 px on a slow runner), which marked the frame fitted and showed the fields high up, then moved them down by about 1,900 px once the rest of the page parsed. The script now reports only after the page has parsed, so the fields show once, below the introduction ([[Issue#1887]]).
+- Sign-in through a provider that names its issuer with a trailing slash, as Auth0 does, no longer fails with `discovery_failed`: the discovery document's issuer and the id token's `iss` now match `WEAVE_OIDC_ISSUER` with or without the slash (GitHub #1046).
+- Dropping a dragged field, column, card or row on the exact centre of another one now takes that item's slot whichever way you dragged, so a drag up by one row moves the item up one place instead of leaving it where it was ([[Issue#1945]]).
+- The development row pitch probe reads the first grid row that is drawn, so a grid that is hidden or whose first row is not drawn no longer logs "a comfortable row painted 0px" on load ([[Issue#1868]]).
+- Turning Σ Rollups on over a table with no total yet shows the record count in the Σ row at once, Subtotals only shows once the view has a group, group headers keep their per-State breakdown with rollups on, and picking a view in the View pane closes the list ([[Issue#1931]]).
+- The workspace rail cached for the first paint is drawn only for the login that cached it. Each workspace page sets a readable `wv_rail_id` cookie, a 16-character digest of the logins the rail is drawn for with no session, subject or email in it, and `ws-boot.js` draws the cached chips only when the cache was written under that same digest. A second account signing in on the same browser no longer sees the first account's chip letters and names for a frame, and signing out clears the cookie ([[Issue#1850]]).
+
 ## v0.4.203 (2026-12-04)
 
 - Field dialog builds every full-width checkbox row with one checkRow helper, and option and state rows drop the leftover mousedown guard from the days rows were natively draggable (Issue #1688).

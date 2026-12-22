@@ -49,6 +49,7 @@ const FUNCS = {
     else if (u === 'month') d.setUTCMonth(d.getUTCMonth() + Number(n));
     else if (u === 'year') d.setUTCFullYear(d.getUTCFullYear() + Number(n));
     else throw new Error(`Unknown date unit '${unit}'`);
+    if (Number.isNaN(d.getTime())) throw new Error('dateadd result is out of range');
     const iso = d.toISOString();
     return String(date).includes('T') ? iso : iso.slice(0, 10);
   },
@@ -331,9 +332,12 @@ export function renameReferences(expression, reads, to) {
   if (spelled == null) return null;
   let out = '';
   let from = 0;
+  const word = /[A-Za-z0-9_]/;
   for (const t of hits.sort((a, b) => a.at - b.at)) {
-    out += source.slice(from, t.at) + spelled;
-    from = t.type === 'field' ? source.indexOf(']', t.at) + 1 : t.at + t.value.length;
+    const end = t.type === 'field' ? source.indexOf(']', t.at) + 1 : t.at + t.value.length;
+    const touches = word.test(source[t.at - 1] ?? '') || word.test(source[end] ?? '');
+    out += source.slice(from, t.at) + (touches ? `[${to}]` : spelled);
+    from = end;
   }
   return out + source.slice(from);
 }

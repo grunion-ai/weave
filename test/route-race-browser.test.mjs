@@ -179,9 +179,31 @@ if (s) {
     await page.close();
   });
 
+  test('a workspace home that answers after the hash moved on does not paint over the newer route (Issue #1823)', async () => {
+    const page = await newPage();
+    const hold = await holdPatterns(page, ['**/api/invites']);
+    await page.goto(`${base}/#/`, { waitUntil: 'commit' });
+    await hold.first();
+    assert.ok(hold.count() > 0, 'one of the three reads the home waits on is held');
+    await page.waitForFunction(() => state.route?.page === 'home');
+    await page.evaluate((h) => { location.hash = h; }, `#/table/${tasks.id}`);
+    await page.waitForSelector(`#main tr[data-eid="${beta.id}"]`, { timeout: 15000 });
+    await page.waitForSelector('#main .table-view-btn');
+    await hold.release();
+    await page.waitForLoadState('networkidle');
+    assert.deepEqual(await thrown(page), [], 'the released home read threw');
+    assert.equal(await routeError(page), null, 'the released home read must not paint the route error card');
+    assert.ok(await gridRows(page) > 0, 'the held home read painted its workspace page over the newer table route');
+    assert.equal(await page.locator('#main .table-view-btn').count(), 1, 'the view strip is still there, which is what tableDrawn waits for');
+    assert.equal(await page.locator('#main .ws-logo').count(), 0, 'and no workspace home is left under the table route');
+    assert.equal(await page.evaluate(() => document.querySelector('#main')?.wvDraw?.db?.id ?? null), tasks.id, 'the grid the table route drew still owns #main');
+    await page.close();
+  });
+
   test('on a phone, stepping back in the dock keeps it on the record the step chose (Issue #1444)', async () => {
     const page = await collectThrown(await phonePage(await phoneBrowser(), { colorScheme: 'light' }));
     const hold = await holdReadsOf(page, ana.id, ['/references', '/references-from']);
+    const step = await holdReadsOf(page, ana.id, ['']);
     await page.goto(`${base}/#/`, { waitUntil: 'networkidle' });
     await page.evaluate((id) => { location.hash = `#/table/${id}`; }, tasks.id);
     await page.waitForSelector(`#main tr[data-eid="${alpha.id}"] .list-name`);
@@ -190,6 +212,9 @@ if (s) {
     await page.waitForFunction((id) => document.querySelector('#dock')?.dataset.eid === id, alpha.id);
     await page.click(`#dock a[href="#/entity/${ana.id}"]`);
     await hold.first();
+    await step.first();
+    await step.release();
+    await page.waitForFunction((id) => !!dock && dock.state.chain[dock.state.chain.length - 1]?.id === id, ana.id);
     assert.equal(await dockEid(page), alpha.id, 'the related record has not painted yet');
     await page.keyboard.press('Escape');
     await page.waitForFunction((id) => !!dock && dock.state.chain[dock.state.chain.length - 1]?.id === id, alpha.id);

@@ -14,7 +14,7 @@ Finite numeric value. One type, four costumes — plain, currency, percent, and 
 | `accounting` | boolean | negatives in parentheses — ($1,234.57) — the finance convention; needs `currency` |
 | `display` | `text` (default), `bar`, `ring`, `heat` | how the value is drawn: a bar or a ring filled to its share of the scale, or a cell tinted by it; the text rides beside it, and the API still returns the number |
 | `scale` | `column` (default) or a number above 0 | what 100% is for a bar, ring or heat: the column's largest value, or a fixed figure (`1` for a percent, `5` for a score out of five) |
-| `color` | `ink` (default), `icon`, `accent` | the colour a bar, ring or heat is drawn in (Feature #235): Quiet ink is the text colour on a hairline track and a grey tint; Color by icon draws bars and rings teal and runs heat from cool to warm; One accent hue draws everything in the workspace accent |
+| `color` | `ink` (default), `icon`, `accent` | the colour a bar, ring or heat is drawn in: Quiet ink is the text colour on a hairline track and a grey tint; Color by icon draws bars and rings teal and runs heat from cool to warm; One accent hue draws everything in the workspace accent |
 | `default` | number | the value a new record starts with |
 
 ```json

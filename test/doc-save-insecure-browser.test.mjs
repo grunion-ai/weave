@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { launch, eventually } from './lib/browser.mjs';
+import { launch, eventually, addDocument } from './lib/browser.mjs';
 
 const hash = (text) => createHash('sha256').update(text).digest('hex');
 
@@ -23,6 +23,7 @@ if (s) {
       if (r.method() === 'PUT' && r.url().endsWith('/doc')) puts.push(JSON.parse(r.postData()));
     });
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     const surface = page.locator('.doc-section[data-doc-field="Description"] .vditor-ir [contenteditable="true"]');
     await surface.waitFor();
     const type = async (text) => {

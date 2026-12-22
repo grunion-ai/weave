@@ -238,3 +238,109 @@ test('a form marks a required table field required and refuses a submit without 
   assert.throws(() => submitForm(w, form.id, { values: { Name: 'No owner' } }), /'Owner' is required/);
   assert.equal(count(w, tasks), 0);
 });
+
+test('an automation is held to required like any other writer, and its run records the refusal', () => {
+  const { w, tasks, projects } = fresh();
+  w.addField(projects, { name: 'Lead', type: 'text' });
+  w.updateField(projects, 'Lead', { config: { required: true } });
+  w.createAutomation(tasks.id, {
+    name: 'Open a project',
+    trigger: { type: 'field-updated', field: 'Owner' },
+    actions: [{ type: 'upsert-row', table: 'Backlog/Project', key: 'Name', fields: { Name: 'row.Name' } }],
+  });
+  w.createAutomation(tasks.id, {
+    name: 'Blank the owner',
+    trigger: { type: 'field-updated', field: 'Done' },
+    actions: [{ type: 'set-field', field: 'Owner', value: null }],
+  });
+  const made = w.createEntity(tasks, { name: 'Ship it' });
+  w.updateEntity(made.id, { Owner: 'Kyle' });
+  assert.equal(count(w, projects), 1, 'the automation made no project without its Lead');
+  const runs = () => w.readEntity(made.id).activity.filter((a) => a.kind === 'automation-ran');
+  assert.match(runs().at(-1).detail.failed.error, /'Lead' is required on Backlog\/Project: send a value for it/);
+  assert.equal(w.readEntity(made.id).fields.Owner, 'Kyle', 'the person\'s own save stands');
+  w.updateField(tasks, 'Owner', { config: { required: true } });
+  w.updateEntity(made.id, { Done: true });
+  assert.match(runs().at(-1).detail.failed.error, /'Owner' is required on Backlog\/Task and cannot be emptied/);
+  assert.equal(w.readEntity(made.id).fields.Owner, 'Kyle');
+  assert.equal(w.readEntity(made.id).fields.Done, true);
+});
+
+test('records that predate a required field are counted where the schema is read, and never blocked', () => {
+  const { w, tasks } = fresh();
+  const old = w.createEntity(tasks, { name: 'Old one' });
+  const other = w.createEntity(tasks, { name: 'Old two' });
+  w.createEntity(tasks, { name: 'Has one', values: { Owner: 'Kyle' } });
+  const gone = w.createEntity(tasks, { name: 'Binned' });
+  w.deleteEntity(gone.id);
+  const set = call(w, 'weave_update_field', { db: 'Task', field: 'Owner', config: { required: true } });
+  assert.equal(set.requiredMissing, 2, 'the answer to the change counts the records that lack the value');
+  assert.equal(fieldOf(w, 'Owner').requiredMissing, 2, 'the schema carries the same count');
+  assert.equal(w.requiredMissing(tasks, 'Owner'), 2);
+  assert.equal(fieldOf(w, 'Stage').requiredMissing, undefined, 'a field that is not required carries no count');
+  const listed = call(w, 'weave_query', { db: 'Task', where: [['Owner', 'is-empty']] });
+  assert.equal(listed.total, 2, 'a query lists them');
+  w.updateEntity(old.id, { Stage: 'Open' });
+  assert.equal(w.readEntity(old.id).fields.Stage, 'Open', 'such a record keeps saving its other fields');
+  w.updateEntity(old.id, { Owner: 'Ada' });
+  assert.equal(fieldOf(w, 'Owner').requiredMissing, 1);
+  w.updateEntity(other.id, { Owner: 'Bo' });
+  assert.equal(fieldOf(w, 'Owner').requiredMissing, undefined, 'the count leaves once every record has the value');
+  const docSet = call(w, 'weave_update_field', { db: 'Task', field: 'Description', config: { required: true } });
+  assert.equal(docSet.requiredMissing, 3, 'a document field counts empty documents');
+  const off = call(w, 'weave_update_field', { db: 'Task', field: 'Description', config: { required: false } });
+  assert.equal(off.requiredMissing, undefined);
+});
+
+test('the outline marks a required field, and the tool says how', () => {
+  const { w, tasks } = fresh();
+  w.updateField(tasks, 'Owner', { config: { required: true } });
+  w.updateField(tasks, 'Project', { config: { required: true } });
+  const outline = call(w, 'weave_ontology', {});
+  assert.match(outline, /Owner text!/);
+  assert.match(outline, /Project -> Project \(Task\)!/);
+  assert.doesNotMatch(outline, /Description doc/, 'the Description every table has stays out of the line');
+  w.updateField(tasks, 'Description', { config: { required: true } });
+  assert.match(call(w, 'weave_ontology', {}), /Description doc!/, 'until it is required');
+  assert.match(outline, /Stage one\[Open\|Done\];/, 'a field that is not required has no mark');
+  assert.match(outline, /^weave ontology: .*a trailing ! is required\./, 'the legend names the mark');
+  assert.doesNotMatch(call(fresh().w, 'weave_ontology', {}), /a trailing !/, 'and stays out where nothing is required');
+});
+
+test('MCP holds CSV import, weave_call, weave_update_entity, weave_bulk and weave_unlink to required', () => {
+  const { w, tasks } = fresh();
+  w.updateField(tasks, 'Owner', { config: { required: true } });
+  w.updateField(tasks, 'Project', { config: { required: true } });
+  const csv = call(w, 'weave_import_csv', { db: 'Task', csv: 'Name,Owner,Project\nOne,Kyle,Launch\nTwo,,Launch\nThree,Ada,\n' });
+  assert.equal(csv.created, 1);
+  assert.equal(csv.errors.length, 2);
+  assert.match(csv.errors[0].error, /'Owner' is required on Backlog\/Task/);
+  assert.match(csv.errors[1].error, /'Project' is required on Backlog\/Task/);
+  const viaCall = raw(w, 'weave_call', { name: 'weave_create_entity', args: { db: 'Task', name: 'Through call' } });
+  assert.ok(viaCall.isError);
+  assert.match(viaCall.text, /'Owner' and 'Project' are required on Backlog\/Task: send a value for each/);
+  assert.equal(count(w, tasks), 1);
+  const one = w.listEntities(tasks.id)[0];
+  const emptied = raw(w, 'weave_update_entity', { entity: one.id, values: { Owner: '' } });
+  assert.ok(emptied.isError);
+  assert.match(emptied.text, /'Owner' is required on Backlog\/Task and cannot be emptied/);
+  const bulk = raw(w, 'weave_call', { name: 'weave_bulk', args: { op: 'set', ids: [one.id], values: { Owner: null } } });
+  assert.match(bulk.text, /'Owner' is required on Backlog\/Task and cannot be emptied/);
+  const unlinked = raw(w, 'weave_call', { name: 'weave_unlink', args: { entity: one.id, field: 'Project', targets: ['Launch'] } });
+  assert.match(unlinked.text, /'Project' is required on Backlog\/Task and cannot be emptied/);
+  assert.equal(w.readEntity(one.id).fields.Owner, 'Kyle');
+  assert.equal(w.readEntity(one.id).fields.Project.name, 'Launch');
+});
+
+test('REST holds CSV import to required and shows the flag in its schema read', async () => {
+  const { w, tasks } = fresh();
+  w.updateField(tasks, 'Owner', { config: { required: true } });
+  await withServer(w, async ({ fetch }) => {
+    const send = (path, body, method = 'POST') => fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const csv = await (await send(`/api/tables/${tasks.id}/import.csv`, { csv: 'Name,Owner\nOne,Kyle\nTwo,\n' })).json();
+    assert.equal(csv.created, 1);
+    assert.match(csv.errors[0].error, /'Owner' is required on Backlog\/Task/);
+    const schema = await (await fetch('/api/schema')).json();
+    assert.match(JSON.stringify(schema), /"required":true/, 'the REST schema read shows the flag');
+  });
+});

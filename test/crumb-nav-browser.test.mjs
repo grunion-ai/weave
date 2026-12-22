@@ -15,7 +15,7 @@ const s = await launch('crumb nav', (weave) => {
 
 if (s) {
   const { base, browser } = s;
-  const rows = (page, scope) => page.$$eval(`${scope} .view-header .crumb-path :is(.crumb-k-row, .crumb-slot:last-child > .crumb-k-table)`, (ns) => ns.map((n) => n.querySelector('.crumb-nm').textContent));
+  const rows = (page, scope) => page.$$eval(`${scope} .view-header .crumb-path :is(.crumb-k-row, .crumb-slot:last-child > .crumb-k-table, .crumb-slot:has(+ .crumb-slot .crumb-k-record) > .crumb-k-table)`, (ns) => ns.map((n) => n.querySelector('.crumb-nm').textContent));
   const named = (page, scope, name) => page.waitForFunction(([sc, n]) => document.querySelector(`${sc} .name-edit`)?.value === n, [scope, name]);
   const hop = async (page, to, name) => {
     await page.click(`#dock .entity-grid a[href="#/entity/${to.id}"]`);

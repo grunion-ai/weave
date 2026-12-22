@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, phoneBrowser, phonePage } from './lib/browser.mjs';
+import { launch, phoneBrowser, phonePage, addDocument } from './lib/browser.mjs';
 
 let notes;
 const s = await launch('slash menu touch', (weave) => {
@@ -14,6 +14,7 @@ if (s) {
     const page = width ? await browser.newPage({ viewport: { width, height: 844 }, colorScheme }) : await phonePage(await phoneBrowser(), { colorScheme });
     try {
       await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+      await addDocument(page);
       await page.waitForSelector('.vditor-ir [contenteditable="true"]');
       await page.click('.vditor-ir [contenteditable="true"]');
       await page.keyboard.type('/');

@@ -32,9 +32,8 @@ if (s) {
     });
   }
 
-  test('the phone record page prints the toggle label whole beside the switch (Issue #1156)', async (t) => {
+  test('the phone record page prints the toggle label whole beside the switch (Issue #1156)', async () => {
     const handset = await engineOf(CELLS.phone.engine);
-    if (!handset) return t.skip(`${CELLS.phone.engine} cannot launch here`);
     const page = await handset.newPage({ ...phoneProfile().page, viewport: CELLS.phone.viewport });
     try {
       await page.goto(ROUTES['sink-row'].url(s, 'phone'), { waitUntil: 'networkidle' });

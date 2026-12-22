@@ -66,24 +66,55 @@ export const flakeRows = ({ files = [], jobs = [] }) => {
   return names.length ? names : ['the tests suite'];
 };
 
-export function flakeLine({ at, sha, url, outcome = 'rerun-green', step = null, shard = null, cases = [] }) {
+const oneLine = (text) => String(text).replace(/\s+/g, ' ').trim();
+const hasCaseName = (entry) => Boolean(typeof entry === 'string' ? entry : entry?.name);
+
+function caseText(entry) {
+  if (typeof entry === 'string') return oneLine(entry).slice(0, 120);
+  const head = entry.name ? oneLine(entry.name).slice(0, 120) : 'no case named';
+  const error = entry.error ? ` \u2014 ${oneLine(entry.error).slice(0, 200)}` : '';
+  const at = entry.at ? ` at ${entry.at}` : '';
+  const from = entry.from && entry.from !== entry.at ? `, called at ${entry.from}` : '';
+  return `${head}${error}${at}${from}`;
+}
+
+export function flakeLine({ at, sha, url, outcome = 'rerun-green', step = null, shard = null, job = null, cases = [] }) {
   const what = FLAKE_OUTCOMES[outcome];
   if (!what) throw new Error(`unknown flake outcome ${outcome}`);
-  const named = cases.length ? ` (failing case${cases.length > 1 ? 's' : ''}: ${cases.slice(0, 3).map((c) => String(c).slice(0, 120)).join('; ')})` : '';
-  return `${at} ${short(sha)} ${what}${shard ? `, in ${shard}` : ''}${step ? ` at the ${step} step` : ''}${named}: ${url}`;
+  const listed = cases.slice(0, 3).map(caseText);
+  const named = listed.length
+    ? ` (${cases.some(hasCaseName) ? `failing case${listed.length > 1 ? 's' : ''}: ` : ''}${listed.join('; ')})`
+    : (shard ? ' (no case named)' : '');
+  return `${at} ${short(sha)} ${what}${shard ? `, in ${shard}` : ''}${job ? ` job=${job}` : ''}${step ? ` at the ${step} step` : ''}${named}: ${url}`;
 }
 
 export const FLAKE_LOG = 'Flake log kept by the sheriff. Each line is one main run: what failed there, whether a retry or a rerun of its jobs passed, and the run link.';
 
+const retriedEntry = (record) => (typeof record === 'string' ? { file: record, cases: [] } : { file: record.file, cases: record.cases ?? [] });
+
 export function retriedFlakes(results, attempt, quarantine = QUARANTINE) {
   const flakes = [];
   const failedCases = (result, file) => [...new Set((result.cases ?? []).filter((c) => c.file === file && !c.pass).map((c) => c.name))];
+  const reported = (cases) => cases.filter((c) => c && (c.name || c.error));
   for (const result of results) {
     if (attempt && Number(result.attempt ?? 1) !== Number(attempt)) continue;
-    for (const file of (result.retried ?? []).filter((f) => (result.files ?? []).includes(f))) flakes.push({ file, shard: result.id, cases: failedCases(result, file) });
+    for (const entry of (result.retried ?? []).map(retriedEntry).filter((e) => (result.files ?? []).includes(e.file))) {
+      const detail = reported(entry.cases);
+      flakes.push({ file: entry.file, shard: result.id, cases: detail.length ? detail : failedCases(result, entry.file) });
+    }
     for (const file of quarantinedRed({ ...result, files: result.files ?? [] }, quarantine)) flakes.push({ file, shard: result.id, cases: failedCases(result, file), outcome: 'quarantined-red' });
   }
   return flakes.sort((a, b) => a.file.localeCompare(b.file));
+}
+
+export async function shardJobs(io, id, attempt) {
+  try {
+    const jobs = (await io.jobs?.(id, attempt)) ?? [];
+    return new Map(jobs.filter((j) => j.name !== 'CI gate').map((j) => [String(j.name).split(/\s+/).at(-1), j.id]));
+  } catch (error) {
+    io.log(`could not read the jobs of run ${id}, so no flake line names one: ${error.message}`);
+    return new Map();
+  }
 }
 
 export async function recordRetries(runId, io, { attempt } = {}) {
@@ -94,7 +125,8 @@ export async function recordRetries(runId, io, { attempt } = {}) {
     return { action: 'skip', run: run.id, reason: why };
   }
   const flakes = retriedFlakes(await io.shardResults(run.id), attempt ?? run.run_attempt);
-  for (const flake of flakes) await io.logRetried({ ...flake, run });
+  const jobs = flakes.length ? await shardJobs(io, run.id, attempt ?? run.run_attempt) : new Map();
+  for (const flake of flakes) await io.logRetried({ ...flake, run, job: jobs.get(flake.shard) ?? null });
   io.log(flakes.length ? `passed only on the in-shard retry: ${flakes.map((f) => f.file).join(', ')}` : 'no file passed only on its in-shard retry');
   return { action: 'retries', run: run.id, files: flakes.map((f) => f.file) };
 }
@@ -496,7 +528,8 @@ export function realIO(env = process.env, { cwd = process.cwd(), sleep = (ms) =>
     return out ? JSON.parse(out) : null;
   };
   const runs = (query) => api(`${base}/actions/workflows/test.yml/runs?${query}`).workflow_runs;
-  const gate = (id) => gateVerdict(api(`${base}/actions/runs/${id}/jobs?filter=latest&per_page=100`).jobs);
+  const jobsOf = (id, attempt) => api(attempt ? `${base}/actions/runs/${id}/attempts/${attempt}/jobs?per_page=100` : `${base}/actions/runs/${id}/jobs?filter=latest&per_page=100`).jobs;
+  const gate = (id) => gateVerdict(jobsOf(id));
   const waitRun = async (id, attempt, minutes = 75) => {
     const deadline = Date.now() + minutes * 60_000;
     for (;;) {
@@ -559,6 +592,7 @@ export function realIO(env = process.env, { cwd = process.cwd(), sleep = (ms) =>
     attempt: async (id, n) => api(`${base}/actions/runs/${id}/attempts/${n}`),
     shardResults: async (id) => shardResults(id),
     gate: async (id) => gate(id),
+    jobs: async (id, attempt) => jobsOf(id, attempt),
     waitRun,
     rerunFailed: async (id) => api(`${base}/actions/runs/${id}/rerun-failed-jobs`, { method: 'POST' }),
     greenAfter: async (r) => {
@@ -662,7 +696,7 @@ export function realIO(env = process.env, { cwd = process.cwd(), sleep = (ms) =>
       const line = flakeLine({ at: new Date().toISOString().slice(0, 10), sha: r.head_sha, url: r.html_url, outcome, step: flakeStep(jobs) });
       for (const name of flakeRows({ files, jobs })) await upsertFlake({ name: flakeName(name), line });
     },
-    logRetried: async ({ run: r, file, shard, cases, outcome = 'retried-green' }) => upsertFlake({ name: flakeName(file), line: flakeLine({ at: new Date().toISOString().slice(0, 10), sha: r.head_sha, url: r.html_url, outcome, shard, cases }) }),
+    logRetried: async ({ run: r, file, shard, cases, job = null, outcome = 'retried-green' }) => upsertFlake({ name: flakeName(file), line: flakeLine({ at: new Date().toISOString().slice(0, 10), sha: r.head_sha, url: r.html_url, outcome, shard, job, cases }) }),
     alert: async (line) => {
       console.log(`::warning::${line}`);
       if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);

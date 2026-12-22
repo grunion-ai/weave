@@ -3,10 +3,10 @@ import { WeaveError } from './store.js';
 import { unrestricted } from './access.js';
 import { renderBugReport, SYMPTOM_FIELD, MAX_EVENTS, BUG_CATEGORIES } from './bugreport.js';
 
-export const DOCS_WORKSPACE = 'weave';
+const DOCS_WORKSPACE = 'weave';
 export const BUG_FORM_NAME = 'Report a bug';
-export const FORM_FLOORS = ['Observer', 'Anonymous'];
-export const FORM_KINDS = ['Row', 'Bug report'];
+const FORM_FLOORS = ['Observer', 'Anonymous'];
+const FORM_KINDS = ['Row', 'Bug report'];
 export const FORMS_DESCRIPTION = 'Every form in this workspace, as a row: the table it files into, the fields it shows in order with their labels and defaults, the fields the server fills, whether it is on, and who may submit. Submitting a form creates exactly one record in its table, written by the submitter, who needs no write access to that table.';
 
 const COLUMNS = [

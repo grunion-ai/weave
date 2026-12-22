@@ -1,1 +1,0 @@
-- Fields in the View pane tags a filtered field `Filter`, beside the `Group n` and `Sort n` tags it already drew. Hiding a field it filters on no longer takes the filter off the screen: the row keeps its tag with its checkbox clear, so a view showing 36 of 117 records says which field cut them ([[Issue#1944]]).

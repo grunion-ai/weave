@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
 import { TOOLS, CORE_TOOLS, SUMMARY, primer } from '../src/mcp.js';
 import { COMMANDS } from '../src/commands.js';
 import { VOCABULARY } from '../src/vocabulary.js';
+import { SCHEMA } from '../src/store.js';
 import { readLock } from './vendor-lock.mjs';
 
-export const FILES = ['AGENTS.md', 'README.md'];
+export const FILES = ['AGENTS.md', 'README.md', 'docs/api.md', 'docs/persistence.md'];
 
 const JOBS = [
   ['Build', ['weave_build']],
@@ -125,8 +127,58 @@ function thirdParty() {
   }).join('\n') + '\n';
 }
 
+const STORED = {
+  weave_meta: 'Workspace settings (`state.meta`) as one JSON row',
+  spaces: 'One JSON row per space',
+  tables: 'One JSON row per table, its fields and views inside',
+  entities: 'One JSON row per record, with its table and public number pulled out for the indexes',
+  automations: 'One JSON row per automation',
+  audit_log: 'Every audited action, uncapped',
+  undo_log: 'Undo entries, the last `UNDO_CAP` per actor',
+  doc_revisions: 'Full text of each document revision, the last `DOC_REVISION_CAP` per record and field',
+  file_storage: 'Page storage an HTML attachment keeps, one JSON object per file',
+  changes: 'Ids of changed records, written by triggers on `entities`, the last `JOURNAL_CAP` rows',
+};
+
+function storageTable() {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec(SCHEMA);
+    const names = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => r.name);
+    check([['STORED', Object.keys(STORED)]], names, 'STORED', 'src/store.js');
+    const column = (c) => `${code(c.name)} ${c.type}${c.pk ? ' key' : ''}${c.notnull && !c.pk ? ' not null' : ''}`;
+    const extras = (name) => db.prepare("SELECT type, name FROM sqlite_master WHERE tbl_name = ? AND type IN ('index', 'trigger') AND sql IS NOT NULL ORDER BY type, name").all(name)
+      .map((r) => `${r.type} ${code(r.name)}`);
+    return [
+      '| Table | Columns | Indexes and triggers | Holds |',
+      '| --- | --- | --- | --- |',
+      ...names.map((name) => `| ${code(name)} | ${db.prepare(`PRAGMA table_info(${name})`).all().map(column).join(', ')} | ${extras(name).join(', ')} | ${STORED[name]} |`),
+      '',
+    ].join('\n');
+  } finally {
+    db.close();
+  }
+}
+
+function routeTable() {
+  const role = (c) => (c.http.door ? 'none' : c.minRole);
+  const rows = COMMANDS.filter((c) => c.http)
+    .map((c) => ({ c, methods: [c.http.method, ...(c.http.methods ?? [])], paths: [c.http.path, ...(c.http.also ?? [])] }))
+    .sort((a, b) => a.c.http.path.localeCompare(b.c.http.path) || a.c.http.method.localeCompare(b.c.http.method));
+  return [
+    `${rows.length} routes from the command registry in \`src/commands.js\`.`,
+    '',
+    '| Method | Path | Role | Command |',
+    '| --- | --- | --- | --- |',
+    ...rows.map(({ c, methods, paths }) => `| ${methods.join(', ')} | ${paths.map(code).join(', ')} | ${role(c)} | ${code(c.name)} |`),
+    '',
+  ].join('\n');
+}
+
 export function renderBlocks(file = 'AGENTS.md') {
   if (file === 'README.md') return { 'third-party': thirdParty() };
+  if (file === 'docs/api.md') return { routes: routeTable() };
+  if (file === 'docs/persistence.md') return { storage: storageTable() };
   if (file !== 'AGENTS.md') throw new Error(`scripts/agent-docs.mjs writes ${FILES.join(' and ')}, not ${file}`);
   const names = TOOLS.map((t) => t.name);
   const core = names.filter((n) => CORE_TOOLS.has(n));

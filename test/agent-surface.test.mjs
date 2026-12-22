@@ -82,6 +82,7 @@ const INTERNAL = {
   referencesFrom: 'read helper — GET /api/entities/:ref/references-from serves the outbound mirror',
   termOf: 'read helper — what one row is called; describeSchema ships it as term on every table, and updateTable {noun} / the Name field\'s config.term set it',
   waivingRequired: 'write plumbing (Feature #390): the REST door wraps one request in it when the caller sends X-Weave-Required: off, and MCP never calls it',
+  requiredMissing: 'read plumbing (Feature #390): the count of records without a value for a required field, which weave_update_field answers with and weave_schema carries on the field',
   touching: 'write plumbing (Issue #257) — collects the ids one write marked, so a caller can say what went stale; the PATCH route\'s `affected` is the door',
   onboardedAt: 'first-run state (Feature #248) — a person\'s welcome mark; GET /api/onboarding is the door, and an agent never onboards',
   markOnboarded: 'first-run state (Feature #248) — POST /api/onboarding sets it as the welcome finishes; nothing for an agent to do',
@@ -241,6 +242,13 @@ test('every tool description carries enough to use it without asking a human', (
     assert.ok(t.description && t.description.length >= 40, `${t.name} needs a description that says what it does`);
     assert.equal(t.inputSchema?.type, 'object', `${t.name} needs an input schema`);
   }
+});
+
+test('no tool description source line in src/commands.js or src/mcp.js runs over 300 characters', () => {
+  const long = ['src/commands.js', 'src/mcp.js'].flatMap((file) => readFileSync(join(ROOT, file), 'utf8').split('\n')
+    .map((line, i) => ({ at: `${file}:${i + 1}`, line }))
+    .filter(({ line }) => line.length > 300 && /^\s*(description:|\+\s*['"`]|['"`])/.test(line)));
+  assert.deepEqual(long.map(({ at, line }) => `${at} (${line.length})`), []);
 });
 
 test('the field-type list in the tool descriptions is the whole list', () => {

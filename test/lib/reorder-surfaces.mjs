@@ -6,6 +6,7 @@ import { WIDTH } from './viewports.mjs';
 export function seedReorder(weave) {
   weave.createSpace({ name: 'Drag' });
   const grid = weave.createTable({ space: 'Drag', name: 'Grid' });
+  weave.tableView('Grid/Standard', { showEmptyFields: true });
   for (const name of ['Ant', 'Bee', 'Cat']) weave.addField(grid, { name, type: 'number' });
   weave.createEntity(grid, { name: 'Row', values: { Ant: 1, Bee: 2, Cat: 3 } });
 
@@ -28,10 +29,11 @@ export function seedReorder(weave) {
   for (const name of ['Vendor', 'Batch', 'Stage']) weave.addField(card, { name, type: 'text' });
   weave.addField(card, { name: 'Brief', type: 'document' });
   weave.addField(card, { name: 'Notes', type: 'document' });
-  const cardId = weave.createEntity(card, { name: 'Sensor', values: { Vendor: 'v', Batch: 'b', Stage: 's' } }).id;
+  const cardId = weave.createEntity(card, { name: 'Sensor', values: { Vendor: 'v', Batch: 'b', Stage: 's' }, docs: { Brief: 'Brief notes.', Notes: 'Loose notes.' } }).id;
 
 
   const flow = weave.createTable({ space: 'Drag', name: 'Flow' });
+  weave.tableView('Flow/Standard', { showEmptyFields: true });
   weave.addField(flow, { name: 'Status', type: 'workflow' });
   weave.addField(flow, { name: 'Color', type: 'select', config: { options: [{ name: 'Red' }, { name: 'Green' }, { name: 'Blue' }] } });
   const flowId = weave.createEntity(flow, { name: 'Row' }).id;

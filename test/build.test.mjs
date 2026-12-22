@@ -365,3 +365,20 @@ test('a failing dry run does not license a real build', () => {
   try { w.build(bad); } finally { spy.stop(); }
   assert.ok(spy.count() >= 1, 'a red dry run licenses nothing');
 });
+
+test('a failed build that writes nothing reports zero created and its would-be counts under planned (Issue #1985)', () => {
+  const w = new Weave();
+  const spec = SPEC();
+  spec.spaces[0].tables[2].rows[1].Amount = 'lots';
+  const r = w.build(spec);
+  assert.equal(r.ok, false);
+  assert.equal(r.written, false);
+  assert.deepEqual(r.created, { spaces: 0, tables: 0, fields: 0, relations: 0, rows: 0 });
+  assert.deepEqual(r.planned, { spaces: 1, tables: 3, fields: 6, relations: 2, rows: 4 });
+  assert.match(r.message, /nothing was written/i);
+  assert.deepEqual(userSpaces(w), []);
+  const dry = w.build(spec, { dryRun: true });
+  assert.equal(dry.ok, false);
+  assert.deepEqual(dry.created, { spaces: 1, tables: 3, fields: 6, relations: 2, rows: 4 }, 'a dry run keeps its counts under created');
+  assert.equal(dry.planned, undefined);
+});

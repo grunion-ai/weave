@@ -167,3 +167,18 @@ test('the retired menu styles are gone from the stylesheet', () => {
     assert.equal(CSS.includes(gone), false, `style.css still styles ${gone}`);
   }
 });
+
+test('the table and space menu docs name every row the menu draws (Issue #2006)', () => {
+  const pinned = read('test/menu-triggers-browser.test.mjs');
+  const rows = (kind) => JSON.parse(pinned.match(new RegExp(`^  ${kind}: (\\[.*\\]),$`, 'm'))[1].replace(/'/g, '"'));
+  const table = [...rows('table'), 'Add icon…'];
+  const space = rows('space');
+  const guide = read('src/handbook/guides/table-views.md').split('\n').find((l) => l.includes('The three-dot menu is the table menu'));
+  const contract = read('docs/menu-contract.md').split('\n');
+  const contractRow = (name) => contract.find((l) => l.startsWith(`| ${name} |`));
+  for (const label of table) {
+    assert.ok(guide.includes(`**${label}**`), `table-views.md table menu omits ${label}`);
+    assert.ok(contractRow('Table').includes(label), `menu-contract.md Table row omits ${label}`);
+  }
+  for (const label of space) assert.ok(contractRow('Space').includes(label), `menu-contract.md Space row omits ${label}`);
+});

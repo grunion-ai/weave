@@ -11,6 +11,8 @@ import { backup, restore, heldOpen } from '../src/backup.js';
 import { ROOT } from './lib/source.mjs';
 import { tempDir } from './lib/temp.mjs';
 
+const settleTurns = () => new Promise((done) => setImmediate(done));
+
 const BIN = join(ROOT, 'bin', 'weave.js');
 const scratch = tempDir('weave-serve-shutdown-');
 const ENV = { ...process.env, HOME: join(scratch, 'home'), WEAVE_UPDATE_CHECK: 'off', WEAVE_TRACKER_CANONICAL: '1', WEAVE_KEYSTORE: join(scratch, 'keys', 'keystore.json') };
@@ -203,7 +205,7 @@ test('a request in flight when the server stops still answers on a closing conne
   }
 });
 
-test('a request that never finishes holds the stop for the drain bound only, then every store still closes (Issue #1661)', { timeout: 120_000 }, async () => {
+test('a request that never finishes holds the stop for the drain bound only, then every store still closes (Issue #1661)', { timeout: 120_000 }, async (t) => {
   const { dir, w, db } = workspaceFiles();
   const { server, port } = await startServer(w, { port: 0 });
   let req = null;
@@ -214,12 +216,19 @@ test('a request that never finishes holds the stop for the drain bound only, the
       req.on('error', reject);
       req.on('continue', () => { req.write('{"name":'); resolve({ ended: done }); });
     });
-    const t0 = Date.now();
-    const stopped = await server.shutdown({ drainMs: 300 });
-    const took = Date.now() - t0;
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let stopped = null;
+    const stopping = server.shutdown({ drainMs: 300 }).then((v) => { stopped = v; });
+    t.mock.timers.tick(299);
+    await settleTurns();
+    assert.equal(stopped, null, 'the stop still waits one millisecond inside the drain bound');
+    t.mock.timers.tick(1);
+    await settleTurns();
+    t.mock.timers.reset();
+    assert.notEqual(stopped, null, 'the stop ended at the drain bound it was given, not the default');
+    await stopping;
     await ended;
-    assert.deepEqual(stopped, { workspaces: 2, cut: 1 }, 'the unfinished request was cut off and both workspaces closed');
-    assert.ok(took >= 250 && took < 5000, `the stop waited for the drain bound and no longer: ${took} ms`);
+    assert.deepEqual(stopped, { workspaces: 2, cut: 1 }, 'the drain bound fired, cut off the unfinished request, and both workspaces closed');
     assert.equal(heldOpen(db), false, 'the store is closed');
     assert.deepEqual(sidecars(dir), []);
   } finally {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { launch, engineOf, phoneProfile } from './lib/browser.mjs';
+import { launch, journeyCells } from './lib/browser.mjs';
 import { CELLS, JOURNEYS, cellsOf, seed, walk } from './lib/journeys.mjs';
 import { clickKey } from './lib/clicks.mjs';
 import { RUNS, busyFaults, fastest, feedbackOf, feedbackProbe, judgeMs, median, skeletonDelay } from './lib/feedback.mjs';
@@ -12,11 +12,7 @@ const skeletonMs = skeletonDelay();
 const s = await launch('feedback budget', seed);
 
 if (s) {
-  const handset = await engineOf(CELLS.phone.engine);
-  const matrix = {
-    desktop: { browser: s.browser, options: CELLS.desktop },
-    phone: { browser: handset ?? s.browser, options: { engine: handset ? CELLS.phone.engine : CELLS.desktop.engine, ...phoneProfile().page } },
-  };
+  const matrix = journeyCells(s.browser, CELLS);
 
   const wholeTable = async () => {
     const r = await (await fetch(`${s.base}/api/tables/${s.table}/query`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
@@ -27,7 +23,7 @@ if (s) {
   for (const j of JOURNEYS) {
     for (const cell of cellsOf(j)) {
       const key = clickKey(j.name, cell);
-      const run = (delay) => walk(matrix[cell].browser, j, s, { ...matrix[cell].options, probe: feedbackProbe({ delay }) });
+      const run = async (delay) => walk(await matrix[cell].browser(), j, s, { ...matrix[cell].options, probe: feedbackProbe({ delay }) });
 
       test(`${key}: the action paints its answer before a slow server does, within its feedback budget (Issue #1042)`, async (t) => {
         const times = [];

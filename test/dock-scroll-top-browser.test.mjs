@@ -8,6 +8,7 @@ let deals, a, b;
 const s = await launch('dock scroll top', (weave) => {
   weave.createSpace({ name: 'Sales' });
   deals = weave.createTable({ space: 'Sales', name: 'Deals' });
+  weave.tableView('Deals/Standard', { showEmptyFields: true });
   weave.addField(deals, { name: 'Note', type: 'text' });
   a = weave.createEntity(deals, { name: 'Acme Working Capital', doc: para('Acme', 60) });
   b = weave.createEntity(deals, { name: 'Bluefin Renewal', doc: para('Bluefin', 60) });
