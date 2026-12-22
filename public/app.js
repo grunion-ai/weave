@@ -1621,7 +1621,7 @@ function renderNav() {
             toggleFold(space.spaceId);
           }
         },
-      }, navIconEl(space.icon, 'space'), space.space),
+      }, navIconEl(space.icon, 'space'), el('span', { class: 'nav-space-name', title: space.space }, space.space)),
       disclosure('nav-caret', !isFolded, {
         title: isFolded ? `Expand ${space.space}` : `Collapse ${space.space}`,
         onclick: () => toggleFold(space.spaceId),
