@@ -74,13 +74,15 @@ once. It ends with the call, so no write has to clear it.
 | `day` | Relative dates such as "yesterday" change at midnight on the server's clock |
 | `#hiddenKey` | The spaces this viewer cannot see, whose records a relation must not reveal |
 | `#belowArchitect` | Private user fields read as empty for anyone below architect |
+| `#joinedKey` | The other engines of a joined registry: the spaces they hide, the fields they withhold and their schema |
 
 A read that starts to depend on something new, such as the viewer's account,
 needs a new part here. Without it the first viewer's answer is served to the
-next one. The two viewer parts describe this engine's own spaces and roles, so
-an engine joined to another through `joinRegistry` has no key part for the other
-workspace. The server never joins engines; each workspace keeps its own
-registry.
+next one. `#hiddenKey` and `#belowArchitect` describe this engine's own spaces
+and roles, so `#joinedKey` repeats both for every other engine of a registry
+joined through `joinRegistry`, and adds that engine's schema fingerprint. It is
+the empty string on an engine that stands alone, which is every engine the
+server runs: each workspace keeps its own registry.
 
 ## What drops a cached answer
 
@@ -97,7 +99,10 @@ record or its table, so `#forgetDerived` runs without one and clears everything.
 tables and automations. `save()` discards the old fingerprint. The next
 `#derived()` call computes a new one, and when it differs, clears everything and
 rebuilds `readers`. Field changes, option order, space access and account names
-are all covered this way, with no call of their own.
+are all covered this way, with no call of their own. A fingerprint reads one
+engine's own state, so a change in another engine of a joined registry, such as
+the rename of an account whose name a `Created By` sort reads, moves
+`#joinedKey` instead and the next read misses the key (Issue #2030).
 
 **The state was replaced.** `maybeRefresh` and `#adoptRolledBack` call
 `#forgetDerived()` with no table. An import swaps `state.entities`, which makes

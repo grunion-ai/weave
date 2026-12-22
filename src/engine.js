@@ -7875,7 +7875,17 @@ export class Weave {
   #derivedKey(db, ...parts) {
     const d = this.now();
     const day = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
-    return [db.id, ...parts, this.viewerZone ?? '', day, this.#hiddenKey(), this.#belowArchitect() ? 'withheld' : ''].join('\n');
+    return [db.id, ...parts, this.viewerZone ?? '', day, this.#hiddenKey(), this.#belowArchitect() ? 'withheld' : '', this.#joinedKey()].join('\n');
+  }
+
+  #joinedKey() {
+    if (!this.registryHost && !this.members.length) return '';
+    const parts = [];
+    for (const w of this.#engines()) {
+      if (w === this) continue;
+      parts.push(w.state.meta.id, w.#hiddenKey(), w.#belowArchitect() ? 'withheld' : '', w.schemaVersion());
+    }
+    return parts.join('\u0001');
   }
 
   #remember(map, key, value) {
