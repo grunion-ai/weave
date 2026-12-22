@@ -2,6 +2,11 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.250 (2026-12-21)
+
+- **The budgets and dev soak workflows install their browser packages from the cache again** (Issue #2042): since the runner image of 29 November, dpkg refused the cached set because one package in it breaks the installed version of another, and every run downloaded from the Ubuntu mirror instead. dpkg may now deconfigure the older package while its replacement installs. The dev soak workflow also keeps its packages under a cache key of its own, because its saved set held 3 packages and none of the fonts Chromium needs.
+- **A read cache in a joined registry keys on every engine of that registry** (Issue #2030): `#derivedKey` carried only this engine's hidden spaces and role, so a sorted registry page cached for one viewer was handed to a viewer with different access in another workspace of the registry, and a `Created By` sort kept a renamed account's old name because a schema fingerprint reads one engine's own state. The new `#joinedKey` part carries the hidden spaces, the withheld fields and the schema of every other engine of the registry, and stays empty on an engine that stands alone.
+
 ## v0.4.249 (2026-12-21)
 
 - A frozen field shown as a chip in the phone list keeps its label in windows 601 to 719 px wide. The last frozen column's edge line now starts at the 720 px desktop switch, and the breakpoint test reads decimal widths and the queries inside `public/app.js` (Issue #2038).
