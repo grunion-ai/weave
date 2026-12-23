@@ -1,1 +1,0 @@
-- The test runner refuses the browser lane with the install line when the playwright it resolves is not the version `.github/test-tools/package.json` pins, so a stray Playwright in a parent folder no longer crashes every browser suite with a TypeError (Issue #2009).

@@ -1,1 +1,0 @@
-- Display > Start from > Columns on a board keeps the view's Sort as stored, so the cards stay in their sorted order; the preset sets side by side groups and no picture, and the footer's Manual button still turns hand order on (Issue #1908).
