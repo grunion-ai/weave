@@ -20,7 +20,7 @@ if (s) {
     await p.waitForSelector('#nav a.nav-db');
     await quiet(p);
   };
-  const group = (p, name) => p.locator('#nav .nav-group:not(.wv-reorder-lift)', { has: p.locator(`a.nav-space:text-is("${name}")`) });
+  const group = (p, name) => p.locator('#nav .nav-group:not(.wv-reorder-lift)', { has: p.locator(`a.nav-space .nav-space-name:text-is("${name}")`) });
   const tableRow = (p, name) => p.locator(`#nav a.nav-db:not(.wv-reorder-lift):has(.nav-db-name:text-is("${name}"))`);
   const spaceKeys = (p) => p.$$eval('#nav .nav-group:not(.wv-reorder-lift)', (gs) => gs.map((g) => {
     const name = g.querySelector('a.nav-space').textContent.trim();

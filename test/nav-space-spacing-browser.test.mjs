@@ -23,7 +23,7 @@ if (s) {
           await settled(link);
           const gap = await link.evaluate((a) => {
             const range = document.createRange();
-            range.selectNodeContents([...a.childNodes].find((n) => n.nodeType === Node.TEXT_NODE));
+            range.selectNodeContents(a.querySelector('.nav-space-name'));
             const text = range.getBoundingClientRect();
             const icon = a.querySelector('.nav-icon').getBoundingClientRect();
             return { horizontal: text.left - icon.right, centers: Math.abs((text.top + text.bottom - icon.top - icon.bottom) / 2) };

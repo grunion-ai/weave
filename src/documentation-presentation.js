@@ -114,7 +114,7 @@ export function syncDocumentationPresentation(w, { presentation } = {}) {
       }
       if (subject && typeof item.description === 'string' && !(kind === 'tables' && protectedTables.has(subject.name))) {
         const current = subject.description ?? '';
-        if ((!rowOwner.description && (!current || (typeof item.previousDescription === 'string' && current === item.previousDescription))) || rowOwner.description === hash(current)) {
+        if ((!rowOwner.description && (!current || [item.previousDescription].flat().includes(current))) || rowOwner.description === hash(current)) {
           if (current !== item.description) {
             if (kind === 'spaces') w.updateSpace(subject.id, { description: item.description });
             else w.updateTable(subject.id, { description: item.description });
