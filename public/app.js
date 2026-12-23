@@ -6551,12 +6551,12 @@ function boardControls(db, put) {
   const cover = boardCore.coverField(db);
   const fit = boardCore.fitOf(v);
   const picture = boardCore.pictureOf(db, v);
-  const columns = { groups: 'side', picture: 'off', sort: [] };
+  const columns = { groups: 'side', picture: 'off' };
   const shaped = !!cover && picture !== 'off';
   const row = (cls, label, ctl) => el('div', { class: `view-layout ${cls}` }, el('span', { class: 'view-layout-label' }, label), ctl);
   return [
     row('board-presets', 'Start from', el('span', { class: 'board-preset-row' },
-      el('button', { class: 'btn btn-sm board-preset', type: 'button', dataset: { vpKey: 'preset:Columns' }, title: 'Kanban: columns side by side, no picture, Manual order', onclick: () => put(columns) }, 'Columns'),
+      el('button', { class: 'btn btn-sm board-preset', type: 'button', dataset: { vpKey: 'preset:Columns' }, title: 'Kanban: columns side by side, no picture', onclick: () => put(columns) }, 'Columns'),
       el('button', { class: 'btn btn-sm board-preset', type: 'button', dataset: { vpKey: 'preset:Gallery' }, title: 'Gallery: groups stacked, each card headed by its cover picture', onclick: () => put({ groups: 'stacked', picture: cover?.size ?? 'medium' }) }, 'Gallery'))),
     row('board-groups', 'Groups', keyedSeg(segCtl([{ id: 'stacked', label: 'Stacked' }, { id: 'side', label: 'Side by side' }], boardCore.groupsOf(v), (groups) => put({ groups })), 'board-groups')),
     row('board-picture', 'Picture', keyedSeg(segCtl(boardCore.PICTURES.map((id) => ({ id, label: PICTURE_LABELS[id], ...(id !== 'off' && !cover ? { title: 'Set an attachments field to Show as cover to give cards a picture' } : {}) })),
