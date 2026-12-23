@@ -12266,6 +12266,7 @@ export class Weave {
   deleteFile(entityId, fileId) {
     this.#mayWriteRow(entityId);
     const e = this.getEntity(entityId);
+    this.#blobPath(fileId);
     const had = e.files.find((f) => f.id === fileId);
     const db = this.state.tables[e.dbId];
     if (this.#holdsRequired()) {
