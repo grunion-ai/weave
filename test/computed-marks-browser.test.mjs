@@ -107,7 +107,7 @@ if (s) {
             return { bg: cs.backgroundColor, radius: cs.borderTopLeftRadius, pad: `${cs.paddingTop} ${cs.paddingLeft}`, border: cs.borderTopWidth, cursor: cs.cursor, color: cs.color, body: getComputedStyle(document.body).color };
           });
           assert.equal(face.bg, want, `${f}: the box takes the tint`);
-          assert.deepEqual([face.radius, face.pad, face.border, face.cursor], ['4px', '1px 8px', '0px', 'default']);
+          assert.deepEqual([face.radius, face.pad, face.border, face.cursor], ['6px', '1px 8px', '0px', 'default']);
           assert.equal(face.color, face.body, `${f}: body-colour text`);
           const left = await textLeft(box);
           assert.ok(Math.abs(left - editable) <= 1, `${f}: text ${left}px past its label, editable text ${editable}px past its label`);

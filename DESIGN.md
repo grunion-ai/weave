@@ -87,14 +87,16 @@ Every corner in the app takes its radius from the element's size class, never fr
 | `--wv-radius-panel` | 12 px | The main, dock, side, View and Share panels, dialogs, the command menu, bottom sheets and icon tiles over 40 px, such as the 46 px weave mark |
 | `--wv-radius-pill` | 999 px | Toggles, number pills and wide pill buttons |
 
+Corners are squircles (Feature #392). `--wv-corner` is `squircle`, and one rule gives it to every element and pseudo-element as `corner-shape`. A squircle reads tighter than a circular corner of the same radius, so where the browser supports `corner-shape` one `@supports` block restates the four sized steps at one and a half times the table: 6, 9, 12 and 18 px. A browser without `corner-shape` keeps the table and circular corners. A pill or a circle writes `corner-shape: round` beside its radius, and `test/corner-shape.test.mjs` fails one that does not.
+
 Round things (avatars, dots, the 44 px phone buttons) take `50%`. Four rules sit on top of the table:
 
-1. Nested corners are concentric: a child's radius is its parent's radius less the inset between them, rounded down to a step. A menu row inside an 8 px popover with 4 px padding is 4 px, not 6.
+1. Nested corners are concentric, and the stylesheet computes them (Feature #392). A rounded container whose edge padding is smaller than its radius is a nest: it names that padding in `--wv-nest-pad`, pads with it, and sets `--wv-radius-inner` to `max(var(--wv-radius-chip), calc(var(--wv-radius-<its step>) - var(--wv-nest-pad)))`. Its rows take `border-radius: var(--wv-radius-inner)`. The nests are the chip menu, the editor's bubble and slash menus, the relation picker box and a View panel level. A container padded by its radius or more is no nest, and its children keep the step for their size.
 2. An edge flush against another surface (table cells, full-bleed rows, a panel's attached header, the bottom of a sheet) is 0 on that edge.
 3. One element has one radius on all its corners, unless rule 2 squares an edge.
 4. A radius token from elsewhere is an alias of a step: `--tblr-border-radius` is the control step, `-sm` the chip step, `-lg` the panel step and `-pill` the pill step, so Tabler's own buttons and inputs follow the table.
 
-The gate refuses a raw `border-radius` value that is not a step, `0`, `inherit` or `50%`. A stylesheet that also ships outside the app, as `public/chip.css` does in applets and exports, writes `var(--wv-radius-chip, 4px)`, with the step's own value as the fallback. `test/radius-baseline.json` counts the raw values left per stylesheet: zero in `style.css` and `chip.css`, and five in the status page's `status.css`, which loads neither and keeps the corners under Shapes below. A count may only fall.
+The gate refuses a raw `border-radius` value that is not a step, `--wv-radius-inner`, `0`, `inherit` or `50%`. A stylesheet that also ships outside the app, as `public/chip.css` does in applets and exports, writes `var(--wv-radius-chip, 4px)`, with the step's own value as the fallback. `test/radius-baseline.json` counts the raw values left per stylesheet: zero in `style.css` and `chip.css`, and five in the status page's `status.css`, which loads neither and keeps the corners under Shapes below. A count may only fall.
 
 ## Spacing
 

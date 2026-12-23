@@ -57,7 +57,7 @@ export function scoped(at, rule) {
 }
 
 export function scaleTokens(css = readFileSync(join(ROOT, 'public/style.css'), 'utf8')) {
-  return `:root { ${[...css.matchAll(/(--wv-(?:radius|space)-[a-z0-9]+):\s*([^;}]+);/g)].map((m) => `${m[1]}: ${m[2]};`).join(' ')} }`;
+  return `:root { ${[...css.matchAll(/(--wv-(?:radius|space)-(?!inner\b)[a-z0-9]+):\s*([^;}]+);/g)].map((m) => `${m[1]}: ${m[2]};`).join(' ')} }`;
 }
 
 export function chipCss(css = [readFileSync(join(ROOT, 'public/chip.css'), 'utf8'), readFileSync(join(ROOT, 'public/style.css'), 'utf8')].join('\n')) {

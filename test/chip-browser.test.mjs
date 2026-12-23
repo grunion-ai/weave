@@ -104,7 +104,7 @@ if (s) {
         const m = await measure(page, sel);
         assert.equal(m.fontSize, tok.font, `${what} reads the token, not its own number`);
         assert.ok(m.height >= 20 && m.height <= 22, `${what} is a Comfortable grid chip: ${m.height}px, want 20 to 22`);
-        assert.equal(m.radius, '4px', `${what} keeps the 4px corner`);
+        assert.equal(m.radius, '6px', `${what} keeps the chip corner, 6px as a squircle (Feature #392)`);
       }
       assert.equal((await measure(page, '.wv-grid td:not(.pid-cell) .k-rel')).background, 'rgba(0, 0, 0, 0)', 'still no fill behind a pointer chip');
       await page.goto(`${base}/#/entity/${task.id}`, { waitUntil: 'load' });
