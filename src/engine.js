@@ -9251,19 +9251,13 @@ export class Weave {
     return { targetDb: targetDb ?? null, targetField, owner };
   }
 
-  #stampKey(db, name) {
-    const key = STAMP_KEYS.has(name) || this.findField(db, name) ? name : SYSTEM_SORT_KEYS[name];
-    return STAMP_KEYS.has(key) ? key : null;
-  }
-
   #checkPath(db, path) {
     const parts = String(path).split('.');
     let cdb = db;
     for (let i = 0; i < parts.length; i++) {
-      if (this.#stampKey(cdb, parts[i])) return { db: cdb, f: RECORD_STAMP };
-      if (PATH_SYSTEM_KEYS.has(parts[i])) return null;
-      const f = this.findField(cdb, parts[i]);
-      if (!f && Object.hasOwn(SYSTEM_SORT_KEYS, parts[i])) return null;
+      const f = PATH_SYSTEM_KEYS.has(parts[i]) ? null : this.findField(cdb, parts[i]);
+      if (!f && STAMP_KEYS.has(SYSTEM_SORT_KEYS[parts[i]] ?? parts[i])) return { db: cdb, f: RECORD_STAMP };
+      if (!f && (PATH_SYSTEM_KEYS.has(parts[i]) || Object.hasOwn(SYSTEM_SORT_KEYS, parts[i]))) return null;
       if (!f) throw fieldNotFound(parts[i], cdb);
       if (i === parts.length - 1) return { db: cdb, f };
       if (f.type !== 'relation') throw new WeaveError(`'${parts[i]}' is not a relation; cannot traverse`, 'invalid');
@@ -9934,13 +9928,11 @@ export class Weave {
       const next = [];
       const results = [];
       for (const { e: ce, db: cdb } of current) {
-        const stamp = days && this.#stampKey(cdb, parts[i]);
-        if (stamp) { results.push(daysOf(ce[stamp], RECORD_STAMP.config, days)); continue; }
         if (parts[i] === 'id') { results.push(ce.id); continue; }
         if (parts[i] === 'publicId' || parts[i] === 'Public Id') { results.push(ce.publicId); continue; }
-        if (parts[i] === 'createdAt') { results.push(ce.createdAt); continue; }
-        if (parts[i] === 'updatedAt') { results.push(ce.updatedAt); continue; }
-        const f = this.findField(cdb, parts[i]);
+        const f = STAMP_KEYS.has(parts[i]) ? null : this.findField(cdb, parts[i]);
+        const stamp = f ? null : SYSTEM_SORT_KEYS[parts[i]] ?? parts[i];
+        if (STAMP_KEYS.has(stamp)) { results.push(days ? daysOf(ce[stamp], RECORD_STAMP.config, days) : ce[stamp]); continue; }
         if (!f && Object.hasOwn(SYSTEM_SORT_KEYS, parts[i])) { results.push(this.actorName(ce[SYSTEM_SORT_KEYS[parts[i]]] ?? null)); continue; }
         if (!f) throw fieldNotFound(parts[i], cdb);
         let resolved = this.#resolve(ce, cdb, f, 0);
