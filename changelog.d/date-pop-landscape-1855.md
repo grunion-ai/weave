@@ -1,0 +1,1 @@
+- The date and range popovers fit a phone held sideways: the popover stops 8 px short of the screen's top and bottom and scrolls, so the last day row and the Clear and Today links stay reachable instead of falling off a 390 px tall screen (Issue #1855).
