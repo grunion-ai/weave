@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { headerAction, launch, phoneBrowser, phonePage } from './lib/browser.mjs';
+import { atRest, headerAction, launch, phoneBrowser, phonePage } from './lib/browser.mjs';
 
 let notes, id;
 const s = await launch('phone record report', (weave) => {
@@ -37,6 +37,7 @@ if (s) {
           const row = page.locator('.wv-menu-row.record-bug-row');
           await row.waitFor();
           assert.equal((await row.innerText()).trim(), 'Report a problem');
+          await atRest(page.locator('.wv-menu-sheet'));
           const box = await row.boundingBox();
           assert.ok(box.height >= 44, `the row is a 44px target (${box.height})`);
 
