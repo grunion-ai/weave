@@ -43,6 +43,22 @@ if (s) {
     return doc;
   }
 
+  test('a key typed in the frame a new list item mounts keeps its caret, so later keys land after it (Issue #2049)', async () => {
+    const { page, id } = await open('Mount frame');
+    try {
+      await page.keyboard.type('-', { delay: 30 });
+      await page.evaluate(async () => {
+        await new Promise((r) => requestAnimationFrame(() => r()));
+        document.execCommand('insertText', false, ' ');
+        await new Promise((r) => setTimeout(r, 0));
+        document.execCommand('insertText', false, 'a');
+      });
+      await page.waitForTimeout(200);
+      await page.keyboard.type('lpha', { delay: 30 });
+      assert.match(await saved(page, id, /a/), /^- alpha$/m, 'the caret stays after the a through the mount frame');
+    } finally { await page.close(); }
+  });
+
   test('Tab nests a list item with the caret at its end, and Shift+Tab brings it back (Issue #1888)', async () => {
     const { page, id } = await open('Tab');
     try {
