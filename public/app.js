@@ -1699,7 +1699,7 @@ function renderNav() {
     status.hidden = true;
     healthNow().then((h) => {
       state.health = h;
-      if (h.version) updateAssets().then(() => startUpdates(h), () => {});
+      armUpdates(h);
       if (!h.stale) return;
       status.classList.add('is-stale');
       status.textContent = `v${h.version} · ${h.sha} ≠ ${h.diskSha}`;
@@ -1739,7 +1739,15 @@ function updateSlot() {
   return state.updateSlot ??= el('span', { class: 'update-slot' });
 }
 
-const updateAssets = () => state.updateAssets ??= Promise.all([
+const UPDATE_REST_MS = 15 * 60_000;
+function armUpdates(h) {
+  if (!h.version || h.updates === false) return;
+  let came = null;
+  try { came = sessionStorage.getItem('wv-update'); } catch {}
+  if (came || (h.installs && h.releaseBehind)) startUpdates().catch(() => {});
+  else setTimeout(() => startUpdates().catch(() => {}), UPDATE_REST_MS);
+}
+const startUpdates = () => state.updatesP ??= Promise.all([
   ...[...$('#update-assets').content.children].map((n) => new Promise((resolve, reject) => {
     const made = document.createElement(n.localName);
     for (const a of n.attributes) made.setAttribute(a.name, a.value);
@@ -1748,7 +1756,7 @@ const updateAssets = () => state.updateAssets ??= Promise.all([
     document.head.append(made);
   })),
   lazyScript('/update.js'),
-]);
+]).then(() => { runUpdates(state.health); }, (err) => { state.updatesP = null; throw err; });
 
 function accountDisplayName(name) {
   const s = String(name ?? '').trim();
@@ -1858,7 +1866,7 @@ async function personalMenu(btn) {
   const out = h?.releaseBehind && !h.installs ? `v${h.latestRelease}` : null;
   menu([
     ...(version ? [{ label: 'What’s new', hint: fresh ? 'New' : off ? version : null, icon: 'lucide:sparkles', section: 'about', title: `Release notes for ${out ?? version}`, run: () => { WeavePrefs.drop('wv-news'); window.open(`https://github.com/grunion-ai/weave/releases/tag/${out ?? version}`, '_blank', 'noopener'); } }] : []),
-    ...(version && !off ? [{ label: 'Check for updates', hint: out ? `${out} is out` : version, icon: 'lucide:refresh-cw', section: 'about', run: () => state.updates?.ask() }] : []),
+    ...(version && !off ? [{ label: 'Check for updates', hint: out ? `${out} is out` : version, icon: 'lucide:refresh-cw', section: 'about', run: () => startUpdates().then(() => state.updates.ask(), () => toast('The update check did not load. Check the connection and try again.', true)) }] : []),
     { label: 'Theme', hint: THEME_LABELS[pref], icon: THEME_ICONS[pref], section: 'settings', className: 'nav-theme-row', title: `Theme: ${pref}, choose to switch`, run: cycleTheme },
     { label: 'Keyboard shortcuts', hint: '?', icon: 'lucide:circle-question-mark', section: 'settings', run: openKeySheet },
     { label: 'Settings', icon: 'lucide:sliders-horizontal', section: 'settings', className: 'nav-settings-row', run: () => { location.hash = '#/settings'; } },

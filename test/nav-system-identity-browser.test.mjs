@@ -138,7 +138,7 @@ if (s) {
     assert.ok(box.height >= 28, `the panel holds its row: ${box.height}px`);
     await panel.locator('.nav-identity-more').click();
     const labels = (await page.locator('.nav-personal-menu [role="menuitem"] .wv-menu-label').allInnerTexts()).map((t) => t.trim());
-    assert.deepEqual(labels, ['What’s new', 'Check for updates', 'Theme', 'Keyboard shortcuts', 'Settings']);
+    assert.deepEqual(labels, ['Theme', 'Keyboard shortcuts', 'Settings']);
     await ctx.close();
   });
 

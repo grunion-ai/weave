@@ -331,6 +331,10 @@
     "/entity-view-core.js": {
       "gzip": 587,
       "br": 533
+    },
+    "/update.js": {
+      "gzip": 977,
+      "br": 847
     }
   },
   "raised": {

@@ -18,7 +18,7 @@ if (s) {
   const NEXT = '99.0.0';
   const BTN = '#sidebar .nav-identity .update-btn';
 
-  async function open({ account = ada, phone = false, theme = 'light', health = {}, path = '/' } = {}) {
+  async function open({ account = ada, phone = false, theme = 'light', health = {}, path = '/', start = true } = {}) {
     const says = { ...health };
     const page = phone ? await phonePage(await phoneBrowser()) : await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
     if (account) await page.context().addCookies([{ name: `wv_session_${root.state.meta.id}`, value: root.createSession(account.id).token, url: base }]);
@@ -29,7 +29,8 @@ if (s) {
     });
     await page.goto(`${base}${path}`, { waitUntil: 'load' });
     await page.waitForSelector('#sidebar .nav-identity .nav-account[data-state]', { state: 'attached' });
-    await page.waitForFunction(() => !!state.updates || state.health?.updates === false);
+    await page.waitForFunction(() => !!state.health);
+    if (start) await page.evaluate(() => startUpdates());
     return { page, says, version: await page.evaluate(() => `v${state.health.version}`), close: () => page.context().close() };
   }
   const label = (page) => page.evaluate((q) => document.querySelector(q)?.textContent ?? null, BTN);
@@ -38,9 +39,10 @@ if (s) {
   const box = (page, sel) => page.locator(sel).first().boundingBox();
 
   test('a page on the newest version shows no button, no notice and no version label (Feature #408)', async () => {
-    const { page, close } = await open({ health: { latestRelease: NEXT, releaseBehind: true } });
+    const { page, close } = await open({ health: { latestRelease: NEXT, releaseBehind: true }, start: false });
     await page.waitForTimeout(400);
     assert.equal(await label(page), null);
+    assert.equal(await page.evaluate(() => !!state.updates), false, 'a fresh page loads none of the update code');
     assert.equal(await page.locator('.wv-toast').count(), 0, 'a newer release raises no notice');
     assert.equal(await page.locator('.nav-health:not([hidden])').count(), 0);
     assert.equal(await page.locator('#sidebar .nav-account-role').isVisible(), true);
@@ -78,6 +80,7 @@ if (s) {
     let release;
     const held = new Promise((r) => { release = r; });
     await page.route('**/api/entities/*', async (route) => { if (route.request().method() === 'PATCH') await held; await route.continue(); });
+    await page.click(`tr[data-eid="${rows[0]}"] td.name-cell .text-dressed`);
     await page.locator(`tr[data-eid="${rows[0]}"] td.name-cell .inline-edit`).fill('kept');
     await page.locator(BTN).click();
     await reads(page, 'Saving');
@@ -174,7 +177,7 @@ if (s) {
     await reads(page, 'Up to date');
     await reads(page, null);
     await close();
-    const off = await open({ health: { updates: false, version: undefined } });
+    const off = await open({ health: { updates: false }, start: false });
     await off.page.locator('.nav-identity-more').click();
     assert.equal(await off.page.locator('.wv-menu-row', { hasText: 'Check for updates' }).count(), 0);
     assert.ok(version);

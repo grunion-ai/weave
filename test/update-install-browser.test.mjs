@@ -37,6 +37,7 @@ else {
         const page = await context.newPage();
         await page.goto(`${base}/#/table/${tasks.id}`, { waitUntil: 'load' });
         await reads(page, 'Update');
+        await page.click(`tr[data-eid="${id}"] td.name-cell .text-dressed`);
         await page.locator(`tr[data-eid="${id}"] td.name-cell .inline-edit`).fill(`kept ${id}`);
         pages.push(page);
       }

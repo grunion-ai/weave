@@ -1,4 +1,4 @@
-function startUpdates(h) {
+function runUpdates(h) {
   const { newer, run } = UpdateRules;
   const from = `v${h.version}`;
   const BUSY = '#modal-back, #tray-back, #cmdk-back, #fsv-back, #bug-panel';
