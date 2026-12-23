@@ -229,8 +229,8 @@
       "br": 888
     },
     "/settings-view.js": {
-      "gzip": 3068,
-      "br": 2665
+      "gzip": 3395,
+      "br": 2951
     },
     "/setup-core.js": {
       "gzip": 1723,
@@ -361,7 +361,8 @@
     "/board-view.js": "Issue #1930: fieldsEl draws a Compact board card as the name and three field chips and wvSetDensity redraws the card lists in place, so a density switch needs no refetch: gzip 6,584 to 6,642 served. Budget set 5% above",
     "/billing.js": "Feature #391 (PR #1381) adds the trial paywall: setup-core.js gains the trial step, start.js the trial view, billing.js the convert screen; paywall-core.js and paywall.css are new. Budget set 5% above",
     "/palette-core.js": "Issue #781: searchPath and SEARCH_LIMIT move every /search URL into palette-core.js so the palette and the editor record hint ask for one limit; measured 1539 gzip and 1373 Brotli, budget set as that plus a twentieth",
-    "/menu-core.js": "Issue #1385 folds the record menu's export formats into one Export row: assemble wraps them as choices, plan drops the heading over a lone Export row and check accepts a row with choices; served gzip 1,605 past its 1,584 budget and br 1,407 past 1,384, budget set 5% above"
+    "/menu-core.js": "Issue #1385 folds the record menu's export formats into one Export row: assemble wraps them as choices, plan drops the heading over a lone Export row and check accepts a row with choices; served gzip 1,605 past its 1,584 budget and br 1,407 past 1,384, budget set 5% above",
+    "/settings-view.js": "Feature #390 (required fields) added the Required fields card and its per-browser switch"
   },
   "boot": {
     "gzip": 357084,

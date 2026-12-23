@@ -35,3 +35,5 @@ A lookup of a rating, and a rollup whose answer stays on the scale (`avg`, `min`
 ## Gotchas
 
 Empty and 0 are different: an unrated record is empty (`is-empty` matches it), a cleared one is 0.
+
+`required` set to `true` means weave refuses to create a record with no rating or a rating of 0, and refuses any write that would set it back to 0. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.

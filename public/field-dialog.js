@@ -671,6 +671,8 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
     placeholder: 'What it holds and how to write it. Shows under the label and to agents.',
   });
   descInput.value = fieldDescription(existing) || '';
+  let required = !!existing?.required;
+  const requirable = () => !db.system && !state.computed && fdc.REQUIRABLE.includes(state.type);
   const gridWrap = el('div', { class: 'full' });
   const cfgWrap = el('div', { class: 'full' });
   nameInput.addEventListener('input', () => cfgWrap.querySelector('.fx-agent')?.dispatchEvent(new Event('refresh')));
@@ -1012,6 +1014,9 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
         })));
       }
     }
+    if (requirable()) {
+      kids.push(checkRow('Required', required, (on) => { required = on; }, 'margin:12px 0 0'));
+    }
     cfgWrap.replaceChildren(...kids);
   }
 
@@ -1035,11 +1040,13 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
     const def = fdc.definitionFromState(state);
     const name = nameInput.value.trim();
     const description = descInput.value.trim();
+    const mark = requirable() && required;
+    const extra = { ...(description ? { description } : {}), ...(mark ? { required: true } : {}) };
     if (!isEdit && def.type === 'relation') {
       const made = await api('POST', `/tables/${db.id}/relations`, { name, ...def.config });
-      if (description && made?.field?.id) await api('PATCH', `/tables/${db.id}/fields/${encodeURIComponent(made.field.id)}`, { config: { description } });
+      if (Object.keys(extra).length && made?.field?.id) await api('PATCH', `/tables/${db.id}/fields/${encodeURIComponent(made.field.id)}`, { config: extra });
     } else if (!isEdit) {
-      await api('POST', `/tables/${db.id}/fields`, { name, type: def.type, config: { ...def.config, ...(description ? { description } : {}) } });
+      await api('POST', `/tables/${db.id}/fields`, { name, type: def.type, config: { ...def.config, ...extra } });
     } else {
       const patch = {};
       if (name && name !== existing.name) patch.name = name;
@@ -1050,6 +1057,7 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
         patch.config = fdc.editPatchConfig(existing, def, state);
       }
       if (describable && description !== (fieldDescription(existing) || '')) patch.config = { ...(patch.config ?? {}), description: description || null };
+      if (mark !== !!existing.required) patch.config = { ...(patch.config ?? {}), required: mark };
       saved = await api('PATCH', `/tables/${db.id}/fields/${encodeURIComponent(existing.id)}`, patch);
     }
     await loadSchema();

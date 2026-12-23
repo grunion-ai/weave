@@ -53,3 +53,5 @@ A file whose bytes are gone keeps its name and is marked `(missing)` in the cell
 A file attached to the record rather than to this field (`POST /api/entities/<id>/files`, or `weave file attach` with no `--field`) lands in the record's file ledger. The record's **Files** card lists everything in that ledger no attachments field already draws, with the same link and `(missing)` treatment, so a record whose table has no attachments field still reaches its files. The card is a body block like the fields: it sits directly below the fields, above the Deck or Slide preview and the documents, until you drag its grip to move it, and its caret folds it.
 
 A file delete is not undoable.
+
+`required` set to `true` works after the record exists, because a file is uploaded to a record that is already there: the record is created without one, counts as missing until a file is attached, and then cannot lose its last file. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.

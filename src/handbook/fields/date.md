@@ -17,6 +17,9 @@ A date field declares two things separately. Its **grain** is which parts it sto
 { "name": "Expires", "type": "date",
   "config": { "grain": ["year", "month"], "format": "us", "pad": true } }
 ```
+
+`required` set to `true` means weave refuses to create a record without a value for this field, and refuses any write that would empty it. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.
+
 ## Usage
 ```bash
 weave field add Task Due date --config '{"format":"us"}'

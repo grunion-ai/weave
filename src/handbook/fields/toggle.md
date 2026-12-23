@@ -25,3 +25,5 @@ In the grid a click flips it, and so does `Space` on the resting cell — the on
 ## Gotchas
 
 `is-empty` never matches a toggle — `false` is a value, not a hole. Renaming a label changes what the switch says, not what any record stores; a filter saved on the old label is refused until it names the new one.
+
+`required` set to `true` means the toggle must be on: weave refuses to create a record with it off, and refuses any write that would switch it off. Off is what an untouched toggle holds, so only on counts as filled. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.

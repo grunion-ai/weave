@@ -10,6 +10,8 @@ Cardinalities: `many-to-one` (the default), `one-to-many`, `many-to-many`, `one-
 
 A target set is **one-way**: no inverse field is minted (it would have to be sprayed across every member table). The reverse direction is a read, not a stored field. Chips from a target set carry their home table, and the picker searches every member.
 
+`required` set to `true` means weave refuses to create a record without a value for this field, and refuses any write that would empty it. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.
+
 ## Usage
 
 ```bash
