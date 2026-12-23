@@ -6,11 +6,11 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Weave } from '../src/engine.js';
 import { TOOLS, handleMcpMessage } from '../src/mcp.js';
+import { startServer } from '../src/server.js';
 import { tempDir } from './lib/temp.mjs';
 import { unwrapData, withServer } from './lib/fixtures.mjs';
 
 const SPEC = () => ({
-  workspace: 'personal-finance',
   spaces: [{
     name: 'Budget', icon: 'lucide:wallet',
     tables: [
@@ -51,7 +51,7 @@ test('a three-table build makes the spaces, tables, fields, relations and rows, 
   assert.equal(r.ok, true, JSON.stringify(r.errors));
   assert.deepEqual(r.created, { spaces: 1, tables: 3, fields: 6, relations: 2, rows: 5 });
   assert.deepEqual(r.errors, []);
-  assert.equal(w.getWorkspace().name, 'personal-finance');
+  assert.equal(w.getWorkspace().name, 'personal-workspace', 'a build leaves the workspace name alone');
   assert.equal(w.findSpace('Budget').icon, 'lucide:wallet');
   assert.equal(w.findTable('Budget/Account').icon, 'lucide:credit-card');
 
@@ -196,7 +196,7 @@ test('the reply is one line of compact JSON on MCP, and weave_build is listed wi
   assert.ok(tool, 'weave_build is listed');
   assert.ok(tool.description.length <= 1500, `description is ${tool.description.length} characters`);
   for (const k of ['"relation"', '"options"', '"currency"', '"date"', 'dryRun']) assert.ok(tool.description.includes(k), `the example shows ${k}`);
-  const example = JSON.parse(tool.description.match(/(\{"workspace".*\})\s*$/m)[1]);
+  const example = JSON.parse(tool.description.match(/(\{"spaces".*\})\s*$/m)[1]);
   assert.equal(w.build(example, { dryRun: true }).ok, true, 'the example in the description builds');
   const reply = handleMcpMessage(w, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'weave_build', arguments: { spec: SPEC() } } });
   const text = unwrapData(reply.result.content[0].text);
@@ -338,7 +338,7 @@ test('a dry run does not license a second real build', () => {
 
 test('a state change between the dry run and the real build brings the trial back', () => {
   const w = new Weave();
-  w.build({ workspace: 'personal-finance', spaces: [{ name: 'Notes', tables: [{ name: 'Note' }] }] });
+  w.build({ spaces: [{ name: 'Notes', tables: [{ name: 'Note' }] }] });
   assert.equal(w.build(SPEC(), { dryRun: true }).ok, true);
   w.createEntity('Note', { Name: 'Changed' });
   const spy = watchStateClones(w);
@@ -381,4 +381,90 @@ test('a failed build that writes nothing reports zero created and its would-be c
   assert.equal(dry.ok, false);
   assert.deepEqual(dry.created, { spaces: 1, tables: 3, fields: 6, relations: 2, rows: 4 }, 'a dry run keeps its counts under created');
   assert.equal(dry.planned, undefined);
+});
+
+test('a build that names another workspace is refused, dry run and real run, and never renames (Issue #1980)', () => {
+  const w = new Weave();
+  const here = w.state.meta.name;
+  const spec = { workspace: 'acme-sales', description: 'Sales desk', spaces: [{ name: 'Pipeline', tables: [{ name: 'Deal', records: [{ Name: 'Acme' }] }] }] };
+  const before = JSON.stringify(w.exportJSON());
+  const dry = w.build(spec, { dryRun: true });
+  assert.equal(dry.ok, false, 'the dry run refuses');
+  const refusal = dry.errors.find((e) => e.path === 'workspace');
+  assert.ok(refusal, JSON.stringify(dry.errors));
+  assert.ok(refusal.error.includes(`'${here}'`) && refusal.error.includes("'acme-sales'"), refusal.error);
+  assert.match(refusal.error, /weave_workspace/);
+  assert.match(refusal.error, /open or create/i);
+  const real = w.build(spec);
+  assert.equal(real.ok, false);
+  assert.equal(real.written, false);
+  assert.ok(real.errors.some((e) => e.path === 'workspace' && e.error === refusal.error));
+  assert.equal(w.state.meta.name, here, 'the workspace keeps its name');
+  assert.equal(JSON.stringify(w.exportJSON()), before, 'nothing was written, the description included');
+  assert.ok(!w.findTable('Deal'), 'no table was made');
+});
+
+test('a build that names the workspace it runs in builds, and a description still lands (Issue #1980)', () => {
+  const w = new Weave();
+  const here = w.state.meta.name;
+  const title = w.getWorkspace().title;
+  const spec = { workspace: here, description: 'Household money', spaces: [{ name: 'Notes', tables: [{ name: 'Note' }] }] };
+  assert.equal(w.build(spec, { dryRun: true }).ok, true);
+  const r = w.build(spec);
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+  assert.deepEqual([w.state.meta.name, w.getWorkspace().description], [here, 'Household money']);
+  assert.ok(w.findTable('Note'));
+  const titled = w.build({ workspace: 'Personal Workspace', spaces: [{ name: 'Notes', tables: [{ name: 'Memo' }] }] });
+  assert.equal(titled.ok, true, 'the display form of the same name is the same workspace');
+  assert.deepEqual([w.state.meta.name, w.getWorkspace().title], [here, title], 'and it changes neither the name nor the title');
+});
+
+test('MCP, REST and CLI refuse a build that names another workspace the same way (Issue #1980)', async () => {
+  const dir = tempDir('weave-build-ws-');
+  const main = new Weave({ path: join(dir, 'main.db'), name: 'main' });
+  const { server } = await startServer(main, { port: 0 });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = async (method, path, body) => {
+    const r = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+    return { status: r.status, body: await r.json() };
+  };
+  const names = async () => (await call('GET', '/api/workspaces')).body.map((x) => x.name).sort();
+  const stored = async (slug) => (await call('GET', `/w/${slug}/api/workspace`)).body.name;
+  const spec = { workspace: 'sales', spaces: [{ name: 'Pipeline', tables: [{ name: 'Deal' }] }] };
+  try {
+    assert.equal((await call('POST', '/api/workspaces', { name: 'acme-ops' })).status, 201);
+    assert.equal((await call('POST', '/api/workspaces', { name: 'sales' })).status, 201);
+    const listed = await names();
+    for (const dryRun of [true, false]) {
+      const viaMcp = await call('POST', '/w/acme-ops/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'weave_build', arguments: { spec, dryRun } } });
+      const built = JSON.parse(unwrapData(viaMcp.body.result.content[0].text));
+      assert.equal(built.ok, false, `MCP dryRun ${dryRun}`);
+      assert.ok(built.errors[0].error.includes("'acme-ops'") && built.errors[0].error.includes("'sales'"), built.errors[0].error);
+      const viaRest = await call('POST', '/w/acme-ops/api/build', { spec, dryRun });
+      assert.equal(viaRest.status, 400, `REST dryRun ${dryRun}`);
+      assert.equal(viaRest.body.errors[0].error, built.errors[0].error);
+    }
+    assert.deepEqual([await stored('acme-ops'), await stored('sales')], ['acme-ops', 'sales'], 'no two workspaces share a stored name');
+    assert.deepEqual(await names(), listed);
+    assert.equal((await call('GET', '/w/acme-ops/api/tables')).body.some((t) => t.name === 'Deal'), false, 'nothing was built');
+  } finally {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const cliDir = tempDir('weave-build-ws-cli-');
+  try {
+    const data = join(cliDir, 'acme-ops.json');
+    const file = join(cliDir, 'spec.json');
+    writeFileSync(file, JSON.stringify(spec));
+    const bin = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'weave.js');
+    let out = '';
+    let code = 0;
+    try { out = execFileSync(process.execPath, [bin, 'build', file, '--data', data], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch (err) { out = err.stdout; code = err.status; }
+    assert.equal(code, 1);
+    const built = JSON.parse(out);
+    assert.equal(built.ok, false);
+    assert.ok(built.errors[0].error.includes("'sales'"), built.errors[0].error);
+  } finally {
+    rmSync(cliDir, { recursive: true, force: true });
+  }
 });

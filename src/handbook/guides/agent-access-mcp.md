@@ -10,7 +10,7 @@ The server sends a primer as `initialize.instructions`. This guide follows its o
 
 ## One build call
 
-`weave_build` takes one spec holding the workspace, spaces, tables, fields, relations and records. Run it with `dryRun: true` first, fix every entry in its `errors` list, then run it again without `dryRun`.
+`weave_build` takes one spec holding the spaces, tables, fields, relations and records, and builds them in the workspace it runs in. A build never renames a workspace: a spec whose `workspace` key names another workspace is refused, dry run included, with an error naming both, and `weave_workspace` `update` renames. Run it with `dryRun: true` first, fix every entry in its `errors` list, then run it again without `dryRun`.
 
 A field is `{name, type}` plus the config keys `weave_add_field` takes for that type. A relation is a field with `type: "relation"`, a `to` key that names the table, and an optional `cardinality`. In a record, a relation value is the target record's Name. Resending the spec is safe: existing spaces, tables and fields are reused, and `skipExistingRows: true` skips a record whose Name the table already holds. The reply lists a refused icon or colour under `ignored`, with the nearest icons, and its `computed` block samples every lookup, rollup and formula.
 

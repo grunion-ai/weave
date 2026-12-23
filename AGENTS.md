@@ -19,9 +19,9 @@ The MCP server sends this text as `initialize.instructions`.
 
 <!-- primer:start (generated from src/mcp-primer.md by scripts/agent-docs.mjs; edit that file, then run the script) -->
 ```text
-weave: read the weave_ontology outline first. Build with ONE weave_build call (workspace, spaces, tables, fields, relations and records; its description shows the spec). Run it with dryRun:true first, fix every error it lists, then run it for real. Its computed block samples every lookup, rollup and formula.
+weave: read the weave_ontology outline first. Build with ONE weave_build call (spaces, tables, fields, relations and records; its description shows the spec). Run it with dryRun:true first, fix every error it lists, then run it for real. Its computed block samples every lookup, rollup and formula.
 Rules for building in weave:
-- One workspace per domain of life or work (personal-finance, sales), never one per request. Name it as a slug (letters, digits, dash) with the spec's workspace key. A request becomes a space; each kind of thing becomes a table with a singular name.
+- One workspace per domain of life or work (personal-finance, sales), never one per request. Its name is a slug (letters, digits, dash), and a build never renames it. A request becomes a space; each kind of thing becomes a table with a singular name.
 - A value that names a record of another table is a relation, never text: a field {name, type:"relation", to:<table>, cardinality:"many-to-one"}. A relation value is the target record's Name.
 - Money is a number field with format:"currency" and currency:"USD". A date field takes grain as a list of parts: ["year","month"] for a month, ["year"] for a year.
 - Colour carries meaning: options stay slate unless the hue says something (green income, red overdue). An option is {name, hue, icon}; status options and workflow states take an icon.
@@ -119,7 +119,7 @@ Skip `weave_vocabulary`: the reply's `ignored` list names any refused icon or
 colour, with the nearest icons, and `computed` samples each computed field.
 
 ```json
-{"dryRun": true, "spec": {"workspace": "sales", "spaces": [{"name": "Pipeline", "icon": "lucide:briefcase", "tables": [
+{"dryRun": true, "spec": {"spaces": [{"name": "Pipeline", "icon": "lucide:briefcase", "tables": [
   {"name": "Company", "rows": [{"Name": "Acme"}]},
   {"name": "Deal", "fields": [
     {"name": "Value", "type": "number", "format": "currency", "currency": "USD"},
@@ -278,7 +278,7 @@ relation value is the target record's Name, so records link to records made in t
 call.
 
 ```json
-{"workspace": "personal-finance", "spaces": [{"name": "Budget", "icon": "lucide:wallet", "tables": [
+{"spaces": [{"name": "Budget", "icon": "lucide:wallet", "tables": [
   {"name": "Account", "icon": "lucide:credit-card",
    "fields": [{"name": "Kind", "type": "select", "options": [{"name": "Credit card"}, {"name": "Checking"}]}],
    "rows": [{"Name": "Amex Gold", "Kind": "Credit card"}]},
@@ -289,7 +289,11 @@ call.
    "rows": [{"Name": "Whole Foods", "Amount": 142.18, "Date": "2026-08-03", "Account": "Amex Gold"}]}]}]}
 ```
 
-The build runs in this order: workspace name, spaces, tables, plain fields,
+A build lands in the workspace it runs in and never renames it. A spec's
+`workspace` key is optional; when it names another workspace the build is
+refused, dry run included, with an error naming both, and `weave_workspace`
+`update` is the way to rename. The build runs in this order: workspace
+description, spaces, tables, plain fields,
 relations, lookups and rollups, formulas, records, then the rows' relation values.
 A space, table or same-typed field that already exists is reused and listed in
 `existing`, so resending the whole spec after an error is safe. Records append, so
