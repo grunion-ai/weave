@@ -1,1 +1,0 @@
-- A workflow state row in the field dialog no longer carries a preview chip, so every name box has one width and every category menu starts on one edge in a narrow desktop window. The colour swatch stays, and select option rows keep their chip (Issue #2021).

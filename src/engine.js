@@ -3955,9 +3955,16 @@ export class Weave {
       return result();
     }
     extra('', spec, ['workspace', 'description', 'spaces']);
-    if ((spec.workspace != null && spec.workspace !== this.state.meta.name) || spec.description != null) {
-      step('workspace', () => this.updateWorkspace({ name: spec.workspace ?? null, description: spec.description ?? null }));
+    const here = this.state.meta.name;
+    const sameWorkspace = (named) => {
+      if (named === here) return true;
+      try { return workspaceSlug(named) === String(here ?? '').toLowerCase(); } catch { return false; }
+    };
+    if (spec.workspace != null && !sameWorkspace(spec.workspace)) {
+      fail('workspace', new WeaveError(`This build names the workspace '${spec.workspace}', but it runs in '${here}', and a build never renames or switches workspaces. Open or create '${spec.workspace}' and build there, drop the workspace key to build in '${here}', or rename '${here}' with weave_workspace {action:"update", name}.`, 'invalid'));
+      return result();
     }
+    if (spec.description != null) step('workspace', () => this.updateWorkspace({ description: spec.description }));
 
     const tables = [];
     const failedTables = new Set();

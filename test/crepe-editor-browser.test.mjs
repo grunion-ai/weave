@@ -25,7 +25,9 @@ if (s) {
   }
 
   const KEY_GAP = 120;
-  const press = async (page, key) => { await page.keyboard.press(key); await page.waitForTimeout(KEY_GAP); };
+  const frame = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
+  const press = async (page, key) => { await page.keyboard.press(key); await frame(page); await page.waitForTimeout(KEY_GAP); };
+  const startList = async (page, first) => { await page.keyboard.type('- ', { delay: 30 }); await frame(page); await page.keyboard.type(first, { delay: 30 }); };
 
   const topResult = (page, name) => page.waitForFunction((n) => document.querySelector('#cmdk-results .result')?.textContent.includes(n), name, { timeout: 10000 });
 
@@ -41,10 +43,26 @@ if (s) {
     return doc;
   }
 
+  test('a key typed in the frame a new list item mounts keeps its caret, so later keys land after it (Issue #2049)', async () => {
+    const { page, id } = await open('Mount frame');
+    try {
+      await page.keyboard.type('-', { delay: 30 });
+      await page.evaluate(async () => {
+        await new Promise((r) => requestAnimationFrame(() => r()));
+        document.execCommand('insertText', false, ' ');
+        await new Promise((r) => setTimeout(r, 0));
+        document.execCommand('insertText', false, 'a');
+      });
+      await page.waitForTimeout(200);
+      await page.keyboard.type('lpha', { delay: 30 });
+      assert.match(await saved(page, id, /a/), /^- alpha$/m, 'the caret stays after the a through the mount frame');
+    } finally { await page.close(); }
+  });
+
   test('Tab nests a list item with the caret at its end, and Shift+Tab brings it back (Issue #1888)', async () => {
     const { page, id } = await open('Tab');
     try {
-      await page.keyboard.type('- alpha', { delay: 30 });
+      await startList(page, 'alpha');
       await press(page, 'Enter');
       await page.keyboard.type('beta', { delay: 30 });
       await press(page, 'Tab');
@@ -61,7 +79,7 @@ if (s) {
   test('Return on an empty nested item moves up one level (Issue #1889)', async () => {
     const { page, id } = await open('Nested return');
     try {
-      await page.keyboard.type('- alpha', { delay: 30 });
+      await startList(page, 'alpha');
       await press(page, 'Enter');
       await page.keyboard.type('beta', { delay: 30 });
       await press(page, 'Tab');

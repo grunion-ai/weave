@@ -1528,6 +1528,34 @@ function cellClicksPlugin(M) {
   });
 }
 
+function listMountCaretPlugin(M) {
+  const seen = new WeakSet();
+  let mounts = [];
+  let clearing = false;
+  const note = (view) => {
+    for (const block of view.dom.querySelectorAll('.milkdown-list-item-block')) {
+      if (seen.has(block)) continue;
+      seen.add(block);
+      const { anchor, head } = view.state.selection;
+      mounts.push({ anchor, head, doc: view.state.doc });
+    }
+    if (!mounts.length || clearing) return;
+    clearing = true;
+    requestAnimationFrame(() => { mounts = []; clearing = false; });
+  };
+  return new M.Plugin({
+    view: (view) => {
+      note(view);
+      return { update: (v, prev) => { if (prev.doc !== v.state.doc) note(v); } };
+    },
+    filterTransaction: (tr, state) => {
+      if (!mounts.length || tr.docChanged || !tr.selectionSet || tr.scrolledIntoView || tr.getMeta('pointer')) return true;
+      const { anchor, head } = tr.selection;
+      return !mounts.some((m) => m.anchor === anchor && m.head === head && m.doc !== state.doc);
+    },
+  });
+}
+
 function crepeSourceKeeper(M, ctx, source) {
   const doc = ctx.get(M.editorViewCtx).state.doc;
   const blocks = ctx.get(M.remarkCtx).parse(source).children.filter((n) => n.position);
@@ -1560,6 +1588,7 @@ const crepeReferences = (M) => M.$prose(() => referencesPlugin(M));
 const crepeBlockMarks = (M, key) => M.$prose(() => blockMarksPlugin(M, key));
 const crepeHoldScroll = (M, host) => M.$prose(() => holdScrollPlugin(M, host));
 const crepeCellClicks = (M) => M.$prose(() => cellClicksPlugin(M));
+const crepeListMountCaret = (M) => M.$prose(() => listMountCaretPlugin(M));
 
 function mountCrepeEditor(host, { value, entityId, placeholder, onInput: hand, onBlur, autoFocus, readOnly = false }) {
   const M = globalThis.WeaveCrepe;
@@ -1587,6 +1616,7 @@ function mountCrepeEditor(host, { value, entityId, placeholder, onInput: hand, o
   crepe.editor.use(crepeReferences(M));
   crepe.editor.use(crepeHoldScroll(M, host));
   crepe.editor.use(crepeCellClicks(M));
+  crepe.editor.use(crepeListMountCaret(M));
   const marksKey = new M.PluginKey('weave-block-marks');
   crepe.editor.use(crepeBlockMarks(M, marksKey));
   crepe.editor.config((ctx) => ctx.update(M.remarkStringifyOptionsCtx, (o) => ({ ...o, bullet: '-', rule: '-' })));
