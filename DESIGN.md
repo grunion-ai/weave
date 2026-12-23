@@ -125,6 +125,8 @@ Every button takes its size from one table, so two buttons of the same kind cann
 
 A step is a class: `.wv-btn-xs` to `.wv-btn-xl`, with `.btn` as `lg` and `.btn-sm` as `md`. Tabler's own button variables read the step, so a `.btn` gets its height from `--wv-btn-h`, not from its padding. `.wv-btn-square` makes an icon-only button a square at its step's height. A phone rule that grows a button to 44 px switches its step variables to the touch row; it never writes a pixel size of its own.
 
+The update button in the account row (Feature #408) is decklet's, served from `public/vendor/update/`. Its styles read `--update-*` properties, and `.update-slot` in `public/style.css` fills them from the `md` step on desktop and the `touch` step in phone format. A fill and an icon carry its state, every state has a word, and no state draws an accent edge. It takes the role chip's place, so nothing else in the row moves; while the navigation is closed, the button that opens it carries an 8 px dot instead.
+
 `test/button-sizes-browser.test.mjs` walks the workspace home, a table, the View panel, a docked record and a record page at 1440 and 390 px wide and fails on a visible button whose height and horizontal padding match no row. `test/button-held.json` holds today's exceptions under Issue #1880. `test/button-baseline.json` counts the raw padding, height, min-height and width declarations still written on button selectors (32, from 75), and the count may only fall.
 
 ## Responsive layout

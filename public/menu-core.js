@@ -1,5 +1,5 @@
 (function (root) {
-  const SECTIONS = ['settings', 'organize', 'share', 'export', 'delete'];
+  const SECTIONS = ['about', 'settings', 'organize', 'share', 'export', 'delete'];
   const LABELS = { export: 'Export' };
 
   function check(it) {

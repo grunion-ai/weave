@@ -7,8 +7,8 @@ const run = () => {};
 const item = (label, section, extra = {}) => ({ label, section, run, ...extra });
 const shape = (plan) => plan.map((s) => [s.section, s.label, s.items.map((i) => i.label)]);
 
-test('the sections are settings, organize, share, export, delete, in that order', () => {
-  assert.deepEqual(core.SECTIONS, ['settings', 'organize', 'share', 'export', 'delete']);
+test('the sections are about, settings, organize, share, export, delete, in that order', () => {
+  assert.deepEqual(core.SECTIONS, ['about', 'settings', 'organize', 'share', 'export', 'delete']);
 });
 
 test('items are drawn in section order whatever order the caller lists them in', () => {
@@ -18,6 +18,7 @@ test('items are drawn in section order whatever order the caller lists them in',
     item('Duplicate', 'organize'),
     item('Field settings…', 'settings'),
     item('New share page…', 'share'),
+    item('What’s new', 'about'),
   ]);
   assert.deepEqual(plan.map((s) => s.section), core.SECTIONS);
 });
@@ -35,7 +36,7 @@ test('an empty section draws nothing', () => {
 
 test('only Export carries a label', () => {
   const plan = core.plan(core.SECTIONS.map((s) => item(`a ${s} row`, s)));
-  assert.deepEqual(plan.map((s) => s.label), [null, null, null, 'Export', null]);
+  assert.deepEqual(plan.map((s) => s.label), [null, null, null, null, 'Export', null]);
 });
 
 test('a missing or unknown section is refused, naming the row', () => {

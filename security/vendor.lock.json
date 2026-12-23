@@ -951,7 +951,7 @@
     {
       "name": "decklet",
       "npm": null,
-      "version": "0.14.0+67f82e9",
+      "version": "0.14.0+e5da104",
       "versionSource": "src/vendor/decklet/README.md",
       "note": "grunion-ai/decklet, pinned by commit; not an npm package",
       "files": [
@@ -961,19 +961,19 @@
         },
         {
           "path": "src/vendor/decklet/README.md",
-          "sha256": "f04c6c8a0cfb99a858ce49b64f912ccc681f0c852554fbec45e0206456b959af"
+          "sha256": "27420a18d6cb11bb0cdfe05908bd362940e3454c4cb827f0b370aa7ffb9cdcc5"
         },
         {
           "path": "src/vendor/decklet/SKILL.md",
-          "sha256": "b5cbd0abdb2b77c78cdb639d4eecef75c150c3023167df032f90fa8b88ba77cb"
+          "sha256": "3022b4b39cac9cb5cfc7799720db4d8150f3ab085e9695d599caf0beae5604c9"
         },
         {
           "path": "src/vendor/decklet/bin/create.mjs",
-          "sha256": "ef3b8cf4144be96a4419b3f7e102b77e009a3faacce978698a5a8e21b90d7a34"
+          "sha256": "f1838b454941d9cf1ab7c02324f1b52cf4799923896eece07c20a0f0f7a5b927"
         },
         {
           "path": "src/vendor/decklet/bin/validate.mjs",
-          "sha256": "4d7cf13eb0ac54b73c765a56d0187c9f94052e3528b393c858dcae56428b96e8"
+          "sha256": "b722e715d911f260c67c52ea10ff21b4015085ca0e7a56bf91ac2b8379de863a"
         },
         {
           "path": "src/vendor/decklet/lib/assets.mjs",
@@ -1089,7 +1089,39 @@
         },
         {
           "path": "src/vendor/decklet/template.html",
-          "sha256": "4c2638a6c7f793874b77ed34b3df9f3d5f93c9ce45ab7cb9355de5b67b792041"
+          "sha256": "61d3513ede1d005c165ef7e3fdeb7111f30c895a10ab2229f5ca76c7aa26d4a9"
+        },
+        {
+          "path": "public/vendor/update/button.css",
+          "sha256": "a7a91bf093db7235532c3f431191572345e91fb3d29e9679dc07056899135de6"
+        },
+        {
+          "path": "public/vendor/update/button.js",
+          "sha256": "0f0720cd6bc4b3d31f1972e3a96082636bdb92a92ed5840abfd38213769448e7"
+        },
+        {
+          "path": "public/vendor/update/rules.js",
+          "sha256": "8129232120f56037313c58e192c4783af52a2bd6db96fb78889accca4b61a302"
+        },
+        {
+          "path": "src/vendor/decklet/lib/update/button.css",
+          "sha256": "a7a91bf093db7235532c3f431191572345e91fb3d29e9679dc07056899135de6"
+        },
+        {
+          "path": "src/vendor/decklet/lib/update/button.js",
+          "sha256": "0f0720cd6bc4b3d31f1972e3a96082636bdb92a92ed5840abfd38213769448e7"
+        },
+        {
+          "path": "src/vendor/decklet/lib/update/check.mjs",
+          "sha256": "4d31e00bd369625c6262a65ac54c9e45d8dd168f56ea422544dbc8f1baba99ac"
+        },
+        {
+          "path": "src/vendor/decklet/lib/update/engine.mjs",
+          "sha256": "5842615b4e73cdce1bc8148b8323704f0275c749fd2daa9a67fc143759b9ac98"
+        },
+        {
+          "path": "src/vendor/decklet/lib/update/rules.js",
+          "sha256": "8129232120f56037313c58e192c4783af52a2bd6db96fb78889accca4b61a302"
         }
       ]
     },

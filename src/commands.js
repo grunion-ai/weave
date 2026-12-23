@@ -19,11 +19,15 @@ export const QUERY_PAGE = 200;
 export const QUERY_CAP = 2000;
 const MAX_ROWS = 500;
 const rowCap = () => Math.max(1, Number(process.env.WEAVE_MAX_ROWS) || MAX_ROWS);
-export const boundedLimit = (value, fallback = null) => {
+const boundedLimit = (value, fallback = null) => {
   if (value == null) return fallback;
   const n = Number(value);
   if (!Number.isFinite(n)) throw new WeaveError(`limit must be a number, not '${value}'`, 'invalid');
   return Math.min(n, rowCap());
+};
+export const pagedLimit = (value, fallback = null, { lean = false } = {}) => {
+  const n = boundedLimit(value, fallback);
+  return n != null && n < 0 && !lean ? rowCap() : n;
 };
 const cliNumber = (name, raw, fallback = null) => {
   if (raw == null || raw === true || raw === '') return fallback;
@@ -349,12 +353,19 @@ const linkBody = (a) => ({ entity: a.entity, field: a.field, targets: a.targets 
 const AUTOMATIONS_TOOL = {
   name: 'weave_automations',
   description: [
-    'Automations already on a table, read from their System/Workflows records: action list | describe (rules in prose) | update (patch: name, enabled = the record\'s On) | delete (to the trash) | replay (delivery: a System/Failed Deliveries record;',
+    'Workflows already on a table, read from their System/Workflows records: action list | describe (rules in prose, long text cut) | get (one whole workflow: its table, trigger and actions by name with every text uncut, its Script, state, problem and base)',
+    '| update (patch: any of name, enabled = the record\'s On, table, trigger, actions, each shaped as get answers it and replacing that part alone, or script for the whole rule; a rule that does not compile is refused with the reason and nothing is saved,',
+    'draft: true keeps an unfinished one while the workflow is Off, base from get refuses a write over a newer edit) | delete (to the trash)',
+    '| try (a dry run of a saved workflow, or of spec {table, trigger, actions} before it is saved: the problem if it is unfinished, when a schedule runs next, the records it matches and what each step would write; it writes, sends and logs nothing)',
+    '| run (runs a saved workflow now, On or Off, as a real run with undo: a schedule on the records it matches, a record trigger on the record you name; answers the run)',
+    '| runs (the newest 50 runs: when, by schedule, record, manual, delivery or listener, outcome succeeded, failed or waiting, the records and the step that failed) | replay (delivery: a System/Failed Deliveries record;',
     'sends its stored request again and runs the steps after it) | secret (a webhook-inbound hook secret, shown once: CLI or app only). Create one with weave_create_automation.',
   ].join(' '),
   inputSchema: {
     type: 'object',
-    properties: { action: { type: 'string' }, db: { type: 'string' }, automation: { type: 'string' }, patch: { type: 'object' }, delivery: { type: 'string', description: 'For replay: the id, public id or Name of a System/Failed Deliveries record.' } },
+    properties: { action: { type: 'string' }, db: { type: 'string' }, automation: { type: 'string', description: 'The workflow: its id, its number as #3, or its Name.' }, patch: { type: 'object' }, delivery: { type: 'string', description: 'For replay: the id, public id or Name of a System/Failed Deliveries record.' },
+      spec: { type: 'object', description: 'For try: a rule that is not saved, as {table, trigger, actions}.' }, record: { type: 'string', description: 'For try and run: the record a rule that a record fires runs on, as its id, Table#3 or its Name.' }, limit: { type: 'number', description: 'For runs: how many, 50 at most.' },
+    },
     required: ['action'],
   },
 };
@@ -881,13 +892,14 @@ export const COMMANDS = [
       name: 'weave_create_automation',
       description: [
         'Create an automation rule as a System/Workflows record; its Script holds the rule as JSON. enabled (default true) is the record\'s On: pass false to create it Off.',
-        'trigger: {type: entity-created | field-updated | state-changed, field?, toState?} or {type: schedule, cron: "0 9 * * 1-5", zone?: IANA zone (UTC by default), where?: a query filter}: a schedule fires on its cron minute in its zone,',
+        'trigger: {type: entity-created | field-updated | state-changed, field?, toState?, where?: a query filter the firing record must match} or {type: schedule, cron: "0 9 * * 1-5", zone?: IANA zone (UTC by default), where?: a query filter}: a schedule fires on its cron minute in its zone,',
         'once for every live record of the table the where clause admits, and a box that slept catches up with one run or {type: listener-changed, integration, url: an https list endpoint on its Host, items?: path to the list in the answer, key: path to the id in each item, cursor?: {param,',
         'path}, maxInterval?: minutes, 60 by default}: each tick reads the list with the integration key, the first poll is the baseline, then the rule fires once per new or changed item with it as trigger.item;',
         'an unchanged source is polled less often, the integration Poll Budget caps polls an hour, and a 429 backs off;',
         'its actions are upsert-row, http-request, start-run or update-run, or {type: webhook-inbound, key?: path to the delivery id in the body, items?: path to a list, record?: path naming the record to change, from?: integration or host whose echo is dropped,',
         'secret?: a keystore credential name}: saving mints POST /w/<ws>/api/hooks/<id>; a POST signed as webhook signs, or carrying X-Weave-Secret, runs the rule with trigger.body (trigger.item per item); a redelivered key answers 200 and runs nothing, an Off rule answers 202;',
         'actions are upsert-row, http-request, start-run or update-run, plus set-field and add-comment with record; the secret is shown once by weave automation secret.',
+        'where is the filter of weave_query, date words such as before today included, read in the zone of a schedule or of the caller, and {{Today}} or {{Today:iso}} in it is the day of the run; listener-changed and webhook-inbound take none.',
         'actions: [{type: start-run, name, recipient?, timeoutMinutes?} | {type: update-run, run: a run id or {{steps.N.id}}, status?, summary?, error?, sessionUrl?} | {type: set-field, field, value} | {type: append-doc, text} | {type: add-comment, text} | {type: webhook, url,',
         'signWith?: the name of a keystore credential, never its value; weave then signs the delivery with an X-Weave-Signature header holding the HMAC-SHA256 of <X-Weave-Timestamp>.<body>, beside an X-Weave-Delivery uuid} | {type: upsert-row, table, key,',
         'fields: {targetField: sourcePath}} | {type: http-request, method?: POST by default, url: https://host/path, headers?, body?: text or JSON with templates, integration?: the Name of a System/Integrations record whose key weave adds and never reveals, its Host must be the url host,',
@@ -931,13 +943,29 @@ export const COMMANDS = [
     run: (w, a) => ({ rules: w.describeAutomations(a.db ?? null) }),
   },
   {
+    name: 'automation.get',
+    engine: ['readAutomation'],
+    writes: 'none', minRole: 'observer', annotations: READ,
+    tool: AUTOMATIONS_TOOL,
+    action: 'get',
+    cli: { command: 'automation', sub: 'get', positional: ['automation'] },
+    http: { method: 'GET', path: '/api/automations/:automation' },
+    run: (w, a) => w.readAutomation(a.automation),
+  },
+  {
     name: 'automation.update',
     engine: ['updateAutomation'],
     writes: 'schema', minRole: 'architect', annotations: EDIT,
     tool: AUTOMATIONS_TOOL,
     action: 'update',
-    cli: { command: 'automation', sub: 'update', positional: ['automation'], args: (a, flags, { json }) => ({ automation: a.automation, patch: json('patch') ?? {} }) },
-    http: { method: 'PATCH', path: '/api/automations/:automation', args: (a, body) => ({ automation: a.automation, patch: body }) },
+    cli: {
+      command: 'automation', sub: 'update', positional: ['automation'], helpFlags: ['patch', 'file'],
+      args: (a, flags, { json, file }) => ({ automation: a.automation, patch: { ...json('patch'), ...(flags.file ? { script: file(flags.file) } : {}) } }),
+    },
+    http: {
+      method: 'PATCH', path: '/api/automations/:automation', args: (a, body) => ({ automation: a.automation, patch: body }),
+      fail: (err, w, a) => (err?.code === 'stale' ? [412, { ...errorBody(err), automation: w.readAutomation(a.automation) }] : null),
+    },
     run: (w, a) => w.updateAutomation(a.automation, a.patch ?? {}),
   },
   {
@@ -952,6 +980,36 @@ export const COMMANDS = [
       result: (r) => { if (!r.deleted) throw new WeaveError(`No automation '${r.id}'`, 'not-found'); return r; },
     },
     run: (w, a) => w.deleteAutomation(a.automation),
+  },
+  {
+    name: 'automation.try',
+    engine: ['tryAutomation'],
+    writes: 'none', minRole: 'observer', annotations: READ,
+    tool: AUTOMATIONS_TOOL,
+    action: 'try',
+    cli: { command: 'automation', sub: 'try', positional: ['automation'], helpFlags: ['spec', 'record'], args: (a, flags, { json }) => ({ automation: a.automation, spec: json('spec'), record: flags.record }) },
+    http: { method: 'POST', path: '/api/automations/:automation/try', also: ['/api/automations/try'] },
+    run: (w, a, ctx) => w.tryAutomation(a.automation, { spec: a.spec, record: a.record, viewerZone: ctx?.viewerZone }),
+  },
+  {
+    name: 'automation.run',
+    engine: ['runAutomation'],
+    writes: 'entity', minRole: 'editor', annotations: outward(ADD), bound: true,
+    tool: AUTOMATIONS_TOOL,
+    action: 'run',
+    cli: { command: 'automation', sub: 'run', positional: ['automation'], helpFlags: ['record'], args: (a, flags) => ({ automation: a.automation, record: flags.record }) },
+    http: { method: 'POST', path: '/api/automations/:automation/run' },
+    run: (w, a, ctx) => w.runAutomation(a.automation, { record: a.record, viewerZone: ctx?.viewerZone }),
+  },
+  {
+    name: 'automation.runs',
+    engine: ['automationRuns'],
+    writes: 'none', minRole: 'observer', annotations: READ,
+    tool: AUTOMATIONS_TOOL,
+    action: 'runs',
+    cli: { command: 'automation', sub: 'runs', positional: ['automation'], helpFlags: ['limit'], args: (a, flags) => ({ automation: a.automation, limit: cliNumber('limit', flags.limit, undefined) }), result: (r) => r.runs },
+    http: { method: 'GET', path: '/api/automations/:automation/runs', query: ['limit'], result: (r) => r.runs },
+    run: (w, a) => ({ runs: w.automationRuns(a.automation, { limit: a.limit == null ? undefined : Number(a.limit) }) }),
   },
   {
     name: 'automation.replay',
@@ -1333,14 +1391,14 @@ export const COMMANDS = [
     tool: {
       name: 'weave_query',
       description: [
-        'Query a table. 200 rows a page, at most 2000: `total` counts every match, and `nextOffset` is the next page\'s `offset` while more remain. Filters support dotted relation paths (e.g. ["Project.Name", "=", "Apollo"]). Operators: =, !=, <, <=, >, >=, contains, in, is-empty, not-empty.',
-        'Combine with {and:[...]} / {or:[...]}.',
+        'Query a table. 200 rows a page, at most 2000: `total` counts every match, `nextOffset` is the next `offset` while more remain. A path may cross relations (Project.Name). Operators: =, !=, <, <=, >, >=, contains, in, is-empty, not-empty.',
+        'On a date, =, != and in also take before today, today, next 7 days, later, over 30 days ago, no date.',
       ].join(' '),
       inputSchema: {
         type: 'object',
         properties: {
           db: { type: 'string', description: 'Table name, Space/Name, or id' },
-          where: { description: 'Array of [path, op, value] conditions (AND) or {and/or} tree' },
+          where: { description: 'Array of [path, op, value] conditions (AND), or {and:[]} or {or:[]}' },
           sort: { description: 'Array of field names or {field, dir} objects' },
           limit: { type: 'number' },
           offset: { type: 'number' },
@@ -1350,7 +1408,7 @@ export const COMMANDS = [
           includeDeleted: { type: 'boolean', description: 'Also return soft-deleted (trashed) entities' },
           trashCount: { type: 'boolean', description: 'Also return trashCount: how many of the table\'s records are in the trash' },
           countAll: { type: 'boolean', description: 'Also return all: the table\'s undeleted records before where and search' },
-          search: { type: 'string', description: 'Only the records weave_search finds here: name, publicId, text fields, documents, comments. Composes with where and sort; total counts them.' },
+          search: { type: 'string', description: 'Only the records weave_search finds here: name, publicId, text fields, documents, comments. Composes with where and sort.' },
           view: { type: 'string', description: 'A saved view (id or name): its filters AND where; its sort and search apply unless you pass yours; grouped adds groups and groupTotal.' },
           groupBy: { type: 'string', description: 'Like view, groups only: no filters or search.' },
           shape: { type: 'string', enum: ['lean', 'row', 'full'], description: 'Default lean (about 0.3 KB a row): id, publicId, name, revision and the value fields, without documents or the Chip and Card views. row: id, publicId, name, every field and the raw values that differ from their display value. full: the whole entity envelope, 2 to 25 KB a row.' },
@@ -1378,7 +1436,7 @@ export const COMMANDS = [
         },
       }),
     },
-    http: { method: 'POST', path: '/api/tables/:db/query', args: (a, body) => ({ db: a.db, options: { ...body, limit: body?.limit == null ? QUERY_PAGE : boundedLimit(body.limit) } }) },
+    http: { method: 'POST', path: '/api/tables/:db/query', args: (a, body) => ({ db: a.db, options: { ...body, limit: body?.limit == null ? QUERY_PAGE : pagedLimit(body.limit, null, { lean: Array.isArray(body.fields) }) } }) },
     run: (w, a, ctx) => (a.options ? w.query(a.db, { ...sorted(a.options), viewerZone: ctx?.viewerZone, workspace: ctx?.workspace }) : toolQuery(w, a, ctx)),
   },
   {
@@ -2485,7 +2543,7 @@ export function httpReply(w, hit, body, searchParams, ctx = {}) {
   let a;
   try {
     a = httpArgs(hit, body, searchParams, ctx);
-    const run = () => hit.cmd.run(w, a, ctx);
+    const run = () => w.inZone(ctx.viewerZone, () => hit.cmd.run(w, a, ctx));
     const result = ctx.required === 'off' ? w.waivingRequired(run) : run();
     return { status: statusOf(hit.cmd.http.status, result, a), data: hit.cmd.http.result ? hit.cmd.http.result(result, a, ctx, w) : result, headers };
   } catch (err) {

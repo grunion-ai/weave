@@ -320,6 +320,7 @@ function noteRevisions(method, path, data) {
     if (row?.id && (method === 'GET' || path.endsWith('/query'))) pinClaims(row);
   }
 }
+let writesOut = 0;
 async function api(method, path, body, { signal, quiet = false, gesture = null } = {}) {
   if (method === 'GET' && warmGets.has(path)) {
     const hit = warmGets.get(path);
@@ -330,7 +331,9 @@ async function api(method, path, body, { signal, quiet = false, gesture = null }
   const payload = body === undefined ? undefined : JSON.stringify(body);
   const seen = method === 'PATCH' && rowRevisions.get(path.match(/^\/entities\/([^/?]+)$/)?.[1]);
   const sent = performance.now();
+  const writes = method !== 'GET' && !path.endsWith('/query');
   let res;
+  if (writes) writesOut++;
   try {
     res = await fetch(WS_PREFIX + '/api' + path, {
       method,
@@ -343,6 +346,8 @@ async function api(method, path, body, { signal, quiet = false, gesture = null }
   } catch (err) {
     if (err?.name === 'AbortError') throw err;
     throw Object.assign(new Error(method === 'GET' ? 'Could not reach the server' : 'Could not reach the server; nothing was saved'), { code: 'offline', cause: err });
+  } finally {
+    if (writes) writesOut--;
   }
   const data = await res.json().catch(() => ({}));
   noteSchemaVersion(res.headers.get('X-Weave-Schema-Version'), method === 'GET' || path.endsWith('/query'));
@@ -1745,27 +1750,13 @@ function renderNav() {
     status.hidden = true;
     healthNow().then((h) => {
       state.health = h;
-      const warn = (cls, text, title) => {
-        status.classList.add(cls);
-        status.textContent = `v${h.version} · ${text}`;
-        status.title = title;
-        status.hidden = false;
-      };
-      if (h.stale) {
-        warn('is-stale', `${h.sha} ≠ ${h.diskSha}`, `This server booted at ${h.sha}; the checkout it serves is at ${h.diskSha} — restart weave`);
-        toast(`This page was served by ${h.diskSha} but the server is still running ${h.sha} — restart weave; until then saving can fail silently`, true);
-      } else if (h.releaseBehind) {
-        warn('is-behind', `v${h.latestRelease} available`, `weave v${h.latestRelease} is out; this instance runs v${h.version}. Checked ${h.releaseCheckedAt}.`);
-        let seen = null;
-        try { seen = localStorage.getItem('wv-release-seen'); } catch {}
-        if (seen !== h.latestRelease) {
-          toast(`weave v${h.latestRelease} is available. This instance runs v${h.version}.`);
-          try { localStorage.setItem('wv-release-seen', h.latestRelease); } catch {}
-        }
-      } else if (h.behind) {
-        warn('is-behind', `${h.sha} ≠ ${h.latestSha}`, `This instance runs ${h.sha}; main is at ${h.latestSha}. Run git pull, then restart weave.`);
-        toast(`This instance is behind main (${h.sha} → ${h.latestSha}). Run git pull, then restart weave.`, true);
-      }
+      armUpdates(h);
+      if (!h.stale) return;
+      status.classList.add('is-stale');
+      status.textContent = `v${h.version} · ${h.sha} ≠ ${h.diskSha}`;
+      status.title = `This server booted at ${h.sha}; the checkout it serves is at ${h.diskSha} — restart weave`;
+      status.hidden = false;
+      toast(`This page was served by ${h.diskSha} but the server is still running ${h.sha} — restart weave; until then saving can fail silently`, true);
     }).catch(() => {});
   }
   if (!state.trialChip) {
@@ -1780,7 +1771,7 @@ function renderNav() {
       chip.hidden = false;
     }).catch(() => {});
   }
-  const identity = el('div', { class: 'nav-identity' }, accountSlot(), personalMenuButton());
+  const identity = el('div', { class: 'nav-identity' }, accountSlot(), updateSlot(), personalMenuButton());
   document.querySelector('#sidebar .nav-pinned')?.remove();
   $('#sidebar').append(el('div', { class: 'nav-pinned' }, system, state.healthChip, state.trialChip, identity));
   state.accountFace?.();
@@ -1794,6 +1785,32 @@ const ACCOUNT_ROLE_LABELS = { architect: 'Architect', editor: 'Editor', observer
 function accountSlot() {
   return state.accountSlot ??= el('div', { class: 'nav-account' });
 }
+
+function updateSlot() {
+  return state.updateSlot ??= el('span', { class: 'update-slot' });
+}
+
+const UPDATE_REST_MS = 15 * 60_000;
+const updateNote = {
+  get: () => { const to = WeavePrefs.read('wv-update', WeavePrefs.tab()); return to ? { to } : null; },
+  set: (note) => (note ? WeavePrefs.write('wv-update', note.to, WeavePrefs.tab()) : WeavePrefs.drop('wv-update', WeavePrefs.tab())),
+};
+function armUpdates(h) {
+  if (!h.version || h.updates === false) return;
+  const later = () => setTimeout(() => startUpdates().catch(later), UPDATE_REST_MS);
+  if (updateNote.get() || (h.installs && h.releaseBehind)) startUpdates().catch(later);
+  else later();
+}
+const startUpdates = () => state.updatesP ??= Promise.all([
+  ...[...$('#update-assets').content.children].map((n) => new Promise((resolve, reject) => {
+    const made = document.createElement(n.localName);
+    for (const a of n.attributes) made.setAttribute(a.name, a.value);
+    made.onload = resolve;
+    made.onerror = reject;
+    document.head.append(made);
+  })),
+  lazyScript('/update.js'),
+]).then(() => { runUpdates(state.health); }, (err) => { state.updatesP = null; throw err; });
 
 function accountDisplayName(name) {
   const s = String(name ?? '').trim();
@@ -1877,12 +1894,21 @@ function closeAccountMenu() {
 function personalMenuButton() {
   if (state.personalBtn) return state.personalBtn;
   const btn = state.personalBtn = el('button', {
-    type: 'button', class: 'btn btn-sm btn-icon btn-ghost-secondary nav-identity-more',
+    type: 'button', class: 'btn btn-sm btn-icon btn-ghost-secondary wv-btn-square nav-identity-more',
     title: 'Your menu', 'aria-label': 'Your menu', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
     onclick: (e) => { e.stopPropagation(); personalMenu(btn); },
-  }, iconEl('lucide:ellipsis-vertical', 'wv-icon'));
+  });
+  for (const mark of document.querySelectorAll('#rail-weave svg')) {
+    const twin = mark.cloneNode(true);
+    for (const name of ['role', 'aria-label']) twin.removeAttribute(name);
+    twin.setAttribute('aria-hidden', 'true');
+    twin.innerHTML = twin.innerHTML.replace(/\b(h[LD][AB])\b/g, '$1c');
+    btn.append(twin);
+  }
   return btn;
 }
+
+const releaseNotes = (v) => window.open(`https://github.com/grunion-ai/weave/releases/tag/${v}`, '_blank', 'noopener');
 
 async function personalMenu(btn) {
   const h = state.health ?? await healthNow().catch(() => null);
@@ -1891,19 +1917,25 @@ async function personalMenu(btn) {
   const ws = accountWorkspaceName();
   const everywhere = [WS_PREFIX, ...(state.wsList ?? []).filter((w) => w.name !== state.wsCurrent).map((w) => `/w/${encodeURIComponent(w.name)}`)];
   const pref = themePref();
+  const off = h?.updates === false;
+  const fresh = version && WeavePrefs.read('wv-news') === version;
+  const out = h?.releaseBehind && !h.installs ? `v${h.latestRelease}` : null;
   menu([
+    ...(version ? [{ label: 'What’s new', hint: fresh ? 'New' : off ? version : null, icon: 'lucide:sparkles', section: 'about', title: `Release notes for ${version}`, run: () => { WeavePrefs.drop('wv-news'); releaseNotes(version); } }] : []),
+    ...(version && !off ? [out
+      ? { label: 'Check for updates', hint: `${out} is out`, icon: 'lucide:refresh-cw', section: 'about', title: `Release notes for ${out}`, run: () => releaseNotes(out) }
+      : { label: 'Check for updates', hint: version, icon: 'lucide:refresh-cw', section: 'about', run: () => startUpdates().then(() => state.updates.ask(), () => toast('The update check did not load. Check the connection and try again.', true)) }] : []),
     { label: 'Theme', hint: THEME_LABELS[pref], icon: THEME_ICONS[pref], section: 'settings', className: 'nav-theme-row', title: `Theme: ${pref}, choose to switch`, run: cycleTheme },
     { label: 'Keyboard shortcuts', hint: '?', icon: 'lucide:circle-question-mark', section: 'settings', run: openKeySheet },
     { label: 'Settings', icon: 'lucide:sliders-horizontal', section: 'settings', className: 'nav-settings-row', run: () => { location.hash = '#/settings'; } },
     ...(globalThis.WeaveConsent ? [{ label: 'Cookies', icon: 'lucide:shield-check', section: 'settings', className: 'nav-cookies-row', run: () => globalThis.WeaveConsent.ask() }] : []),
     ...(dockCoversScreen.matches || (bugRecorder && !document.querySelector('.bug-fab')?.getClientRects().length) ? [{ label: 'Report a problem', icon: 'lucide:bug', section: 'settings', className: 'nav-bug-row', run: () => { $('#app').classList.remove('nav-peek'); openBugPanel(btn); } }] : []),
     ...(signedIn ? [
-      { label: 'Sign out', hint: version, icon: 'lucide:log-out', section: 'organize', title: `Sign out of ${ws}`, run: () => signOutOf([WS_PREFIX]) },
+      { label: 'Sign out', icon: 'lucide:log-out', section: 'organize', title: `Sign out of ${ws}`, run: () => signOutOf([WS_PREFIX]) },
       { label: 'Sign out everywhere', icon: 'lucide:log-out', section: 'organize', run: () => signOutEverywhere(everywhere) },
     ] : []),
   ], {
     anchor: btn, className: 'nav-personal-menu', label: 'Your menu',
-    head: signedIn || !version ? null : { title: 'weave', kind: version },
   });
 }
 
@@ -3243,10 +3275,9 @@ function menuBounds(node) {
 let openMenu = null;
 
 function menuRow(it, done) {
-  const checkable = typeof it.checked === 'boolean' || typeof it.switch === 'boolean';
-  const on = typeof it.switch === 'boolean' ? it.switch : it.checked;
+  const checkable = typeof it.checked === 'boolean';
   const cls = ['chip-pop-row', 'wv-menu-row', it.danger || it.hold ? 'wv-menu-danger' : '', it.checked ? 'is-current' : '', it.className ?? ''].filter(Boolean).join(' ');
-  const attrs = { role: checkable ? 'menuitemcheckbox' : 'menuitem', tabindex: '-1', ...(checkable ? { 'aria-checked': String(on) } : {}), ...(it.choices ? { 'aria-haspopup': 'menu' } : {}) };
+  const attrs = { role: checkable ? 'menuitemcheckbox' : 'menuitem', tabindex: '-1', ...(checkable ? { 'aria-checked': String(it.checked) } : {}), ...(it.choices ? { 'aria-haspopup': 'menu' } : {}) };
   if (it.hold) {
     const btn = holdToConfirm(it.label, async () => { done(); await it.run(); },
       { holdingLabel: it.holdingLabel ?? 'Hold to confirm…', rowClass: cls, icon: it.icon ?? null, hint: it.hint ?? null });
@@ -3257,7 +3288,6 @@ function menuRow(it, done) {
     it.icon ? iconEl(it.icon, 'wv-icon wv-menu-icon') : null,
     el('span', { class: 'wv-menu-label' }, it.label),
     it.hint ? el('span', { class: 'wv-menu-hint' }, it.hint) : null,
-    it.switch != null ? el('span', { class: `switch${it.switch ? ' on' : ''}`, 'aria-hidden': 'true' }, el('span', { class: 'switch-knob' })) : null,
     it.checked ? el('span', { class: 'chip-pop-check' }, iconEl('✓', 'wv-icon')) : null,
   ];
   if (it.href) {
@@ -4004,19 +4034,47 @@ async function editChipSegment(trigger, eid, seg, fieldName) {
   } catch (err) { toast(err.message, true); }
 }
 
-function toggleSwitch(f, val, patch) {
-  const input = el('input', { type: 'checkbox', role: 'switch', class: 'wv-toggle-input', 'aria-label': f.name });
-  const word = el('span', { class: 'wv-toggle-word' });
-  const wrap = el('label', { class: 'wv-toggle', title: f.name }, input,
-    el('span', { class: 'wv-toggle-track', 'aria-hidden': 'true' }, el('span', { class: 'wv-toggle-knob' })), word);
-  const paint = (on) => {
-    input.checked = !!on;
-    wrap.classList.toggle('on', !!on);
-    word.textContent = on ? (f.on ?? 'On') : (f.off ?? 'Off');
+const SWITCH_MS = 180;
+let switchFlip = { key: null, at: -Infinity };
+function switchControl({ key, label, on, onFlip, ...attrs }, ...kids) {
+  const input = el('input', { type: 'checkbox', role: 'switch', class: 'wv-toggle-input', 'aria-label': label });
+  const knob = el('span', { class: 'wv-toggle-knob' });
+  const track = el('span', { class: 'wv-toggle-track', 'aria-hidden': 'true' }, knob);
+  const wrap = el('label', { ...attrs, class: ['wv-toggle', attrs.class].filter(Boolean).join(' ') }, ...kids, input, track);
+  const glide = (spent) => {
+    if (spent >= SWITCH_MS || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const { transform, backgroundColor } = switchFlip;
+    for (const [node, from] of [[knob, { transform }], [track, { backgroundColor }]]) {
+      node.animate([{ ...from, offset: 0 }], { duration: SWITCH_MS, easing: 'cubic-bezier(.2, 0, 0, 1)' }).currentTime = spent;
+    }
   };
-  input.addEventListener('change', () => patch(input.checked, paint));
+  const set = (next) => {
+    input.checked = next;
+    if (wrap.classList.contains('on') === next) return;
+    const { transform } = getComputedStyle(knob);
+    const { backgroundColor } = getComputedStyle(track);
+    wrap.classList.toggle('on', next);
+    if (!wrap.isConnected) return;
+    switchFlip = { key, at: performance.now(), transform, backgroundColor };
+    glide(0);
+  };
+  input.checked = on;
+  wrap.classList.toggle('on', on);
+  if (switchFlip.key === key) glide(performance.now() - switchFlip.at);
+  input.addEventListener('change', () => { set(input.checked); onFlip(input.checked); });
+  return { wrap, input, set };
+}
+
+function toggleSwitch(f, val, patch, id = null) {
+  const word = el('span', { class: 'wv-toggle-word' });
+  const say = (on) => { word.textContent = on ? (f.on ?? 'On') : (f.off ?? 'Off'); };
+  const { wrap, input, set } = switchControl({
+    key: `${id}:${f.name}`, label: f.name, title: f.name, on: !!val,
+    onFlip: (on) => patch(on, (next) => { set(!!next); say(next); }),
+  });
+  wrap.append(word);
   input.addEventListener('focus', () => { const td = input.closest('td.wv-cell, td'); if (td) td.focus(); });
-  paint(val);
+  say(val);
   return wrap;
 }
 
@@ -4504,7 +4562,7 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
     cb.checked = !!val;
     return cb;
   }
-  if (f.type === 'toggle') return toggleSwitch(f, val, patch);
+  if (f.type === 'toggle') return toggleSwitch(f, val, patch, id);
   if (f.type === 'relation') {
     const box = el('span', { class: 'ms-box' });
     const all = val == null ? [] : Array.isArray(val) ? val : [val];
@@ -5732,11 +5790,9 @@ function sortWords(db, name) {
   return [w.asc, w.desc];
 }
 function paneSwitch({ label, hint = null, on, data = {}, onChange }) {
-  const input = el('input', { type: 'checkbox', role: 'switch', class: 'wv-toggle-input', 'aria-label': label, dataset: { vpKey: `switch:${Object.keys(data)[0] ?? label}` }, ...(on ? { checked: '' } : {}) });
-  const wrap = el('label', { class: 'wv-toggle vp-switch' + (on ? ' on' : ''), dataset: data },
-    el('span', { class: 'vp-switch-text' }, label, hint ? el('small', {}, hint) : null),
-    input, el('span', { class: 'wv-toggle-track', 'aria-hidden': 'true' }, el('span', { class: 'wv-toggle-knob' })));
-  input.addEventListener('change', () => { wrap.classList.toggle('on', input.checked); onChange(input.checked); });
+  const { wrap, input } = switchControl({ key: `pane:${label}`, label, class: 'vp-switch', on: !!on, dataset: data, onFlip: onChange },
+    el('span', { class: 'vp-switch-text' }, label, hint ? el('small', {}, hint) : null));
+  input.dataset.vpKey = `switch:${Object.keys(data)[0] ?? label}`;
   return wrap;
 }
 async function paneWrite(db, patch) {
@@ -6599,12 +6655,12 @@ function boardControls(db, put) {
   const cover = boardCore.coverField(db);
   const fit = boardCore.fitOf(v);
   const picture = boardCore.pictureOf(db, v);
-  const columns = { groups: 'side', picture: 'off', sort: [] };
+  const columns = { groups: 'side', picture: 'off' };
   const shaped = !!cover && picture !== 'off';
   const row = (cls, label, ctl) => el('div', { class: `view-layout ${cls}` }, el('span', { class: 'view-layout-label' }, label), ctl);
   return [
     row('board-presets', 'Start from', el('span', { class: 'board-preset-row' },
-      el('button', { class: 'btn btn-sm board-preset', type: 'button', dataset: { vpKey: 'preset:Columns' }, title: 'Kanban: columns side by side, no picture, Manual order', onclick: () => put(columns) }, 'Columns'),
+      el('button', { class: 'btn btn-sm board-preset', type: 'button', dataset: { vpKey: 'preset:Columns' }, title: 'Kanban: columns side by side, no picture', onclick: () => put(columns) }, 'Columns'),
       el('button', { class: 'btn btn-sm board-preset', type: 'button', dataset: { vpKey: 'preset:Gallery' }, title: 'Gallery: groups stacked, each card headed by its cover picture', onclick: () => put({ groups: 'stacked', picture: cover?.size ?? 'medium' }) }, 'Gallery'))),
     row('board-groups', 'Groups', keyedSeg(segCtl([{ id: 'stacked', label: 'Stacked' }, { id: 'side', label: 'Side by side' }], boardCore.groupsOf(v), (groups) => put({ groups })), 'board-groups')),
     row('board-picture', 'Picture', keyedSeg(segCtl(boardCore.PICTURES.map((id) => ({ id, label: PICTURE_LABELS[id], ...(id !== 'off' && !cover ? { title: 'Set an attachments field to Show as cover to give cards a picture' } : {}) })),
@@ -7857,7 +7913,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     const rows = fresh.id ? [fresh] : [];
     if (stale.length) {
       const ask = fresh.id ? [fresh.id, ...stale] : stale;
-      const read = await api('POST', `/tables/${db.id}/query`, { where: [['id', 'in', ask]], limit: -1 });
+      const read = await listCore.readAll(api, `/tables/${db.id}/query`, { where: [['id', 'in', ask]] });
       const back = new Set(read.items.map((r) => r.id));
       if (stale.some((x) => !back.has(x))) return false;
       rows.push(...read.items.filter((r) => r.id !== fresh.id));
@@ -9293,7 +9349,7 @@ async function appendSpaceDetails(parent, space, { withTables = true } = {}) {
     };
     const onAdd = () => tableTray({ spaceId, after: () => showSpace(spaceId) });
     await schemaDisclosure(parent, async (body) => {
-      const res = await api('POST', `/tables/${reg.id}/query`, { limit: -1 });
+      const res = await listCore.readAll(api, `/tables/${reg.id}/query`);
       const items = res.items.filter((i) => space.tables.some((t) => t.id === i.sysId));
       renderTable(body, reg, items, onSaved, onAdd);
     });
@@ -9827,7 +9883,7 @@ async function showEntity(id) {
 }
 
 function nextStateButton(entity, db, refresh) {
-  const flows = (db?.fields ?? []).filter((x) => x.type === 'workflow');
+  const flows = (db?.fields ?? []).filter((x) => x.type === 'workflow' && !(db.system === 'workflows' && x.name === 'State'));
   const buttons = flows.map((f) => nextStateFor(entity, f, flows.length > 1, refresh)).filter(Boolean);
   if (!buttons.length) return null;
   return flows.length === 1 ? buttons[0] : el('div', { class: 'next-state-stack' }, ...buttons);
@@ -10610,7 +10666,7 @@ function tableTray({ spaceId = null, after = null } = {}) {
     await loadSchema();
     if (!after) { location.hash = `#/table/${made.id}`; return; }
     const reg = registryTable('tables');
-    const rows = reg ? (await api('POST', `/tables/${reg.id}/query`, { limit: -1 })).items : [];
+    const rows = reg ? (await listCore.readAll(api, `/tables/${reg.id}/query`)).items : [];
     const row = rows.find((i) => i.sysId === made.id);
     await after();
     if (row) focusNewRow(row.id, { field: 'Name' });
@@ -11106,7 +11162,7 @@ async function appendWorkspaceDetails(parent, { withMap = true, gen = navDraw } 
       } catch (err) { toast(err.message, true); }
     };
     await schemaDisclosure(parent, async (body) => {
-      const res = await api('POST', `/tables/${reg.id}/query`, { limit: -1 });
+      const res = await listCore.readAll(api, `/tables/${reg.id}/query`);
       if (!navOwns(gen)) return;
       renderTable(body, reg, mineOnly(res.items), onSaved, onAdd);
     });
@@ -12401,7 +12457,7 @@ function wireNavHold() {
 }
 
 function labelNavMenu(btn) {
-  const label = dockCoversScreen.matches ? 'Open navigation' : 'Show sidebar';
+  const label = `${dockCoversScreen.matches ? 'Open navigation' : 'Show sidebar'}${document.body.classList.contains('update-waits') ? ', update ready' : ''}`;
   btn.title = label;
   btn.setAttribute('aria-label', label);
 }

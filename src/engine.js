@@ -1,4 +1,4 @@
-import { RUN_COLUMNS, RUN_FIELD_KEYS, RUN_STATUSES, RUN_TERMINAL, RUN_MAIL_WINDOW_MS, RUN_MAIL_ATTEMPTS, runInput, runPatch, runOut } from './runs.js';
+import { RUN_COLUMNS, RUN_FIELD_KEYS, RUN_STATUSES, RUN_TERMINAL, RUN_MAIL_WINDOW_MS, RUN_MAIL_ATTEMPTS, RULE_RUNS_KEPT, RULE_RUN_SAMPLE, RULE_RUN_BY, LOST_RUN, DROPPED_RUN, TRY_SAMPLE, runInput, runPatch, runOut } from './runs.js';
 import { runEmail } from './mail.js';
 import '../public/chip-core.js';
 import '../public/date-grain.js';
@@ -26,7 +26,7 @@ import { workspaceName, workspaceSlug, nameFromFile, hostSlugRefusal } from './w
 import { Store, WeaveError, writeFileDurable, streamToFileDurable } from './store.js';
 import { notSaved } from './errors.js';
 import { FILL_TYPES, EXPLAINED_OPTIONS_MAX, fillRuleValue, resolveFill, fillProblems, fillMessage, describeFill } from './field-hints.js';
-import { parseCron, dueBetween, nextEvery, diffItems, retryAfterMs, pollPrune, POLL_SLOWEST_DEFAULT, POLL_SLOWEST_MAX } from './schedule.js';
+import { parseCron, dueBetween, nextDue, nextEvery, diffItems, retryAfterMs, pollPrune, POLL_SLOWEST_DEFAULT, POLL_SLOWEST_MAX } from './schedule.js';
 import { DELIVERY_ATTEMPTS, DeliveryError, retryDelayMs, waitingReason, exhaustedReason, DELIVERIES_DESCRIPTION, DELIVERY_STATUSES, deliveryName, requestText, attemptsText, INBOUND_WINDOW_MS, ECHO_WINDOW_MS, ECHO_KEEP, claimKey, matchesEcho, sentValues, utcMinute, HOOK_BODY_MAX, HOOK_LOG_KEEP, hookKeyName, hookRefusal } from './delivery.js';
 import * as Shares from './shares.js';
 import { ANONYMOUS, RANK, SPACE_ACCESS, viewerOf, viewerFor, spaceRole, workspaceRole, seatRole, lower, withViewers, unrestricted } from './access.js';
@@ -276,6 +276,49 @@ export const { STATE_CATEGORIES, DEFAULT_WORKFLOW_STATES } = FieldDialogCore;
 export const SYSTEM_SORT_KEYS = Object.fromEntries(Object.values(FieldDialogCore.SYSTEM_SORT).map((s) => [s.name, s.key]));
 const TEXT_OPS = new Set(['contains', 'is-empty', 'not-empty']);
 const WHERE_OPS = ['=', '!=', '<', '<=', '>', '>=', 'contains', 'in', 'is-empty', 'not-empty'];
+const DAY_OPS = new Set(['=', '!=', 'in']);
+const ORDER_OPS = new Set(['<', '<=', '>', '>=']);
+const DATE_WORDS = {
+  'before today': (d, on) => d.last < on.today,
+  today: (d, on) => d.first <= on.today && d.last >= on.today,
+  'next 7 days': (d, on) => d.first > on.today && d.first <= on.week,
+  later: (d, on) => d.first > on.week,
+  'over 30 days ago': (d, on) => d.last < on.month,
+  'no date': () => false,
+};
+function dateWord(value) {
+  const text = typeof value === 'string' ? value.trim().toLowerCase().replace(/\s+/g, ' ') : '';
+  return Object.hasOwn(DATE_WORDS, text) ? text : null;
+}
+const inDateWord = (word, days, on) => (days === null ? word === 'no date' : days !== undefined && DATE_WORDS[word](days, on));
+const dayAfter = (day, n) => new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
+const RECORD_STAMP = { type: 'date', config: { time: true, zone: 'instant' } };
+const STAMP_KEYS = new Set(['createdAt', 'updatedAt']);
+function daysOf(value, costume, zone) {
+  if (value == null || value === '') return null;
+  if (typeof value === 'object') {
+    const ends = [value.start, value.end].map((end) => daysOf(end, costume, zone)).filter(Boolean);
+    return ends.length ? { first: ends[0].first, last: ends.at(-1).last } : null;
+  }
+  let p = DG.partsOf(value);
+  if (p?.t && p.y != null && costume.time && costume.zone === 'instant') p = DG.partsOf(DG.fromInstant(p.z ? value : `${value}Z`, zone));
+  if (!p && typeof value === 'string') {
+    const d = new Date(value);
+    if (!Number.isNaN(d.getTime())) p = { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate() };
+  }
+  if (p?.y == null) return undefined;
+  const day = (m, d) => DG.storeOf(DG.PARTS, { y: p.y, m: p.m ?? m, d: p.d ?? d });
+  return { first: day(1, 1), last: day(12, 31) };
+}
+const isCondition = (node) => Array.isArray(node) && (node.length === 2 || node.length === 3) && typeof node[0] === 'string';
+function mapWhere(node, fn) {
+  if (isCondition(node)) return fn(node);
+  if (Array.isArray(node)) return node.map((n) => mapWhere(n, fn));
+  if (!node || typeof node !== 'object' || !(node.and || node.or)) return node;
+  return node.and ? { ...node, and: node.and.map((n) => mapWhere(n, fn)) } : { ...node, or: node.or.map((n) => mapWhere(n, fn)) };
+}
+const narrows = (where) => where != null && !(Array.isArray(where) && !where.length);
+const TODAY_PLACEHOLDER = /\{\{\s*Today(:iso)?\s*\}\}/g;
 const WHERE_OP_ALIASES = { gt: '>', gte: '>=', ge: '>=', lt: '<', lte: '<=', le: '<=', eq: '=', '==': '=', ne: '!=', neq: '!=', '<>': '!=' };
 function unknownOperator(op) {
   const near = WHERE_OP_ALIASES[String(op).toLowerCase()] ?? nearestNames(op, WHERE_OPS, 1)[0];
@@ -502,7 +545,8 @@ const actorWorkflow = (actor) => (String(actor ?? '').startsWith('workflow:') ? 
 const HOME_RUNS = 20;
 const HOME_RUN_ROWS = 50;
 const templated = (v) => typeof v === 'string' && v.includes('{{');
-const scheduleOut = (t) => ({ cron: t.cron, zone: t.zone, ...(t.where != null ? { where: t.where } : {}) });
+const whereOut = (t) => (t.where != null ? { where: t.where } : {});
+const scheduleOut = (t) => ({ cron: t.cron, zone: t.zone, ...whereOut(t) });
 const listenerOut = (t) => ({
   integration: t.integration, url: t.url, method: t.method,
   ...(t.headers ? { headers: t.headers } : {}), ...(t.cursor ? { cursor: t.cursor } : {}),
@@ -526,24 +570,35 @@ function compileHook(trigger) {
   return t;
 }
 const hookOut = (t) => Object.fromEntries(Object.keys(HOOK_PARTS).filter((k) => t[k] != null).map((k) => [k, t[k]]));
-const triggerOut = (t) => (t.type === 'schedule' ? scheduleOut(t) : t.type === 'listener-changed' ? listenerOut(t) : t.type === 'webhook-inbound' ? hookOut(t) : {});
+const triggerOut = (t) => (t.type === 'schedule' ? scheduleOut(t) : t.type === 'listener-changed' ? listenerOut(t) : t.type === 'webhook-inbound' ? hookOut(t) : whereOut(t));
 const LISTENER_ACTIONS = ['upsert-row', 'http-request', 'start-run', 'update-run'];
 const HOOK_RECORD_ACTIONS = ['set-field', 'add-comment'];
 const ACTION_TEXT_MAX = 200;
 const boundedText = (v) => (typeof v === 'string' && v.length > ACTION_TEXT_MAX ? `${v.slice(0, ACTION_TEXT_MAX)}…` : v);
 const workflowScript = (spec) => `${JSON.stringify(spec, null, 2)}\n`;
+const RULE_PARTS = ['table', 'trigger', 'actions'];
+const RULE_AUDITED = ['enabled', 'name', ...RULE_PARTS, 'script'];
+const RULE_PATCH = [...RULE_AUDITED, 'draft', 'base'];
+function specOf(text) {
+  try {
+    const spec = JSON.parse(text);
+    return spec && typeof spec === 'object' && !Array.isArray(spec) ? spec : {};
+  } catch { return {}; }
+}
 const WORKFLOW_PANEL = ['On', 'Name', 'When', 'Then', 'Health', 'Last Run'];
 const WORKFLOW_STAMPED = ['When', 'Then', 'Last Run'];
+const workflowStateRefusal = () => new WeaveError('State on a workflow is worked out by weave from its Script, so it cannot be set: finish the Script and it reads Ready', 'invalid');
 function whenWords({ table, trigger: t }, hookPath = null) {
   if (t.type === 'webhook-inbound') return `A POST arrives at ${hookPath}`;
-  if (t.type === 'entity-created') return `A record is created in ${table}`;
-  if (t.type === 'field-updated') return `${t.field} changes in ${table}`;
-  if (t.type === 'state-changed') return `${t.field} moves${t.toState ? ` to ${t.toState}` : ''} in ${table}`;
+  const only = narrows(t.where) ? ', matching records only' : '';
+  if (t.type === 'entity-created') return `A record is created in ${table}${only}`;
+  if (t.type === 'field-updated') return `${t.field} changes in ${table}${only}`;
+  if (t.type === 'state-changed') return `${t.field} moves${t.toState ? ` to ${t.toState}` : ''} in ${table}${only}`;
   if (t.type === 'listener-changed') {
     const u = new URL(t.url);
     return `An item changes at ${u.host}${u.pathname} through ${t.integration}`;
   }
-  return `Schedule ${t.cron} ${t.zone}, ${t.where != null ? 'matching records' : 'every record'} in ${table}`;
+  return `Schedule ${t.cron} ${t.zone}, ${only ? 'matching records' : 'every record'} in ${table}`;
 }
 function actionWords(a) {
   if (a.type === 'set-field') return a.value == null || a.value === '' ? `Clear ${a.field}` : `Set ${a.field} to ${JSON.stringify(a.value)}`;
@@ -575,6 +630,34 @@ function stepBody(text) {
   try { return JSON.parse(text); } catch { return text; }
 }
 const thenWords = (spec) => spec.actions.map(actionWords).join(', then ');
+const TRIED = Symbol('tried');
+const TRIED_WRITES = ['set-field', 'append-doc', 'add-comment', 'upsert-row'];
+const TRIED_WORDS = { 'set-field': 'value', 'append-doc': 'text', 'add-comment': 'text', 'start-run': 'name' };
+const STORED_PLAIN = new Set(['text', 'url', 'email', 'key', 'number', 'rating', 'date', 'daterange', 'checkbox', 'toggle']);
+const unanswered = (v) => typeof v === 'string' && /\{\{\s*steps\./.test(v);
+const appended = (before, text) => (before ? before.replace(/\n*$/, '\n\n') : '') + text;
+const plainWords = (v) => boundedText((Array.isArray(v) ? v.join(', ') : v && typeof v === 'object' ? Object.values(v).join(' to ') : String(v ?? '')).replace(/\s+/g, ' ').trim());
+function upsertWords(a, said) {
+  const rows = new Map();
+  for (const x of said) rows.set(x.slot, { ...x, made: x.made || !!rows.get(x.slot)?.made });
+  const made = [...rows.values()].filter((x) => x.made).length;
+  const held = rows.size - made;
+  if (!rows.size) return actionWords(a);
+  if (rows.size === 1) return `${made ? 'Create' : 'Update'} ${plainWords([...rows.values()][0].name)} in ${a.table}`;
+  const count = (n) => `${n} record${n === 1 ? '' : 's'}`;
+  return `${made ? `Create ${count(made)}${held ? ` and update ${held}` : ''}` : `Update ${count(held)}`} in ${a.table}`;
+}
+function triedWords(a, said) {
+  if (a.type === 'upsert-row') return upsertWords(a, said);
+  const first = said.find(Boolean) ?? '';
+  const each = new Set(said).size > 1;
+  if (a.type === 'set-field') return each ? `Set ${a.field} to a value from each record, such as ${first}` : first ? `Set ${a.field} to ${first}` : `Clear ${a.field}`;
+  if (a.type === 'append-doc') return `Add to ${a.field}${each ? ' on each record, such as' : ''}: ${first}`;
+  if (a.type === 'add-comment') return `Add a comment${each ? ' to each record, such as' : ''}: ${first}`;
+  if (a.type === 'start-run') return `Start an external run${each ? ` for each record, such as ${first}` : ` named ${first}`}`;
+  if (a.type === 'update-run') return a.status && !templated(a.status) ? `Mark the external run ${a.status}` : actionWords(a);
+  return `${actionWords(a)}${a.response ? `, then write its answer to ${Object.keys(a.response).join(', ')}` : ''}`;
+}
 const UPSERT_KEY_TYPES = ['text', 'number', 'url', 'email'];
 const blankSource = (v) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
 const fieldKey = (fieldId) => (e) => (e.values?.[fieldId] == null ? undefined : String(e.values[fieldId]));
@@ -742,9 +825,9 @@ export const ONTOLOGY = {
   records: [
     {
       key: 'automation', name: 'Automation', isEntity: true, registry: 'System/Workflows', storedIn: 'state.entities',
-      definition: 'A rule bound to one table, held as a record of System/Workflows (Feature #249): its Script is the rule as JSON — the table, a trigger (entity-created, field-updated, state-changed, or schedule: a cron expression, a zone and an optional where clause, Feature #312) and the actions it fires (set-field, append-doc, add-comment, webhook, upsert-row, http-request) — and its On toggle is the user\'s switch. The engine computes State (Setup incomplete, Ready) and stamps Health and Last Run on every fire. seq is the record number: the rules on one trigger fire in that order.',
+      definition: 'A rule bound to one table, held as a record of System/Workflows (Feature #249): its Script is the rule as JSON — the table, a trigger (entity-created, field-updated, state-changed, or schedule: a cron expression and a zone, Feature #312) with an optional where clause naming the records it runs on, and the actions it fires (set-field, append-doc, add-comment, webhook, upsert-row, http-request) — and its On toggle is the user\'s switch. The engine computes State (Setup incomplete, Ready) and stamps Health and Last Run on every fire. seq is the record number: the rules on one trigger fire in that order.',
       identity: 'uuid',
-      api: ['createAutomation', 'listAutomations', 'describeAutomations', 'updateAutomation', 'deleteAutomation'],
+      api: ['createAutomation', 'listAutomations', 'describeAutomations', 'updateAutomation', 'deleteAutomation', 'tryAutomation', 'runAutomation', 'automationRuns'],
     },
   ],
 
@@ -6999,24 +7082,18 @@ export class Weave {
 
   #wherePaths(db, node, field, to) {
     let hit = false;
-    const walk = (n) => {
-      if (Array.isArray(n) && n.length === 3 && typeof n[0] === 'string') {
-        const parts = n[0].split('.');
-        let at = db;
-        for (let i = 0; i < parts.length && at; i++) {
-          const f = this.findField(at, parts[i]);
-          if (!f) break;
-          if (f === field) { hit = true; if (to != null) parts[i] = to; }
-          at = f.type === 'relation' && i < parts.length - 1 ? this.state.tables[f.config.targetDb] : null;
-        }
-        return [parts.join('.'), n[1], n[2]];
+    const next = mapWhere(node, ([path, ...test]) => {
+      const parts = path.split('.');
+      let at = db;
+      for (let i = 0; i < parts.length && at; i++) {
+        const f = this.findField(at, parts[i]);
+        if (!f) break;
+        if (f === field) { hit = true; if (to != null) parts[i] = to; }
+        at = f.type === 'relation' && i < parts.length - 1 ? this.state.tables[f.config.targetDb] : null;
       }
-      if (Array.isArray(n)) return n.map(walk);
-      if (n && typeof n === 'object' && (n.and || n.or)) return n.and ? { ...n, and: n.and.map(walk) } : { ...n, or: n.or.map(walk) };
-      return n;
-    };
-    const node2 = walk(node);
-    return { hit, node: node2 };
+      return [parts.join('.'), ...test];
+    });
+    return { hit, node: next };
   }
 
   #ruleRenames(db, field, to) {
@@ -7913,7 +7990,7 @@ export class Weave {
   #derivedKey(db, ...parts) {
     const d = this.now();
     const day = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
-    return [db.id, ...parts, this.viewerZone ?? '', day, this.#hiddenKey(), this.#belowArchitect() ? 'withheld' : '', this.#joinedKey()].join('\n');
+    return [db.id, ...parts, this.viewerZone ?? '', day, this.#today(), this.#hiddenKey(), this.#belowArchitect() ? 'withheld' : '', this.#joinedKey()].join('\n');
   }
 
   #joinedKey() {
@@ -8286,29 +8363,11 @@ export class Weave {
       const f = this.#resolveDocField(db, fieldName);
       e.docs[f.id] = stripEmptyEmbeds(md);
     }
-    const named = new Set();
-    for (const key of Object.keys(values)) {
-      const f = this.findField(db, key);
-      if (f) named.add(f.id);
-    }
-    for (const f of Object.values(db.fields)) {
-      if (named.has(f.id)) continue;
-      if (f.type === 'workflow') {
-        const d = f.config.states.find((s) => s.default);
-        if (d) e.values[f.id] = d.id;
-      } else if (f.config?.default !== undefined) {
-        e.values[f.id] = this.#resolveDefault(f);
-      }
-    }
-    const missing = this.#holdsRequired() ? this.#requiredFields(db).filter((f) => {
-      if (REQUIRED_AFTER_CREATE_TYPES.includes(f.type)) return false;
-      const sent = Object.entries(values).filter(([key]) => this.findField(db, key) === f).map(([, raw]) => raw);
-      return sent.length ? sent.every((raw) => this.#lacksRequired(f, raw)) : this.#lacksRequired(f, f.type === 'document' ? e.docs[f.id] : e.values[f.id]);
-    }) : [];
-    if (missing.length) {
+    this.#seedDefaults(e, db, values);
+    const missing = this.#missingOnCreate(e, db, values);
+    if (missing) {
       db.publicIdCounter--;
-      const many = missing.length > 1;
-      throw new WeaveError(`${quoted(missing.map((f) => f.name))} ${many ? 'are' : 'is'} required on ${this.qualifiedName(db)}: send a value for ${many ? 'each' : 'it'}`, 'invalid');
+      throw missing;
     }
     this.state.entities[e.id] = e;
     this.#indexRow(e);
@@ -8332,6 +8391,34 @@ export class Weave {
     });
     this.save();
     return e;
+  }
+
+  #seedDefaults(e, db, values) {
+    const named = new Set();
+    for (const key of Object.keys(values)) {
+      const f = this.findField(db, key);
+      if (f) named.add(f.id);
+    }
+    for (const f of Object.values(db.fields)) {
+      if (named.has(f.id)) continue;
+      if (f.type === 'workflow') {
+        const d = f.config.states.find((s) => s.default);
+        if (d) e.values[f.id] = d.id;
+      } else if (f.config?.default !== undefined) {
+        e.values[f.id] = this.#resolveDefault(f);
+      }
+    }
+  }
+
+  #missingOnCreate(e, db, values) {
+    const missing = this.#holdsRequired() ? this.#requiredFields(db).filter((f) => {
+      if (REQUIRED_AFTER_CREATE_TYPES.includes(f.type)) return false;
+      const sent = Object.entries(values).filter(([key]) => this.findField(db, key) === f).map(([, raw]) => raw);
+      return sent.length ? sent.every((raw) => this.#lacksRequired(f, raw)) : this.#lacksRequired(f, f.type === 'document' ? e.docs[f.id] : e.values[f.id]);
+    }) : [];
+    if (!missing.length) return null;
+    const many = missing.length > 1;
+    return new WeaveError(`${quoted(missing.map((f) => f.name))} ${many ? 'are' : 'is'} required on ${this.qualifiedName(db)}: send a value for ${many ? 'each' : 'it'}`, 'invalid');
   }
 
   updateEntity(id, valuesByName, { depth = 0, expectedRevision = null, viewerZone = null } = {}) {
@@ -8764,6 +8851,7 @@ export class Weave {
     const db = this.state.tables[e.dbId];
     const field = this.getField(db.id, fieldRef);
     if (field.type !== 'workflow') throw new WeaveError(`Field '${field.name}' is not a workflow`, 'invalid');
+    if (db.system === 'workflows' && field.id === this.#sysField(db, 'State')?.id) throw workflowStateRefusal();
     const before = this.#undoBefore(e, db, [field]);
     this.#setStateInternal(e, db, field, stateRef, depth);
     if (this.#undoChanged(e, before)) this.#recordUndo('update', e, { before });
@@ -9183,7 +9271,7 @@ export class Weave {
 
   #rollupFilter(db, where, rows) {
     if (!where) return rows;
-    const node = Array.isArray(where) ? { and: where } : where;
+    const node = this.#datedWhere(Array.isArray(where) ? { and: where } : where);
     try { return rows.filter((r) => this.#matchNode(r, db, node)); } catch { return null; }
   }
 
@@ -9207,20 +9295,50 @@ export class Weave {
     const parts = String(path).split('.');
     let cdb = db;
     for (let i = 0; i < parts.length; i++) {
-      if (PATH_SYSTEM_KEYS.has(parts[i])) return;
-      const f = this.findField(cdb, parts[i]);
-      if (!f && Object.hasOwn(SYSTEM_SORT_KEYS, parts[i])) return;
+      const f = PATH_SYSTEM_KEYS.has(parts[i]) ? null : this.findField(cdb, parts[i]);
+      if (!f && STAMP_KEYS.has(SYSTEM_SORT_KEYS[parts[i]] ?? parts[i])) return { db: cdb, f: RECORD_STAMP };
+      if (!f && (PATH_SYSTEM_KEYS.has(parts[i]) || Object.hasOwn(SYSTEM_SORT_KEYS, parts[i]))) return null;
       if (!f) throw fieldNotFound(parts[i], cdb);
-      if (i === parts.length - 1) return;
+      if (i === parts.length - 1) return { db: cdb, f };
       if (f.type !== 'relation') throw new WeaveError(`'${parts[i]}' is not a relation; cannot traverse`, 'invalid');
       cdb = f.config.targetDb ? this.state.tables[f.config.targetDb] : null;
-      if (!cdb) return;
+      if (!cdb) return null;
+    }
+    return null;
+  }
+
+  #dateCostume(db, f) {
+    const far = f.type === 'lookup' || (f.type === 'rollup' && ['min', 'max'].includes(f.config.aggregate));
+    const at = far ? this.#rollupTarget(db, f).targetField : f;
+    return at?.type === 'date' || at?.type === 'daterange' || (at?.type === 'formula' && at.config.grain) ? at.config : null;
+  }
+
+  #isDateText(f, text) {
+    const one = (s) => {
+      if (DG.partsOf(s)) return true;
+      try { this.#coerceDate(f.config, s); return true; } catch { return false; }
+    };
+    const ends = text.split('/');
+    return one(text) || (f.type === 'daterange' && ends.length === 2 && ends.every(one));
+  }
+
+  #checkCondition(db, [path, op, value]) {
+    const end = this.#checkPath(db, path);
+    const costume = end && (DAY_OPS.has(op) || ORDER_OPS.has(op)) ? this.#dateCostume(end.db, end.f) : null;
+    if (!costume) return;
+    const words = Object.keys(DATE_WORDS).join(', ');
+    for (const v of [].concat(value)) {
+      if (typeof v !== 'string') continue;
+      const word = dateWord(v);
+      if (!word && ['date', 'daterange'].includes(end.f.type) && !this.#isDateText(end.f, v)) throw new WeaveError(`${path}: ${shownValue(v)} is not a date or a date word; send a date, e.g. 2026-12-14, or one of ${words}`, 'invalid');
+      if (word && !DAY_OPS.has(op)) throw new WeaveError(`${path}: the date word '${word}' goes with in, = and !=, not ${op}; ${op} takes a date, e.g. 2026-12-14`, 'invalid');
+      if (word && word !== 'no date' && !DG.grainOf(costume).includes('year')) throw new WeaveError(`${path} stores no year, so '${word}' has no meaning there; 'no date' is the one date word it takes`, 'invalid');
     }
   }
 
   #checkWhere(db, node, depth = -1) {
     if (Array.isArray(node)) {
-      if ((node.length === 2 || node.length === 3) && typeof node[0] === 'string') return this.#checkPath(db, node[0]);
+      if (isCondition(node)) return this.#checkCondition(db, node);
       const next = depth < 0 ? 0 : depth + 1;
       if (next > WHERE_MAX_DEPTH) throw whereTooDeep();
       for (const n of node) this.#checkWhere(db, n, next);
@@ -9266,7 +9384,8 @@ export class Weave {
     let narrowed = false;
     if (where && (Array.isArray(where) ? where.length : true)) {
       this.#checkWhere(db, where);
-      rows = rows.filter((r) => this.#matchNode(r, db, Array.isArray(where) ? { and: where } : where));
+      const node = this.#datedWhere(Array.isArray(where) ? { and: where } : where);
+      rows = rows.filter((r) => this.#matchNode(r, db, node));
       narrowed = true;
     }
     if (String(search ?? '').trim()) {
@@ -9416,11 +9535,13 @@ export class Weave {
     try { return fn(); } finally { this.viewerZone = prev; }
   }
 
+  inZone(viewerZone, fn) { return this.#inViewerZone(viewerZone, fn); }
+
   readEntity(id, { viewerZone = null } = {}) {
     return this.#inViewerZone(viewerZone, () => this.#framed(() => this.#readEntityIn(id)));
   }
   #readEntityIn(id, { pick = null, chips = null } = {}) {
-    const e = this.getEntity(id);
+    const e = id?.values ? id : this.getEntity(id);
     const db = this.state.tables[e.dbId];
     const fields = {};
     const raw = {};
@@ -9574,7 +9695,7 @@ export class Weave {
     return this.#framed(() => this.#queryIn(dbRef, opts, workspace));
   }
 
-  #queryIn(dbRef, { where = [], sort = [], limit = null, offset = 0, select = null, fields = null, relations = 'full', includeDeleted = null, trashCount = false, countAll = false, search = '', view = null, groupBy = null, shape = 'full' } = {}, workspace = null) {
+  #queryIn(dbRef, { where = [], sort = [], limit = null, offset = 0, select = null, fields = null, relations = 'full', includeDeleted = null, trashCount = false, countAll = false, search = '', view = null, groupBy = null, shape = 'full' } = {}, workspace = null, now = this.now()) {
     checkQueryDocs(where, sort);
     sort = sort ?? [];
     limit = limit == null ? null : pageNumber('limit', limit, { negative: true });
@@ -9621,6 +9742,7 @@ export class Weave {
     const filtered = where && (Array.isArray(where) ? where.length : true);
     if (filtered) {
       const index = this.#derived();
+      where = this.#datedWhere(where, now);
       const whereKey = this.#derivedKey(db, JSON.stringify(where));
       const hits = index.whereHits.get(whereKey);
       if (hits) rows = rows.filter((e) => hits.has(e.id));
@@ -9759,7 +9881,42 @@ export class Weave {
     throw new WeaveError(INVALID_WHERE_NODE, 'invalid');
   }
 
-  #matchCondition(e, db, [path, op, value]) {
+  #today(now = this.now(), zone = this.viewerZone ?? 'UTC') {
+    return (DG.fromInstant(now.toISOString(), zone) ?? now.toISOString()).slice(0, 10);
+  }
+
+  #datedWhere(where, now = this.now()) {
+    return mapWhere(where, (cond) => {
+      const [path, op, value] = cond;
+      const words = DAY_OPS.has(op) ? [].concat(value).map(dateWord).filter(Boolean) : [];
+      if (!words.length) return cond;
+      const today = this.#today(now);
+      return [path, op, value, { words, zone: this.viewerZone ?? 'UTC', today, week: dayAfter(today, 7), month: dayAfter(today, -30) }];
+    });
+  }
+
+  #filledWhere(db, where, now = this.now()) {
+    const iso = this.#today(now);
+    const dated = (path) => { const end = this.#checkPath(db, path); return !!end && !!this.#dateCostume(end.db, end.f); };
+    return mapWhere(where, ([path, op, ...value]) => [path, op, ...fillJson(value, (text) => text.replace(TODAY_PLACEHOLDER, (_, form) => (form || dated(path) ? iso : dressDate({}, iso))))]);
+  }
+
+  #daysIn(db, f, resolved, zone) {
+    const costume = this.#dateCostume(db, f);
+    if (!costume) return undefined;
+    return Array.isArray(resolved) ? resolved.map((v) => daysOf(v, costume, zone)) : daysOf(resolved, costume, zone);
+  }
+
+  #inDateWords(e, db, path, value, on) {
+    const list = (v) => (Array.isArray(v) ? v : [v]);
+    const wanted = list(value);
+    if (list(this.#pathValue(e, db, path, { numbers: true })).some((x) => wanted.some((y) => this.#looseEq(x, y)))) return true;
+    const days = this.#pathValue(e, db, path, { days: on.zone });
+    return (Array.isArray(days) && !days.length ? [null] : list(days)).some((d) => on.words.some((word) => inDateWord(word, d, on)));
+  }
+
+  #matchCondition(e, db, [path, op, value, on]) {
+    if (on) return this.#inDateWords(e, db, path, value, on) === (op !== '!=');
     const v = this.#pathValue(e, db, path, { numbers: !TEXT_OPS.has(op) });
     const list = Array.isArray(v) ? v : [v];
     switch (op) {
@@ -9803,7 +9960,7 @@ export class Weave {
     const agg = f.config.aggregate;
     return (agg === 'min' || agg === 'max') && this.#rollupTarget(db, f).targetField?.type === 'date';
   }
-  #pathValue(e, db, path, { undressed = false, numbers = false } = {}) {
+  #pathValue(e, db, path, { undressed = false, numbers = false, days = null } = {}) {
     const parts = String(path).split('.');
     let current = [{ e, db }];
     for (let i = 0; i < parts.length; i++) {
@@ -9813,12 +9970,13 @@ export class Weave {
       for (const { e: ce, db: cdb } of current) {
         if (parts[i] === 'id') { results.push(ce.id); continue; }
         if (parts[i] === 'publicId' || parts[i] === 'Public Id') { results.push(ce.publicId); continue; }
-        if (parts[i] === 'createdAt') { results.push(ce.createdAt); continue; }
-        if (parts[i] === 'updatedAt') { results.push(ce.updatedAt); continue; }
-        const f = this.findField(cdb, parts[i]);
+        const f = STAMP_KEYS.has(parts[i]) ? null : this.findField(cdb, parts[i]);
+        const stamp = f ? null : SYSTEM_SORT_KEYS[parts[i]] ?? parts[i];
+        if (STAMP_KEYS.has(stamp)) { results.push(days ? daysOf(ce[stamp], RECORD_STAMP.config, days) : ce[stamp]); continue; }
         if (!f && Object.hasOwn(SYSTEM_SORT_KEYS, parts[i])) { results.push(this.actorName(ce[SYSTEM_SORT_KEYS[parts[i]]] ?? null)); continue; }
         if (!f) throw fieldNotFound(parts[i], cdb);
         let resolved = this.#resolve(ce, cdb, f, 0);
+        if (isLast && days) { results.push(this.#daysIn(cdb, f, resolved, days)); continue; }
         if (isLast && f.type === 'formula' && f.config.display === 'sparkline' && Array.isArray(resolved)) resolved = lastNumber(resolved);
         if (isLast) {
           const bare = undressed || numbers;
@@ -9912,7 +10070,7 @@ export class Weave {
   #recordDocRevision(e, f, before, after, { prior = null, fresh = false } = {}) {
     if (this.#inMetaSync) return;
     const db = this.state.tables[e.dbId];
-    if (!db || db.system) return;
+    if (!db || (db.system && db.system !== 'workflows')) return;
     const now = nowISO();
     const [latest] = this.store.listDocRevisions(e.id, f.id, { limit: 1 });
     if (!latest && before) {
@@ -10239,6 +10397,7 @@ export class Weave {
     if (!trigger?.type || !['entity-created', 'field-updated', 'state-changed', 'schedule', 'listener-changed', 'webhook-inbound'].includes(trigger.type)) {
       throw new WeaveError(`Invalid automation trigger`, 'invalid');
     }
+    const filter = this.#ruleWhere(db, trigger);
     const t = { type: trigger.type };
     if (trigger.type === 'schedule') {
       if (trigger.cron == null || trigger.cron === '') throw new WeaveError('A schedule trigger needs a cron expression: minute hour day month weekday, as in "0 9 * * 1-5"', 'invalid');
@@ -10246,16 +10405,11 @@ export class Weave {
       const zone = trigger.zone ?? 'UTC';
       if (!DG.isZone(zone)) throw new WeaveError(`'${zone}' is not a time zone`, 'invalid');
       t.zone = zone;
-      if (trigger.where != null) {
-        if (typeof trigger.where !== 'object') throw new WeaveError('A schedule where clause is a query filter: a list of [field, op, value] terms, or {and}/{or}', 'invalid');
-        this.query(db.id, { where: trigger.where, limit: 1, relations: 'chip' });
-        t.where = trigger.where;
-      }
     } else if (trigger.type === 'listener-changed') {
       Object.assign(t, this.#compileListener(trigger));
     } else if (trigger.type === 'webhook-inbound') {
       Object.assign(t, compileHook(trigger));
-    } else if (trigger.type !== 'entity-created') {
+    } else if (trigger.type === 'field-updated' || trigger.type === 'state-changed') {
       const f = this.getField(db.id, trigger.field);
       t.fieldId = f.id;
       if (trigger.type === 'state-changed' && trigger.toState) {
@@ -10264,6 +10418,7 @@ export class Weave {
         t.toStateId = st.id;
       }
     }
+    Object.assign(t, filter);
     if (!Array.isArray(actions ?? [])) throw new WeaveError('The Script\'s actions are a list', 'invalid');
     const acts = (actions ?? []).map((a) => {
       if (a?.type === 'start-run') {
@@ -10308,6 +10463,16 @@ export class Weave {
       if (acts.some((a) => a.response)) throw new WeaveError('A webhook-inbound rule\'s http-request takes no response map: its answer has no record to write to', 'invalid');
     }
     return { dbId: db.id, trigger: t, actions: acts };
+  }
+
+  #ruleWhere(db, { type, where }) {
+    if (where == null) return {};
+    if (type === 'listener-changed' || type === 'webhook-inbound') throw new WeaveError(`A ${type} trigger has no where clause: it fires on an item from outside, not on a record of the table`, 'invalid');
+    if (typeof where !== 'object') throw new WeaveError(`A ${type === 'schedule' ? 'schedule' : 'trigger'} where clause is a query filter: a list of [field, op, value] terms, or {and}/{or}`, 'invalid');
+    checkQueryDocs(where);
+    mapWhere(where, (cond) => { if (!WHERE_OPS.includes(cond[1])) throw unknownOperator(cond[1]); return cond; });
+    this.#checkWhere(db, this.#filledWhere(db, where));
+    return { where };
   }
 
   #compileListener(trigger) {
@@ -10434,13 +10599,13 @@ export class Weave {
     };
     try {
       const trigger = { type: c.trigger.type };
-      Object.assign(trigger, triggerOut(c.trigger));
       if (c.trigger.fieldId) trigger.field = fname(c.trigger.fieldId);
       if (c.trigger.toStateId) {
         const st = db.fields[c.trigger.fieldId].config.states?.find((s) => s.id === c.trigger.toStateId);
         if (!st) return null;
         trigger.toState = st.name;
       }
+      Object.assign(trigger, triggerOut(c.trigger));
       const actions = c.actions.map((a) => {
         if (a.type === 'start-run' || a.type === 'update-run') return { ...a };
         if (a.type === 'set-field') return { type: a.type, field: fname(a.fieldId), value: a.value };
@@ -10515,7 +10680,7 @@ export class Weave {
     const key = this.#rulesKey();
     const c = this.#wfRules;
     if (c && c.key.length === key.length && c.key.every((k, i) => k === key[i])) return c.rules;
-    return this.#cacheRules(rows.map((row) => this.#workflowRule(row)).filter(Boolean));
+    return this.#cacheRules(unrestricted(() => rows.map((row) => this.#workflowRule(row)).filter(Boolean)));
   }
 
   #rulesKey() { return [this.state, this.#wfEpoch, ...this.#engines().flatMap((w) => [w, w.schemaVersion()])]; }
@@ -10640,6 +10805,8 @@ export class Weave {
       const f = this.#sysField(db, n);
       return f && keyOf(f) !== undefined;
     });
+    const stateF = this.#sysField(db, 'State');
+    if (stateF && keyOf(stateF) !== undefined) throw workflowStateRefusal();
     const onKey = keyOf(onF);
     const settingOn = onKey !== undefined && this.#validateValue(onF, values[onKey]) === true && e?.values[onF.id] !== true;
     if (!stamped.length && !settingOn) return;
@@ -10704,12 +10871,12 @@ export class Weave {
       const db = auto.dbId ? this.state.tables[auto.dbId] : null;
       const fieldName = (fid) => db?.fields[fid]?.name ?? null;
       const trigger = auto.trigger ? { type: auto.trigger.type } : null;
-      if (auto.trigger) Object.assign(trigger, triggerOut(auto.trigger));
       if (auto.trigger?.fieldId) trigger.field = fieldName(auto.trigger.fieldId);
       if (auto.trigger?.toStateId && auto.trigger.fieldId) {
         trigger.toState = db.fields[auto.trigger.fieldId]?.config.states
           ?.find((s) => s.id === auto.trigger.toStateId)?.name ?? null;
       }
+      if (auto.trigger) Object.assign(trigger, triggerOut(auto.trigger));
       return {
         id: auto.id,
         seq: auto.seq,
@@ -10740,36 +10907,95 @@ export class Weave {
     });
   }
 
-  #myRow(id) {
-    const r = this.#myRules().find((x) => x.row.id === id);
-    if (r) return r.row;
+  #ruleRow(ref) {
     const t = this.#sysTable('workflows');
-    const row = t ? own(this.#reg.state.entities, id) : undefined;
-    return row && row.dbId === t.id && row.deletedAt && this.#reg.#workflowHome(row) === this ? row : null;
+    if (!t || ref == null || typeof ref === 'object') return null;
+    const reg = this.#reg;
+    const mine = reg.#allRules().filter((r) => (reg === this || r.owner === this) && !reg.#rowHidden(r.row)).map((r) => r.row);
+    const text = String(ref).trim();
+    const number = Number(/^(?:(?:System\/)?Workflows)?#?(\d+)$/i.exec(text)?.[1]);
+    const direct = mine.find((row) => row.id === text || row.id === pastedEntityId(text)) ?? mine.find((row) => row.publicId === number);
+    if (direct || !text) return direct ?? null;
+    const named = mine.filter((row) => reg.entityName(row).toLowerCase() === text.toLowerCase());
+    const exact = named.filter((row) => reg.entityName(row) === text);
+    const hits = exact.length ? exact : named;
+    if (hits.length > 1) throw new WeaveError(`${hits.length} workflows are named '${text}': name one by its number, ${hits.map((row) => `#${row.publicId}`).join(' or ')}`, 'ambiguous');
+    return hits[0] ?? null;
   }
 
-  updateAutomation(id, patch) {
-    const row = this.#myRow(id);
-    if (!row || row.deletedAt) throw new WeaveError(`Automation '${id}' not found`, 'not-found');
-    const values = {};
-    if (patch.enabled != null) values.On = !!patch.enabled;
-    if (patch.name != null) values.Name = patch.name;
-    if (Object.keys(values).length) this.#asReg(() => this.#reg.updateEntity(row.id, values));
-    const changed = ['enabled', 'name'].filter((k) => patch[k] != null);
-    const r = this.#myRules().find((x) => x.row === row);
-    const db = r?.dbId ? this.state.tables[r.dbId] : null;
-    if (changed.length && !db?.system) this.#audit('automation-updated', { table: db?.name ?? null, name: this.#reg.entityName(row), patch: changed });
-    return this.#ruleOut(r);
+  #ruleRowOr404(ref) {
+    const row = this.#ruleRow(ref);
+    if (!row) throw new WeaveError(`Automation '${ref}' not found`, 'not-found');
+    return row;
   }
 
-  deleteAutomation(id) {
-    const row = this.#myRow(id);
-    if (!row || row.deletedAt) return { id, deleted: false };
-    const r = this.#myRules().find((x) => x.row === row);
-    const db = r?.dbId ? this.state.tables[r.dbId] : null;
-    this.#asReg(() => this.#reg.deleteEntity(row.id));
-    if (!db?.system) this.#audit('automation-deleted', { table: db?.name ?? null, name: this.#reg.entityName(row) });
-    return { id, deleted: true };
+  #wholeRule(row) {
+    const reg = this.#reg;
+    const rule = reg.#allRules().find((r) => r.row === row);
+    const { trigger, actions, ...out } = rule.owner.#ruleOut(rule);
+    const script = row.docs?.[this.#wfField('Script').id] ?? '';
+    const spec = (rule.trigger && rule.owner.#renderSpec(rule)) ?? specOf(script);
+    const words = (name) => row.values[this.#wfField(name)?.id] ?? null;
+    return {
+      ...out,
+      table: spec.table ?? null, trigger: spec.trigger ?? null, actions: Array.isArray(spec.actions) ? spec.actions : [],
+      when: words('When'), then: words('Then'), script, base: reg.docBase(row.id, 'Script'),
+    };
+  }
+
+  readAutomation(ref) { return this.#wholeRule(this.#ruleRowOr404(ref)); }
+
+  #patchedScript(row, patch) {
+    const parts = RULE_PARTS.filter((k) => patch[k] !== undefined);
+    if (patch.script !== undefined && parts.length) throw new WeaveError(`script is the whole rule: send it, or ${parts.join(' and ')}, not both`, 'invalid');
+    if (patch.script === undefined && !parts.length) return null;
+    const next = patch.script === undefined ? specOf(row.docs?.[this.#wfField('Script').id]) : patch.script;
+    if (typeof next === 'string') return next;
+    for (const k of parts) {
+      if (patch[k] === null) delete next[k];
+      else next[k] = patch[k];
+    }
+    return workflowScript(next);
+  }
+
+  updateAutomation(ref, patch) {
+    const p = patch ?? {};
+    const reg = this.#reg;
+    return reg.store.batch(() => {
+      reg.maybeRefresh();
+      const row = this.#ruleRowOr404(ref);
+      const unknown = Object.keys(p).find((k) => !RULE_PATCH.includes(k));
+      if (unknown) throw new WeaveError(`'${unknown}' is not a part of a workflow; a patch takes ${RULE_PATCH.join(', ')}`, 'invalid');
+      if (p.base != null && reg.docBase(row.id, 'Script') !== p.base) throw new WeaveError('This workflow changed since you read it; nothing was written', 'stale');
+      const values = { ...(p.name != null ? { Name: p.name } : {}), ...(p.enabled != null ? { On: !!p.enabled } : {}) };
+      const script = this.#patchedScript(row, p);
+      if (script != null) {
+        const rule = reg.#workflowRule(row, script);
+        if (!rule.trigger) {
+          const reason = rule.problem.replace(/\.$/, '');
+          if (values.On ?? row.values[this.#wfField('On').id] === true) throw new WeaveError(`Workflow '${p.name ?? reg.entityName(row)}' is On, so its rule has to be complete. ${reason}. Nothing was saved`, 'invalid');
+          if (!p.draft) throw new WeaveError(`${reason}. Nothing was saved; send draft: true to keep an unfinished rule while the workflow is Off`, 'invalid');
+        }
+        values.Script = rule.trigger ? workflowScript(rule.owner.#renderSpec(rule)) : script;
+      }
+      if (Object.keys(values).length) this.#asReg(() => reg.updateEntity(row.id, values));
+      const changed = RULE_AUDITED.filter((k) => p[k] !== undefined);
+      const after = reg.#allRules().find((r) => r.row === row);
+      const db = after.dbId ? after.owner.state.tables[after.dbId] : null;
+      if (changed.length && !db?.system) this.#audit('automation-updated', { table: db?.name ?? null, name: reg.entityName(row), patch: changed });
+      return this.#wholeRule(row);
+    });
+  }
+
+  deleteAutomation(ref) {
+    const row = this.#ruleRow(ref);
+    if (!row) return { id: ref, deleted: false };
+    const reg = this.#reg;
+    const rule = reg.#allRules().find((r) => r.row === row);
+    const db = rule.dbId ? rule.owner.state.tables[rule.dbId] : null;
+    this.#asReg(() => reg.deleteEntity(row.id));
+    if (!db?.system) this.#audit('automation-deleted', { table: db?.name ?? null, name: reg.entityName(row) });
+    return { id: row.id, deleted: true };
   }
 
   #migrating = false;
@@ -11001,14 +11227,347 @@ export class Weave {
       if (t.type !== event.type) continue;
       if (t.fieldId && t.fieldId !== event.fieldId) continue;
       if (t.toStateId && t.toStateId !== event.toStateId) continue;
-      this.#fireRule(rule, db, [e], event, depth);
+      if (this.#orFailed(rule, () => this.#admits(rule, db, this.#liveRow(e)))) this.#fireRule(rule, db, [e], event, depth);
     }
   }
 
-  #fireRule(rule, db, rows, event, depth, at = nowISO()) {
+  #admits({ trigger: { where } }, db, e) {
+    if (where == null) return true;
+    const node = this.#datedWhere(this.#filledWhere(db, where));
+    return this.#framed(() => this.#matchNode(e, db, Array.isArray(node) ? { and: node } : node));
+  }
+
+  #dueRows({ trigger: { where, zone } }, db, now = this.now()) {
+    const read = () => this.#queryIn(db.id, { where: this.#filledWhere(db, where ?? [], now), select: [] }, null, now);
+    return this.#inViewerZone(zone, () => this.#framed(read)).items.map((item) => own(this.state.entities, item.id)).filter(Boolean);
+  }
+
+  #orFailed(rule, filter, at = nowISO()) {
+    try { return filter(); } catch (err) {
+      const reg = this.#reg;
+      this.#logRun({ id: uuid(), at, by: RULE_RUN_BY[rule.trigger.type] ?? 'record', rule, rows: [], ran: [] }, 'failed', -1, err.message);
+      reg.#stampRun(rule.row, err.message, at);
+      if (reg !== this) reg.save();
+      return null;
+    }
+  }
+
+  #fireRule(rule, db, rows, event, depth, at = nowISO(), by = RULE_RUN_BY[event.type] ?? 'record') {
     const reg = this.#reg;
-    const run = { failed: false, rule, db, rows, event, depth, at, name: reg.entityName(rule.row), ran: [], waited: false };
+    const run = { id: uuid(), by, failed: false, rule, db, rows, event, depth, at, name: reg.entityName(rule.row), ran: [], waited: false };
     this.#stepRun(run, 0, 0);
+    return run;
+  }
+
+  #openRuns = new Set();
+
+  #runRecords(run, failed) {
+    const written = ({ outs }) => outs.filter((out, k) => out && run.rule.actions[k]?.type === 'upsert-row').map((out) => out.id);
+    const rows = failed ? run.ran.map((x) => x.e) : run.rows;
+    return [...new Set(rows.flatMap((e, r) => (e.item === undefined ? [e.id] : run.ran[r] ? written(run.ran[r]) : [])))];
+  }
+
+  #logRun(run, outcome, i = 0, error = null) {
+    const reg = this.#reg;
+    const row = own(reg.state.entities, run.rule.row.id) ?? run.rule.row;
+    const failed = outcome === 'failed';
+    const ids = this.#runRecords(run, failed);
+    const sample = failed && ids.length > RULE_RUN_SAMPLE ? [...ids.slice(0, RULE_RUN_SAMPLE - 1), ids.at(-1)] : ids.slice(0, RULE_RUN_SAMPLE);
+    const stop = outcome === 'succeeded' ? null : { step: i < 0 ? null : i + 1, type: run.rule.actions[i]?.type ?? null, error };
+    const entry = { id: run.id, at: run.at, by: run.by, outcome, count: ids.length, sample, stop };
+    run.entry = entry;
+    reg.#stamp(row, () => {
+      const log = [...(row.runLog ?? [])];
+      const held = log.findIndex((x) => x.id === run.id);
+      const older = log.findIndex((x) => x.at <= run.at);
+      if (held < 0) log.splice(older < 0 ? log.length : older, 0, entry);
+      else log[held] = entry;
+      row.runLog = log.slice(0, RULE_RUNS_KEPT);
+    });
+  }
+
+  #runItem({ id, at, by, outcome, count, sample, stop }) {
+    const seen = sample.map((rid) => own(this.state.entities, rid)).filter((e) => e && !this.#rowHidden(e));
+    return {
+      id, at, by, outcome,
+      records: { count, sample: seen.map((e) => ({ id: e.id, publicId: e.publicId, name: this.entityName(e) })) },
+      failed: outcome === 'failed' ? stop : null, email: null,
+    };
+  }
+
+  #giveUpRuns(row, which, error) {
+    if (!row?.runLog?.some(which)) return false;
+    const reg = this.#reg;
+    if (which(row.runLog[0])) reg.#stampPoll(row, 'Failed', error);
+    reg.#stamp(row, () => { row.runLog = row.runLog.map((x) => (which(x) ? { ...x, outcome: 'failed', stop: { ...x.stop, error } } : x)); });
+    return true;
+  }
+
+  #closeLostRuns() {
+    const reg = this.#reg;
+    const retried = new Set((this.state.meta.deliveries ?? []).map((d) => d.id));
+    const lost = (x) => x.outcome === 'waiting' && !retried.has(x.id) && !this.#openRuns.has(x.id);
+    const closed = reg.#allRules().filter(({ row, owner }) => owner === this && this.#giveUpRuns(row, lost, LOST_RUN));
+    if (!closed.length) return;
+    this.save();
+    if (reg !== this) reg.save();
+  }
+
+  #ruleAt(ref) {
+    const row = this.#ruleRowOr404(ref);
+    return this.#reg.#allRules().find((r) => r.row === row);
+  }
+
+  automationRuns(ref, { limit = RULE_RUNS_KEPT } = {}) {
+    if (!Number.isInteger(limit) || limit < 1) throw new WeaveError(`limit is a whole number of runs, from 1 to the ${RULE_RUNS_KEPT} kept, not '${limit}'`, 'invalid');
+    const { row, owner } = this.#ruleAt(ref);
+    return (row.runLog ?? []).slice(0, limit).map((x) => owner.#runItem(x));
+  }
+
+  #recordFor(db, ref) {
+    const e = this.findEntity(db.id, ref);
+    if (!e || e.deletedAt || e.dbId !== db.id) throw new WeaveError(`No record '${ref}' in ${this.qualifiedName(db)}`, 'not-found');
+    return e;
+  }
+
+  #outside(db, e) {
+    return new WeaveError(`${this.qualifiedName(db)} #${e.publicId} is outside the where clause of this workflow, so the rule would not run on it`, 'invalid');
+  }
+
+  #triggerEvent(t, e) {
+    return { type: t.type, ...(t.fieldId ? { fieldId: t.fieldId } : {}), ...(t.type === 'state-changed' ? { toStateId: t.toStateId ?? e.values[t.fieldId] ?? null } : {}) };
+  }
+
+  runAutomation(ref, { record = null, viewerZone = null } = {}) {
+    const reg = this.#reg;
+    return reg.store.batch(() => {
+      reg.maybeRefresh();
+      const rule = this.#ruleAt(ref);
+      return rule.owner.#inViewerZone(viewerZone, () => rule.owner.#runByHand(rule, record));
+    });
+  }
+
+  #runByHand(rule, record) {
+    const reg = this.#reg;
+    const name = reg.entityName(rule.row);
+    if (rule.problem) throw new WeaveError(`Workflow '${name}' cannot run until its setup is complete. ${rule.problem}`, 'invalid');
+    const db = this.state.tables[rule.dbId];
+    this.#mayWriteTable(db.id);
+    if (db.system && this.#belowArchitect()) throw new WeaveError(`Running a workflow on ${this.qualifiedName(db)} needs an architect on this workspace`, 'forbidden');
+    const rows = this.#handRows(rule, db, record);
+    if (this.#chunkedRules.has(rule.row.id)) throw new WeaveError(`Workflow '${name}' is still running through the records of its last run`, 'conflict');
+    const run = unrestricted(() => this.#fireRule(rule, db, rows, this.#triggerEvent(rule.trigger, rows[0]), 0, this.now().toISOString(), 'manual'));
+    this.save();
+    if (reg !== this) reg.save();
+    return this.#runItem(run.entry);
+  }
+
+  #handRows(rule, db, record) {
+    const { type } = rule.trigger;
+    if (type === 'webhook-inbound') throw new WeaveError('A webhook-inbound workflow runs on the body another tool posts to it, so it cannot be run by hand', 'invalid');
+    if (type === 'listener-changed') throw new WeaveError('A listener-changed workflow runs on the items its source changes, so it cannot be run by hand', 'invalid');
+    if (type === 'schedule') {
+      this.#refuseRecord(type, record);
+      return unrestricted(() => this.#dueRows(rule, db));
+    }
+    if (record == null || record === '') throw new WeaveError(`Workflow '${this.#reg.entityName(rule.row)}' runs on the record that fires it: name one with record`, 'invalid');
+    const e = this.#recordFor(db, record);
+    if (!this.#admits(rule, db, e)) throw this.#outside(db, e);
+    return [e];
+  }
+
+  #refuseRecord(type, record) {
+    if (record == null) return;
+    throw new WeaveError(type === 'schedule' ? 'A schedule runs on the records it matches: leave record out' : `A ${type} workflow runs on what it is sent, not on a record: leave record out`, 'invalid');
+  }
+
+  tryAutomation(ref = null, { spec = null, record = null, viewerZone = null } = {}) {
+    if (ref != null && spec != null) throw new WeaveError('Try a saved workflow or a spec, not both', 'invalid');
+    if (ref == null && spec == null) throw new WeaveError('Name a saved workflow to try, or send a spec: {table, trigger, actions}', 'invalid');
+    const rule = ref != null ? this.#ruleAt(ref) : this.#specRule(spec);
+    const w = rule.owner;
+    return w.#inViewerZone(viewerZone, () => w.#tryRule(rule, spec ?? specOf(rule.row.docs?.[w.#wfField('Script').id]), record));
+  }
+
+  #specRule(spec) {
+    try { return { row: null, owner: this, ...this.#compileSpec(spec) }; } catch (err) {
+      return { row: null, owner: this, dbId: null, trigger: null, actions: [], problem: err.message };
+    }
+  }
+
+  #halfRule(spec) {
+    const half = { dbId: null, trigger: null };
+    try { half.dbId = this.getTable(spec.table).id; } catch { return half; }
+    try { half.trigger = this.#compileSpec({ table: half.dbId, trigger: spec.trigger, actions: [{ type: 'start-run' }] }).trigger; } catch {}
+    return half;
+  }
+
+  #tryRule(rule, spec, record) {
+    const { dbId, trigger: t } = rule.trigger ? rule : this.#halfRule(spec);
+    const db = dbId ? this.state.tables[dbId] : null;
+    const { broken, ...records } = t ? this.#triedRecords(db, t, record) : this.#uncounted(db);
+    const problem = rule.problem ?? broken;
+    const { steps, failed } = problem ? { steps: [] } : this.#triedSteps(rule, db, records);
+    return {
+      automation: rule.row?.id ?? null,
+      state: problem ? 'Setup incomplete' : 'Ready',
+      ...(problem ? { problem } : {}),
+      trigger: t ? { type: t.type, ...(t.type === 'schedule' ? { next: nextDue(parseCron(t.cron), t.zone, this.now())?.toISOString() ?? null } : {}) } : null,
+      records, steps, ...(failed ? { failed } : {}), email: null,
+    };
+  }
+
+  #uncounted(db) { return { total: db ? this.query(db.id, { select: [], limit: 1 }).total : null, matched: null, sample: null }; }
+
+  #triedRecords(db, t, record) {
+    const swept = t.type === 'schedule';
+    const fired = !swept && !RULE_RUN_BY[t.type];
+    if (!fired) this.#refuseRecord(t.type, record);
+    const named = fired && record != null ? this.#recordFor(db, record) : null;
+    const read = () => this.query(db.id, { where: this.#filledWhere(db, t.where ?? []), select: [], countAll: true, limit: swept ? TRY_SAMPLE : 1 });
+    const fires = (e) => this.#admits({ trigger: t }, db, this.#asFired(t, e));
+    let found;
+    let e;
+    try {
+      found = this.#inViewerZone(t.zone, read);
+      e = named ? fires(named) && named : fired && this.#newestFor(db, t, fires);
+    } catch (err) { return { ...this.#uncounted(db), broken: err.message }; }
+    if (named && !e) throw this.#outside(db, named);
+    const sample = swept ? found.items : e ? [{ id: e.id, publicId: e.publicId, name: this.entityName(e) }] : [];
+    return { total: found.all, matched: found.total, sample };
+  }
+
+  #asFired(t, e) { return t.toStateId ? { ...e, values: { ...e.values, [t.fieldId]: t.toStateId } } : e; }
+
+  #newestFor(db, t, fires) {
+    const rows = this.listEntities(db.id).filter((e) => !this.#rowHidden(e)).sort((a, b) => b.publicId - a.publicId);
+    const there = (e) => !!t.toStateId && e.values[t.fieldId] === t.toStateId;
+    return rows.find((e) => !there(e) && fires(e)) ?? rows.find((e) => there(e) && fires(e)) ?? null;
+  }
+
+  #triedSteps(rule, db, { matched, sample }) {
+    const { trigger: t, actions } = rule;
+    const drafts = new Map();
+    const tried = actions.map(() => ({ records: 0, said: [], writes: [] }));
+    let failed = null;
+    for (const { id } of sample) {
+      const e = this.#draftOf(drafts, this.#asFired(t, this.state.entities[id]));
+      const outs = { [TRIED]: true };
+      for (const [i, action] of actions.entries()) {
+        try { outs[i + 1] = this.#tryStep(action, db, e, t, outs, tried[i], drafts); } catch (err) {
+          failed = { step: i + 1, type: action.type, error: err.message };
+          break;
+        }
+        tried[i].records++;
+      }
+      if (failed) break;
+    }
+    const swept = t.type === 'schedule';
+    const named = this.#renderSpec(rule).actions;
+    const steps = actions.map((action, i) => {
+      const { records, said, writes } = tried[i];
+      const a = action.type === 'append-doc' ? { ...named[i], field: this.#appendedDoc(db, action).name } : named[i];
+      const whole = a.type !== 'upsert-row' || !swept || sample.length === matched;
+      return {
+        step: i + 1, type: a.type,
+        say: triedWords(a, said.length && whole ? said : TRIED_WORDS[a.type] ? [this.#untriedWords(a[TRIED_WORDS[a.type]], db, t)] : []),
+        records: swept && !failed ? matched : records,
+        ...(TRIED_WRITES.includes(a.type) ? { writes: writes.slice(0, TRY_SAMPLE) } : {}),
+      };
+    });
+    return { steps, failed };
+  }
+
+  #untriedWords(v, db, t) {
+    return plainWords(typeof v === 'string' ? v.replace(/\{\{\s*Today(?::iso)?\s*\}\}/g, (today) => this.#template(today, null, db, {}, undefined, t.zone ?? null)) : v);
+  }
+
+  #appendedDoc(db, action) { return db.fields[action.fieldId] ?? this.documentFields(db)[0]; }
+
+  #draftOf(drafts, row) {
+    if (!drafts.has(row.id)) drafts.set(row.id, { ...row, values: { ...row.values }, docs: { ...row.docs } });
+    return drafts.get(row.id);
+  }
+
+  #plainValue(row, db, f) {
+    const v = this.#resolve(row, db, f, 0);
+    const shown = STORED_PLAIN.has(f.type) || f.type === 'document' ? v : this.#displayValue(db, f, v, row);
+    return shown === '' ? null : shown ?? null;
+  }
+
+  #draftValue(row, db, f, raw) {
+    this.#checkValues(row, db, { [f.name]: raw });
+    if (f.type === 'document') row.docs[f.id] = stripEmptyEmbeds(raw);
+    else if (f.type === 'workflow') row.values[f.id] = this.#findOption(f.config.states, raw)?.id ?? null;
+    else if (f.type === 'relation') {
+      const ids = this.#normalizeRelationInput(f, raw);
+      row.values[f.id] = f.config.many ? ids : ids[0] ?? null;
+    } else row.values[f.id] = this.#validateValue(f, raw);
+    return this.#plainValue(row, db, f);
+  }
+
+  #tryStep(action, db, e, t, outs, tried, drafts) {
+    const fill = (text) => this.#template(text, e, db, outs, undefined, t.zone ?? null);
+    const write = (id, field, from, to) => {
+      if (JSON.stringify(from) !== JSON.stringify(to)) tried.writes.push({ id, field, from: boundedText(from), to: boundedText(to) });
+    };
+    if (action.type === 'set-field') {
+      const f = db.fields[action.fieldId];
+      const value = templated(action.value) ? fill(action.value) : action.value;
+      const from = this.#plainValue(e, db, f);
+      const to = unanswered(value) ? value : this.#draftValue(e, db, f, value);
+      write(e.id, f.name, from, to);
+      tried.said.push(plainWords(to));
+      return { field: f.name, value };
+    }
+    if (action.type === 'append-doc') {
+      const f = this.#appendedDoc(db, action);
+      const text = stripEmptyEmbeds(fill(action.text));
+      e.docs[f.id] = appended(e.docs[f.id] ?? '', text);
+      write(e.id, f.name, null, text);
+      tried.said.push(plainWords(text));
+      return { field: f.name, text };
+    }
+    if (action.type === 'add-comment') {
+      const text = fill(action.text);
+      write(e.id, 'Comments', null, text);
+      tried.said.push(plainWords(text));
+      return { text };
+    }
+    if (action.type === 'upsert-row') return this.#tryUpsert(action, this.#upsertSource(e, db, this.#triggerEvent(t, e), outs), outs, tried, write, drafts);
+    if (action.type !== 'start-run') return {};
+    const name = fill(action.name);
+    tried.said.push(plainWords(name));
+    return { name };
+  }
+
+  #tryUpsert(action, source, outs, tried, write, drafts) {
+    const target = own(this.state.tables, action.dbId);
+    const unknown = ([, path]) => path.startsWith('steps.') && sourcePath({ steps: outs }, path) === undefined;
+    if (target.system || this.#tableHidden(target) || unknown(action.fields.find(([fid]) => fid === action.keyFieldId))) return {};
+    const { key, values, want, hit } = this.#upsertMatch(action, source);
+    const slot = hit?.id ?? `${target.id}:${want}`;
+    const made = !hit && !drafts.has(slot);
+    if (made) {
+      const blank = { id: null, dbId: target.id, publicId: null, values: {}, docs: {}, comments: [], activity: [], files: [] };
+      this.#seedDefaults(blank, target, values);
+      const missing = this.#missingOnCreate(blank, target, values);
+      if (missing) throw missing;
+      drafts.set(slot, blank);
+    }
+    const row = hit ? this.#draftOf(drafts, hit) : drafts.get(slot);
+    this.#checkValues(row, target, values, { isCreate: made });
+    for (const [fid, path] of action.fields) {
+      const f = target.fields[fid];
+      if (unknown([fid, path])) write(row.id, f.name, made ? null : this.#plainValue(row, target, f), `{{${path}}}`);
+      else if (Object.hasOwn(values, f.name) && (made || f !== key)) {
+        const from = made ? null : this.#plainValue(row, target, f);
+        write(row.id, f.name, from, this.#draftValue(row, target, f, values[f.name]));
+      }
+    }
+    const name = this.entityName(row);
+    tried.said.push({ slot, made, name });
+    return { ...(hit ? { id: hit.id, publicId: hit.publicId } : {}), name, created: made };
   }
 
   #pendingRuns = new Set();
@@ -11065,6 +11624,8 @@ export class Weave {
   #yieldRun(run, r) {
     run.waited = true;
     this.#chunkedRules.add(run.rule.row.id);
+    this.#openRuns.add(run.id);
+    this.#logRun(run, 'waiting');
     const job = new Promise((resolve) => setImmediate(() => {
       try { unrestricted(() => this.#stepRun(run, r, 0)); }
       finally { resolve(); this.#pendingRuns.delete(job); }
@@ -11074,6 +11635,8 @@ export class Weave {
 
   #awaitStep(run, r, i, request) {
     run.waited = true;
+    this.#openRuns.add(run.id);
+    this.#logRun(run, 'waiting', i);
     this.#inFlight.add(request.delivery);
     const job = this.#send(request).then(
       (answer) => {
@@ -11109,6 +11672,8 @@ export class Weave {
     const waiting = failure == null ? (this.state.meta.deliveries ?? []).filter((d) => d.workflow === rule.row.id).at(-1)?.reason ?? null : null;
     const note = rule.trigger?.type === 'listener-changed' ? this.#pollWords(rule.row.id) : rule.trigger?.type === 'webhook-inbound' ? this.#hookWords(rule.row.id) : null;
     this.#chunkedRules.delete(rule.row.id);
+    this.#openRuns.delete(run.id);
+    this.#logRun(run, failure == null ? 'succeeded' : 'failed', ran.at(-1)?.outs.length ?? 0, failure);
     reg.#stampRun(own(reg.state.entities, rule.row.id) ?? rule.row, failure, run.at, waiting, note);
     if (run.waited) this.save();
     if (reg !== this) reg.save();
@@ -11154,10 +11719,9 @@ export class Weave {
     return entry?.hook === true && entry.workspace === this.state.meta.id ? keys.value(name, entry) : null;
   }
 
-  #hookRule(rowId) {
-    const mine = this.#myRules();
-    const rule = mine.find((r) => r.row.id === rowId) ?? mine.find((r) => this.#reg.entityName(r.row) === rowId);
-    if (!rule || rule.row.deletedAt) throw new WeaveError(`Automation '${rowId}' not found`, 'not-found');
+  #hookRule(ref) {
+    const row = this.#ruleRowOr404(ref);
+    const rule = this.#reg.#allRules().find((r) => r.row === row);
     if (rule.trigger?.type !== 'webhook-inbound') throw new WeaveError(`Automation '${this.#reg.entityName(rule.row)}' has no webhook-inbound trigger`, 'invalid');
     return rule;
   }
@@ -11295,6 +11859,7 @@ export class Weave {
       this.#finishRun(run, err?.retryable ? exhaustedReason(err.message, attempts.length) : attempts.at(-1).error);
       return;
     }
+    this.#openRuns.delete(run.id);
     const next = new Date(now.getTime() + retryDelayMs(attempts.length));
     const reason = waitingReason(err.message, attempts.length, cap, next);
     (this.state.meta.deliveries ??= []).push({ ...this.#runSnapshot(run, r, i, { ...request, attempts }), next: next.toISOString(), reason });
@@ -11306,7 +11871,7 @@ export class Weave {
 
   #runSnapshot(run, r, i, request) {
     return JSON.parse(JSON.stringify({
-      workflow: run.rule.row.id, dbId: run.db.id, rows: run.rows.map((e) => (e.item !== undefined ? { id: e.id, key: e.key, item: e.item } : e.id)), event: run.event, depth: run.depth, at: run.at, r, i,
+      id: run.id, by: run.by, workflow: run.rule.row.id, dbId: run.db.id, rows: run.rows.map((e) => (e.item !== undefined ? { id: e.id, key: e.key, item: e.item } : e.id)), event: run.event, depth: run.depth, at: run.at, r, i,
       ran: run.ran.map((x) => x && { id: x.e.id, steps: x.steps, outs: x.outs, ...(x.e.item !== undefined ? { key: x.e.key, item: x.e.item } : {}) }),
       request, externalRuns: run.externalRuns ?? [],
     }));
@@ -11413,7 +11978,7 @@ export class Weave {
     const live = (id) => own(this.state.entities, id);
     const rows = d.rows.map((id, k) => (typeof id === 'object' ? itemRow(id.key, id.item) : live(id) ?? (k <= d.r ? { id } : null))).filter(Boolean);
     const ran = d.ran.map((x) => x && { e: x.item !== undefined ? itemRow(x.key, x.item) : live(x.id) ?? { id: x.id }, steps: x.steps, outs: x.outs });
-    return { failed: false, externalRuns: d.externalRuns ?? [], rule, db, rows, event: d.event, depth: d.depth, at: d.at, name: reg.entityName(rule.row), ran, waited: true };
+    return { id: d.id ?? uuid(), by: d.by ?? RULE_RUN_BY[d.event?.type] ?? 'record', failed: false, externalRuns: d.externalRuns ?? [], rule, db, rows, event: d.event, depth: d.depth, at: d.at, name: reg.entityName(rule.row), ran, waited: true };
   }
 
   runDeliveries({ now = this.now() } = {}) {
@@ -11422,7 +11987,11 @@ export class Weave {
     for (const d of [...(this.state.meta.deliveries ?? [])]) {
       if (this.#inFlight.has(d.request.delivery) || Date.parse(d.next) > now.getTime()) continue;
       const run = this.#reviveRun(d);
-      if (!run) { dropped = this.#dropDelivery(d.request.delivery) || dropped; continue; }
+      if (!run) {
+        this.#giveUpRuns(own(this.#reg.state.entities, d.workflow), (x) => x.id === d.id, DROPPED_RUN);
+        dropped = this.#dropDelivery(d.request.delivery) || dropped;
+        continue;
+      }
       this.#awaitStep(run, d.r, d.i, d.request);
       sent++;
     }
@@ -11433,7 +12002,13 @@ export class Weave {
   #scheduleSince = new Map();
   #scheduleArmed = new Map();
 
+  #ticked = false;
+
   runSchedules({ now = this.now() } = {}) {
+    if (!this.#ticked) {
+      this.#ticked = true;
+      this.#closeLostRuns();
+    }
     this.runDeliveries({ now });
     const reg = this.#reg;
     const F = (n) => reg.#wfField(n);
@@ -11453,9 +12028,8 @@ export class Weave {
       if (this.#chunkedRules.has(row.id)) continue;
       if (!dueBetween(parseCron(rule.trigger.cron), rule.trigger.zone, since, now)) continue;
       const db = this.state.tables[rule.dbId];
-      const rows = this.query(db.id, { where: rule.trigger.where ?? [], relations: 'chip' }).items
-        .map((item) => own(this.state.entities, item.id)).filter(Boolean);
-      this.#fireRule(rule, db, rows, { type: 'schedule' }, 0, now.toISOString());
+      const rows = this.#orFailed(rule, () => this.#dueRows(rule, db, now), now.toISOString());
+      if (rows) this.#fireRule(rule, db, rows, { type: 'schedule' }, 0, now.toISOString());
       fired++;
     }
     if (fired) this.save();
@@ -11615,7 +12189,7 @@ export class Weave {
         e.docs = e.docs ?? {};
         const before = e.docs[docField.id] ?? '';
         const text = stripEmptyEmbeds(this.#template(action.text, e, db, steps, event.trigger, zone));
-        const after = (before ? before.replace(/\n*$/, '\n\n') : '') + text;
+        const after = appended(before, text);
         const prior = { at: e.updatedAt, by: e.modifiedBy };
         this.#recordUndo('update', e, { before: { values: {}, docs: { [docField.id]: before } } });
         e.docs[docField.id] = after;
@@ -11726,7 +12300,7 @@ export class Weave {
   #upsertSource(e, db, event, steps = {}) {
     if (e.item !== undefined) return { row: {}, event: { type: event.type }, trigger: event.trigger ?? { item: e.item }, steps };
     const row = { PublicId: e.publicId };
-    for (const [name, v] of Object.entries(this.#readEntityIn(e.id).fields)) {
+    for (const [name, v] of Object.entries(this.#readEntityIn(e).fields)) {
       const chip = (x) => (x && typeof x === 'object' && 'publicId' in x ? x.name : x);
       row[name] = Array.isArray(v) ? v.map(chip) : chip(v);
     }
@@ -11735,7 +12309,7 @@ export class Weave {
     return { row, event: { type: event.type, ...(field ? { field: field.name } : {}), ...(toState ? { toState } : {}), ...(event.payload ?? {}) }, ...(event.trigger ? { trigger: event.trigger } : {}), steps };
   }
 
-  #upsertRow(action, source, depth) {
+  #upsertMatch(action, source) {
     const target = own(this.state.tables, action.dbId);
     if (!target || target.deletedAt) throw new WeaveError('The upsert-row target table is gone', 'invalid');
     const key = target.fields[action.keyFieldId];
@@ -11752,6 +12326,11 @@ export class Weave {
     const hit = this.#rowsByKey(target.id, key.id, want)
       .filter((x) => !x.deletedAt && x.values[key.id] != null && String(x.values[key.id]) === want)
       .sort((x, y) => x.publicId - y.publicId)[0];
+    return { target, key, values, want, hit };
+  }
+
+  #upsertRow(action, source, depth) {
+    const { target, key, values, hit } = this.#upsertMatch(action, source);
     if (!hit) return { e: this.createEntity(target.id, { values }, { depth: depth + 1 }), created: true };
     delete values[key.name];
     return { e: this.updateEntity(hit.id, values, { depth: depth + 1 }), created: false };
@@ -11769,10 +12348,11 @@ export class Weave {
   }
 
   #template(text, e, db, steps = {}, trigger = undefined, zone = null) {
-    return text.replace(/\{\{([^}]+)\}\}/g, (_, name) => {
+    return text.replace(/\{\{([^}]+)\}\}/g, (placeholder, name) => {
       const key = name.trim();
       if (key.startsWith('steps.')) {
         const v = sourcePath({ steps }, key);
+        if (v === undefined && steps[TRIED]) return placeholder;
         return v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
       }
       if (key.startsWith('trigger.')) {
@@ -11782,9 +12362,8 @@ export class Weave {
       }
       if (key === 'PublicId') return String(e.publicId);
       if (key === 'Today' || key === 'Today:iso') {
-        const read = zone ?? this.viewerZone ?? 'UTC';
-        const iso = (DG.fromInstant(this.now().toISOString(), read) ?? this.now().toISOString()).slice(0, 10);
-        return key === 'Today' ? dressDate({ now: this.now(), viewerZone: read }, iso) : iso;
+        const iso = this.#today(undefined, zone ?? undefined);
+        return key === 'Today' ? dressDate({}, iso) : iso;
       }
       const f = this.findField(db, key);
       if (!f) return '';

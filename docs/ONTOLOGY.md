@@ -261,10 +261,11 @@ layout, optionally published read-only through a share token. Not the entity
 view.
 
 ### Automation
-A rule bound to one table: a trigger — entity-created, field-updated,
-state-changed, or schedule (a cron expression, a zone and an optional where
-clause, fired by the server's minute tick) — and the actions it fires: set-field, append-doc, add-comment,
-webhook. Since Feature #249 every rule is a record of `System/Workflows`: the
+A rule bound to one table: a trigger (entity-created, field-updated,
+state-changed, or schedule: a cron expression and a zone, fired by the server's
+minute tick), an optional where clause that names the records any of the four
+runs on, and the actions it fires: set-field, append-doc, add-comment, webhook.
+Since Feature #249 every rule is a record of `System/Workflows`: the
 record's Script document holds it as JSON, `{table, trigger, actions}` with
 names, and `createAutomation`, `listAutomations`, `updateAutomation` and
 `deleteAutomation` (REST, MCP and the CLI alike) read and write that record.
@@ -282,6 +283,13 @@ Writes an automation makes are made as its record (Issue #674): their activity
 entries and the changed record's Modified By read `workflow:<Workflows row id>`,
 while the `automation-ran` entry keeps the person whose write fired the rule
 and names the record in `detail.workflow`.
+
+The record also keeps its rule's newest 50 runs (Feature #409): when each began,
+what started it, its outcome, the ids of up to ten records it reached, and the
+step that stopped it. The run log sits there and not on the records it names,
+because a schedule that matches nothing touches none. `automationRuns` reads it,
+`runAutomation` fires the rule by hand through the path a real trigger takes,
+and `tryAutomation` works out what the rule would write without writing it.
 
 ### Account
 A named token holder with a role: architect, editor, or observer (admin, writer

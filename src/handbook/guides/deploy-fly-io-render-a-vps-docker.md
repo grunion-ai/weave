@@ -15,6 +15,8 @@ fly deploy --ha=false                            # one Machine, not two: one vol
 
 Fly snapshots the volume daily with five days of retention; that is a floor, not a backup plan (the **Backup and restore** page). If the log shows `EACCES` on `/data`, the mount came up root-owned: `fly ssh console -C "chown node:node /data"` once, then `fly machine restart`.
 
+`fly.toml` gives the Machine `memory = "512mb"`. A whole-table read of full records costs about 170 MB of memory per 10,000 records, measured on a 20,000-record table, so the API never builds one: a table query or entity list that sends `limit: -1` with no `fields` list answers one page of `WEAVE_MAX_ROWS` records (500 by default, about 19 MB) with `total` and `nextOffset`, and a caller follows `nextOffset` to the end for every record. A whole read that names a `fields` list still answers in one call and costs only the fields it names. Raise `memory` before you raise `WEAVE_MAX_ROWS` far past its default.
+
 **Check:** `fly status` shows one Machine `started`; `curl -s https://<app>.fly.dev/api/health` answers `{"ok":true`; a record created before `fly machine restart` is there after it.
 
 ## Render

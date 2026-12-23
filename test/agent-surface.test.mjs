@@ -83,6 +83,7 @@ const INTERNAL = {
   termOf: 'read helper — what one row is called; describeSchema ships it as term on every table, and updateTable {noun} / the Name field\'s config.term set it',
   waivingRequired: 'write plumbing (Feature #390): the REST door wraps one request in it when the caller sends X-Weave-Required: off, and MCP never calls it',
   requiredMissing: 'read plumbing (Feature #390): the count of records without a value for a required field, which weave_update_field answers with and weave_schema carries on the field',
+  inZone: 'request plumbing (Issue #2052): the REST and MCP doors run one call in it when the caller sends X-Weave-Zone, so the day in a filter and in {{Today}} is the caller\'s',
   touching: 'write plumbing (Issue #257) — collects the ids one write marked, so a caller can say what went stale; the PATCH route\'s `affected` is the door',
   onboardedAt: 'first-run state (Feature #248) — a person\'s welcome mark; GET /api/onboarding is the door, and an agent never onboards',
   markOnboarded: 'first-run state (Feature #248) — POST /api/onboarding sets it as the welcome finishes; nothing for an agent to do',
@@ -294,7 +295,7 @@ test('every query option reaches every door', () => {
   assert.match(String(cmd.http.args), /options: \{ \.\.\.body, limit:/, 'POST /api/tables/:ref/query passes its body through');
   assert.match(String(cmd.run), /viewerZone: ctx\?\.viewerZone, workspace: ctx\?\.workspace/, 'the query runs in the caller\'s zone, scoped to the asking workspace (Issue #875)');
   assert.match(ROUTES, /workspace: member\.state\.meta\.id/, 'the HTTP door names the asking workspace (Issue #875)');
-  assert.match(String(cmd.http.args), /body\?\.limit == null \? QUERY_PAGE : boundedLimit\(body\.limit\)/, 'a query body that names no limit gets the default page, not the whole table (Issue #1267)');
+  assert.match(String(cmd.http.args), /body\?\.limit == null \? QUERY_PAGE : pagedLimit\(body\.limit, null, \{ lean: Array\.isArray\(body\.fields\) \}\)/, 'a query body that names no limit gets the default page, and -1 with no fields list pages at the row cap (Issue #1267, Issue #1995)');
 });
 
 test('every door emits the one permalink a row has, and no door builds its own (Feature #203)', async () => {
