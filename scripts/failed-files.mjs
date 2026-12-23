@@ -1,4 +1,4 @@
-import { relative } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const FRAME = /(?:\(|\bat )([^()\s]+):(\d+):\d+\)?$/;
@@ -29,7 +29,7 @@ function failureDetail(data, root = process.cwd()) {
   const error = data.details?.error;
   const [at, from] = testFrames((error?.cause ?? error)?.stack, root);
   const detail = {};
-  if (data.name && data.name !== data.file) detail.name = oneLine(data.name);
+  if (data.name && (!data.file || resolve(root, data.name) !== resolve(root, data.file))) detail.name = oneLine(data.name);
   if (error?.message) detail.error = oneLine(error.message).slice(0, 200);
   if (at) detail.at = at;
   if (from) detail.from = from;

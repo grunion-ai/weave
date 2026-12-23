@@ -124,7 +124,7 @@ if (s) {
         });
         assert.ok(geo.under, 'the card sits under the field name');
         assert.equal(geo.border, '1px');
-        assert.equal(geo.radius, '8px');
+        assert.equal(geo.radius, '12px', 'the card takes the surface step, 12px as a squircle (Feature #385, Feature #392)');
         assert.equal((await rowEl.locator('.wv-rel-preview-meta').evaluate((m) => getComputedStyle(m).color)) !== (await rowEl.locator('.wv-rel-preview-name .k-label').evaluate((m) => getComputedStyle(m).color)), true, 'line two is secondary text');
         const vendorMeta = page.locator('#dock .fieldrow[data-field="Vendor"] .wv-rel-preview-meta');
         assert.equal((await vendorMeta.textContent()).trim(), 'Vendor · Hosting');

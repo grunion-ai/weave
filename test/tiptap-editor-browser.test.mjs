@@ -58,12 +58,12 @@ for (const engine of ['chromium', 'webkit']) {
   async function saved(page, id, want) {
     await page.evaluate(() => window.__weaveFlushDocSaves());
     let doc = '';
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 100; i++) {
       doc = (await fetch(`${base}/api/entities/${id}`).then((r) => r.json())).docs?.Description ?? '';
       if (want.test(doc)) return doc;
       await page.waitForTimeout(100);
     }
-    return doc;
+    assert.fail(`the saved doc never matched ${want}:\n${doc}`);
   }
   const topResult = (page, name) => page.waitForFunction((n) => document.querySelector('#cmdk-results .result')?.textContent.includes(n), name, { timeout: 10000 });
 
@@ -137,7 +137,8 @@ for (const engine of ['chromium', 'webkit']) {
       await press(page, `${MOD}+b`);
       assert.match(await saved(page, id, /\*\*bold\*\*/), /Make this \*\*bold\*\* now\./);
       await page.locator('.wv-bubble-btn[data-mark="italic"]').click();
-      assert.match(await saved(page, id, /\*\*\*bold\*\*\*|_\*\*bold\*\*_|\*\*_bold_\*\*|\*\*\*bold\*\*\*/), /bold/);
+      const boldItalic = /Make this (\*\*\*bold\*\*\*|_\*\*bold\*\*_|\*\*_bold_\*\*) now\./;
+      assert.match(await saved(page, id, boldItalic), boldItalic);
     } finally { await page.close(); }
   });
 

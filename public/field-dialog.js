@@ -87,10 +87,6 @@ function previewChip(cls, { icon, name }, placeholder) {
 function optionPreview(o) {
   return previewChip(`k k-select hue-${o.hue ?? 'slate'}`, o, 'Option');
 }
-function statePreview(st) {
-  const cat = chipCore.categoryOrDefault(st.category ?? 'in-progress');
-  return previewChip(`k k-state cat-${cat} hue-${chipCore.stateHue(st, cat)}`, st, 'State');
-}
 
 function termSection(state) {
   const T = WeaveTerm;
@@ -151,11 +147,11 @@ function choiceListEditor(state, key, onChange, { noun, preview, controls, blank
   const draw = () => {
     wrap.replaceChildren(
       ...state[key].map((x, i) => {
-        const chip = preview(x);
+        const chip = preview ? preview(x) : null;
         return el('div', { class: 'opt-row' },
           optRowGrip(wrap, () => state[key], i, (next) => { state[key] = next; commit(); }),
           iconButton(x.icon || null, (id) => { x.icon = id ?? ''; commit(); }),
-          el('input', { class: 'opt-name', value: x.name, placeholder: noun, oninput: (e) => { x.name = e.target.value; chip.rename(x.name); onChange(); } }),
+          el('input', { class: 'opt-name', value: x.name, placeholder: noun, oninput: (e) => { x.name = e.target.value; chip?.rename(x.name); onChange(); } }),
           ...controls(x, commit, i),
           chip,
           el('button', { type: 'button', class: 'opt-del', title: `Remove ${noun.toLowerCase()}`, onclick: () => { state[key].splice(i, 1); commit(); } }, '✕'));
@@ -233,7 +229,6 @@ function stateListEditor(state, onChange) {
   const fdc = fieldDialogCore;
   return choiceListEditor(state, 'states', onChange, {
     noun: 'State',
-    preview: statePreview,
     controls: (s, commit, i) => {
       const pick = pickerSelect({ name: `wf-cat-${i}`, options: fdc.STATE_CATEGORIES.map((c) => ({ id: c, label: c })), value: chipCore.categoryOrDefault(s.category ?? 'in-progress') });
       pick.classList.add('opt-cat');
@@ -676,6 +671,8 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
     placeholder: 'What it holds and how to write it. Shows under the label and to agents.',
   });
   descInput.value = fieldDescription(existing) || '';
+  let required = !!existing?.required;
+  const requirable = () => !db.system && !state.computed && fdc.REQUIRABLE.includes(state.type);
   const gridWrap = el('div', { class: 'full' });
   const cfgWrap = el('div', { class: 'full' });
   nameInput.addEventListener('input', () => cfgWrap.querySelector('.fx-agent')?.dispatchEvent(new Event('refresh')));
@@ -1017,6 +1014,9 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
         })));
       }
     }
+    if (requirable()) {
+      kids.push(checkRow('Required', required, (on) => { required = on; }, 'margin:12px 0 0'));
+    }
     cfgWrap.replaceChildren(...kids);
   }
 
@@ -1025,7 +1025,7 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
 
   let saved = null;
   const tableSel = pickTables && !isEdit
-    ? pickerSelect({ name: 'table', title: 'Table', options: pickTables.map((t) => ({ id: t.id, label: `${t.space}/${t.name}` })), value: db.id })
+    ? pickerSelect({ name: 'table', title: 'Table', options: tablePickOptions(pickTables), value: db.id })
     : null;
   tableSel?.input.addEventListener('change', () => {
     const next = pickTables.find((t) => t.id === tableSel.input.value);
@@ -1040,11 +1040,13 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
     const def = fdc.definitionFromState(state);
     const name = nameInput.value.trim();
     const description = descInput.value.trim();
+    const mark = requirable() && required;
+    const extra = { ...(description ? { description } : {}), ...(mark ? { required: true } : {}) };
     if (!isEdit && def.type === 'relation') {
       const made = await api('POST', `/tables/${db.id}/relations`, { name, ...def.config });
-      if (description && made?.field?.id) await api('PATCH', `/tables/${db.id}/fields/${encodeURIComponent(made.field.id)}`, { config: { description } });
+      if (Object.keys(extra).length && made?.field?.id) await api('PATCH', `/tables/${db.id}/fields/${encodeURIComponent(made.field.id)}`, { config: extra });
     } else if (!isEdit) {
-      await api('POST', `/tables/${db.id}/fields`, { name, type: def.type, config: { ...def.config, ...(description ? { description } : {}) } });
+      await api('POST', `/tables/${db.id}/fields`, { name, type: def.type, config: { ...def.config, ...extra } });
     } else {
       const patch = {};
       if (name && name !== existing.name) patch.name = name;
@@ -1055,6 +1057,7 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
         patch.config = fdc.editPatchConfig(existing, def, state);
       }
       if (describable && description !== (fieldDescription(existing) || '')) patch.config = { ...(patch.config ?? {}), description: description || null };
+      if (mark !== !!existing.required) patch.config = { ...(patch.config ?? {}), required: mark };
       saved = await api('PATCH', `/tables/${db.id}/fields/${encodeURIComponent(existing.id)}`, patch);
     }
     await loadSchema();

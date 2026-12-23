@@ -24,7 +24,7 @@ One builder draws every action menu, and each object kind has exactly one menu d
 
 Sections run in a fixed order with a thin separator between them. Only Export shows a label.
 
-1. **Settings**: one row, `<Kind> settings…`, only for a kind whose settings live in a dialog with no inline surface. Today that is the field (column header), whose row is **Field settings…**.
+1. **Settings**: one row, `<Kind> settings…`, only for a kind whose settings live in a dialog with no inline surface. Today that is the field (column header), whose row is **Field settings…**. The table's Settings rows fill a blank instead: **Add description…** while the table has no description, and **Add icon…** on a phone while it has no icon.
 2. **Organize**: Move, Duplicate, Insert.
 3. **Share**: links, share pages and workspace link settings.
 4. **Export**: formats from the registry.
@@ -34,10 +34,10 @@ Sections run in a fixed order with a thin separator between them. Only Export sh
 
 | Kind | Settings | Organize | Share | Export | Delete |
 | --- | --- | --- | --- | --- | --- |
-| Table | | Move to space…, Duplicate | New share page…, Forms… (architects), Copy create link | CSV | Move to trash |
-| Record (decks too) | | Dock beside table (the full page, with its `⌘⇧E` hint), Duplicate | | Markdown, HTML, PDF | Move to trash |
+| Table | Add description… (no description yet), Add icon… (phone, no icon yet) | Move to space…, Duplicate, Open trash | New share page…, Forms… (architects), Copy create link | CSV | Move to trash |
+| Record (decks too) | | Dock beside table (the full page, with its `⌘⇧E` hint), Duplicate | | Export, one row that opens Markdown, HTML, PDF (Issue #1385) | Move to trash |
 | Document section | | | | Markdown, Mermaid, HTML, PDF | |
-| Space | | | | | Move to trash |
+| Space | | Open trash | | | Move to trash |
 | Share page | | | | | Move to trash |
 | Workspace | | | | | Delete workspace… (Feature #347) |
 | Field (column header) | Field settings… | Insert field…, Hide field | | | Move to trash |
@@ -80,7 +80,7 @@ A menu opened away from its object (a sidebar row, a right-click, a rail chip) s
 
 ## Export
 
-`exportSection({ name, serves, href })` builds rows from one registry in one order: Markdown `.md`, Mermaid `.mmd`, HTML `.html`, PDF `.pdf`, CSV `.csv`, JSON `.json`, filtered to the formats the object serves. Each row's label is the format name and its extension sits in the hint slot. Export is an inline labelled section, never a submenu.
+`exportSection({ name, serves, href })` builds rows from one registry in one order: Markdown `.md`, Mermaid `.mmd`, HTML `.html`, PDF `.pdf`, CSV `.csv`, JSON `.json`, filtered to the formats the object serves. Each row's label is the format name and its extension sits in the hint slot. Export is an inline labelled section on the table and document menus. The record menu folds its formats into one Export row (Issue #1385): `assemble` does it for a kind whose definition sets `fold` and that serves more than one format, the row draws without the Export heading, and choosing it reopens the same menu (a sheet on a phone, a popover on a desktop) with the formats as download links under the heading. A kind that serves one format keeps it as a direct row.
 
 ## What stays out of menus
 

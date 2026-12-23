@@ -128,7 +128,7 @@ if (s) {
         const painted = await page.$eval('.view-desc-body .k.k-rel', (k) => ({ border: getComputedStyle(k).borderTopColor, color: getComputedStyle(k.querySelector('a')).color }));
         assert.deepEqual(painted, grid, 'a document reference wears the grid pointer’s outline and ink');
         for (const c of chips) {
-          assert.ok(c.link && c.borderWidth === '1px' && c.borderStyle === 'solid' && c.radius === '4px', JSON.stringify(c));
+          assert.ok(c.link && c.borderWidth === '1px' && c.borderStyle === 'solid' && c.radius === '6px', JSON.stringify(c));
           assert.ok(transparent(c.chipBg) && transparent(c.linkBg), `no fill: ${c.chipBg} / ${c.linkBg}`);
           assert.equal(c.mark, 'none');
         }
@@ -149,7 +149,7 @@ if (s) {
         await page.waitForFunction(() => document.querySelectorAll('.doc-ref-layer .k.k-rel').length === 2, null, { timeout: 20000 });
         const chips = await chipsIn(page, '.doc-ref-layer');
         for (const c of chips) {
-          assert.ok(c.link && c.borderWidth === '1px' && c.borderStyle === 'solid' && c.radius === '4px', JSON.stringify(c));
+          assert.ok(c.link && c.borderWidth === '1px' && c.borderStyle === 'solid' && c.radius === '6px', JSON.stringify(c));
           assert.ok(transparent(c.chipBg), 'the pointer carries no fill of its own');
           assert.equal(c.mark, 'none');
           assert.match(c.href, /^#\/entity\//);

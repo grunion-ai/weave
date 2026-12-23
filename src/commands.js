@@ -104,6 +104,7 @@ function fieldUpdate(w, a) {
     ...guided(w, 'field', field, patch.type == null ? patch.config : {}),
     activity: entry?.id ?? null,
     lossy: !!(entry?.detail.lossy || entry?.detail.orphaned),
+    ...(patch.config?.required === true && field.config.required ? { requiredMissing: w.requiredMissing(db, field.id) } : {}),
     ...(entry?.detail.orphaned ? { orphaned: entry.detail.orphaned } : {}),
     ...(entry?.detail.formulas ? { formulas: entry.detail.formulas } : {}),
     ...(entry?.detail.rewritten ? { rewritten: entry.detail.rewritten } : {}),
@@ -241,7 +242,7 @@ const docWriteBody = (a, body) => {
   if (text == null) throw new WeaveError('A document write carries its text under `doc` or `markdown`; this body has neither. Send `{"doc": ""}` to clear the document.', 'invalid');
   return { entity: a.entity, markdown: text, field: a.field ?? null, base: typeof body.base === 'string' ? body.base : null };
 };
-const docWritten = () => ({ ok: true });
+const docWritten = (r) => ({ ok: true, ...(r?.hints ? { hints: r.hints } : {}) });
 const EMPTY_DOC_BASE = createHash('sha256').update('').digest('hex');
 const AGENT_READS_CAP = 10000;
 const agentReads = new WeakMap();
@@ -471,8 +472,8 @@ export const COMMANDS = [
       name: 'weave_update_field',
       description: [
         'Change a field: rename it, retype it (values are migrated; text to relation takes config:{targetDb, createMissing?} and links records by name), or edit its config.',
-        'config keys ride their own lanes — width (px, 60 minimum, null resets to auto), description (plain text: what the value represents and how it is written; null clears;',
-        'on a view field it is the description size instead), default (null clears), options/states (a full replacement), on/off (a toggle\'s state labels, one at a time), max/icon (a rating\'s scale and icon, one at a time), expression, and the costume keys for number, date,',
+        'config keys ride their own lanes — width (px, 60 min, null resets to auto), description (plain text: what the value represents and how it is written; null clears;',
+        'on a view field it is the description size instead), default (null clears), required, options/states (a full replacement), on/off (a toggle\'s state labels, one at a time), max/icon (a rating\'s scale and icon, one at a time), expression, and the costume keys for number, date,',
         'document and attachments. See weave_vocabulary for every legal value.',
       ].join(' '),
       inputSchema: { type: 'object', properties: { db: { type: 'string' }, field: { type: 'string' }, name: { type: 'string' }, type: { type: 'string' }, config: { type: 'object' } }, required: ['db', 'field'] },
@@ -2054,13 +2055,13 @@ export const COMMANDS = [
         'Records are values by field name; a relation value is the target record\'s Name. Re-sending the spec is safe: existing spaces, tables and same-typed fields are reused; records append; skipExistingRows:true skips Names already there. A refused icon or colour is dropped, not fatal.',
         'Returns one line: {ok, created, existing, ignored (keys dropped, with reason), errors:[{path, error}], computed:{field: its first values}}. Example spec:\n',
       ].join(' ')
-      + '{"workspace":"personal-finance","spaces":[{"name":"Budget","icon":"lucide:wallet","tables":[{"name":"Account","icon":"lucide:credit-card","fields":[{"name":"Kind","type":"select","options":[{"name":"Credit card"},{"name":"Checking"}]}],"records":[{"Name":"Amex Gold",'
+      + '{"spaces":[{"name":"Budget","icon":"lucide:wallet","tables":[{"name":"Account","icon":"lucide:credit-card","fields":[{"name":"Kind","type":"select","options":[{"name":"Credit card"},{"name":"Checking"}]}],"records":[{"Name":"Amex Gold",'
       + '"Kind":"Credit card"}]},{"name":"Transaction","fields":[{"name":"Amount","type":"number","format":"currency","currency":"USD"},{"name":"Date","type":"date"},{"name":"Account","type":"relation","to":"Account","cardinality":"many-to-one"}],"records":[{"Name":"Whole Foods","Amount":142.18,'
       + '"Date":"2026-08-03","Account":"Amex Gold"}]}]}]}\n'
-      + 'dryRun:true first is cheap: it checks the whole spec, returns every error with its path, and writes nothing. Any error means nothing is written.',
+      + 'dryRun:true first is cheap: it checks the whole spec, returns every error with its path, and writes nothing. Any error means nothing is written. A build never renames the workspace.',
       inputSchema: {
         type: 'object',
-        properties: { spec: { type: 'object', description: '{workspace?, description?, spaces:[{name, icon?, description?, tables:[{name, icon?, description?, fields?, records?, fieldOrder? (leading names), hidden? (names), sort? ("Amount desc"), automations? ([{name,trigger,actions}])}]}]}' }, dryRun: { type: 'boolean' }, skipExistingRows: { type: 'boolean', description: 'Skip a record whose Name the table already holds (for a re-run)' } },
+        properties: { spec: { type: 'object', description: '{description?, spaces:[{name, icon?, description?, tables:[{name, icon?, description?, fields?, records?, fieldOrder? (leading names), hidden? (names), sort? ("Amount desc"), automations? ([{name,trigger,actions}])}]}]}' }, dryRun: { type: 'boolean' }, skipExistingRows: { type: 'boolean', description: 'Skip a record whose Name the table already holds (for a re-run)' } },
         required: ['spec'],
       },
     },
@@ -2430,9 +2431,9 @@ export function cliMiss(given, sub) {
   return new WeaveError(`Unknown ${command} subcommand '${sub}'. Try: ${subs.join(', ')}`);
 }
 
-export const cliRest = (cmd, args) => (cmd.cli.sub && args[0] === cmd.cli.sub ? args.slice(1) : args);
+const cliRest = (cmd, args) => (cmd.cli.sub && args[0] === cmd.cli.sub ? args.slice(1) : args);
 
-export function cliArgs(cmd, positional, flags, helpers) {
+function cliArgs(cmd, positional, flags, helpers) {
   const a = {};
   cmd.cli.positional?.forEach((k, i) => { if (positional[i] !== undefined) a[k] = positional[i]; });
   if (cmd.cli.rest) a[cmd.cli.rest] = positional.slice(cmd.cli.positional?.length ?? 0);
@@ -2470,7 +2471,7 @@ export function matchRoute(method, path) {
   return null;
 }
 
-export function httpArgs(hit, body, searchParams, ctx = {}) {
+function httpArgs(hit, body, searchParams, ctx = {}) {
   const a = { ...(body && typeof body === 'object' && !Array.isArray(body) ? body : {}) };
   for (const q of hit.cmd.http.query ?? []) if (searchParams.has(q)) a[q] = searchParams.get(q);
   Object.assign(a, hit.params);
@@ -2484,7 +2485,8 @@ export function httpReply(w, hit, body, searchParams, ctx = {}) {
   let a;
   try {
     a = httpArgs(hit, body, searchParams, ctx);
-    const result = hit.cmd.run(w, a, ctx);
+    const run = () => hit.cmd.run(w, a, ctx);
+    const result = ctx.required === 'off' ? w.waivingRequired(run) : run();
     return { status: statusOf(hit.cmd.http.status, result, a), data: hit.cmd.http.result ? hit.cmd.http.result(result, a, ctx, w) : result, headers };
   } catch (err) {
     const failed = hit.cmd.http.fail?.(err, w, a, ctx);

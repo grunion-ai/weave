@@ -115,6 +115,6 @@ test('text migrates into a credential column with the defaults filled in', () =>
 test('the vocabulary tells an agent what a credential column can be configured with', () => {
   const entry = FIELD_TYPE_VOCABULARY.find((v) => v.type === 'key');
   assert.ok(entry, 'key is in the vocabulary');
-  assert.deepEqual(entry.config, ['kind', 'keystore', 'parts']);
+  assert.deepEqual(entry.config, ['kind', 'keystore', 'parts', 'required']);
   assert.match(entry.renders, /never the secret/i);
 });

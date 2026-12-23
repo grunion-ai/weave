@@ -3,10 +3,10 @@ import { WeaveError } from './store.js';
 import { unrestricted } from './access.js';
 import { renderBugReport, SYMPTOM_FIELD, MAX_EVENTS, BUG_CATEGORIES } from './bugreport.js';
 
-export const DOCS_WORKSPACE = 'weave';
+const DOCS_WORKSPACE = 'weave';
 export const BUG_FORM_NAME = 'Report a bug';
-export const FORM_FLOORS = ['Observer', 'Anonymous'];
-export const FORM_KINDS = ['Row', 'Bug report'];
+const FORM_FLOORS = ['Observer', 'Anonymous'];
+const FORM_KINDS = ['Row', 'Bug report'];
 export const FORMS_DESCRIPTION = 'Every form in this workspace, as a row: the table it files into, the fields it shows in order with their labels and defaults, the fields the server fills, whether it is on, and who may submit. Submitting a form creates exactly one record in its table, written by the submitter, who needs no write access to that table.';
 
 const COLUMNS = [
@@ -122,7 +122,7 @@ function toForm(reg, row) {
     const ref = typeof entry === 'string' ? entry : entry?.id ?? entry?.field;
     const field = ref == null ? null : owner.findField(table, String(ref));
     if (!field && kind === 'Row') throw new WeaveError(`The form '${name}' shows '${ref}', which ${owner.qualifiedName(table)} does not have`, 'invalid');
-    const out = { id: field?.id ?? String(ref), key: String(entry?.key ?? field?.id ?? ref), aliases: entry?.aliases ?? [], required: entry?.required === true, field: field?.name ?? String(ref), label: String(entry?.label ?? field?.name ?? ref), type: field?.type ?? 'text' };
+    const out = { id: field?.id ?? String(ref), key: String(entry?.key ?? field?.id ?? ref), aliases: entry?.aliases ?? [], required: entry?.required === true || field?.config?.required === true, field: field?.name ?? String(ref), label: String(entry?.label ?? field?.name ?? ref), type: field?.type ?? 'text' };
     if (entry?.input) out.input = String(entry.input);
     if (entry?.default !== undefined) out.default = entry.default;
     if (field && ['select', 'multiselect', 'workflow'].includes(field.type)) out.options = optionNames(field);

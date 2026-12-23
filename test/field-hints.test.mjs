@@ -86,7 +86,7 @@ test('a text field named like a table is steered to a relation, singular or plur
   const w = budget();
   for (const name of ['Account', 'accounts']) {
     const r = call(w, 'weave_add_field', { db: 'Transaction', name, type: 'text' });
-    assert.ok(has(r.hints, /relation/) && has(r.hints, /targetDb:"Account"/), `${name}: ${JSON.stringify(r.hints)}`);
+    assert.ok(has(r.hints, /relation/) && has(r.hints, /targetDb:"(?:<weave_data>)?Account(?:<\/weave_data>)?"/), `${name}: ${JSON.stringify(r.hints)}`);
   }
   call(w, 'weave_create_entity', { db: 'Account', name: 'Checking' });
   call(w, 'weave_create_entity', { db: 'Transaction', name: 'Rent', values: { Account: 'Checking' } });
@@ -129,6 +129,7 @@ test('a space or table named after its workspace is hinted; an icon-less one is 
   call(w, 'weave_workspace', { action: 'update', name: 'budget' });
   const space = call(w, 'weave_create_space', { name: 'Budget' });
   assert.ok(has(space.hints, /repeats the workspace name/), JSON.stringify(space));
+  assert.ok(has(space.hints, /Rename the workspace with weave_workspace update; a build never renames it/), "the hint names the rename verb, not a build key (Issue #1980)");
   assert.ok(has(space.hints, /No icon/), 'a space with no icon is asked for one');
   const table = call(w, 'weave_create_table', { space: 'Budget', name: 'Transaction', icon: 'lucide:receipt' });
   assert.equal(table.hints, undefined, JSON.stringify(table));

@@ -1,6 +1,6 @@
 import { WeaveError } from './engine.js';
-import { create } from './vendor/decklet/create.mjs';
-import { validate } from './vendor/decklet/validate.mjs';
+import { create } from './vendor/decklet/bin/create.mjs';
+import { validate } from './vendor/decklet/bin/validate.mjs';
 
 export const DECK = Object.freeze({
   slides: 'Slides',
@@ -30,7 +30,7 @@ export function deckRole(db, tables = null) {
   return null;
 }
 
-export function parseJsonDoc(text) {
+function parseJsonDoc(text) {
   const raw = String(text ?? '').trim();
   if (!raw) return null;
   const fenced = raw.match(/```(?:json|js|javascript)?\s*\n([\s\S]*?)\n?```/);

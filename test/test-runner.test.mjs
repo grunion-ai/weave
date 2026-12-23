@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { PLAYWRIGHT_MISSING, RETRIES, argsFor, browserConcurrency, browserProblem, childEnv, lanes, readFailed, run, testFiles } from '../scripts/test.mjs';
 import { tempDir } from './lib/temp.mjs';
 
@@ -179,6 +179,24 @@ test('a file that fails in teardown is retried with no case named (Issue #1776)'
     run([good, subject], [], { out: (line) => said.push(line) });
     const retrying = said.find((l) => l.startsWith('# RETRYING'));
     assert.ok(retrying.includes(`${subject} (no case named: teardown)`), retrying);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a file-level failure run from a relative path is named against the file, never as a case (Issue #1974)', () => {
+  const dir = tempDir('weave-runner-');
+  const good = join(dir, 'good.test.mjs');
+  const subject = join(dir, 'late.test.mjs');
+  writeFileSync(good, "import test from 'node:test';\ntest('good', () => {});\n");
+  writeFileSync(subject, "import test from 'node:test';\ntest('a case that ends first', () => { setTimeout(() => { throw new Error('late'); }, 1); });\n");
+  try {
+    const said = [];
+    run([relative(process.cwd(), good), relative(process.cwd(), subject)], [], { out: (line) => said.push(line) });
+    const retrying = said.find((l) => l.startsWith('# RETRYING'));
+    assert.ok(retrying, said.join('\n'));
+    assert.match(retrying, /\(no case named: test failed\)$/, retrying);
+    assert.ok(!retrying.includes(`(${relative(process.cwd(), subject)})`), retrying);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

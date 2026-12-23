@@ -107,8 +107,9 @@ if (s) {
     test(`the Edit field dialog for a saved workflow paints what the data names (${theme})`, async () => {
       const page = await appPage(theme, `#/entity/${ids[0]}`);
       await page.locator('.fieldrow-label', { hasText: 'State' }).first().click();
-      await page.waitForSelector('#tray-back .opt-list .opt-preview .k');
-      const misses = expectSurface(await collect(page, 'Edit field preview', '#tray-back .opt-list'), 'Edit field preview', STATE_NAMES);
+      await page.waitForSelector('#tray-back .opt-list .opt-color');
+      assert.equal(await page.locator('#tray-back .opt-list .opt-preview').count(), 0, 'a state row has no preview chip (Issue #2021)');
+      const misses = [];
       const swatches = await page.evaluate(() => [...document.querySelectorAll('#tray-back .opt-list .opt-row')].map((r) => ({
         label: r.querySelector('.opt-name').value, swatch: getComputedStyle(r.querySelector('.opt-color')).backgroundColor,
       })));

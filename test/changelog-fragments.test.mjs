@@ -286,3 +286,18 @@ test('foldRepo stamps the package version into server.json: the top-level versio
   assert.equal(stampServerJson(join(dir, 'changelog.d'), '0.4.44'), false, 'no server.json, no stamp');
   rmSync(dir, { recursive: true, force: true });
 });
+
+test('the release notes record fill rules, the table description standard and strict MCP refusals, shipped in v0.4.213 (Issue #1978)', () => {
+  const dir = join(ROOT, 'changelog.d');
+  const notes = [readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8'), ...(existsSync(dir) ? readdirSync(dir).map((n) => readFileSync(join(dir, n), 'utf8')) : [])];
+  const entry = notes.flatMap((t) => t.split('\n')).find((l) => /Issue #1978/.test(l));
+  assert.ok(entry, 'a changelog line names Issue #1978');
+  assert.match(entry, /fill rule/i);
+  assert.match(entry, /v0\.4\.213/);
+  assert.match(entry, /120 words/);
+  assert.match(entry, /Purpose, Ontology and Relevance/);
+  assert.match(entry, /config\.fill/);
+  assert.match(entry, /strict/i);
+  assert.match(entry, /refused/);
+  assert.match(entry, /MCP/);
+});

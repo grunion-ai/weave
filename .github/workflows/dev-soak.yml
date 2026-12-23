@@ -62,7 +62,7 @@ jobs:
       - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
           path: ~/.cache/weave-apt
-          key: apt-${{ steps.image.outputs.version }}-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}-chromium
+          key: apt-soak-${{ steps.image.outputs.version }}-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}-chromium
       - name: Install Chromium
         timeout-minutes: 14
         run: node scripts/ci/install-browsers.mjs chromium

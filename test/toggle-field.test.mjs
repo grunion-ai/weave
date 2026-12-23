@@ -18,7 +18,7 @@ test('toggle is a field type: registered, definable, defaultable, in the vocabul
   assert.deepEqual(f.config, { on: 'On', off: 'Off' }, 'the labels default to On / Off');
   const vocab = VOCABULARY.fieldTypes.find((x) => x.type === 'toggle');
   assert.ok(vocab, 'weave_vocabulary lists it');
-  assert.deepEqual(vocab.config, ['on', 'off', 'default']);
+  assert.deepEqual(vocab.config, ['on', 'off', 'default', 'required']);
   const desc = w.describeSchema().find((x) => x.space === 'Ops').tables.find((x) => x.name === 'Feed').fields.find((x) => x.name === 'Active');
   assert.equal(desc.on, 'On');
   assert.equal(desc.off, 'Off');

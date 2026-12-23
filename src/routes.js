@@ -30,7 +30,7 @@ export const decodePath = (pathname) => {
   catch { throw new WeaveError('Malformed percent-escape in the path', 'invalid'); }
 };
 
-export const ifMatchRevision = (header) => {
+const ifMatchRevision = (header) => {
   const tag = String(header ?? '').split(',')[0].trim().replace(/^W\//, '').replace(/^"|"$/g, '');
   return tag && tag !== '*' ? tag : null;
 };
@@ -45,6 +45,17 @@ export const clientAddress = ({ forwarded, remote, trustProxy }) => {
 
 
 export const MAX_BODY_BYTES = 10 * 1024 * 1024;
+export const MARKDOWN_MAX_BYTES = 1024 * 1024;
+const markdownTooLarge = () => new WeaveError(`Body too large: POST /api/markdown takes a request body of 1 MiB (${MARKDOWN_MAX_BYTES.toLocaleString('en-US')} bytes) at most. Render a longer document in parts.`, 'too-large');
+const MCP_TOO_LARGE = Symbol('mcp-too-large');
+const mcpTooLarge = () => ({
+  jsonrpc: '2.0', id: null,
+  error: {
+    code: -32600,
+    message: `Request too large: an MCP request takes ${MAX_BODY_BYTES} bytes at most, and nothing was written. Send a long document in parts with weave_set_doc mode "append", or upload a file with weave_attach_file (prepare: true with size answers a one-use upload URL).`,
+    data: { code: 'too-large', limit: MAX_BODY_BYTES },
+  },
+});
 export const MAX_ATTACH_BODY_BYTES = Math.ceil(((FILE_MAX_BYTES + PREVIEW_MAX_BYTES) * 4) / 3) + 64 * 1024;
 export const COMPRESSIBLE = /^(text\/|application\/(json|javascript|xml)|image\/svg\+xml)/i;
 const ATTACH_ROUTE = /^\/api\/entities\/[^/]+\/(?:fields\/[^/]+\/)?files$/;
@@ -1708,7 +1719,7 @@ async function registeredAndSpaceRoutes(c, fromRequest) {
   if (registered) {
     const logins = await railLogins();
     const registryCtx = {
-      viewerZone, workspace: member.state.meta.id, cap, share, useTemplate: useTemplateInto, updateWorkspace, issuer: oidc?.issuer, remirror: () => remirror(weave), mailInvite, start: oidc ? `${startRoot}/start` : undefined,
+      viewerZone, required: rx.header('x-weave-required') || null, workspace: member.state.meta.id, cap, share, useTemplate: useTemplateInto, updateWorkspace, issuer: oidc?.issuer, remirror: () => remirror(weave), mailInvite, start: oidc ? `${startRoot}/start` : undefined,
       workspaces: {
         list: () => {
           const includeDeleted = ['1', 'true'].includes(rx.searchParams.get('deleted') ?? '');
@@ -2129,12 +2140,16 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
         if (attaching && ['POST', 'PUT', 'PATCH'].includes(rx.method)) {
           viewers.releaseUpload = holdUpload(requestAccount ? requestAccount.accountId ?? requestAccount.id : clientIp(rx));
         }
+        const rendering = rx.method === 'POST' && path === '/api/markdown';
         const body = ['POST', 'PUT', 'PATCH'].includes(rx.method)
-          ? await rx.readBody(attaching ? MAX_ATTACH_BODY_BYTES : undefined).catch((err) => {
+          ? await rx.readBody(attaching ? MAX_ATTACH_BODY_BYTES : rendering ? MARKDOWN_MAX_BYTES : undefined).catch((err) => {
+            if (err?.code === 'too-large' && path === '/api/mcp') return MCP_TOO_LARGE;
+            if (err?.code === 'too-large' && rendering) throw markdownTooLarge();
             if (!attaching || err?.code !== 'too-large') throw err;
             throw new WeaveError(`This upload is larger than ${mbText(FILE_MAX_BYTES)}, the most a file can be`, 'too-large');
           })
           : {};
+        if (body === MCP_TOO_LARGE) return out(200, mcpTooLarge(), { 'Cache-Control': 'no-store' });
         weave.actor = actorForRequest;
         const prepareUpload = ({ entity, field, name, mime = 'application/octet-stream', size, contentBase64, preview = null, sameOrigin = false }) => {
           const guard = guarded();
@@ -2319,6 +2334,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
       const status = statusFor(err);
       const json = errorBody(err);
       if (json.code === 'too-large' && ATTACH_ROUTE.test(path)) json.limit = FILE_MAX_BYTES;
+      if (json.code === 'too-large' && rx.method === 'POST' && path === '/api/markdown') json.limit = MARKDOWN_MAX_BYTES;
       return status === 404 ? notFound(json) : out(status, json, status === 429 ? { 'Retry-After': '60' } : {});
     }
   };

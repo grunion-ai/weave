@@ -16,6 +16,10 @@ const CHIP_CSS = readFileSync(new URL('../public/chip.css', import.meta.url), 'u
 const FAVICON = `data:image/svg+xml,${encodeURIComponent(readFileSync(new URL('../public/brand/weave-favicon.svg', import.meta.url), 'utf8'))}`;
 const EXPORT_NOTE = `<style>pre.mermaid { text-align: left; }</style>
 <p class="wv-export-note">Diagrams, typeset maths and code highlighting are not in this file. Re-export with <code>--origin &lt;weave url&gt;</code> to link them.</p>`;
+const ICON_RUN = new RegExp(ICON_TOKEN.source.slice(1), 'g');
+export function stripIcons(text) {
+  return String(text ?? '').replace(ICON_RUN, (token, name) => (ICONS.inline(name) ? name : token));
+}
 export function inlineIconHtml(token) {
   const hit = ICONS.inline(token);
   if (!hit) return null;
@@ -76,7 +80,8 @@ const ASCII_PUNCT = /^[!-/:-@[-`{-~]$/;
 const SETEXT_UNDERLINE = /^(=+|-+)\s*$/;
 const HTML_BLOCK_START = /^<(?:!|\/?[a-zA-Z][\w-]*(?:\s|\/?>|$))/;
 const INLINE_MATH = /^\$(?!\d)([^$\n]+)\$/;
-const ANGLE_AUTOLINK = /^<((?:[a-zA-Z][a-zA-Z0-9+.-]*:[^<>\s]+|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+))>/;
+const SCHEME_AUTOLINK = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+const AUTOLINK_STOP = /[\s<>]/g;
 const BARE_EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/;
 const BARE_URL = /^https?:\/\/[^\s<>"'`]+/;
 const INLINE_TAG = /^<\/?([a-zA-Z][\w-]*)((?:\s+[^\s=<>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s<>"'`]+))?)*)\s*\/?>/;
@@ -183,6 +188,17 @@ function inlineScanner(src) {
   return { pairClose, link };
 }
 
+function angleAutolink(src, i) {
+  AUTOLINK_STOP.lastIndex = i + 1;
+  const stop = AUTOLINK_STOP.exec(src);
+  if (!stop || stop[0] !== '>' || stop.index === i + 1) return null;
+  const body = src.slice(i + 1, stop.index);
+  if (SCHEME_AUTOLINK.test(body) && body.indexOf(':') < body.length - 1) return body;
+  const at = body.indexOf('@');
+  if (at < 1 || body.indexOf('@', at + 1) >= 0) return null;
+  return body.slice(at + 2, -1).includes('.') ? body : null;
+}
+
 function renderInline(text, resolveMention, rawHtml = true) {
   let out = '';
   let i = 0;
@@ -247,14 +263,13 @@ function renderInline(text, resolveMention, rawHtml = true) {
       }
     }
     if (src[i] === '<') {
-      const auto = src.slice(i).match(ANGLE_AUTOLINK);
-      if (auto) {
-        const bare = auto[1];
+      const bare = angleAutolink(src, i);
+      if (bare) {
         const href = bare.includes('@') && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(bare) ? `mailto:${bare}` : bare;
         const html = autolinkHtml(href, bare);
         if (html) {
           out += html;
-          i += auto[0].length;
+          i += bare.length + 2;
           continue;
         }
       }
@@ -300,8 +315,8 @@ function renderInline(text, resolveMention, rawHtml = true) {
         }
       }
       if (/[A-Za-z0-9]/.test(src[i]) && src.slice(i, i + MAX_EMAIL).includes('@')) {
-        const mail = src.slice(i).match(BARE_EMAIL);
-        const html = mail && autolinkHtml(`mailto:${mail[0]}`, mail[0]);
+        const mail = src.slice(i, i + MAX_EMAIL + 1).match(BARE_EMAIL);
+        const html = mail && mail[0].length <= MAX_EMAIL && autolinkHtml(`mailto:${mail[0]}`, mail[0]);
         if (html) {
           out += html;
           i += mail[0].length;
@@ -490,7 +505,9 @@ function renderList(items, resolveMention, rawHtml = true, start = null) {
   let html = '';
   const stack = [];
   let prevDepth = null;
-  for (const item of items) {
+  const base = items.length ? items[0].depth : 0;
+  for (const raw of items) {
+    const item = { ...raw, depth: Math.max(0, raw.depth - base) };
     const tag = item.ordered ? 'ol' : 'ul';
     if (prevDepth === null) {
       html += tag === 'ol' && start != null && start !== 1 ? `<ol start="${start}">` : `<${tag}>`;

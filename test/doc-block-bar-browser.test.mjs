@@ -27,6 +27,18 @@ if (s) {
     const bar = document.querySelector('.doc-editor .vditor-toolbar');
     return !bar || getComputedStyle(bar).display === 'none' || bar.offsetHeight === 0;
   }, null, { timeout: 10000 });
+  const selectChars = (page, nth, length) => page.evaluate(([n, len]) => {
+    const p = document.querySelectorAll('.vditor-ir .vditor-reset > p')[n - 1];
+    const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    const r = document.createRange();
+    let t = walk.nextNode();
+    r.setStart(t, 0);
+    for (let left = len; t; t = walk.nextNode()) {
+      if (left <= t.length) { r.setEnd(t, left); break; }
+      left -= t.length;
+    }
+    getSelection().removeAllRanges(); getSelection().addRange(r);
+  }, [nth, length]);
   const bar = (page, nth) => page.evaluate((n) => {
     const el = document.querySelector('.doc-editor .vditor-toolbar');
     const b = el.getBoundingClientRect();
@@ -75,17 +87,25 @@ if (s) {
     try {
       await clickInto(page, 2);
       await shown(page);
-      await page.evaluate(() => {
-        const t = document.querySelectorAll('.vditor-ir .vditor-reset > p')[1].firstChild;
-        const r = document.createRange();
-        r.setStart(t, 0); r.setEnd(t, 6);
-        getSelection().removeAllRanges(); getSelection().addRange(r);
-      });
+      await selectChars(page, 2, 6);
       await page.waitForFunction(() => !document.querySelector('.doc-editor .vditor-toolbar').classList.contains('wv-bar-block'), null, { timeout: 5000 });
       const b = await bar(page, 2);
       assert.equal(b.on, true);
       for (const t of ['bold', 'italic', 'link']) assert.ok(b.order.includes(t), `the selection bubble holds ${t}`);
       assert.ok(!b.order.includes('wv-insert'), 'insert stays on the block bar');
+    } finally { await page.close(); }
+  });
+
+  test('on a desktop a selection shows the mark bubble when the caret split the paragraph into several text nodes (Issue #1905)', async () => {
+    const page = await open();
+    try {
+      await clickInto(page, 2);
+      await shown(page);
+      await page.evaluate(() => document.querySelectorAll('.vditor-ir .vditor-reset > p')[1].firstChild.splitText(3));
+      await selectChars(page, 2, 6);
+      await page.waitForFunction(() => !document.querySelector('.doc-editor .vditor-toolbar').classList.contains('wv-bar-block'), null, { timeout: 5000 });
+      assert.equal(await page.evaluate(() => getSelection().toString()), 'Second', 'the selection spans the split');
+      assert.equal((await bar(page, 2)).on, true);
     } finally { await page.close(); }
   });
 
@@ -160,4 +180,23 @@ if (s) {
       } finally { await page.close(); }
     });
   }
+
+  test('on a desktop an empty document shows the block bar beside its first line, not below the whole editor (Issue #2020)', async () => {
+    const id = weave.createEntity(notes, { name: 'Empty doc' }).id;
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
+    try {
+      await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+      await page.click('.doc-section-empty > .doc-add');
+      await page.waitForSelector('.vditor-ir .vditor-reset[contenteditable="true"]');
+      await page.click('.vditor-ir .vditor-reset', { position: { x: 40, y: 12 } });
+      await shown(page);
+      const m = await page.evaluate(() => {
+        const b = document.querySelector('.doc-editor .vditor-toolbar').getBoundingClientRect();
+        const root = document.querySelector('.vditor-ir .vditor-reset').getBoundingClientRect();
+        return { barTop: b.top, barBottom: b.bottom, rootTop: root.top, rootHeight: root.height };
+      });
+      assert.ok(m.rootHeight > 100, `the empty editor is taller than one line (${m.rootHeight})`);
+      assert.ok(m.barTop - m.rootTop <= 64 && m.barBottom >= m.rootTop - 64, `the bar sits by the first line: bar ${m.barTop}-${m.barBottom}, editor top ${m.rootTop}`);
+    } finally { await page.close(); }
+  });
 }

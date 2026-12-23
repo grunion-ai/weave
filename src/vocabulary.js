@@ -3,6 +3,9 @@ import '../public/icon-registry.js';
 import '../public/field-dialog-core.js';
 import '../public/mark-icons.js';
 import { sharedGlobal } from './public-globals.js';
+const FIELD_DIALOG_CORE = sharedGlobal('fieldDialogCore');
+export const REQUIRABLE_TYPES = FIELD_DIALOG_CORE.REQUIRABLE;
+export const REQUIRED_AFTER_CREATE_TYPES = FIELD_DIALOG_CORE.REQUIRED_AFTER_CREATE;
 export const FIELD_TYPE_VOCABULARY = [
   { type: 'text', renders: 'inline text input', config: ['default', 'fill'] },
   { type: 'number', renders: 'right-aligned, tabular figures; with a `display` of bar, ring or heat, a small graphic filled to the value\'s share of the `scale` (the column max, or a fixed number) beside the text, drawn in the field\'s `color` (ink, icon or accent)', config: ['format', 'unit', 'currency', 'decimals', 'separator', 'accounting', 'display', 'scale', 'color', 'default'] },
@@ -26,8 +29,7 @@ export const FIELD_TYPE_VOCABULARY = [
   { type: 'field', renders: 'a field definition as a value — what the Fields registry\'s Definition is', config: ['types', 'depth'] },
   { type: 'key', renders: 'a masked chip naming the credential, never the secret', config: ['kind', 'keystore', 'parts'] },
   { type: 'view', renders: 'the record as its chip (inline: name, then the state and a few fields behind a caret) or its card (a tile: the #id link, name, state, description preview, a few fields); every table has one of each, minted and hidden', config: ['shape', 'link', 'state', 'description', 'fields'] },
-];
-
+].map((v) => (REQUIRABLE_TYPES.includes(v.type) ? { ...v, config: [...v.config, 'required'] } : v));
 const RAMP = sharedGlobal('chipCore');
 export const OPTION_COLORS = Object.entries(RAMP.HUE_HEX).map(([name, value]) => {
   const aliases = Object.entries(RAMP.HUE_ALIAS).filter(([, hue]) => hue === name).map(([a]) => a);
@@ -35,8 +37,7 @@ export const OPTION_COLORS = Object.entries(RAMP.HUE_HEX).map(([name, value]) =>
 });
 
 const REGISTRY = sharedGlobal('weaveIconRegistry');
-export const ICON_FORM = 'lucide:<name>';
-const FIELD_DIALOG_CORE = sharedGlobal('fieldDialogCore');
+const ICON_FORM = 'lucide:<name>';
 export const ICONS = FIELD_DIALOG_CORE.ICON_INVENTORY;
 
 const ICON_SYNONYMS = [
@@ -154,6 +155,11 @@ export const VOCABULARY = {
   fieldDescription: {
     key: 'description',
     note: 'config.description on any field type except view: plain text saying what the value represents and how it is written. Emitted by the schema as the field\'s `description`, drawn under the label on the entity page and as the column tooltip. null clears it. On a view field, `description` is the description SIZE (none, small, medium, large) instead.',
+  },
+  fieldRequired: {
+    key: 'required',
+    types: REQUIRABLE_TYPES,
+    note: '`required: true` in a field\'s config means weave refuses to create a record without a value for that field (a default counts) and refuses any write that would empty it. Every type a person fills in takes it: text, number, rating, date, date range, checkbox, toggle, url, email, select, multiselect, workflow, relation, document, attachments, avatar, field and key. Empty means no value, with four cases spelled out: a checkbox or toggle is empty while it is off, because off is what an untouched one holds, so a required one must be on; a rating is empty at 0; a date range needs both ends; and a file field (attachments, avatar) or a field-definition field is filled after the record exists, so the record is created without it, counts as missing until it has one, and then cannot lose its last. Lookup, rollup, formula and view fields are computed, so they ignore the key with a hint. A record that lacked the value before the field became required still saves its other edits. false or null clears it. The schema emits it as the field\'s `required`, with `requiredMissing`, the count of records that still lack the value; the answer to the field change carries the same count, and the ontology outline ends the field in `!`. Automations are held to it. The REST header X-Weave-Required: off waives it for one request; MCP has no waiver.',
   },
   formulaFunctions: FORMULA_FUNCTIONS,
   formulaGroups: FORMULA_GROUPS,

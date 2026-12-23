@@ -2,14 +2,14 @@ import { isIP } from 'node:net';
 import { WeaveError } from './store.js';
 
 export const INTEGRATIONS_DESCRIPTION = 'Every outside tool this workspace talks to with an API key, as a row: its provider, the one host its key may reach, whether the key works and when it was last used. The key goes in once, is tested on save and never comes back out: weave keeps only its last four characters as a hint.';
-export const INTEGRATION_PROVIDERS = ['Fibery', 'Generic API key'];
-export const INTEGRATION_STATES = [
+const INTEGRATION_PROVIDERS = ['Fibery', 'Generic API key'];
+const INTEGRATION_STATES = [
   { name: 'Setup incomplete', category: 'not-started', default: true },
   { name: 'Checking', category: 'in-progress' },
   { name: 'Connected', category: 'done' },
   { name: 'Failed', category: 'canceled' },
 ];
-export const INTEGRATION_COLUMNS = [
+const INTEGRATION_COLUMNS = [
   ['On', 'toggle', { on: 'On', off: 'Off' }],
   ['Provider', 'select', { options: INTEGRATION_PROVIDERS.map((name) => ({ name, hue: 'slate' })) }],
   ['Host', 'text', {}],
@@ -24,11 +24,11 @@ export const INTEGRATION_COLUMNS = [
 ];
 export const POLL_BUDGET_DEFAULT = 60;
 export const INTEGRATION_KEPT = ['Credential', 'Key Hint', 'State', 'Connected As', 'Health Reason', 'Last Checked', 'Last Used'];
-export const INTEGRATION_KEY_PREFIX = 'integration:';
+const INTEGRATION_KEY_PREFIX = 'integration:';
 export const integrationKeyName = (rowId) => `${INTEGRATION_KEY_PREFIX}${rowId}`;
 export const isIntegrationKey = (name) => String(name ?? '').startsWith(INTEGRATION_KEY_PREFIX);
-export const HINT_MIN_LENGTH = 16;
-export const SECRET_MAX_LENGTH = 4096;
+const HINT_MIN_LENGTH = 16;
+const SECRET_MAX_LENGTH = 4096;
 export const CHECK_TIMEOUT_MS = 10000;
 export const INTEGRATION_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
 

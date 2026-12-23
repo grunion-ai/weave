@@ -107,6 +107,43 @@ if (s) {
     }
   });
 
+  const tabClear = async (page, where) => {
+    const seen = [];
+    for (let i = 0; i < 60; i++) {
+      await page.keyboard.press('Tab');
+      const got = await page.evaluate(() => {
+        const el = document.activeElement;
+        if (!el?.closest('.paywall')) return { other: true };
+        if (el.closest('.paywall-dock')) return { done: true };
+        if (!el.matches('.paywall-faq summary, .paywall-cta-section')) return { other: true };
+        const fine = el.closest('.paywall').querySelector('.paywall-fine').getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        return { text: el.textContent.trim(), bottom: Math.round(box.bottom), fine: Math.round(fine.top) };
+      });
+      if (got.done) break;
+      if (got.other) continue;
+      seen.push(got.text);
+      assert.ok(got.bottom <= got.fine, `${where}: focused "${got.text}" ends at ${got.bottom}px, under the dock from ${got.fine}px`);
+    }
+    assert.ok(seen.length >= 5, `${where}: tabbed through ${seen.length} questions and section buttons`);
+  };
+
+  test('keyboard focus on a question or section button stays clear of the sticky dock', async () => {
+    for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+      const page = await s.browser.newPage({ viewport, hasTouch: size === 'phone', isMobile: size === 'phone' });
+      try {
+        await page.route('**/api/start', (route) => route.fulfill({ json: START }));
+        await page.goto(`${s.base}/start?setup=new`, { waitUntil: 'networkidle' });
+        await page.locator('.paywall[data-kind="pre"]').waitFor({ timeout: 5000 });
+        await tabClear(page, `pre ${size}`);
+        await page.route('**/api/billing', (route) => route.fulfill({ json: BILLING }));
+        await page.goto(`${s.base}/billing`, { waitUntil: 'networkidle' });
+        await page.locator('.paywall[data-kind="post"]').waitFor({ timeout: 5000 });
+        await tabClear(page, `post ${size}`);
+      } finally { await page.close(); }
+    }
+  });
+
   test('before the trial: without an offer /start goes straight to the name step', async () => {
     const page = await s.browser.newPage();
     try {

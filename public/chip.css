@@ -49,6 +49,9 @@ a.k-attach, a.k-attach:hover { text-decoration: none; }
 .tile-field .k-key > .k-label, .fieldrow .k-key > .k-label { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
 :is(.tile-field dd, .fieldrow) .k > .k-label, :is(.tile-field dd, .fieldrow) .k-rel > a > .k-label, .tile-field dd > .computed.k { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
 .tile-field dd .k-attach > .k-label { white-space: nowrap; }
+:is(.tile-field dd, .fieldrow) .k-rel { flex-wrap: wrap; }
+:is(.tile-field dd, .fieldrow) .k-rel > a { flex: 1 1 0%; min-width: auto; }
+:is(.tile-field dd, .fieldrow) .k-rel > a > .k-label { overflow-wrap: break-word; }
 .k-doc .doc-kind { font-family: var(--tblr-font-monospace); font-size: var(--fs-meta); color: var(--tblr-secondary); }
 .k-more { font-family: var(--tblr-font-monospace); font-size: var(--fs-meta); }
 .mention-fields { display: none; }
@@ -93,12 +96,12 @@ a.k-attach, a.k-attach:hover { text-decoration: none; }
   width: var(--wv-av-size); height: var(--wv-av-size); border-radius: var(--wv-radius-chip, 4px); overflow: visible;
   background: var(--fill, var(--tblr-bg-surface-secondary)); color: var(--text, var(--tblr-secondary));
   font-family: var(--tblr-font-sans-serif); font-size: var(--fs-meta); font-weight: 600; letter-spacing: -.02em; line-height: 1; }
-.wv-av.round, .wv-av.round > img { border-radius: 50%; }
+.wv-av.round, .wv-av.round > img { border-radius: 50%; corner-shape: round; }
 .wv-av.square > img { border-radius: var(--wv-radius-chip, 4px); }
 .wv-av > img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .wv-av.has-photo { background: none; }
 .wv-av > .av-badge { position: absolute; right: -3px; bottom: -3px; width: 55%; height: 55%; min-width: 9px; min-height: 9px;
-  display: flex; align-items: center; justify-content: center; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; border-radius: 50%; corner-shape: round;
   background: var(--tblr-bg-surface); color: var(--tblr-secondary); box-shadow: 0 0 0 1px var(--tblr-border-color); }
 .wv-av > .av-badge .wv-icon, .wv-av > .av-badge svg { width: 75%; height: 75%; margin: 0; }
 .k-rel.has-av > a.mention { padding-left: 4px; }
@@ -108,7 +111,7 @@ a.k-attach, a.k-attach:hover { text-decoration: none; }
 .wv-card-head:has(> .wv-card-av) > .wv-card-title { flex: 1 1 auto; min-width: 0; }
 .wv-prose .k-rel .wv-av { vertical-align: -3px; margin-right: 4px; }
 .wv-face-pile { display: inline-flex; align-items: center; vertical-align: middle; }
-.wv-face-pile > a { display: inline-flex; border-radius: 50%; text-decoration: none; }
+.wv-face-pile > a { display: inline-flex; border-radius: 50%; corner-shape: round; text-decoration: none; }
 .wv-face-pile > a + a { margin-left: calc(var(--wv-nudge, 1px) * -1); }
 .wv-face-pile > a > .wv-av { --wv-av-size: 20px; box-shadow: 0 0 0 1px var(--tblr-bg-surface); }
 .wv-face-pile > a:hover { position: relative; z-index: var(--wv-z-cell, 1); }

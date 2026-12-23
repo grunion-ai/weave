@@ -1,6 +1,6 @@
-weave: read the weave_ontology outline first. Build with ONE weave_build call (workspace, spaces, tables, fields, relations and records; its description shows the spec). Run it with dryRun:true first, fix every error it lists, then run it for real. Its computed block samples every lookup, rollup and formula.
+weave: read the weave_ontology outline first. Build with ONE weave_build call (spaces, tables, fields, relations and records; its description shows the spec). Run it with dryRun:true first, fix every error it lists, then run it for real. Its computed block samples every lookup, rollup and formula.
 Rules for building in weave:
-- One workspace per domain of life or work (personal-finance, sales), never one per request. Name it as a slug (letters, digits, dash) with the spec's workspace key. A request becomes a space; each kind of thing becomes a table with a singular name.
+- One workspace per domain of life or work (personal-finance, sales), never one per request. Its name is a slug (letters, digits, dash), and a build never renames it. A request becomes a space; each kind of thing becomes a table with a singular name.
 - A value that names a record of another table is a relation, never text: a field {name, type:"relation", to:<table>, cardinality:"many-to-one"}. A relation value is the target record's Name.
 - Money is a number field with format:"currency" and currency:"USD". A date field takes grain as a list of parts: ["year","month"] for a month, ["year"] for a year.
 - Colour carries meaning: options stay slate unless the hue says something (green income, red overdue). An option is {name, hue, icon}; status options and workflow states take an icon.

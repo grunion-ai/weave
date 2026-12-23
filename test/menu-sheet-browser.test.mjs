@@ -139,6 +139,51 @@ if (s) {
     });
   }
 
+  for (const [engine, b, profile] of engines) {
+    for (const theme of ['light', 'dark']) {
+      test(`the phone record sheet holds one Export row, and a tap on it offers Markdown, HTML and PDF (${engine}, ${theme}, Issue #1385)`, async () => {
+        const page = await open(b, profile, theme, entity);
+        try {
+          await page.click('#main .view-header .dots-btn');
+          await page.waitForSelector('.chip-pop.wv-menu-sheet .wv-menu-row');
+          await settled(page.locator('.chip-pop.wv-menu-sheet'));
+          const labels = () => page.evaluate(() => [...document.querySelectorAll('.chip-pop.wv-menu-sheet > .wv-menu-row')]
+            .map((n) => n.querySelector('.wv-menu-label, .hold-label')?.textContent.trim() ?? n.textContent.trim()));
+          const drawer = await labels();
+          assert.deepEqual(drawer, ['Activity', 'Show / hide fields', 'Collapse beside the table', 'Duplicate', 'Report a problem', 'Export', 'Move to trash'],
+            'the drawer lists seven rows, one of them Export');
+          assert.equal(await page.locator('.chip-pop.wv-menu-sheet .wv-menu-section').count(), 0, 'and no Export heading sits over the one row');
+          await page.locator('.chip-pop.wv-menu-sheet .wv-menu-label', { hasText: 'Export' }).tap();
+          await page.waitForSelector('.chip-pop.wv-menu-sheet .wv-menu-section');
+          await settled(page.locator('.chip-pop.wv-menu-sheet'));
+          const seen = await page.evaluate(() => {
+            const pop = document.querySelector('.chip-pop.wv-menu-sheet');
+            const r = pop.getBoundingClientRect();
+            const lum = (c) => c.match(/[\d.]+/g).slice(0, 3).map(Number).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0) / 255;
+            return {
+              bg: lum(getComputedStyle(pop).backgroundColor),
+              ink: lum(getComputedStyle(pop.querySelector('a.wv-menu-row .wv-menu-label')).color),
+              heading: pop.querySelector('.wv-menu-section').textContent.trim(),
+              rows: [...pop.querySelectorAll(':scope > a.wv-menu-row')].map((n) => [n.querySelector('.wv-menu-label').textContent.trim(), new URL(n.href).pathname.replace(/^.*\/e\/[^/]+\//, ''), n.getAttribute('download'), Math.round(n.getBoundingClientRect().height)]),
+              bottom: r.bottom, vh: innerHeight, theme: document.documentElement.dataset.bsTheme,
+            };
+          });
+          assert.equal(seen.theme, theme);
+          assert.equal(seen.heading, 'Export');
+          assert.ok(theme === 'light' ? seen.bg > 0.5 : seen.bg < 0.5, `${theme}: the format sheet paints its theme (${seen.bg.toFixed(3)})`);
+          assert.ok(Math.abs(seen.bg - seen.ink) > 0.4, `${theme}: the format names stand off the sheet (${seen.ink.toFixed(3)} on ${seen.bg.toFixed(3)})`);
+          assert.deepEqual(seen.rows.map((r) => r.slice(0, 3)), [
+            ['Markdown', 'entity.md', 'Ship the sheet.md'], ['HTML', 'entity.html', 'Ship the sheet.html'], ['PDF', 'entity.pdf', 'Ship the sheet.pdf'],
+          ]);
+          assert.ok(seen.rows.every((r) => r[3] >= 44), `every format is a 44px target: ${seen.rows.map((r) => r[3])}`);
+          assert.ok(Math.abs(seen.bottom - seen.vh) <= 1, 'the formats draw as the same bottom sheet');
+          await page.keyboard.press('Escape');
+          await page.waitForSelector('.chip-pop.wv-menu', { state: 'detached' });
+        } finally { await page.close(); }
+      });
+    }
+  }
+
   const dragSheet = async (page, sel, dy) => {
     const box = await page.locator(`${sel} .sheet-grip`).boundingBox();
     const x = box.x + box.width / 2;

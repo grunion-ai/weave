@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { install, APT_CONF, ATTEMPTS, LOCK_WAIT_SECONDS } from '../scripts/ci/install-browsers.mjs';
 import { tempDir } from './lib/temp.mjs';
 
-function host({ satisfied = false, cacheInstalls = true, cacheBreaks = false, mirrorFails = 0, debs = [], cached = [], lockHeldFor = 0 } = {}) {
+function host({ satisfied = false, cacheInstalls = true, cacheBreaks = false, breaksInstalled = false, mirrorFails = 0, debs = [], cached = [], lockHeldFor = 0 } = {}) {
   const root = tempDir('weave-ci-install-');
   const cache = join(root, 'cache');
   const archives = join(root, 'archives');
@@ -22,6 +22,7 @@ function host({ satisfied = false, cacheInstalls = true, cacheBreaks = false, mi
     if (cmd === 'sudo' && args[0] === 'fuser') return state.lockHeldFor > 0 ? 0 : 1;
     if (cmd === 'sudo' && args[0] === 'dpkg' && args[1] === '-i') {
       if (state.lockHeldFor > 0) return 2;
+      if (breaksInstalled && !args.includes('--auto-deconfigure')) { state.broken = true; return 1; }
       if (cacheInstalls) state.satisfied = true;
       if (!cacheInstalls && cacheBreaks) state.broken = true;
       return cacheInstalls ? 0 : 1;
@@ -53,10 +54,17 @@ test('cached packages install with dpkg, and nothing reaches the Ubuntu mirror (
   const result = install(['chromium', 'webkit'], options);
   assert.equal(result.source, 'cache');
   const dpkg = state.calls.find((line) => line.startsWith('sudo dpkg -i'));
-  assert.match(dpkg, /^sudo dpkg -i \S+libgstreamer1\.0-0_1\.24\.deb \S+libwoff1_1\.0\.2\.deb$/,
+  assert.match(dpkg, /^sudo dpkg -i --auto-deconfigure \S+libgstreamer1\.0-0_1\.24\.deb \S+libwoff1_1\.0\.2\.deb$/,
     'dpkg installs the saved closure as it is; apt-get install --no-download of the same files re-resolved them against the image\'s package lists and asked to fetch (PR run 42654813034, attempts 2 to 4)');
   assert.deepEqual(mirror(state.calls), [], 'a cache hit runs no apt-get at all and no playwright --with-deps');
   assert.ok(state.calls.at(-1).endsWith('install-deps --dry-run chromium webkit'), 'the run ends on Playwright\'s own check that every system dependency is present');
+});
+
+test('a cached package that breaks the installed version of another package in the set still installs from the cache (Issue #2042)', () => {
+  const { state, options } = host({ breaksInstalled: true, cached: ['icu-devtools_74.2-1ubuntu3.2_amd64.deb', 'libicu-dev_74.2-1ubuntu3.2_amd64.deb', 'libicu74_74.2-1ubuntu3.2_amd64.deb'] });
+  assert.equal(install(['chromium', 'webkit'], options).source, 'cache',
+    'dpkg unpacks icu-devtools 3.2 while libicu-dev 3.1 is configured, and refuses unless it may deconfigure libicu-dev until its own 3.2 arrives (run 50820596459)');
+  assert.deepEqual(mirror(state.calls), []);
 });
 
 test('a dpkg lock held by the runner\'s own apt-get is waited out, then the cache installs', () => {
@@ -166,6 +174,13 @@ test('every workflow that installs browsers on the runner goes through the one s
     assert.match(key[1], /\$\{\{ env\.PLAYWRIGHT_VERSION \}\}/, `${file} keys the packages on the pinned Playwright`);
     assert.ok(key[1].endsWith(browsers.replace(' ', '-')), `${file} keys the packages on the browsers it installs`);
     assert.ok(workflow.indexOf('weave-apt') < workflow.indexOf('scripts/ci/install-browsers.mjs'), `${file} restores the cache before the install`);
+  }
+});
+
+test('no workflow restores another workflow\'s package set, because actions/cache falls back to any key the asked key is a prefix of (Issue #2042)', () => {
+  const keys = ['budgets.yml', 'dev-soak.yml'].map((file) => readFileSync(`.github/workflows/${file}`, 'utf8').match(/path: ~\/\.cache\/weave-apt\n          key: ([^\n]+)\n/)[1]);
+  for (const key of keys) for (const other of keys) {
+    if (key !== other) assert.ok(!other.startsWith(key), `${key} would restore ${other}, and a mirror install after that saves only the packages the other set lacked (run 47007732690 saved 3)`);
   }
 });
 

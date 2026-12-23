@@ -152,22 +152,48 @@ if (s) {
     await page.close();
   });
 
-  test('a row opened from the grid places its Files card by the body order once the record arrives', async () => {
+  const openLate = async (table, row) => {
     const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
-    await page.goto(`${base}/#/table/${tasks.id}`, { waitUntil: 'networkidle' });
-    await page.waitForSelector(`tr[data-eid="${task.id}"] .open-link`);
+    await page.goto(`${base}/#/table/${table.id}`, { waitUntil: 'networkidle' });
+    await page.waitForSelector(`tr[data-eid="${row.id}"] .open-link`);
     const held = [];
     let holding = true;
     await page.route(/\/api\/entities\/[^/?]+$/, (route) => {
       if (holding && route.request().method() === 'GET') held.push(route); else route.continue();
     });
-    await page.click(`tr[data-eid="${task.id}"] .open-link`);
-    await page.waitForSelector('#dock:not([hidden]) .entity-body');
+    await page.click(`tr[data-eid="${row.id}"] .open-link`);
+    await page.waitForSelector('#dock:not([hidden]) .entity-body > [data-block]');
+    const early = await page.locator('#dock .entity-files-card').count();
     holding = false;
     for (const r of held.splice(0)) await r.continue();
     await page.waitForSelector('#dock .entity-files-card');
-    const order = await eventually(() => page.$$eval('#dock .entity-body > [data-block]', (ns) => ns.map((n) => n.dataset.block).slice(0, 3)), ['Brief', '@files', '@values']);
+    return { page, early };
+  };
+  const blocksIn = (page, root = '') => page.$$eval(`${root} .entity-body > [data-block]`, (ns) => ns.map((n) => n.dataset.block));
+
+  test('a row opened from the grid places its Files card by the body order once the record arrives', async () => {
+    const { page } = await openLate(tasks, task);
+    const order = await eventually(async () => (await blocksIn(page, '#dock')).slice(0, 3), ['Brief', '@files', '@values']);
     assert.deepEqual(order, ['Brief', '@files', '@values'], 'a late Files card lands at the end instead of its place');
     await page.close();
   });
+
+  for (const [bodyOrder, want] of [
+    [['Description', 'Brief', '@values'], ['Description', 'Brief', '@values', '@files']],
+    [['@values', 'Description', 'Brief'], ['@values', '@files', 'Description', 'Brief']],
+    [['Description', '@values', 'Brief'], ['Description', '@values', '@files', 'Brief']],
+    [['@values', 'Description', 'Brief', '@files'], ['@values', 'Description', 'Brief', '@files']],
+    [['@files', 'Description', 'Brief', '@values'], ['@files', 'Description', 'Brief', '@values']],
+  ]) {
+    test(`the docked panel and the full page agree on the Files card for ${bodyOrder.join(', ')} (Issue #2029)`, async () => {
+      weave.updateTable(tasks, { bodyOrder });
+      const { page: docked, early } = await openLate(tasks, task);
+      assert.equal(early, 0, 'the card has to arrive after the first paint');
+      const full = await open(`/entity/${task.id}`, null, '.entity-files-card');
+      assert.deepEqual(await blocksIn(full), want, 'the full page');
+      assert.deepEqual(await eventually(() => blocksIn(docked, '#dock'), want), want, 'the docked panel');
+      await docked.close();
+      await full.close();
+    });
+  }
 }

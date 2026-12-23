@@ -22,6 +22,8 @@ weave field add Workflow Script document --config '{"kind":"code"}'
 weave field update Task Description --name Notes   # still the description
 ```
 
+`required` set to `true` means weave refuses to create a record without a value for this field, and refuses any write that would empty it. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.
+
 ## Usage
 
 The description takes a column of its own and previews what it says: the first line, formatted — a heading as its words, bold as bold, never a hash or a pair of asterisks — and the first few lines when you hover it. A document that is not prose is named instead of flattened: `HTML page` (or its own <title>), `JSON model`, `graph diagram`.
@@ -37,6 +39,8 @@ weave doc export Task#5 --format pdf --out t5.pdf
 Every document is addressable as MD, HTML, MMD and PDF at `/e/<id>/doc/<Field>.<fmt>`.
 
 A write over HTTP carries its text under `doc` or `markdown`: `PUT /api/entities/<id>/doc` replaces, `POST` appends, and `field` in the body picks a named document. A body with neither key is a 400. Clearing stays explicit, `{"doc": ""}` over HTTP and `weave doc set --content ''` from the CLI, so leaving the text out is a mistake rather than a blank document.
+
+`POST /api/markdown` renders the `md` in its body to HTML and stores nothing. Its request body is 1 MiB (1,048,576 bytes) at most. A larger body gets a 413 with code `too-large` and `limit: 1048576`, so render a longer text in parts. Stored documents and the other routes keep their own limits.
 
 A replace can carry `base`, the SHA-256 of the text it started from. If the document has changed since, the answer is a 412 that writes nothing and carries the current text and base. Through MCP, a replace with `weave_set_doc`, or a document value in `weave_update_entity`, lands only on the text that agent last read with `weave_get_doc` or `weave_get_entity`, or on an empty document, and a refusal names the current base. Over HTTP a read counts for one MCP session: `initialize` answers an `Mcp-Session-Id` header, and only requests that send it back share reads, so two sessions on one token never write over each other. A request with no session id counts only the reads made in that request. The server forgets those reads when it restarts, so read again before writing. An append needs no base.
 

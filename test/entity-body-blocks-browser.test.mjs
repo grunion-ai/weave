@@ -118,6 +118,20 @@ if (s) {
     await page.close();
   });
 
+  test('the page lists its blocks in the order the core returns for the same table (Issue #1690)', async () => {
+    const { db, id } = build();
+    weave.updateTable(db, { bodyOrder: ['Brief', '@values', 'Peers'] });
+    weave.attachFile(id, { name: 'loose.txt', mime: 'text/plain', bytes: Buffer.from('loose') });
+    const page = await open(id);
+    await page.waitForSelector('[data-block="@files"]');
+    const drawn = await blocks(page);
+    const planned = await page.evaluate(({ given, keys }) => weaveEntityView.blockOrder(given, keys),
+      { given: weave.bodyBlocks(db), keys: [...drawn].sort() });
+    assert.deepEqual(drawn, planned);
+    assert.deepEqual(drawn, ['Brief', '@values', '@files', 'Peers', 'Description', 'Files']);
+    await page.close();
+  });
+
   test('the field block folds on a caret, like a document, and stays folded', async () => {
     const { id } = build();
     const page = await open(id);

@@ -276,6 +276,14 @@ test('stripInline drops a backslash escape and keeps the punctuation (Issue #190
   assert.equal(stripInline('`\\*x\\*`'), '\\*x\\*', 'escapes inside a code span stay literal');
 });
 
+test('an icon token leaves no colons in the exported pdf (Issue #1603)', () => {
+  assert.equal(stripInline(':check: Done'), 'check Done');
+  assert.equal(stripInline(':nosuchicon: Done'), ':nosuchicon: Done', 'a name the icon set does not know stays as it was written');
+  const text = markdownToPdf('## :check: Shipped\n\nbody\n', { title: 'T' }).toString('latin1');
+  assert.ok(text.includes('(check Shipped) Tj'), 'the heading reads as words, not as a token');
+  assert.ok(!text.includes(':check:'), 'the literal token reached the page');
+});
+
 test('a pdf keeps the tex of a formula and the start of an ordered list (Issue #1596)', () => {
   const text = markdownToPdf('rate is $r = \\frac{\\sum_{i=1}^{n} c_i}{n}$ now\n\n3. three\n4. four\n\n$$\na^2 + b^2\n$$\n', { title: 'T' }).toString('latin1');
   assert.ok(text.includes('\\sum_{i=1}^{n} c_i'), 'emphasis ate the subscripts out of the formula');

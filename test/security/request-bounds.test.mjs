@@ -109,3 +109,89 @@ test('WEAVE_MAX_ROWS raises the cap for an operator who needs more', async () =>
     assert.equal((await get('/api/activity?limit=100000')).items.length, 600);
   } finally { stop(); if (prior == null) delete process.env.WEAVE_MAX_ROWS; else process.env.WEAVE_MAX_ROWS = prior; }
 });
+
+async function serveMarkdown() {
+  const exported = (await import('../../src/routes.js')).MARKDOWN_MAX_BYTES;
+  const MARKDOWN_MAX_BYTES = 1024 * 1024;
+  const w = new Weave();
+  w.createSpace({ name: 'Product' });
+  const task = w.createTable({ space: 'Product', name: 'Task' });
+  const one = w.createEntity(task.id, { name: 'One' });
+  const share = w.mintShare({ scope: { kind: 'entity', id: one.id } });
+  const side = new Weave();
+  side.state.meta.name = 'side';
+  const { server, port } = await startServer(w, { port: 0, workspaces: { side } });
+  const envelope = Buffer.byteLength(JSON.stringify({ md: '' }));
+  const post = async (path, md, headers = {}) => {
+    const res = await fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ md }) });
+    return { status: res.status, json: await res.json() };
+  };
+  const chunked = (path, text) => new Promise((resolve, reject) => {
+    const req = httpRequest({ host: '127.0.0.1', port, method: 'POST', path, headers: { 'Content-Type': 'application/json', 'Transfer-Encoding': 'chunked' } }, (res) => {
+      let out = '';
+      res.on('data', (d) => { out += d; });
+      res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(out) }));
+    });
+    req.on('error', reject);
+    for (let at = 0; at < text.length; at += 65536) req.write(text.slice(at, at + 65536));
+    req.end();
+  });
+  return { MARKDOWN_MAX_BYTES, exported, envelope, post, chunked, share, stop: () => server.close() };
+}
+
+const refusedMarkdown = (r, limit, label) => {
+  assert.equal(r.status, 413, label);
+  assert.equal(r.json.code, 'too-large', label);
+  assert.equal(r.json.limit, limit, label);
+  assert.match(r.json.error, /1 MiB \(1,048,576 bytes\)/, label);
+  assert.match(r.json.error, /POST \/api\/markdown/, label);
+  assert.equal(r.json.html, undefined, label);
+};
+
+test('POST /api/markdown takes a body of 1 MiB at most: one byte past the cap answers 413 too-large naming the limit, and a body at the cap renders', async () => {
+  const { MARKDOWN_MAX_BYTES, exported, post, stop } = await serveMarkdown();
+  try {
+    const head = '# Hi\n\n';
+    const fits = `${head}${'a'.repeat(MARKDOWN_MAX_BYTES - Buffer.byteLength(JSON.stringify({ md: head })))}`;
+    assert.equal(Buffer.byteLength(JSON.stringify({ md: fits })), MARKDOWN_MAX_BYTES);
+    const at = await post('/api/markdown', fits);
+    assert.equal(at.status, 200, JSON.stringify(at.json).slice(0, 200));
+    assert.match(at.json.html, /<h1[^>]*>Hi<\/h1>/);
+    refusedMarkdown(await post('/api/markdown', `${fits}a`), MARKDOWN_MAX_BYTES, 'one byte past the cap');
+    refusedMarkdown(await post('/api/markdown', 'a'.repeat(MARKDOWN_MAX_BYTES)), MARKDOWN_MAX_BYTES, 'md alone at the cap');
+    const small = await post('/api/markdown', 'some **bold** text');
+    assert.match(small.json.html, /<strong>bold<\/strong>/);
+    assert.equal(exported, MARKDOWN_MAX_BYTES);
+  } finally { stop(); }
+});
+
+test('the POST /api/markdown cap holds under a workspace prefix, on a share link and with a share token', async () => {
+  const { MARKDOWN_MAX_BYTES, post, share, stop } = await serveMarkdown();
+  try {
+    const big = 'a'.repeat(MARKDOWN_MAX_BYTES);
+    const bearer = { Authorization: `Bearer ${share.token}` };
+    for (const [path, headers] of [['/w/side/api/markdown', {}], [`/s/${share.token}/api/markdown`, {}], ['/api/markdown', bearer]]) {
+      const ok = await post(path, '**bold**', headers);
+      assert.equal(ok.status, 200, `${path} renders a small body`);
+      assert.match(ok.json.html, /<strong>bold<\/strong>/, path);
+      refusedMarkdown(await post(path, big, headers), MARKDOWN_MAX_BYTES, path);
+    }
+  } finally { stop(); }
+});
+
+test('the POST /api/markdown cap holds for a chunked body that declares no length', async () => {
+  const { MARKDOWN_MAX_BYTES, envelope, chunked, stop } = await serveMarkdown();
+  try {
+    const under = await chunked('/api/markdown', JSON.stringify({ md: 'a'.repeat(MARKDOWN_MAX_BYTES - envelope) }));
+    assert.equal(under.status, 200);
+    refusedMarkdown(await chunked('/api/markdown', JSON.stringify({ md: 'a'.repeat(MARKDOWN_MAX_BYTES - envelope + 1) })), MARKDOWN_MAX_BYTES, 'chunked, one byte past the cap');
+  } finally { stop(); }
+});
+
+test('the POST /api/markdown cap leaves other routes on the 10 MiB cap', async () => {
+  const { MARKDOWN_MAX_BYTES, post, stop } = await serveMarkdown();
+  try {
+    const res = await post('/api/query', 'a'.repeat(MARKDOWN_MAX_BYTES));
+    assert.notEqual(res.status, 413, 'a 1 MiB body on another route is still read');
+  } finally { stop(); }
+});

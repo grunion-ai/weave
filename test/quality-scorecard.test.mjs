@@ -118,8 +118,22 @@ test('the scorecard counts probe answers on rows touched in the window, and how 
     row('', '2026-10-22T00:00:00Z'),
     row('none', '2026-10-01T00:00:00Z'),
   ];
-  assert.deepEqual(probeAnswers(rows, { since: new Date('2026-10-18T00:00:00Z') }), { 'Probe answers': 3, 'Probe answers none': 2 });
-  assert.deepEqual(probeAnswers(null, { since: new Date(0) }), { 'Probe answers': null, 'Probe answers none': null });
+  assert.deepEqual(probeAnswers(rows, { since: new Date('2026-10-18T00:00:00Z') }), { 'Probe answers': 3, 'Probe answers none': 2, 'Probe answers none extended': 0 });
+  assert.deepEqual(probeAnswers(null, { since: new Date(0) }), { 'Probe answers': null, 'Probe answers none': null, 'Probe answers none extended': null });
+});
+
+test('a none answer that names the probe the fix extended counts as none extended (Issue #1463)', () => {
+  const md = renderBugReport({ categories: ['broken-ui'], note: 'x' }).markdown;
+  const row = (answer) => ({ updatedAt: '2026-10-24T00:00:00Z', fields: { Description: md.replace(/(## Which probe would have caught this\?\n\n)[^\n]+/, `$1${answer}`) } });
+  const since = new Date('2026-10-18T00:00:00Z');
+  assert.deepEqual(probeAnswers([row('none'), row('none; extended test/lib/flicker.mjs'), row('cut-off')], { since }),
+    { 'Probe answers': 3, 'Probe answers none': 2, 'Probe answers none extended': 1 });
+  const extended = (answer) => probeAnswers([row(answer)], { since })['Probe answers none extended'];
+  assert.equal(extended('None, extended `test/touch-baseline.json`'), 1);
+  assert.equal(extended('none; added the fingerprint to test/flicker-fixed.json'), 1);
+  assert.equal(extended('none; extended the scan in test/hover-touch.test.mjs'), 1);
+  assert.equal(extended('none: no probe walks the board on a phone'), 0);
+  assert.equal(extended('the cut-off sweep in test/lib/cutoff.mjs'), 0);
 });
 
 test('escapes count rows a person filed through the in-app bug report inside the window', () => {
