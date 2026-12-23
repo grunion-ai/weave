@@ -208,9 +208,11 @@ export function prSelection({ unit, browser }, changed, read, diff = '') {
   return { unit, browser: touchedBrowser(changed, browser, read, diff), shared: false };
 }
 
+export const FULL_BROWSER_SHARDS = 16;
+
 export function prPlan(groups, changed, read, weight, diff = '') {
   const { unit, browser, shared } = prSelection(groups, changed, read, diff);
-  if (shared) return plan([...unit, ...groups.browser], { unit, browser }, weight, 4);
+  if (shared) return plan([...unit, ...groups.browser], { unit, browser }, weight, 4, FULL_BROWSER_SHARDS);
   return plan([...unit, ...browser], { unit, browser }, weight, 4, Math.min(4, Math.ceil(browser.length / 20)));
 }
 
@@ -224,15 +226,27 @@ export function durationsFrom(results) {
     }
   }
   const median = new Map();
-  for (const [file, samples] of seen) {
-    samples.sort((a, b) => a - b);
-    const middle = samples.length >> 1;
-    median.set(file, samples.length % 2 ? samples[middle] : (samples[middle - 1] + samples[middle]) / 2);
-  }
+  for (const [file, samples] of seen) median.set(file, medianOf(samples));
   return median;
 }
 
-export const weightWith = (durations, size) => file => durations.get(file) ?? size(file);
+function medianOf(samples) {
+  if (!samples.length) return 0;
+  const sorted = [...samples].sort((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+export function weightWith(durations, size, peers = () => []) {
+  const floors = new Map();
+  const floor = (lane) => {
+    if (!floors.has(lane)) floors.set(lane, medianOf(lane.map(file => durations.get(file)).filter(d => d >= 0)));
+    return floors.get(lane);
+  };
+  return file => durations.get(file) ?? Math.max(size(file), floor(peers(file)));
+}
+
+const laneOf = groups => file => (groups.browser.includes(file) ? groups.browser : groups.unit);
 
 const sizeOf = file => statSync(join(ROOT, file)).size;
 
@@ -246,7 +260,7 @@ function recordedDurations(dir = process.env.WEAVE_CI_HISTORY) {
     try { results.push(JSON.parse(readFileSync(join(dir, name), 'utf8'))); } catch {}
   }
   const durations = durationsFrom(results);
-  console.error(`plan weights: ${durations.size} files with a recorded duration from ${dir}, the rest by byte size`);
+  console.error(`plan weights: ${durations.size} files with a recorded duration from ${dir}, the rest by byte size or the median of their lane, whichever is larger`);
   return durations;
 }
 
@@ -262,14 +276,14 @@ export function newestAttempts(results) {
 
 export function currentPlan() {
   const groups = gating(lanes(testFiles(ROOT), ROOT));
-  return plan([...groups.unit, ...groups.browser], groups, weightWith(recordedDurations(), sizeOf));
+  return plan([...groups.unit, ...groups.browser], groups, weightWith(recordedDurations(), sizeOf, laneOf(groups)));
 }
 
 function currentPrPlan() {
   const changed = execFileSync('git', ['diff', '--name-only', '--no-renames', 'HEAD^1', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
   const diff = execFileSync('git', ['diff', '-W', '--no-renames', 'HEAD^1', 'HEAD', '--', 'public', 'src', 'bin'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   const groups = gating(lanes(testFiles(ROOT), ROOT));
-  const manifest = prPlan(groups, changed, file => readFileSync(join(ROOT, file), 'utf8'), weightWith(recordedDurations(), sizeOf), diff);
+  const manifest = prPlan(groups, changed, file => readFileSync(join(ROOT, file), 'utf8'), weightWith(recordedDurations(), sizeOf, laneOf(groups)), diff);
   console.error(planNotice(manifest, groups.browser));
   return manifest;
 }

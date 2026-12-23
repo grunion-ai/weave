@@ -118,8 +118,9 @@ boot health check on the image's own Node, read from `.node-version`, about a
 minute; every other job runs the newer Node the suite is developed on, so a
 commit that needs it fails a required check instead of production,
 Issue #1653), `PR gate` (the `pr` workflow: the planned
-unit and browser shards, ten to twenty minutes, longest when the diff touches
-a monolith or a `test/lib/` helper) and `security scan` (the `security`
+unit and browser shards, five to ten minutes, longest when the diff touches
+a monolith or a `test/lib/` helper, which spreads every browser suite over
+sixteen shards) and `security scan` (the `security`
 workflow: the secret, workflow, Dockerfile and code scanners, about a minute).
 `Dev gate` and `PR gate` skip draft pull requests. The branch does not have
 to be up to date with main. Reproduce each check locally before pushing:
@@ -393,8 +394,9 @@ scripts/ci-test.mjs pr-plan`, reuses the full-suite planner: every unit file in
 four shards, plus the browser tests the diff maps to. Its plan job reads the
 same durations as the `tests` plan job, from the newest green main run, and
 publishes them as the run's `plan-history` artifact for the shards and the
-`PR gate`, so the PR shards balance on measured runtime too and fall back to
-byte size only where a file has no recorded duration (Issue #1673).
+`PR gate`, so the PR shards balance on measured runtime too. A file with no
+recorded duration weighs its byte size or the median recorded duration of its
+lane, whichever is larger (Issue #1673).
 
 - A diff that touches shared code maps to every gating browser test, spread
   over eight shards as on main and weighed the same way (Feature #368). Shared
@@ -505,7 +507,8 @@ downloads the `ci-results` artifacts of the most recent successful main run and
 weights each test file by the `duration_ms` the reporter recorded for it, so the
 eight browser shards balance on measured runtime and all ten shards start at
 once (`max-parallel: 10`; Issues #1351, #966). A file with no recorded duration
-keeps the byte-size weight, and a run with no usable history (expired
+weighs its byte size or the median recorded duration of its lane, whichever is
+larger, and a run with no usable history (expired
 artifacts, a first run, a download failure) plans entirely by byte size, which
 balances poorly because the slowest browser files are small files that loop.
 The shards and the `CI gate` rebuild the same manifest from the same weights:
@@ -1358,8 +1361,9 @@ node scripts/line-endings.mjs --cell phone --density spacious  # reproduce one
 overlays of the `prose` seed: the messy seed, plus a description whose paragraph
 gaps fall inside the fold and a long guide. A state with a grid, list or board
 runs at `compact`, `comfortable` and `spacious`; one without runs once.
-`test/line-endings-gate-browser.test.mjs` runs each of the six cells on its own
-and fails on any finding.
+`test/lib/line-endings-gate.mjs` holds the sweep, and each of the six cells has
+its own file, `test/line-endings-gate-sweep-<cell>-<density>-browser.test.mjs`,
+so a shard never waits on all six in a row. Each fails on any finding.
 
 ### Mandatory onboarding verification
 

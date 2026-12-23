@@ -66,7 +66,7 @@ test('every .localhost host a test names resolves inside the browser container (
 test('the browser container reads the runner\'s fonts beside the image\'s own (Feature #368)', () => {
   for (const file of GATES) {
     assert.ok(containerOf(file).volumes.includes('/usr/share/fonts:/usr/local/share/fonts/runner:ro'),
-      `${file}: the layout probes were calibrated on the runner's fonts, and the image has no DejaVu, so test/line-endings-gate-browser.test.mjs breaks its 14px sans-serif and monospace lines elsewhere and test/grid-scroll-edge-browser.test.mjs overflows a table that fits`);
+      `${file}: the layout probes were calibrated on the runner's fonts, and the image has no DejaVu, so test/line-endings-gate-probe-browser.test.mjs breaks its 14px sans-serif and monospace lines elsewhere and test/grid-scroll-edge-browser.test.mjs overflows a table that fits`);
   }
 });
 

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { plan, prPlan, touchedBrowser, browserHelpers, gating, SMOKE } from '../scripts/ci-test.mjs';
+import { plan, prPlan, touchedBrowser, browserHelpers, gating, SMOKE, FULL_BROWSER_SHARDS } from '../scripts/ci-test.mjs';
 import { testFiles, lanes } from '../scripts/test.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -42,9 +42,10 @@ test('a diff touching a shared monolith or a browser helper runs every browser f
   }
 });
 
-test('the full browser lane spreads over the main gate\'s eight shards, each file once, so the 20-minute PR job holds it (Feature #368)', () => {
+test('the full browser lane spreads over sixteen shards, each file once, so no shard sets a wall time the short plan would not (Feature #368, Net Tasks #413)', () => {
   const shards = prPlan({ unit, browser }, ['public/app.js'], read, () => 1);
-  assert.deepEqual(shardsOf(shards, 'browser').map((s) => s.id), Array.from({ length: 8 }, (_, i) => `browser-${i + 1}`));
+  assert.deepEqual(shardsOf(shards, 'browser').map((s) => s.id), Array.from({ length: FULL_BROWSER_SHARDS }, (_, i) => `browser-${i + 1}`));
+  assert.equal(FULL_BROWSER_SHARDS, 16);
   assert.equal(shardsOf(shards, 'unit').length, 4);
   const planned = shardsOf(shards, 'browser').flatMap((s) => s.files);
   assert.equal(new Set(planned).size, planned.length);
@@ -80,7 +81,7 @@ test('a one-line public/app.js pull request runs this repository\'s whole gating
   const diff = ['diff --git a/public/app.js b/public/app.js', '@@ -10,1 +10,1 @@', '-const limit = 10;', '+const limit = 11;'].join('\n');
   const shards = prPlan(groups, ['public/app.js'], readRepo, () => 1, diff);
   assert.deepEqual(filesOf(shards, 'browser'), [...groups.browser].sort());
-  assert.equal(shardsOf(shards, 'browser').length, 8);
+  assert.equal(shardsOf(shards, 'browser').length, FULL_BROWSER_SHARDS);
   assert.ok(touchedBrowser(['public/app.js'], groups.browser, readRepo, diff).length < groups.browser.length);
 });
 

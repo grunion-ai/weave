@@ -113,6 +113,17 @@ test('two readings of one file give its median, and a broken result is ignored (
   assert.equal(durations.size, 1);
 });
 
+test('a file with no history weighs at least the median recorded duration of its lane, so a short file that calls a helper is not planned as free (Net Tasks #413)', () => {
+  const lane = ['test/a-browser.test.mjs', 'test/b-browser.test.mjs', 'test/c-browser.test.mjs', 'test/sweep-browser.test.mjs', 'test/long-new-browser.test.mjs'];
+  const sizes = { 'test/sweep-browser.test.mjs': 240, 'test/long-new-browser.test.mjs': 90000, 'test/new.test.mjs': 500 };
+  const recorded = new Map([['test/a-browser.test.mjs', 4000], ['test/b-browser.test.mjs', 12000], ['test/c-browser.test.mjs', 60000], ['test/x.test.mjs', 300]]);
+  const weight = weightWith(recorded, (file) => sizes[file], (file) => (lane.includes(file) ? lane : ['test/x.test.mjs', 'test/new.test.mjs']));
+  assert.equal(weight('test/sweep-browser.test.mjs'), 12000, 'a 240-byte browser file weighs the browser median');
+  assert.equal(weight('test/long-new-browser.test.mjs'), 90000, 'a file larger than the median keeps its byte size');
+  assert.equal(weight('test/new.test.mjs'), 500, 'a unit file is measured against unit files only');
+  assert.equal(weight('test/a-browser.test.mjs'), 4000, 'a recorded duration still wins');
+});
+
 test('a recorded duration outranks byte size, and a file with no history keeps its size (Issue #966)', () => {
   const sizes = { 'test/vitals-budget-browser.test.mjs': 1903, 'test/grid-keymap-browser.test.mjs': 14731 };
   const weight = weightWith(new Map([['test/vitals-budget-browser.test.mjs', 35097]]), (file) => sizes[file]);
@@ -401,7 +412,7 @@ test('the PR plan runs every unit file and the touched browser tests through the
   assert.deepEqual(small.filter(s => s.lane === 'browser').map(s => s.id), ['browser-1']);
   assert.deepEqual(small.filter(s => s.lane === 'browser').flatMap(s => s.files).sort(), [...SMOKE].sort());
   const wide = prPlan({ unit, browser }, ['test/lib/browser.mjs'], file => (file.startsWith('test/lib/') ? '' : "from './lib/browser.mjs'"), () => 1);
-  assert.equal(wide.filter(s => s.lane === 'browser').length, 8);
+  assert.equal(wide.filter(s => s.lane === 'browser').length, 16, 'a full plan spreads every browser suite over sixteen shards (Net Tasks #413)');
   assert.equal(wide.filter(s => s.lane === 'browser').flatMap(s => s.files).length, browser.length);
   const mid = prPlan({ unit, browser }, many.slice(0, 30), read, () => 1);
   assert.equal(mid.filter(s => s.lane === 'browser').length, 3);
