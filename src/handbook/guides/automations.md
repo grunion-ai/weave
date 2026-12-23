@@ -51,6 +51,14 @@ Six trigger types, and a rule has one:
 { "type": "state-changed", "field": "Status", "toState": "Done" }
 ```
 
+Any of the three record triggers takes a `where` clause in the query filter syntax. The rule then runs only when the firing record matches it, read as the record stands when the rule fires:
+
+```json
+{ "type": "state-changed", "field": "Status", "toState": "Review", "where": [["Tags", "contains", "agent"]] }
+```
+
+A `listener-changed` or `webhook-inbound` trigger fires on an item from outside, so it refuses a `where` with that reason and the rule reads Setup incomplete.
+
 ## On a schedule
 
 A `schedule` trigger fires on a timer instead of a row change:
