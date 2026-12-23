@@ -42,9 +42,9 @@ if (s) {
         'the swatch is a picker, not a label (Issue #427)');
       await pickHue(page, 1, 'purple');
       assert.match(await classOf(page, 1, '.opt-color'), /hue-purple/, 'the swatch wears the pick');
-      assert.match(await classOf(page, 1, '.opt-preview .k'), /hue-purple/, 'so does the preview chip');
-      assert.match(await classOf(page, 1, '.opt-preview .k'), /cat-in-progress/, 'the category is unchanged');
-      assert.match(await classOf(page, 2, '.opt-preview .k'), /hue-green/, 'Done keeps its category colour');
+      assert.equal(await rowAt(page, 1).locator('.opt-preview').count(), 0, 'a state row has no preview chip (Issue #2021)');
+      assert.equal(await rowAt(page, 1).locator('.opt-cat input, input.opt-cat, .opt-cat select').first().inputValue(), 'in-progress', 'the category is unchanged');
+      assert.match(await classOf(page, 2, '.opt-color'), /hue-green/, 'Done keeps its category colour');
       await page.close();
     });
   }

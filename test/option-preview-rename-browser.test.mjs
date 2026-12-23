@@ -70,25 +70,4 @@ if (s) {
       assert.equal((await previewText(page, 0)).trim(), 'Option');
     } finally { await page.close(); }
   });
-
-  test('a workflow state\'s preview chip renames as you type (Issue #553)', async () => {
-    const page = await openTray('workflow');
-    try {
-      const before = (await previewText(page, 0)).trim();
-      await row(page, 0).locator('.opt-name').click();
-      await row(page, 0).locator('.opt-name').evaluate((el) => el.setSelectionRange(el.value.length, el.value.length));
-      const seen = [];
-      for (const ch of ' by design') {
-        await page.keyboard.type(ch);
-        seen.push((await previewText(page, 0)).trim());
-      }
-      const want = `${before} by design`;
-      assert.equal(seen.at(-1), want, 'the state chip follows the name');
-      assert.deepEqual(seen, [...want.slice(before.length)].map((_, i) => want.slice(0, before.length + i + 1).trim()),
-        `every keystroke moved the chip: ${JSON.stringify(seen)}`);
-      const caret = await caretAtEnd(page, 0);
-      assert.ok(caret.focused, 'the input keeps focus');
-      assert.equal(caret.caret, caret.length);
-    } finally { await page.close(); }
-  });
 }
