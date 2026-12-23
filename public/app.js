@@ -3997,7 +3997,7 @@ function switchControl({ key, label, on, onFlip, ...attrs }, ...kids) {
     if (spent >= SWITCH_MS || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const { transform, backgroundColor } = switchFlip;
     for (const [node, from] of [[knob, { transform }], [track, { backgroundColor }]]) {
-      node.animate([from], { duration: SWITCH_MS, easing: 'cubic-bezier(.2, 0, 0, 1)' }).currentTime = spent;
+      node.animate([{ ...from, offset: 0 }], { duration: SWITCH_MS, easing: 'cubic-bezier(.2, 0, 0, 1)' }).currentTime = spent;
     }
   };
   const set = (next) => {

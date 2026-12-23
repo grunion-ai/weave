@@ -34,14 +34,17 @@ if (s) {
       const track = wrap.querySelector('.wv-toggle-track');
       const [run] = knob.getAnimations();
       const length = run?.effect.getTiming().duration ?? 0;
-      if (run) { run.pause(); run.currentTime = length / 2; }
-      const at = knob.getBoundingClientRect().left - track.getBoundingClientRect().left;
+      const left = () => knob.getBoundingClientRect().left - track.getBoundingClientRect().left;
+      const seek = (ms) => { if (run) { run.pause(); run.currentTime = ms; } return left(); };
+      const start = seek(0);
+      const at = seek(length / 10);
       run?.play();
-      return { runs: knob.getAnimations().length, fills: track.getAnimations().some((a) => !(a instanceof CSSTransition)), at, length, on: wrap.classList.contains('on') };
+      return { runs: knob.getAnimations().length, fills: track.getAnimations().some((a) => !(a instanceof CSSTransition)), at, length, on: wrap.classList.contains('on'), start };
     };
     const first = document.querySelector(q);
     first.click();
     const flipped = read(first);
+    switchFlip.at = performance.now() + 60000;
     if (how === 'pane') { const pane = document.querySelector('#view-pane'); viewPane.db.view.rollups = true; renderViewPane(pane, viewPane.db, { force: true }); }
     if (how === 'cell') {
       const td = first.closest('td');
@@ -59,7 +62,8 @@ if (s) {
     assert.equal(r.on, true, `${what}: on`);
     assert.equal(r.runs, 1, `${what}: the knob is sliding`);
     assert.ok(r.fills, `${what}: the fill fades with it`);
-    assert.ok(r.at > REST_OFF && r.at < REST_ON, `${what}: halfway through, the knob is between its ends (${r.at})`);
+    assert.ok(Math.abs(r.start - REST_OFF) < 0.6, `${what}: the slide starts at the off end (${r.start})`);
+    assert.ok(r.at > r.start && r.at < REST_ON, `${what}: and moves toward the on end (${r.start} then ${r.at})`);
   };
 
   test('a View panel switch keeps sliding when its own save redraws the panel', async () => {
@@ -123,7 +127,7 @@ if (s) {
 
   for (const theme of ['light', 'dark']) {
     test(`${theme}: a field value and a panel setting draw the same switch (Issue #991)`, async () => {
-      const page = await open('display');
+      const page = await open('display', { reducedMotion: 'reduce' });
       try {
         await page.evaluate((t) => { document.documentElement.dataset.bsTheme = t; }, theme);
         const look = (sel) => page.locator(sel).first().evaluate((wrap) => ['.wv-toggle-track', '.wv-toggle-knob'].map((q) => {
