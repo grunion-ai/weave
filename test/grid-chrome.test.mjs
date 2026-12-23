@@ -262,7 +262,7 @@ if (s) {
     try {
       await page.goto(`${base}/#/entity/${task.id}`, { waitUntil: 'networkidle' });
       await page.waitForSelector('.entity-fields .fieldrow');
-      assert.ok(await page.locator('.entity-fields .k-rel .x').count() > 0,
+      assert.ok(await page.locator('.entity-fields :is(.k-rel, .k-link, .wv-rel-preview) .x').count() > 0,
         'the record’s own page is where a link is taken off');
       await page.waitForSelector('.unlink-btn');
       assert.ok(await page.locator('.unlink-btn').count() > 0, 'and a related grid unlinks by its own button');

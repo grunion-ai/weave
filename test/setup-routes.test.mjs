@@ -243,6 +243,25 @@ test('hosted signup ignores the routing workspace access setting and observer se
   } finally { s.stop(); }
 });
 
+test('a sign-in at its open sign-up limit is told the limit, so the page can name it (Issue #1339)', async () => {
+  const s = await serve({ openSignup: { on: true, limit: 2 } });
+  try {
+    const { cookie } = await s.signIn({ sub: 'user_full', email: 'full@example.com', email_verified: true });
+    assert.equal((await s.apex('GET', '/api/start', { cookie })).json().signupLimit, 2);
+    for (const slug of ['one', 'two']) assert.equal((await s.apex('POST', '/api/start/workspaces', { cookie, body: { name: slug, slug } })).status, 201);
+    const me = (await s.apex('GET', '/api/start', { cookie })).json();
+    assert.deepEqual([me.canCreate, me.openSignup, me.signupLimit], [false, true, 2]);
+  } finally { s.stop(); }
+});
+
+test('closed sign-up names no sign-up limit (Issue #1339)', async () => {
+  const s = await serve();
+  try {
+    const { cookie } = await s.signIn({ sub: 'user_shut', email: 'shut@example.com', email_verified: true });
+    assert.equal((await s.apex('GET', '/api/start', { cookie })).json().signupLimit, undefined);
+  } finally { s.stop(); }
+});
+
 test('open sign-up: a stranger creates one workspace from a template, owns it, and the modal never asks again', async () => {
   const s = await serve({ openSignup: { on: true, limit: 1 } });
   try {

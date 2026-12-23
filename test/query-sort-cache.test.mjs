@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Weave } from '../src/engine.js';
+import { Weave, detachHubRegistry } from '../src/engine.js';
+import { ANONYMOUS, viewerFor, withViewers } from '../src/access.js';
 
 function seeded() {
   const w = new Weave();
@@ -130,4 +131,61 @@ test('the live row count follows every write (Issue #1093)', () => {
   assert.equal(count(), 5);
   const copy = fresh(w);
   assert.equal(copy.describeSchema().flatMap((s) => s.tables).find((t) => t.id === deal.id).entityCount, 5);
+});
+
+function joined() {
+  const root = new Weave({ name: 'root' });
+  const alpha = new Weave({ name: 'alpha' });
+  alpha.joinRegistry(root);
+  alpha.createSpace({ name: 'Open' });
+  alpha.createSpace({ name: 'Secret' });
+  alpha.updateSpace('Secret', { access: 'private' });
+  const architect = alpha.createAccount({ name: 'arch', role: 'architect' }).account;
+  const editor = alpha.createAccount({ name: 'ed', role: 'editor' }).account;
+  const spaces = Object.values(root.state.tables).find((t) => t.system === 'spaces');
+  const sorted = (account, dir = 'asc') => withViewers(
+    { of: (w) => (w === alpha ? viewerFor(account) : ANONYMOUS) },
+    () => root.query(spaces.id, { sort: [{ field: 'Name', dir }], select: ['Name'] }).items.map((e) => e.Name),
+  );
+  return { root, alpha, architect, editor, spaces, sorted };
+}
+
+test('a registry sort cached for one viewer is not served to a viewer barred from a member space (Issue #2030)', () => {
+  const warm = joined();
+  assert.ok(warm.sorted(warm.architect).includes('Secret'), 'the architect of the member reads its private space');
+  assert.ok(!warm.sorted(warm.editor).includes('Secret'), 'a warm cache does not hand the private space to a non-member');
+
+  const cold = joined();
+  assert.ok(!cold.sorted(cold.editor).includes('Secret'), 'a cold page withholds the private space from a non-member');
+  assert.ok(cold.sorted(cold.architect).includes('Secret'), 'the architect still reads it after a non-member warmed the cache');
+});
+
+test('a member sort by Created By follows an account rename in the engine that holds the account (Issue #2030)', () => {
+  const root = new Weave({ name: 'root' });
+  const alpha = new Weave({ name: 'alpha' });
+  alpha.joinRegistry(root);
+  const zed = root.createAccount({ name: 'zed', role: 'architect' }).account;
+  alpha.createSpace({ name: 'Ops' });
+  const job = alpha.createTable({ space: 'Ops', name: 'Job' });
+  alpha.asAccount(zed, () => alpha.createEntity(job.id, { name: 'a' }));
+  alpha.createEntity(job.id, { name: 'b' });
+  const byAuthor = () => alpha.query(job.id, { sort: [{ field: 'Created By', dir: 'asc' }], select: ['Name'] }).items.map((e) => e.Name);
+  assert.deepEqual(alpha.listEntities(job.id).map((e) => alpha.actorName(e.createdBy)), ['zed', 'local']);
+  assert.deepEqual(byAuthor(), ['b', 'a']);
+  root.renameAccount(zed.id, 'aaron');
+  assert.deepEqual(alpha.listEntities(job.id).map((e) => alpha.actorName(e.createdBy)), ['aaron', 'local']);
+  assert.deepEqual(byAuthor(), ['a', 'b']);
+});
+
+test('a detached member leaves no cached registry order behind it (Issue #2030)', () => {
+  const s = joined();
+  assert.ok(s.sorted(s.architect).includes('Secret'), 'the member space is in the registry while it is joined');
+  detachHubRegistry(s.root, [s.alpha]);
+  assert.deepEqual(s.sorted(s.architect), ['System'], 'the architect reads no member row after the detach');
+  assert.deepEqual(s.sorted(s.editor), ['System'], 'neither does a non-member');
+  assert.deepEqual(
+    s.alpha.query(s.alpha.getTable('System/Spaces').id, { sort: [{ field: 'Name', dir: 'asc' }], select: ['Name'] }).items.map((e) => e.Name),
+    ['Open', 'Secret', 'System'],
+    'the detached member reads its own registry',
+  );
 });

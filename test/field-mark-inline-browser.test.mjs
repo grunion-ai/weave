@@ -22,7 +22,7 @@ const s = await launch('field mark inline', (weave) => {
 
 const geometry = (label) => {
   const mark = label.querySelector('.field-mark');
-  const text = [...label.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+  const text = label.querySelector('.fieldrow-name')?.firstChild ?? [...label.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
   const range = document.createRange();
   range.selectNodeContents(text);
   const t = range.getBoundingClientRect();

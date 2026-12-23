@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch } from './lib/browser.mjs';
+import { launch, phoneProfile } from './lib/browser.mjs';
 import { WIDTH } from './lib/viewports.mjs';
 
 const FIELDS = [
@@ -25,6 +25,7 @@ const s = await launch('resize observer loop', (weave) => {
     weave.createEntity(db, { name: `Row ${i}`, values: { Owner: 'Sam', Reviewer: 'Ada', Points: i, Price: i * 10, Link: 'https://example.com' } });
   }
   ids.db = db.id;
+  ids.row = weave.createEntity(db, { name: 'Opened row', values: { Owner: 'Sam' } }).id;
 }, { engine: 'webkit' });
 
 if (s) {
@@ -63,4 +64,36 @@ if (s) {
     assert.deepEqual(recorded, [], `window errors the recorder would file: ${recorded.join(' | ')}`);
     await page.close();
   });
+
+  for (const [label, options] of [['desktop', { viewport: { width: 1280, height: 800 } }], ['phone', phoneProfile().page]]) {
+    test(`a record drawn while the editor stylesheet is still loading raises no window error (${label}, Issue #2040)`, async () => {
+      const page = await browser.newPage(options);
+      const pageErrors = [];
+      page.on('pageerror', (e) => pageErrors.push(String(e.message ?? e)));
+      let release;
+      const held = new Promise((resolve) => { release = resolve; });
+      let holding = 0;
+      await page.route(/\/vditor\/dist\/index\.css/, async (route) => { holding += 1; await held; await route.continue(); });
+      try {
+        await page.goto(`${base}/#/entity/${ids.row}`);
+        await page.waitForSelector('#main .view-header .crumb-path', { state: 'attached' });
+        await page.evaluate(() => new Promise((done) => {
+          let frames = 0;
+          const tick = () => { frames += 1; if (frames < 10) requestAnimationFrame(tick); else done(); };
+          requestAnimationFrame(tick);
+        }));
+        assert.equal(holding, 1, 'the record was drawn with the editor stylesheet held back');
+        release();
+        await page.waitForFunction(() => {
+          const head = document.querySelector('#main > .view-header');
+          const pinned = parseFloat(document.documentElement.style.getPropertyValue('--wv-view-h'));
+          return head?.offsetHeight > 0 && Math.abs(pinned - head.getBoundingClientRect().height) < 1;
+        }, null, { timeout: 10000 });
+        assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join(' | ')}`);
+      } finally {
+        release();
+        await page.close();
+      }
+    });
+  }
 }

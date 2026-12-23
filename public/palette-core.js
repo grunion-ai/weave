@@ -98,5 +98,11 @@
     return [item, ...(Array.isArray(list) ? list : []).filter((r) => key(r) !== key(item))].slice(0, max);
   }
 
-  root.weavePalette = { plainText, excerpt, highlight, groupHits, displayName, whereText, groupJump, pushRecent, RECENT_MAX };
+  const SEARCH_LIMIT = 50;
+  function searchPath(q, { tables = null } = {}) {
+    const scope = tables ? `&tables=${tables.map(encodeURIComponent).join(',')}` : '';
+    return `/search?q=${encodeURIComponent(q)}${scope}&limit=${SEARCH_LIMIT}`;
+  }
+
+  root.weavePalette = { plainText, excerpt, highlight, groupHits, displayName, whereText, groupJump, pushRecent, RECENT_MAX, SEARCH_LIMIT, searchPath };
 })(globalThis);

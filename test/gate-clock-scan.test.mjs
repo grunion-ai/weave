@@ -44,15 +44,7 @@ export function upperClockBounds(source) {
   return found;
 }
 
-export const KNOWN = [
-  { file: 'test/file-index.test.mjs', text: 'ms < 20', issue: 1933 },
-  { file: 'test/update-check.test.mjs', text: 'Date.now() - t < 20', issue: 1933 },
-  { file: 'test/space-home-paint-browser.test.mjs', text: 'ms < DELAY * 1.6', issue: 1933 },
-  { file: 'test/serve-shutdown.test.mjs', text: 'took < 5000', issue: 1933 },
-  { file: 'test/supervisor.test.mjs', text: 'Date.now() - closedAt < 5000', issue: 1933 },
-  { file: 'test/supervisor.test.mjs', text: "Date.now() - started < 10_000, 'the refusal came from the health timeout'", issue: 1933 },
-  { file: 'test/supervisor.test.mjs', text: 'Date.now() - started < 10_000, `refused after', issue: 1933 },
-];
+export const KNOWN = [];
 export const NOT_CLOCK = [
   { file: 'test/drag-reorder-browser.test.mjs', text: 'ms >= 150 && ms <= 200', why: 'reads the computed CSS transition duration, not a clock' },
   { file: 'test/flicker-probe-browser.test.mjs', text: 'c[0].ms > 0 && c[0].ms <= 300', why: 'reads the time left on the running slide transition, which its 300 ms duration caps' },

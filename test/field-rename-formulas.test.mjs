@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Weave } from '../src/engine.js';
-import { renameReferences, spelling } from '../src/formula.js';
+import { renameReferences, spelling, references, check } from '../src/formula.js';
 import { toolCommand } from '../src/commands.js';
 
 function deals() {
@@ -130,4 +130,39 @@ test('spelling goes bare for a plain identifier and brackets a space, a keyword 
   assert.equal(spelling('a]b'), null);
   assert.equal(spelling(' padded'), null);
   assert.equal(spelling(''), null);
+});
+
+test('a bare spelling that would run into a neighbouring word is bracketed, so the formula reads the renamed field (Issue #1987)', () => {
+  const a = amountOf(['A']);
+  assert.deepEqual(references(renameReferences('[A]and[B]', a, 'Total')), ['Total', 'B']);
+  assert.equal(renameReferences('[A]and[B]', a, 'Total'), '[Total]and[B]');
+  assert.equal(renameReferences('[A]or 1', a, 'Total'), '[Total]or 1');
+  assert.equal(renameReferences('true and[A]', a, 'Total'), 'true and[Total]');
+  assert.equal(renameReferences('[A]+1', a, 'Total'), 'Total+1');
+  assert.equal(renameReferences('([A])', a, 'Total'), '(Total)');
+  for (const source of ['[A]and[B]', '[A]or 1', 'true and[A]', '[A]and[A]or[A]']) {
+    const renamed = renameReferences(source, a, 'Total');
+    assert.equal(check(renamed, ['Total', 'B']).ok, true, renamed);
+    assert.deepEqual(references(renamed), references(source).map((n) => (n === 'A' ? 'Total' : n)), renamed);
+  }
+});
+
+test('renaming a field keeps a formula that writes a reference against and or or reading it (Issue #1987)', () => {
+  const { w, t, d } = deals();
+  w.addField(t.id, { name: 'Big', type: 'formula', config: { expression: '[Amount]>1 and[Amount]<9' } });
+  w.addField(t.id, { name: 'Either', type: 'formula', config: { expression: '[Amount]or false' } });
+  w.updateField(t.id, 'Amount', { name: 'Total' });
+  assert.equal(expr(w, t, 'Big'), 'Total>1 and[Total]<9');
+  assert.equal(expr(w, t, 'Either'), '[Total]or false');
+  assert.equal(value(w, d, 'Big'), true);
+  assert.equal(value(w, d, 'Either'), true);
+});
+
+test('undoing a rename by renaming back keeps a formula written against a keyword reading the field (Issue #1987)', () => {
+  const { w, t, d } = deals();
+  w.addField(t.id, { name: 'Either', type: 'formula', config: { expression: '[Amount]or false' } });
+  w.updateField(t.id, 'Amount', { name: 'Total' });
+  w.updateField(t.id, 'Total', { name: 'Amount' });
+  assert.equal(expr(w, t, 'Either'), '[Amount]or false');
+  assert.equal(value(w, d, 'Either'), true);
 });

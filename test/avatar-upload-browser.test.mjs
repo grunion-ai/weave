@@ -66,4 +66,44 @@ if (s) {
       assert.ok(src.includes(weave.getEntity(row.id).files.at(-1).id), 'the picker shows the stored file');
     } finally { await page.close(); }
   });
+
+  test('a photo stored on the record but never set as the avatar still reads as not saved (Issue #2033)', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    try {
+      await page.goto(`${base}/#/entity/${row.id}`, { waitUntil: 'networkidle' });
+      const input = page.locator('.av-control input[type=file]').first();
+      await input.waitFor({ state: 'attached' });
+      await page.route('**/api/uploads', (route) => {
+        if (route.request().method() !== 'PUT') return route.continue();
+        weave.attachFile(row.id, { name: 'half.png', mime: 'image/png', bytes: PNG });
+        return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Internal error (request c0ffee12)', code: 'internal', id: 'c0ffee12' }) });
+      });
+      const face = [].concat(weave.getEntity(row.id).values[weave.findField(weave.getTable('Contact'), 'Face').id]);
+      await input.setInputFiles({ name: 'half.png', mimeType: 'image/png', buffer: PNG });
+      const toast = page.locator('.wv-toast.err');
+      await toast.waitFor({ timeout: 20_000 });
+      assert.match(await toast.textContent(), /half\.png was not saved/);
+      assert.deepEqual([].concat(weave.getEntity(row.id).values[weave.findField(weave.getTable('Contact'), 'Face').id]), face, 'the avatar is unchanged');
+    } finally { await page.close(); }
+  });
+
+  for (const [lost, answer] of [['answer', (route) => route.fulfill({ status: 500, contentType: 'text/html', body: '<h1>500</h1>' })], ['connection', (route) => route.abort('connectionreset')]]) test(`a photo set as the avatar before its ${lost} was lost reads as saved (Issues #2033, #2035)`, async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    try {
+      await page.goto(`${base}/#/entity/${row.id}`, { waitUntil: 'networkidle' });
+      const input = page.locator('.av-control input[type=file]').first();
+      await input.waitFor({ state: 'attached' });
+      await page.route('**/api/uploads', async (route) => {
+        if (route.request().method() !== 'PUT') return route.continue();
+        await route.fetch();
+        return answer(route);
+      });
+      const before = weave.getEntity(row.id).files.length;
+      const shown = await page.evaluate(() => document.querySelector('.av-control img')?.getAttribute('src') ?? null);
+      await input.setInputFiles({ name: `${lost}.png`, mimeType: 'image/png', buffer: PNG });
+      await page.waitForFunction((src) => document.querySelector('.wv-toast') || (document.querySelector('.av-control img')?.getAttribute('src') ?? null) !== src, shown, { timeout: 20_000 });
+      assert.equal(await page.locator('.wv-toast').count(), 0, 'no failure is reported');
+      assert.equal(weave.getEntity(row.id).files.length, before + 1, 'and the photo is stored once');
+    } finally { await page.close(); }
+  });
 }

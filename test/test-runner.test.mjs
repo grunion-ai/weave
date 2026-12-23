@@ -4,8 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { dirname, join, resolve } from 'node:path';
-import { PLAYWRIGHT_MISSING, RETRIES, argsFor, browserConcurrency, browserProblem, childEnv, lanes, run, testFiles } from '../scripts/test.mjs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { PLAYWRIGHT_MISSING, RETRIES, argsFor, browserConcurrency, browserProblem, childEnv, lanes, readFailed, run, testFiles } from '../scripts/test.mjs';
 import { tempDir } from './lib/temp.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -78,7 +78,7 @@ test('a failing todo or skipped case never names its file for the retry (Issue #
   }
   const out = [];
   for await (const chunk of failedFiles(events())) out.push(chunk);
-  assert.deepEqual(out.join('').split('\n').filter(Boolean), ['real.mjs']);
+  assert.deepEqual(out.join('').split('\n').filter(Boolean).map((line) => JSON.parse(line)), [{ file: 'real.mjs', cases: [] }]);
 });
 
 test('a file whose only failures are todo cases is not retried beside a real failure (Issue #1779)', () => {
@@ -94,6 +94,111 @@ test('a file whose only failures are todo cases is not retried beside a real fai
     assert.ok(!said.join('\n').includes(`RETRIED and green: 1 file(s) failed the first run and passed the second: ${todo}`));
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test('the failed list names the cases that failed beside their file (Issue #1776)', async () => {
+  const { default: failedFiles } = await import('../scripts/failed-files.mjs');
+  async function* events() {
+    yield { type: 'test:fail', data: { file: 'todo.mjs', name: 'pending', todo: 'Issue #1' } };
+    yield { type: 'test:fail', data: { file: 'real.mjs', name: 'the grid keeps focus' } };
+    yield { type: 'test:fail', data: { file: 'real.mjs', name: 'the grid saves once' } };
+    yield { type: 'test:fail', data: { file: 'teardown.mjs', name: 'teardown.mjs' } };
+    yield { type: 'test:fail', data: { file: 'wrapped.mjs', name: 'a case named\nover two lines' } };
+  }
+  const out = [];
+  for await (const chunk of failedFiles(events())) out.push(chunk);
+  assert.deepEqual(out.join('').split('\n').filter(Boolean).map((line) => JSON.parse(line)), [
+    { file: 'real.mjs', cases: [{ name: 'the grid keeps focus' }, { name: 'the grid saves once' }] },
+    { file: 'teardown.mjs', cases: [] },
+    { file: 'wrapped.mjs', cases: [{ name: 'a case named over two lines' }] },
+  ], 'a file that fails without naming a case carries no name, which is the fact the flake log needs');
+});
+
+test('the failed list keeps the error and both test frames of each failure, so a flake row can be read without a job log (Issue #1953)', async () => {
+  const { default: failedFiles } = await import('../scripts/failed-files.mjs');
+  const url = (f) => pathToFileURL(join(ROOT, f)).href;
+  const timeout = new Error('locator.waitFor: Timeout 30000ms exceeded.\nCall log:\n  - waiting for #dock .document-inline iframe');
+  timeout.stack = `Error: ${timeout.message}\n    at waitFor (${url('test/lib/browser.mjs')}:41:9)\n`
+    + `    at TestContext.<anonymous> (${url('test/display-inline-browser.test.mjs')}:75:3)\n`
+    + '    at Test.run (node:internal/test_runner/test:1106:25)';
+  const disposed = new Error('route.fulfill: Fetch response has been disposed');
+  disposed.stack = `Error: ${disposed.message}\n    at ${url('test/applet-doc-conflict-browser.test.mjs')}:62:40`;
+  const closing = new Error('teardown: the server would not close');
+  closing.stack = `Error: ${closing.message}\n    at TestContext.<anonymous> (${url('test/hook-browser.test.mjs')}:2:21)`;
+  async function* events() {
+    yield { type: 'test:fail', data: { file: join(ROOT, 'test/display-inline-browser.test.mjs'), name: 'the dock opens the inline document', details: { error: Object.assign(new Error(timeout.message), { failureType: 'testCodeFailure', cause: timeout }) } } };
+    yield { type: 'test:fail', data: { file: join(ROOT, 'test/applet-doc-conflict-browser.test.mjs'), name: 'a route fulfils after the page closed', details: { error: Object.assign(new Error(disposed.message), { failureType: 'unhandledRejection', cause: disposed }) } } };
+    yield { type: 'test:fail', data: { file: join(ROOT, 'test/hook-browser.test.mjs'), name: join(ROOT, 'test/hook-browser.test.mjs'), details: { error: Object.assign(new Error(closing.message), { failureType: 'hookFailed', cause: closing }) } } };
+  }
+  const out = [];
+  for await (const chunk of failedFiles(events())) out.push(chunk);
+  const records = out.join('').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  assert.deepEqual(records.map((r) => [r.file.split('/').at(-1), r.cases]), [
+    ['display-inline-browser.test.mjs', [{
+      name: 'the dock opens the inline document',
+      error: 'locator.waitFor: Timeout 30000ms exceeded. Call log: - waiting for #dock .document-inline iframe',
+      at: 'test/lib/browser.mjs:41',
+      from: 'test/display-inline-browser.test.mjs:75',
+    }]],
+    ['applet-doc-conflict-browser.test.mjs', [{
+      name: 'a route fulfils after the page closed',
+      error: 'route.fulfill: Fetch response has been disposed',
+      at: 'test/applet-doc-conflict-browser.test.mjs:62',
+    }]],
+    ['hook-browser.test.mjs', [{
+      error: 'teardown: the server would not close',
+      at: 'test/hook-browser.test.mjs:2',
+    }]],
+  ], 'the error, the deepest frame inside test/ and its call site are what diagnose a flake; the case name only narrows the file');
+});
+
+test('the retry runs the files the reporter named, not its whole lines (Issue #1776)', () => {
+  const dir = tempDir('weave-failed-');
+  const path = join(dir, 'failed-0');
+  writeFileSync(path, `${JSON.stringify({ file: 'a.test.mjs', cases: [{ name: 'one case' }] })}\n${JSON.stringify({ file: 'b.test.mjs', cases: [] })}\n`);
+  assert.deepEqual(readFailed(path), ['a.test.mjs', 'b.test.mjs']);
+  writeFileSync(path, `${JSON.stringify({ file: 'a.test.mjs', cases: [] })}\n{"file":"b.test`);
+  assert.deepEqual(readFailed(path), ['a.test.mjs'], 'a line a killed process left half-written is dropped, never thrown on (Issue #1953)');
+});
+
+test('the RETRYING line names the case that failed (Issue #1776)', () => {
+  const { said, subject } = runFixture('flaky');
+  const retrying = said.split('\n').find((l) => l.startsWith('# RETRYING'));
+  assert.ok(retrying.includes(`${subject} (subject)`), retrying);
+});
+
+test('a file that fails in teardown is retried with no case named (Issue #1776)', () => {
+  const dir = tempDir('weave-runner-');
+  const good = join(dir, 'good.test.mjs');
+  const subject = join(dir, 'teardown.test.mjs');
+  writeFileSync(good, "import test from 'node:test';\ntest('good', () => {});\n");
+  writeFileSync(subject, "import test from 'node:test';\ntest('a case that passes', () => {});\ntest.after(() => { throw new Error('teardown'); });\n");
+  try {
+    const said = [];
+    run([good, subject], [], { out: (line) => said.push(line) });
+    const retrying = said.find((l) => l.startsWith('# RETRYING'));
+    assert.ok(retrying.includes(`${subject} (no case named: teardown)`), retrying);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a file-level failure run from a relative path is named against the file, never as a case (Issue #1974)', () => {
+  const dir = tempDir('weave-runner-');
+  const good = join(dir, 'good.test.mjs');
+  const subject = join(dir, 'late.test.mjs');
+  writeFileSync(good, "import test from 'node:test';\ntest('good', () => {});\n");
+  writeFileSync(subject, "import test from 'node:test';\ntest('a case that ends first', () => { setTimeout(() => { throw new Error('late'); }, 1); });\n");
+  try {
+    const said = [];
+    run([relative(process.cwd(), good), relative(process.cwd(), subject)], [], { out: (line) => said.push(line) });
+    const retrying = said.find((l) => l.startsWith('# RETRYING'));
+    assert.ok(retrying, said.join('\n'));
+    assert.match(retrying, /\(no case named: test failed\)$/, retrying);
+    assert.ok(!retrying.includes(`(${relative(process.cwd(), subject)})`), retrying);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

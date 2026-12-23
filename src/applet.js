@@ -3,7 +3,7 @@ import { sharedGlobal } from './public-globals.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { renderMarkdown } from './markdown.js';
-import { markParts, PALETTE } from './mark.js';
+import { markParts, PALETTE, INK_VIEWBOX } from './mark.js';
 import { fileHeaders, WeaveError } from './engine.js';
 import { esc } from './mail.js';
 
@@ -277,10 +277,12 @@ button,input,textarea{font:inherit; color:inherit}
 
 .wv{position:fixed; inset:0; display:flex; flex-direction:column; padding-top:var(--safe-t)}
 .wv-head{flex:none; display:flex; align-items:center; gap:9px; padding:14px 20px 12px}
-.wv-head h1{font-size:19px; font-weight:600; color:var(--ink); letter-spacing:-.015em; margin:0}
+.wv-brand{font-size:19px; font-weight:600; color:var(--ink); letter-spacing:-.015em}
+.wv-brand h1{display:inline; font:inherit; letter-spacing:inherit; margin:0}
+.wv-marks{display:inline-flex; vertical-align:middle; margin-right:9px}
 .wv-head .spacer{flex:1}
 .wv-head .tally{font-size:12.5px; color:var(--muted); font-variant-numeric:tabular-nums}
-.wv-mark{width:26px; height:26px; flex:none; display:block}
+.wv-mark{width:15px; height:auto; aspect-ratio:27.5/11.5; display:block}
 .wv-mark-dark{display:none}
 @media (prefers-color-scheme: dark){
   .wv-mark-light{display:none}
@@ -466,8 +468,8 @@ const GATE_CSS = `
 @media (orientation: landscape) and (max-height: 520px){
   .wv{padding-left:env(safe-area-inset-left,0px); padding-right:env(safe-area-inset-right,0px)}
   .wv-head{padding:8px 18px 6px}
-  .wv-head h1{font-size:16px}
-  .wv-mark{width:20px; height:20px}
+  .wv-brand{font-size:16px}
+  .wv-mark{width:11.5px}
   .wv-compose{margin:6px 14px calc(8px + var(--safe-b)); padding:7px 11px; border-radius:10px}
   .wv-input{font-size:16px}
   .wv-list{padding:0 14px 8px; display:grid; grid-template-columns:repeat(2, minmax(0,1fr));
@@ -494,7 +496,8 @@ const GATE_CSS = `
   align-items:center; padding:var(--safe-t) 34px calc(24px + var(--safe-b));
   transition:opacity .3s, transform .3s}
 .wv-gate.gone{opacity:0; transform:scale(1.04); pointer-events:none}
-.wv-gate .logo{margin-top:16vh; color:var(--ink)}
+.wv-gate .logo{margin-top:16vh; color:var(--ink); display:flex}
+.wv-gate .logo svg{width:32px; height:auto; aspect-ratio:27.5/11.5}
 .wv-gate h2{margin:22px 0 5px; font-size:20px; font-weight:600; color:var(--ink); letter-spacing:-.015em}
 .wv-gate p{margin:0; font-size:13.5px; color:var(--muted)}
 .wv-dots{display:flex; gap:13px; margin:38px 0 6px}
@@ -513,17 +516,16 @@ const GATE_CSS = `
 
 const BUG_GLYPH = sharedGlobal('LUCIDE_MOVING').bug.replace(/ data-mi="[^"]*"/g, '');
 
-const inlineMark = (cls, id, c2, size) => {
+const inlineMark = (cls, id, c2) => {
   const { defs, body } = markParts({ c1: PALETTE.blue, c2, id });
-  return `<svg class="${cls}" viewBox="0 0 48 48"${size ? ` width="${size}" height="${size}"` : ''}`
-    + ` role="img" aria-label="weave"><defs>${defs}</defs>${body}</svg>`;
+  return `<svg class="${cls}" viewBox="${INK_VIEWBOX}" role="img" aria-label="weave"><defs>${defs}</defs>${body}</svg>`;
 };
 
 const MARK = inlineMark('wv-mark wv-mark-light', 'mL', PALETTE.ink)
   + inlineMark('wv-mark wv-mark-dark', 'mD', PALETTE.sky);
 
-const BIG_MARK = inlineMark('wv-mark-light', 'gL', PALETTE.ink, 56)
-  + inlineMark('wv-mark-dark', 'gD', PALETTE.sky, 56);
+const BIG_MARK = inlineMark('wv-mark-light', 'gL', PALETTE.ink)
+  + inlineMark('wv-mark-dark', 'gD', PALETTE.sky);
 
 const GATE_HTML = (mount) => `
 <div class="wv-gate" id="gate">
@@ -543,7 +545,7 @@ const GATE_HTML = (mount) => `
 function appPage(mount, locked) {
   return `${HEAD(mount, 'Tasks', locked ? GATE_CSS : '')}
 <div class="wv">
-  <div class="wv-head">${MARK}<h1>Tasks</h1><span class="spacer"></span><span class="tally" id="tally"></span></div>
+  <div class="wv-head"><div class="wv-brand"><span class="wv-marks">${MARK}</span><h1>Tasks</h1></div><span class="spacer"></span><span class="tally" id="tally"></span></div>
   <div class="wv-list" id="list"></div>
   <form class="wv-compose" id="compose">
     <span class="plus"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>

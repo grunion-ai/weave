@@ -12,7 +12,7 @@ import { hit, cookieOf, clerkAt } from './lib/host-request.mjs';
 await import('../public/slug-core.js');
 const { WeaveSlugs } = globalThis;
 
-async function serve({ limits = { options: 1000, failed: 1000, slugs: 1000 }, rootArchitect = true, billing = null, openSignup = { on: false }, kyleWorkspaces = [] } = {}) {
+async function serve({ limits = { options: 1000, failed: 1000, slugs: 1000 }, rootArchitect = true, billing = null, openSignup = { on: false }, kyleWorkspaces = [], mail = null } = {}) {
   const idp = await startIdp();
   try {
     const oidc = createOidc({ issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, name: 'Clerk' });
@@ -37,7 +37,7 @@ async function serve({ limits = { options: 1000, failed: 1000, slugs: 1000 }, ro
     main.redeemIdentityInvite(main.linkIdentity('Kyle Adriany', { issuer: idp.issuer }).code, { issuer: idp.issuer, subject: 'user_kyle' });
     main.setRequireAuth(true);
     main.save();
-    const { server, port } = await startServer(main, { port: 0, baseDomain: 'weave.test', origin: 'http://weave.test', oidc, limits, billing, openSignup });
+    const { server, port } = await startServer(main, { port: 0, baseDomain: 'weave.test', origin: 'http://weave.test', oidc, limits, billing, openSignup, mail, trialMailEvery: 0 });
     const at = (host) => (method, path, opts) => hit(port, host, method, path, opts);
     const apex = at('weave.test');
     const follow = (location, opts) => { const u = new URL(location, 'http://weave.test'); return at(u.host)('GET', u.pathname + u.search, opts); };
@@ -381,6 +381,31 @@ test('start: with billing on, a new person creates a first workspace and is its 
     billing.forget();
     assert.equal((await s.apex('POST', '/api/start/workspaces', { cookie: kyle.cookie, body: { name: 'Kyle One', slug: 'kyle-one' } })).status, 201);
   } finally { s.stop(); }
+});
+
+test('start: with billing and a trial on, GET /api/start offers the trial with its length, seat price and reminders (Feature #391)', async () => {
+  const routes = { 'GET /billing/plans': [200, { data: [{ slug: 'seat', fee: { amount: 1200, currency_symbol: '$' } }] }] };
+  const billing = createBilling({ secretKey: 'clerk-test', plan: 'seat', trialDays: 14, fetch: clerkAt(routes) });
+  const s = await serve({ billing, mail: async () => {} });
+  try {
+    const dana = await s.signInAtStart('user_dana', { email: 'dana@example.com', email_verified: true });
+    const list = (await s.apex('GET', '/api/start', { cookie: dana.cookie })).json();
+    assert.deepEqual(list.trialOffer, { days: 14, seatPrice: '$12.00', reminders: true });
+    assert.equal((await s.apex('POST', '/api/start/workspaces', { cookie: dana.cookie, body: { name: 'Dana Desk', slug: 'dana-desk' } })).status, 201);
+    const after = (await s.apex('GET', '/api/start', { cookie: dana.cookie })).json();
+    assert.equal(after.waiting, 'dana-desk');
+    assert.equal(after.trialOffer, null, 'a person waiting on a plan is not offered another trial');
+  } finally { s.stop(); }
+});
+
+test('start: no trial offer when billing is off or the trial length is 0 (Feature #391)', async () => {
+  for (const opts of [{}, { billing: createBilling({ secretKey: 'clerk-test', plan: 'seat', trialDays: 0, fetch: clerkAt({}) }) }]) {
+    const s = await serve(opts);
+    try {
+      const dana = await s.signInAtStart('user_dana', { email: 'dana@example.com', email_verified: true });
+      assert.equal((await s.apex('GET', '/api/start', { cookie: dana.cookie })).json().trialOffer ?? null, null);
+    } finally { s.stop(); }
+  }
 });
 
 test('start: the page and the in-app form read their words from slug-core, the one copy file', () => {

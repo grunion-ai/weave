@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { tempDir } from './lib/temp.mjs';
 import { readHttpTracker } from '../scripts/export-development.mjs';
 
@@ -55,7 +57,7 @@ for (const status of [301, 302, 307, 308]) {
       if (path.endsWith('/workspace')) { res.writeHead(status, { Location: '/redirected' }); res.end(); }
       else send(res, { name: 'weave', items: [], total: 0 });
     });
-    await assert.rejects(readHttpTracker(base, 'fixture-token'));
+    await assert.rejects(readHttpTracker(base, 'fixture-token'), new RegExp(`answered ${status}`));
     assert.equal(requests.length, 1);
   });
 }
@@ -94,6 +96,16 @@ for (const stage of ['headers', 'body']) {
     await assert.rejects(readHttpTracker(base, 'fixture-token', { timeoutMs: 50 }), /abort|timeout/i);
   });
 }
+test('remote tracker keeps its deadline through the body read when a GC runs after the headers (Issue #1907)', { timeout: 3000 }, async (t) => {
+  setFlagsFromString('--expose-gc');
+  const gc = runInNewContext('gc');
+  const { base } = await fixture(t, (_, res) => {
+    res.writeHead(200);
+    res.write('{');
+    setTimeout(() => { gc(); gc(); }, 10);
+  });
+  await assert.rejects(readHttpTracker(base, 'fixture-token', { timeoutMs: 50 }), /abort|timeout/i);
+});
 test('a bare run names the canonical command and reads nothing, so the local read copy is never exported by accident', () => {
   const run = (...args) => spawnSync(process.execPath, ['scripts/export-development.mjs', '--out', join(tempDir('exp-'), 'out.json'), ...args], { encoding: 'utf8', env: { ...process.env, HOME: tempDir('home-') }, timeout: 120_000 });
   const bare = run();

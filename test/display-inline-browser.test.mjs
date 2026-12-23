@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, eventually } from './lib/browser.mjs';
+import { launch, eventually, atRest, painted } from './lib/browser.mjs';
 let row, table, space, owner, reader, docId;
 const html = '<!doctype html><style>body{margin:0;padding:12px;font:16px system-ui}#more{height:180px}</style><h2>Inline task content</h2><button onclick="document.getElementById(\'more\').hidden=!document.getElementById(\'more\').hidden">Expand example</button><div id="more" hidden>Extra detail</div>';
 const s = await launch('display inline', w => {
@@ -37,14 +37,18 @@ if (s) {
       const doc = page.locator('[data-doc-field="HTML document"]');
       const frame = doc.locator('iframe');
       await frame.waitFor();
+      await frame.contentFrame().getByRole('button', { name: 'Expand example' }).waitFor();
       await eventually(async () => (await frame.boundingBox()).height < 160, true);
+      await atRest(frame);
       assert.equal(await doc.locator('.doc-section-head').isVisible(), false);
       assert.equal(await doc.locator('.doc-caret').count(), 0);
       assert.equal(await page.locator('.attachment-intro .file-viewer-bar').count(), 0);
       assert.equal(await page.locator('[data-doc-field="Description"] .doc-section-head').isVisible(), true);
       const short = (await frame.boundingBox()).height;
+      assert.ok(short < 160, `the collapsed frame settled at ${short}`);
       await frame.contentFrame().getByRole('button', { name: 'Expand example' }).click();
-      await eventually(async () => (await frame.boundingBox()).height > short + 150, true);
+      const grown = await eventually(async () => (await frame.boundingBox()).height > short + 150, true);
+      assert.ok(grown, `the frame stayed at ${(await frame.boundingBox()).height} from ${short}`);
       assert.ok(!(await frame.getAttribute('sandbox')).includes('allow-same-origin'));
       assert.notEqual(await frame.getAttribute('allowfullscreen'), null);
       assert.equal(await frame.getAttribute('allow'), 'fullscreen');
@@ -69,14 +73,19 @@ if (s) {
   test('docked documents keep inline rendering and resize with interaction', async () => {
     const page = await browser.newPage({ extraHTTPHeaders: { Authorization: `Bearer ${owner}` }, viewport: { width: 1600, height: 900 } });
     try {
-      await page.goto(`${base}/#/table/${table}`);
+      await page.goto(`${base}/#/table/${table}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector(`tr[data-eid="${row}"] .open-link`);
       await page.locator(`tr[data-eid="${row}"] .open-link`).click();
+      await painted(page, '#dock .document-inline iframe');
       const frame = page.locator('#dock .document-inline iframe');
-      await frame.waitFor();
+      await frame.contentFrame().getByRole('button', { name: 'Expand example' }).waitFor();
       await eventually(async () => (await frame.boundingBox()).height < 160, true);
+      await atRest(frame);
       const height = (await frame.boundingBox()).height;
+      assert.ok(height < 160, `the docked frame settled at ${height}`);
       await frame.contentFrame().getByRole('button', { name: 'Expand example' }).click();
-      await eventually(async () => (await frame.boundingBox()).height > height + 150, true);
+      const grown = await eventually(async () => (await frame.boundingBox()).height > height + 150, true);
+      assert.ok(grown, `the docked frame stayed at ${(await frame.boundingBox()).height} from ${height}`);
     } finally { await page.close(); }
   });
   for (const [kind, id] of [['table', table], ['space', space]]) test(`native inline document renders on ${kind} header`, async () => {

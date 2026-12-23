@@ -12,6 +12,10 @@ HTML keeps its sandbox and expands to fit its content. Empty inline documents ha
 
 `kind` — `markdown` (the unmarked default), `html`, or `code`.
 
+`fill` — a rule for how the document is written, the same as a text field's: `words`, `parts` and `strict`. A replace through `weave_set_doc`, a create or an update is checked against the whole text; an append is checked too but only ever hints. `{ "fill": { "words": 150, "parts": ["Context", "Ask"] } }`
+
+The table's own description (the text under its name, not this field) has a rule of its own, `describe` on the table. Unless a table sets one, it follows the standard: about 120 words in lines that open `Purpose:`, `Ontology:` and `Relevance:`, plus `States:` naming every workflow state or select option once the table has them. `weave_ontology` lists the tables whose description misses its rule, and `{concept}` shows what each one misses.
+
 ```bash
 weave field add Task Spec document
 weave field add Workflow Script document --config '{"kind":"code"}'

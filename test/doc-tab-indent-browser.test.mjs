@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch } from './lib/browser.mjs';
+import { launch, addDocument } from './lib/browser.mjs';
 
 let table;
 const s = await launch('Tab nests and Shift+Tab un-nests list items in the document editor', (weave) => {
@@ -16,6 +16,7 @@ if (s) {
     const id = weave.createEntity(table, { name: `Row ${++n}`, doc }).id;
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     const surface = page.locator('.doc-section[data-doc-field="Description"] .vditor-ir [contenteditable="true"]');
     await surface.waitFor();
     return { id, page, surface };
@@ -80,6 +81,21 @@ if (s) {
       await page.keyboard.press('Escape');
       await page.keyboard.press('Tab');
       assert.equal(await inEditor(surface), false, 'Tab after Escape moves focus out of the document');
+    } finally { await page.close(); }
+  });
+
+  test('the editor keeps its hands off focus once Escape and Tab have left it (Issue #1906)', async () => {
+    const { page, surface } = await open('Intro\n');
+    try {
+      await surface.click();
+      await page.keyboard.press('End');
+      await page.keyboard.type('X');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Tab');
+      assert.equal(await inEditor(surface), false, 'Tab after Escape moves focus out of the document');
+      await page.waitForFunction(() => window.__weaveEditors.values().next().value.vditor.undo.ir.lastText.replace(/<[^>]*>/g, '').includes('IntroX'));
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      assert.equal(await inEditor(surface), false, 'the deferred undo snapshot leaves focus where Tab put it');
     } finally { await page.close(); }
   });
 

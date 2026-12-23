@@ -170,9 +170,7 @@ function openCommandK({
     const recent = readRecents().filter((h) => !kinds || kinds.includes(h.kind)).slice(0, P.RECENT_MAX);
     render('', recent.length ? [{ key: 'recent', label: 'Recent', hits: recent }] : [], 'Records and tables you open show up here.');
   };
-  const searchUrl = (q) => (scope
-    ? `/search?q=${encodeURIComponent(q)}&tables=${scope.map(encodeURIComponent).join(',')}&limit=50`
-    : `/search?q=${encodeURIComponent(q)}`);
+  const searchUrl = (q) => P.searchPath(q, { tables: scope });
   const wsJumps = (q) => {
     const needle = q.toLowerCase().trim();
     if (!needle || scope || kinds) return [];

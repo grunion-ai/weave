@@ -18,7 +18,7 @@ export const RUN_FIELD_KEYS = {
   'Mail Status': 'mailStatus', 'Mail Attempts': 'mailAttempts', 'Mail Error': 'mailError', 'Mail Provider ID': 'mailProviderId', 'Mail Next Attempt': 'mailNextAttempt',
 };
 
-export function runText(value, label, max = 16000, required = false) {
+function runText(value, label, max = 16000, required = false) {
   if (value == null && !required) return null;
   if (typeof value !== 'string' || value.length > max || (required && !value.trim()) || value.includes('\0')) throw new WeaveError(`${label} must be ${required ? 'nonempty ' : ''}text of at most ${max} characters`, 'invalid');
   return value;

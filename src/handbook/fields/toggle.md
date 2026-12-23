@@ -1,6 +1,6 @@
 # toggle
 
-Boolean, worn as a switch with two named states (Feature #202). Same storage as a checkbox — `true` / `false` is what a formula, a filter, a CSV cell, the API and MCP read — but the config names the states, and every surface that draws the value draws the switch with the label of the state it is in: the grid cell, the entity page, the chip and the card, the Filters popover. Null normalizes to `false`, so a toggle is never empty.
+Boolean, worn as a switch with two named states. Same storage as a checkbox — `true` / `false` is what a formula, a filter, a CSV cell, the API and MCP read — but the config names the states, and every surface that draws the value draws the switch with the label of the state it is in: the grid cell, the entity page, the chip and the card, the Filters popover. Null normalizes to `false`, so a toggle is never empty.
 
 ## Config
 

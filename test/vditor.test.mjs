@@ -47,8 +47,8 @@ test('mermaid is vendored once, not twice', () => {
 });
 
 test('the editor is pointed at the vendored copy, never a public CDN', () => {
-  assert.match(APP, /cdn:\s*['"]\/vendor\/vditor['"]/,
-    'app.js must set cdn to the vendored path');
+  assert.match(APP, /cdn: editorBase\('vditor'\)/, 'app.js must set cdn to the vendored base');
+  assert.match(APP, /function editorBase\(name\) \{\n\s+return document\.querySelector\('#editor-bases'\)\?\.dataset\[name\] \?\? `\/vendor\/\$\{name\}`;/, 'the base falls back to the vendored path');
   for (const host of ['unpkg.com', 'cdn.jsdelivr.net', 'cdnjs.cloudflare.com']) {
     assert.doesNotMatch(APP, new RegExp(host.replace('.', '\\.')),
       `app.js must not reference ${host}`);

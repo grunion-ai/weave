@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch } from './lib/browser.mjs';
+import { launch, atRest } from './lib/browser.mjs';
 
 let deals, contacts, acme, bluefin, jane;
 const s = await launch('entity dock default', (weave) => {
@@ -97,14 +97,53 @@ if (s) {
     await page.close();
   });
 
+  const newTab = async (page, sel) => {
+    await atRest(page.locator(sel).locator('xpath=ancestor::td[1]'));
+    const anchor = await page.$(sel);
+    const [popup] = await Promise.all([
+      page.context().waitForEvent('page').catch(async (err) => {
+        const left = await anchor.evaluate((a) => ({ attached: a.isConnected, href: a.getAttribute('href') })).catch((gone) => ({ unreadable: String(gone) }));
+        err.message += `\nno tab opened; the clicked anchor reads ${JSON.stringify(left)}`;
+        throw err;
+      }),
+      page.click(sel, { modifiers: ['ControlOrMeta'] }),
+    ]);
+    await popup.waitForURL((u) => u.hash.startsWith('#/entity/'), { waitUntil: 'commit' });
+    return popup;
+  };
+
+  test('the new-tab helper hands back the tab only once it is on the entity page', async () => {
+    const page = await browser.newPage();
+    let free;
+    const held = new Promise((r) => { free = r; });
+    try {
+      await page.goto(`${base}/#/table/${deals.id}`, { waitUntil: 'networkidle' });
+      const sel = `tr[data-eid="${acme.id}"] td[data-ftype="relation"] a[href="#/entity/${jane.id}"]`;
+      await page.waitForSelector(sel);
+      await page.context().route('**/*', async (route) => {
+        const opener = (() => { try { return route.request().frame().page() === page; } catch { return false; } })();
+        if (route.request().isNavigationRequest() && !opener) await held;
+        await route.fallback();
+      });
+      const seen = page.context().waitForEvent('page');
+      const opening = newTab(page, sel);
+      await seen;
+      const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const early = await Promise.race([opening.then(() => true), frames().then(frames).then(() => false)]);
+      assert.equal(early, false, 'the helper returned the tab before its navigation committed, so its URL still read about:blank');
+      free();
+      const popup = await opening;
+      assert.ok(popup.url().endsWith(`#/entity/${jane.id}`), 'a new tab on the entity page');
+      await popup.close();
+    } finally { free(); await page.close(); }
+  });
+
   test('a modifier click on an entity link still belongs to the browser', async () => {
     const page = await browser.newPage();
     await page.goto(`${base}/#/table/${deals.id}`, { waitUntil: 'networkidle' });
-    await page.waitForSelector(`tr[data-eid="${acme.id}"] td[data-ftype="relation"] a`);
-    const [popup] = await Promise.all([
-      page.context().waitForEvent('page'),
-      page.click(`tr[data-eid="${acme.id}"] td[data-ftype="relation"] a[href="#/entity/${jane.id}"]`, { modifiers: ['ControlOrMeta'] }),
-    ]);
+    const sel = `tr[data-eid="${acme.id}"] td[data-ftype="relation"] a[href="#/entity/${jane.id}"]`;
+    await page.waitForSelector(sel);
+    const popup = await newTab(page, sel);
     assert.ok(popup.url().endsWith(`#/entity/${jane.id}`), 'a new tab on the entity page');
     assert.equal(await page.locator('#dock').isVisible(), false, 'nothing docked here');
     await popup.close();

@@ -4,9 +4,19 @@ import { launch, eventually } from './lib/browser.mjs';
 import { seedIssues, STANDARD_FIELDS, AREA, SYMPTOM, STATES } from './lib/view-pane-fixture.mjs';
 
 const EXTRA = 120;
-let issue;
+let issue, ticket;
+const STAGES = ['Queued', 'Building', 'Shipped'];
+const PARTS = ['Authentication service', 'Billing pipeline', 'Search indexer', 'Notification fanout', 'Report scheduler', 'Import wizard', 'Audit trail', 'Permission matrix'];
+const NOTES = ['Owner', 'Reviewer', 'Branch', 'Ticket link', 'Customer', 'Region', 'Rollout'];
 const s = await launch('group headers: parent path, pinned first level, breakdown, collapse memory', (weave) => {
   ({ issue } = seedIssues(weave));
+  ticket = weave.createTable({ space: 'Development', name: 'Ticket' });
+  weave.addField(ticket, { name: 'Stage', type: 'select', config: { options: STAGES } });
+  weave.addField(ticket, { name: 'Part', type: 'select', config: { options: PARTS } });
+  for (const name of NOTES) weave.addField(ticket, { name, type: 'text' });
+  for (let n = 0; n < 48; n++) {
+    weave.createEntity(ticket, { name: `Ticket ${n}`, values: { Stage: STAGES[n % 3], Part: PARTS[n % PARTS.length], ...Object.fromEntries(NOTES.map((k) => [k, `${k} ${n}`])) } });
+  }
   for (let n = 0; n < EXTRA; n++) {
     weave.createEntity(issue.id, { name: `Backlog item ${n}`, values: {
       Severity: 'Low', Area: AREA[n % AREA.length], Status: STATES[n % STATES.length],
@@ -158,6 +168,45 @@ if (s) {
         const deep = hs.find((h) => h.level >= 2);
         assert.equal(deep.summary, null, 'Status and Severity grouped above: no other single select is left');
       } finally { await page.close(); }
+    });
+  }
+
+  for (const theme of ['light', 'dark']) {
+    test(`${theme}: with the View pane open, every group head ends inside the grid and its summary ends in an ellipsis (Issue #1927)`, async () => {
+      const v = weave.tableView(`${ticket.id}/Wide`, { fields: ['Name', 'Stage', 'Part', ...NOTES], filters: {}, deleted: false, sort: [], density: 'comfortable', group: ['Stage'], collapsed: STAGES, rollups: false });
+      for (const width of [1440, 1024, 900]) {
+        const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: theme });
+        try {
+          await page.goto(`${base}/#/table/${ticket.id}/view/${v.id}`, { waitUntil: 'networkidle' });
+          await page.waitForSelector('#main tr.group-head .group-summary');
+          await page.click('#main .table-view-btn');
+          await page.waitForSelector('#view-pane:not([hidden]) .vp-acc');
+          const probe = () => page.$$eval('#main tr.group-head', (trs) => {
+            const wrap = document.querySelector('#main .table-wrap');
+            const r = wrap.getBoundingClientRect();
+            const edge = r.left + wrap.clientLeft + wrap.clientWidth;
+            return { edge, heads: trs.map((t) => {
+              const inner = t.querySelector('.group-head-in').getBoundingClientRect();
+              const sum = t.querySelector('.group-summary');
+              const cs = sum && getComputedStyle(sum);
+              return { key: t.dataset.key, right: Math.max(inner.right, sum ? sum.getBoundingClientRect().right : 0),
+                cut: sum ? sum.scrollWidth > sum.clientWidth + 1 : false, ellipsis: cs?.textOverflow, wrapMode: cs?.whiteSpace, overflow: cs?.overflowX };
+            }) };
+          });
+          const misses = async () => {
+            const { edge, heads: hs } = await probe();
+            if (hs.length < 3) return ['fewer than three groups drawn'];
+            return hs.flatMap((h) => [
+              h.right > edge + 1 && `${h.key}: head ends at ${Math.round(h.right)}, grid edge ${Math.round(edge)}`,
+              h.ellipsis !== 'ellipsis' && `${h.key}: text-overflow ${h.ellipsis}`,
+              h.wrapMode !== 'nowrap' && `${h.key}: white-space ${h.wrapMode}`,
+              h.overflow !== 'hidden' && `${h.key}: overflow ${h.overflow}`,
+            ].filter(Boolean));
+          };
+          assert.deepEqual(await eventually(misses, []), [], `${theme} ${width} wide`);
+          if (width === 900) assert.ok((await probe()).heads.some((h) => h.cut), '900 wide: at least one summary is cut, so the ellipsis shows');
+        } finally { await page.close(); }
+      }
     });
   }
 

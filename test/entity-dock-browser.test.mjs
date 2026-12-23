@@ -130,11 +130,11 @@ if (s) {
   test('the dock crumb reads as one path across the tables, and the back arrow walks it', async () => {
     const page = await freshTablePage();
     await hopToJane(page);
-    assert.deepEqual(await crumbLabels(page), ['Acme Working Capital', 'Contacts'], 'Acme › Contacts: the row crumb, then the table of the docked record (Issues #673, #1862, #1878)');
+    assert.deepEqual(await crumbLabels(page), ['Acme Working Capital', 'Sales', 'Contacts', `#${jane.publicId}`], 'Acme › Sales › Contacts › #id: the row crumb, then the space, table and number of the docked record (Issues #673, Feature #405)');
     assert.equal(await page.locator(`tr[data-eid="${a.id}"].row-docked`).count(), 1, 'the root row keeps its light while a foreign row is on top');
     await page.click('#dock .dock-back');
     await dockedName(page, 'Acme Working Capital');
-    assert.deepEqual(await crumbLabels(page), ['Deals']);
+    assert.deepEqual(await crumbLabels(page), ['Sales', 'Deals', `#${a.publicId}`]);
     assert.equal(await page.evaluate(() => location.hash), `#/table/${deals.id}?e=${a.id}`);
     assert.ok(await page.locator('#dock .dock-back').isDisabled(), 'nothing behind the root: Back is disabled');
     assert.ok(await page.locator('#dock .dock-forward').isEnabled(), 'and Forward can undo the step back (Issue #671)');
@@ -147,7 +147,7 @@ if (s) {
     await page.reload({ waitUntil: 'networkidle' });
     await dockedName(page, 'Jane Rivera');
     assert.equal(await page.locator(`#main .wv-grid tr[data-eid="${a.id}"]`).count(), 1, 'still the Deals grid');
-    assert.deepEqual(await crumbLabels(page), ['Contacts'], 'the row is rendered from its own table');
+    assert.deepEqual(await crumbLabels(page), ['Sales', 'Contacts', `#${jane.publicId}`], 'the row is rendered from its own table');
     assert.equal(await page.evaluate(() => location.hash), `#/table/${deals.id}?e=${jane.id}`);
     await page.close();
   });

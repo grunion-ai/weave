@@ -46,5 +46,20 @@ if (s) {
         assert.equal(paint.font, paint.bodyFont, 'document text uses weave\'s font');
       } finally { await page.close(); }
     });
+    test(`the focused Tiptap document draws no focus ring around the whole editor (${theme}, Issue #2019)`, async () => {
+      const e = weave.createEntity(tableRef, { name: `Focus ${theme}` });
+      weave.setDoc(e.id, 'Plain words.', 'Description');
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      try {
+        await page.addInitScript(() => localStorage.setItem('weave.editor', 'tiptap'));
+        await page.goto(`${base}/#/entity/${e.id}`, { waitUntil: 'networkidle' });
+        await page.waitForSelector(SURFACE, { timeout: 30000 });
+        await page.evaluate((t) => document.documentElement.setAttribute('data-bs-theme', t), theme);
+        await page.locator(`${SURFACE} p`).first().click();
+        const ring = await page.locator(SURFACE).evaluate((n) => ({ focused: n.matches(':focus-visible'), style: getComputedStyle(n).outlineStyle, width: getComputedStyle(n).outlineWidth }));
+        assert.ok(ring.focused, 'the document has keyboard focus');
+        assert.equal(ring.style, 'none', `no outline around the document, got ${ring.style} ${ring.width}`);
+      } finally { await page.close(); }
+    });
   }
 }

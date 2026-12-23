@@ -242,6 +242,13 @@ test('every tool description carries enough to use it without asking a human', (
   }
 });
 
+test('no tool description source line in src/commands.js or src/mcp.js runs over 300 characters', () => {
+  const long = ['src/commands.js', 'src/mcp.js'].flatMap((file) => readFileSync(join(ROOT, file), 'utf8').split('\n')
+    .map((line, i) => ({ at: `${file}:${i + 1}`, line }))
+    .filter(({ line }) => line.length > 300 && /^\s*(description:|\+\s*['"`]|['"`])/.test(line)));
+  assert.deepEqual(long.map(({ at, line }) => `${at} (${line.length})`), []);
+});
+
 test('the field-type list in the tool descriptions is the whole list', () => {
   const addField = TOOLS.find((t) => t.name === 'weave_add_field');
   assert.match(addField.description, /weave_vocabulary/,

@@ -23,7 +23,8 @@ const crumb = (page, scope) => page.evaluate((sc) => {
     cut,
     folds: !!root.querySelector('.crumb-row .crumb-more'),
     trail: slots.map((n) => n.querySelector('.crumb-item').innerText.replace(/\s+/g, ' ').trim()),
-    row2: root.querySelector('.head-bar .record-kind').innerText.trim(),
+    row2: root.querySelector('.head-bar .record-kind')?.innerText.trim() ?? null,
+    before: slots.at(-2)?.querySelector('.crumb-item').innerText.replace(/\s+/g, '') ?? null,
     header: root.querySelector('.view-header').innerText,
     heading: root.querySelector('textarea.name-edit').value,
   };
@@ -43,13 +44,14 @@ if (s) {
   };
 
   for (const [engine, make] of engines) {
-    test(`a record on a phone shows its table in the crumb and its #id once, in row 2, and leaves the name to the title (${engine}, Issues #982, #1878)`, async () => {
+    test(`a docked record on a phone ends its crumbs at table › #id, names the #id once and leaves the name to the title (${engine}, Feature #405)`, async () => {
       const page = await open(make, peek, '#dock:not([hidden]) textarea.name-edit');
       try {
         const c = await crumb(page, '#dock');
-        assert.equal(c.text, 'Deal', 'the crumb is the table');
-        assert.equal(c.kind, 'crumb-k-table');
-        assert.equal(c.row2, '#1', 'row 2 carries the #id');
+        assert.equal(c.text, '#1', 'the last crumb is the #id');
+        assert.equal(c.kind, 'crumb-k-record');
+        assert.equal(c.before, 'Deal', 'the table comes before it');
+        assert.equal(c.row2, null, 'row 2 carries no #id');
         assert.equal(once(c.header, '#1'), 1, `the header names the #id once: ${JSON.stringify(c.header)}`);
         assert.deepEqual(c.cut, [], 'nothing in the crumb is cut off');
         assert.equal(c.heading, NAME, 'the title carries the name');
@@ -70,13 +72,13 @@ if (s) {
 
   for (const [table, hash] of [['a short table', peek], ['a long table', longPeek]]) {
     for (const width of [360, 375, 390]) {
-      test(`at ${width}px the docked table crumb of ${table} stays clear of Copy permalink (Issues #765, #1878)`, async () => {
+      test(`at ${width}px the docked crumbs of ${table} stay clear of Copy permalink (Issues #765, Feature #405)`, async () => {
         const page = await open(() => browser.newPage({ viewport: { width, height: 844 } }), hash, '#dock:not([hidden]) textarea.name-edit');
         try {
           const m = await page.evaluate(() => {
             const row = document.querySelector('#dock .crumb-row');
             const box = (n) => n.getBoundingClientRect();
-            const chip = row.querySelector('.crumb-path > .crumb-slot:last-child > .crumb-k-table');
+            const chip = row.querySelector('.crumb-path > .crumb-slot:last-child .crumb-k-record');
             return { chip: box(chip).right, path: box(row.querySelector('.crumb-path')).right, copy: box(row.querySelector('.crumb-copy')).left, copyRight: box(row.querySelector('.crumb-copy')).right };
           });
           assert.ok(m.chip <= m.copy + 0.5, `the table chip stops before Copy permalink: ${JSON.stringify(m)}`);
@@ -86,12 +88,12 @@ if (s) {
     }
   }
 
-  test('on a desktop the docked record crumb is its table, with the #id in row 2 (Issues #982, #1862, #1878)', async () => {
+  test('on a desktop the docked record crumbs end at its table and #id, with no #id in row 2 (Feature #405)', async () => {
     const page = await open(() => browser.newPage({ viewport: { width: 1440, height: 900 } }), peek, '#dock:not([hidden]) textarea.name-edit');
     try {
       const c = await crumb(page, '#dock');
-      assert.equal(c.text, 'Deal');
-      assert.equal(c.row2, '#1');
+      assert.deepEqual(c.trail, ['Sales', 'Deal', '#1']);
+      assert.equal(c.row2, null);
     } finally { await page.close(); }
   });
 }

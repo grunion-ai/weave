@@ -75,7 +75,7 @@ test('tools/list holds the tools the caller\'s role may call; tools/call on any 
   const spaces = () => root.listSpaces().length;
   const rpc = (token, method, params) => call('POST', '/api/mcp', { token, body: { jsonrpc: '2.0', id: ++seq, method, params } });
   const text = (r) => r.json.result.content[0].text;
-  assert.equal(text(await rpc(admin, 'tools/call', { name: 'weave_nope', arguments: {} })), 'Error: Unknown tool: weave_nope', 'a name that is no tool stays unknown');
+  assert.equal(text(await rpc(admin, 'tools/call', { name: 'weave_nope', arguments: {} })).replace(/; closest: .*$/, ''), 'Error: Unknown tool: weave_nope', 'a name that is no tool stays unknown');
   const asRefused = async (token, name, args, who, shown = name) => {
     const r = await rpc(token, 'tools/call', { name, arguments: args });
     assert.equal(r.status, 200, name);

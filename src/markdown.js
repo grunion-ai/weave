@@ -15,7 +15,11 @@ const ICON_TOKEN = /^:([a-z0-9][a-z0-9-]*):/;
 const CHIP_CSS = readFileSync(new URL('../public/chip.css', import.meta.url), 'utf8');
 const FAVICON = `data:image/svg+xml,${encodeURIComponent(readFileSync(new URL('../public/brand/weave-favicon.svg', import.meta.url), 'utf8'))}`;
 const EXPORT_NOTE = `<style>pre.mermaid { text-align: left; }</style>
-<p class="wv-export-note">Diagrams and code highlighting are not in this file. Re-export with <code>--origin &lt;weave url&gt;</code> to link them.</p>`;
+<p class="wv-export-note">Diagrams, typeset maths and code highlighting are not in this file. Re-export with <code>--origin &lt;weave url&gt;</code> to link them.</p>`;
+const ICON_RUN = new RegExp(ICON_TOKEN.source.slice(1), 'g');
+export function stripIcons(text) {
+  return String(text ?? '').replace(ICON_RUN, (token, name) => (ICONS.inline(name) ? name : token));
+}
 export function inlineIconHtml(token) {
   const hit = ICONS.inline(token);
   if (!hit) return null;
@@ -73,6 +77,53 @@ function linkTarget(href) {
 }
 
 const ASCII_PUNCT = /^[!-/:-@[-`{-~]$/;
+const SETEXT_UNDERLINE = /^(=+|-+)\s*$/;
+const HTML_BLOCK_START = /^<(?:!|\/?[a-zA-Z][\w-]*(?:\s|\/?>|$))/;
+const INLINE_MATH = /^\$(?!\d)([^$\n]+)\$/;
+const SCHEME_AUTOLINK = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+const AUTOLINK_STOP = /[\s<>]/g;
+const BARE_EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/;
+const BARE_URL = /^https?:\/\/[^\s<>"'`]+/;
+const INLINE_TAG = /^<\/?([a-zA-Z][\w-]*)((?:\s+[^\s=<>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s<>"'`]+))?)*)\s*\/?>/;
+const UNSAFE_TAGS = new Set([
+  'script', 'style', 'iframe', 'object', 'embed', 'applet', 'frame', 'frameset',
+  'link', 'meta', 'base', 'form', 'input', 'button', 'textarea', 'select', 'option',
+  'audio', 'video', 'source', 'track', 'svg', 'math', 'template', 'portal',
+]);
+const URL_ATTRS = new Set(['href', 'src', 'srcset', 'action', 'formaction', 'poster', 'background', 'data']);
+
+function inlineTagHtml(tag, attrs, raw) {
+  const name = tag.toLowerCase();
+  if (UNSAFE_TAGS.has(name)) return null;
+  const kept = [];
+  for (const attr of String(attrs).matchAll(/([^\s=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s<>"'`]+))?/g)) {
+    const key = attr[1].toLowerCase();
+    if (!key || key === '/' || key.startsWith('on')) continue;
+    if (attr[2] == null) { kept.push(key); continue; }
+    const value = attr[2].replace(/^["']|["']$/g, '');
+    if (URL_ATTRS.has(key) && safeUrl(value, { image: true }) == null) continue;
+    kept.push(`${key}="${escapeHtml(value)}"`);
+  }
+  const close = raw.startsWith('</') ? '/' : '';
+  const selfClose = !close && /\/>$/.test(raw) ? ' /' : '';
+  return `<${close}${name}${kept.length ? ' ' + kept.join(' ') : ''}${selfClose}>`;
+}
+
+const MAX_EMAIL = 254;
+
+function trimUrlTail(url) {
+  let candidate = url.replace(/[.,:;!?]+$/, '');
+  while (candidate.endsWith(')') && (candidate.match(/\)/g) ?? []).length > (candidate.match(/\(/g) ?? []).length) {
+    candidate = candidate.slice(0, -1);
+  }
+  return candidate;
+}
+
+function autolinkHtml(url, label) {
+  const safe = safeUrl(url);
+  if (safe == null) return null;
+  return `<a href="${escapeHtml(safe)}"${linkTarget(safe)}>${escapeHtml(label ?? url)}</a>`;
+}
 
 export function hideEscapes(text) {
   return String(text).replace(/\\([!-/:-@[-`{-~])/g, (_, c) => String.fromCharCode(0xE000 + c.charCodeAt(0)));
@@ -82,10 +133,77 @@ export function showEscapes(text, keepBackslash = false) {
   return String(text).replace(/[\uE000-\uE07F]/g, (c) => (keepBackslash ? '\\' : '') + String.fromCharCode(c.charCodeAt(0) - 0xE000));
 }
 
-function renderInline(text, resolveMention) {
+const LINK_REST = /(?:\s+"([^"]*)"|\s+'([^']*)')?\s*\)/y;
+const URL_STOP = /[)\s]/g;
+const LEADING_SPACE = /\s*/y;
+
+function lastValue(fn) {
+  let key;
+  let value;
+  let held = false;
+  return (k) => {
+    if (!held || k !== key) { key = k; value = fn(k); held = true; }
+    return value;
+  };
+}
+
+function forwardSearch(find) {
+  let from = Infinity;
+  let at = -1;
+  return (f) => {
+    if (f < from || (at !== -1 && at < f)) at = find(f);
+    from = f;
+    return at;
+  };
+}
+
+function inlineScanner(src) {
+  const close = forwardSearch((f) => src.indexOf(']', f));
+  const pairClose = forwardSearch((f) => src.indexOf(']]', f));
+  const stop = forwardSearch((f) => {
+    URL_STOP.lastIndex = f;
+    const m = URL_STOP.exec(src);
+    return m ? m.index : -1;
+  });
+  const rest = lastValue((p) => {
+    LINK_REST.lastIndex = p;
+    const m = LINK_REST.exec(src);
+    return m && { end: LINK_REST.lastIndex, title: m[1] };
+  });
+  const tail = lastValue((open) => {
+    LEADING_SPACE.lastIndex = open + 1;
+    LEADING_SPACE.exec(src);
+    const start = LEADING_SPACE.lastIndex;
+    if (start >= src.length || src[start] === ')') return null;
+    const p = stop(start);
+    const r = p < 0 ? null : rest(p);
+    return r && { end: r.end, url: src.slice(start, p), title: r.title };
+  });
+  const link = (labelStart, minLabel) => {
+    const end = close(labelStart);
+    if (end < labelStart + minLabel || src[end + 1] !== '(') return null;
+    const t = tail(end + 1);
+    return t && { ...t, label: src.slice(labelStart, end) };
+  };
+  return { pairClose, link };
+}
+
+function angleAutolink(src, i) {
+  AUTOLINK_STOP.lastIndex = i + 1;
+  const stop = AUTOLINK_STOP.exec(src);
+  if (!stop || stop[0] !== '>' || stop.index === i + 1) return null;
+  const body = src.slice(i + 1, stop.index);
+  if (SCHEME_AUTOLINK.test(body) && body.indexOf(':') < body.length - 1) return body;
+  const at = body.indexOf('@');
+  if (at < 1 || body.indexOf('@', at + 1) >= 0) return null;
+  return body.slice(at + 2, -1).includes('.') ? body : null;
+}
+
+function renderInline(text, resolveMention, rawHtml = true) {
   let out = '';
   let i = 0;
   const src = String(text).replace(/[ \t]*$/, '').replace(/(?: {2,}|\\)\n/g, '\u0000\n');
+  const scan = inlineScanner(src);
   while (i < src.length) {
     if (src[i] === '\\' && ASCII_PUNCT.test(src[i + 1] ?? '')) {
       out += escapeHtml(src[i + 1]);
@@ -93,7 +211,7 @@ function renderInline(text, resolveMention) {
       continue;
     }
     if (src.startsWith('[[', i)) {
-      const end = src.indexOf(']]', i);
+      const end = scan.pairClose(i);
       if (end > 0) {
         const inner = src.slice(i + 2, end);
         const pipe = inner.indexOf('|');
@@ -136,28 +254,80 @@ function renderInline(text, resolveMention) {
         continue;
       }
     }
-    if (src.startsWith('![', i)) {
-      const m = src.slice(i).match(/^!\[([^\]]*)\]\(([^)\s]+)\)/);
+    if (src[i] === '$') {
+      const m = src.slice(i).match(INLINE_MATH);
       if (m) {
-        const url = safeUrl(m[2], { image: true });
-        out += url == null ? escapeHtml(m[1]) : `<img src="${escapeHtml(url)}" alt="${escapeHtml(m[1])}">`;
+        out += `<span class="language-math">${escapeHtml(m[1])}</span>`;
         i += m[0].length;
         continue;
       }
     }
-    if (src[i] === '[') {
-      const m = src.slice(i).match(/^\[([^\]]+)\]\(([^)\s]+)\)/);
+    if (src[i] === '<') {
+      const bare = angleAutolink(src, i);
+      if (bare) {
+        const href = bare.includes('@') && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(bare) ? `mailto:${bare}` : bare;
+        const html = autolinkHtml(href, bare);
+        if (html) {
+          out += html;
+          i += bare.length + 2;
+          continue;
+        }
+      }
+      const tag = src.slice(i).match(INLINE_TAG);
+      if (tag) {
+        const html = rawHtml ? inlineTagHtml(tag[1], tag[2], tag[0]) : null;
+        if (html) {
+          out += html;
+          i += tag[0].length;
+          continue;
+        }
+      }
+    }
+    if (src.startsWith('![', i)) {
+      const m = scan.link(i + 2, 0);
       if (m) {
-        const url = safeUrl(m[2]);
-        out += url == null ? escapeHtml(m[1]) : `<a href="${escapeHtml(url)}"${linkTarget(url)}>${renderInline(m[1], resolveMention)}</a>`;
-        i += m[0].length;
+        const url = safeUrl(m.url, { image: true });
+        const titled = m.title ? ` title="${escapeHtml(m.title)}"` : '';
+        out += url == null ? escapeHtml(m.label) : `<img src="${escapeHtml(url)}" alt="${escapeHtml(m.label)}"${titled}>`;
+        i = m.end;
         continue;
+      }
+    }
+    if (src[i] === '[') {
+      const m = scan.link(i + 1, 1);
+      if (m) {
+        const url = safeUrl(m.url);
+        const titled = m.title ? ` title="${escapeHtml(m.title)}"` : '';
+        out += url == null ? escapeHtml(m.label) : `<a href="${escapeHtml(url)}"${linkTarget(url)}${titled}>${renderInline(m.label, resolveMention, rawHtml)}</a>`;
+        i = m.end;
+        continue;
+      }
+    }
+    if (!/[A-Za-z0-9]/.test(src[i - 1] ?? ' ')) {
+      if (src.startsWith('http', i)) {
+        const url = src.slice(i).match(BARE_URL);
+        const trimmed = url && trimUrlTail(url[0]);
+        const html = trimmed && autolinkHtml(trimmed);
+        if (html) {
+          out += html;
+          i += trimmed.length;
+          continue;
+        }
+      }
+      if (/[A-Za-z0-9]/.test(src[i]) && src.slice(i, i + MAX_EMAIL).includes('@')) {
+        const mail = src.slice(i, i + MAX_EMAIL + 1).match(BARE_EMAIL);
+        const html = mail && mail[0].length <= MAX_EMAIL && autolinkHtml(`mailto:${mail[0]}`, mail[0]);
+        if (html) {
+          out += html;
+          i += mail[0].length;
+          continue;
+        }
       }
     }
     if (src.startsWith('**', i)) {
       const end = src.indexOf('**', i + 2);
       if (end > 0) {
-        out += `<strong>${renderInline(src.slice(i + 2, end), resolveMention)}</strong>`;
+        out += `<strong>${renderInline(src.slice(i + 2, end), resolveMention, rawHtml)}</strong>`;
         i = end + 2;
         continue;
       }
@@ -165,7 +335,7 @@ function renderInline(text, resolveMention) {
     if (src.startsWith('~~', i)) {
       const end = src.indexOf('~~', i + 2);
       if (end > 0) {
-        out += `<del>${renderInline(src.slice(i + 2, end), resolveMention)}</del>`;
+        out += `<del>${renderInline(src.slice(i + 2, end), resolveMention, rawHtml)}</del>`;
         i = end + 2;
         continue;
       }
@@ -174,7 +344,7 @@ function renderInline(text, resolveMention) {
       const ch = src[i];
       const end = src.indexOf(ch, i + 1);
       if (end > 0 && end > i + 1) {
-        out += `<em>${renderInline(src.slice(i + 1, end), resolveMention)}</em>`;
+        out += `<em>${renderInline(src.slice(i + 1, end), resolveMention, rawHtml)}</em>`;
         i = end + 1;
         continue;
       }
@@ -183,6 +353,17 @@ function renderInline(text, resolveMention) {
     i++;
   }
   return out.replace(/\u0000/g, '<br>');
+}
+
+function startsNewBlock(line) {
+  return /^\s*$/.test(line)
+    || /^(#{1,6})\s/.test(line)
+    || /^```/.test(line)
+    || /^\s*\$\$/.test(line)
+    || /^(\s*)([-*+]|\d+\.)\s+/.test(line)
+    || /^(-{3,}|\*{3,}|_{3,})\s*$/.test(line)
+    || HTML_BLOCK_START.test(line)
+    || SETEXT_UNDERLINE.test(line);
 }
 
 export function parseBlocks(markdown) {
@@ -208,7 +389,27 @@ export function parseBlocks(markdown) {
       continue;
     }
 
-    if (/^<[a-zA-Z!/]/.test(line)) {
+    const mathFence = line.match(/^\s*\$\$(.*)$/);
+    if (mathFence) {
+      const first = mathFence[1].trim();
+      if (first.endsWith('$$') && first.length > 1) {
+        blocks.push({ type: 'math', text: first.slice(0, -2).trim() });
+        i++;
+        continue;
+      }
+      const tex = first ? [first] : [];
+      i++;
+      while (i < lines.length && !/\$\$\s*$/.test(lines[i])) tex.push(lines[i++]);
+      if (i < lines.length) {
+        const last = lines[i].replace(/\$\$\s*$/, '');
+        if (last.trim()) tex.push(last);
+        i++;
+      }
+      blocks.push({ type: 'math', text: tex.join('\n') });
+      continue;
+    }
+
+    if (HTML_BLOCK_START.test(line)) {
       const html = [line];
       i++;
       while (i < lines.length && !/^\s*$/.test(lines[i])) html.push(lines[i++]);
@@ -231,7 +432,11 @@ export function parseBlocks(markdown) {
 
     if (/^>\s?/.test(line)) {
       const quote = [];
-      while (i < lines.length && /^>\s?/.test(lines[i])) quote.push(lines[i++].replace(/^>\s?/, ''));
+      while (i < lines.length) {
+        if (/^>\s?/.test(lines[i])) { quote.push(lines[i++].replace(/^>\s?/, '')); continue; }
+        if (startsNewBlock(lines[i])) break;
+        quote.push(lines[i++].trim());
+      }
       blocks.push({ type: 'quote', text: quote.join('\n') });
       continue;
     }
@@ -249,9 +454,14 @@ export function parseBlocks(markdown) {
     const listMatch = line.match(/^(\s*)([-*+]|\d+\.)\s+(.*)$/);
     if (listMatch) {
       const items = [];
+      const start = /^\d/.test(listMatch[2]) ? Number.parseInt(listMatch[2], 10) : null;
       while (i < lines.length) {
         const m = lines[i].match(/^(\s*)([-*+]|\d+\.)\s+(.*)$/);
-        if (!m) break;
+        if (!m) {
+          if (!items.length || startsNewBlock(lines[i])) break;
+          items[items.length - 1].text += `\n${lines[i++].trim()}`;
+          continue;
+        }
         const task = m[3].match(/^\[([ xX])\]\s+(.*)$/);
         items.push({
           depth: Math.floor(m[1].length / 2),
@@ -261,7 +471,7 @@ export function parseBlocks(markdown) {
         });
         i++;
       }
-      blocks.push({ type: 'list', items });
+      blocks.push({ type: 'list', items, start });
       continue;
     }
 
@@ -274,23 +484,33 @@ export function parseBlocks(markdown) {
       !/^```/.test(lines[i]) &&
       !/^>\s?/.test(lines[i]) &&
       !/^(\s*)([-*+]|\d+\.)\s+/.test(lines[i]) &&
-      !/^(-{3,}|\*{3,}|_{3,})\s*$/.test(lines[i])
+      !/^(-{3,}|\*{3,}|_{3,})\s*$/.test(lines[i]) &&
+      !/^\s*\$\$/.test(lines[i]) &&
+      !SETEXT_UNDERLINE.test(lines[i])
     ) {
       para.push(lines[i++]);
+    }
+    const underline = i < lines.length ? lines[i].match(SETEXT_UNDERLINE) : null;
+    if (underline) {
+      blocks.push({ type: 'heading', level: underline[1][0] === '=' ? 1 : 2, text: para.join('\n') });
+      i++;
+      continue;
     }
     blocks.push({ type: 'paragraph', text: para.join('\n') });
   }
   return blocks;
 }
 
-function renderList(items, resolveMention) {
+function renderList(items, resolveMention, rawHtml = true, start = null) {
   let html = '';
   const stack = [];
   let prevDepth = null;
-  for (const item of items) {
+  const base = items.length ? items[0].depth : 0;
+  for (const raw of items) {
+    const item = { ...raw, depth: Math.max(0, raw.depth - base) };
     const tag = item.ordered ? 'ol' : 'ul';
     if (prevDepth === null) {
-      html += `<${tag}>`;
+      html += tag === 'ol' && start != null && start !== 1 ? `<ol start="${start}">` : `<${tag}>`;
       stack.push(tag);
     } else if (item.depth > prevDepth) {
       for (let d = prevDepth; d < item.depth; d++) {
@@ -303,7 +523,7 @@ function renderList(items, resolveMention) {
     }
     const check = item.checked == null ? ''
       : `<input type="checkbox" disabled${item.checked ? ' checked' : ''}> `;
-    html += `<li>${check}${renderInline(item.text, resolveMention)}`;
+    html += `<li>${check}${renderInline(item.text, resolveMention, rawHtml)}`;
     prevDepth = item.depth;
   }
   html += '</li>';
@@ -318,10 +538,13 @@ export function renderMarkdown(markdown, { resolveMention = null, rawHtml = true
   for (const b of blocks) {
     switch (b.type) {
       case 'heading':
-        html += `<h${b.level}>${renderInline(b.text, resolveMention)}</h${b.level}>\n`;
+        html += `<h${b.level}>${renderInline(b.text, resolveMention, rawHtml)}</h${b.level}>\n`;
         break;
       case 'paragraph':
-        html += `<p>${renderInline(b.text, resolveMention)}</p>\n`;
+        html += `<p>${renderInline(b.text, resolveMention, rawHtml)}</p>\n`;
+        break;
+      case 'math':
+        html += `<div class="language-math">${escapeHtml(b.text)}</div>\n`;
         break;
       case 'code':
         html += `<pre><code${b.lang ? ` class="language-${escapeHtml(b.lang)}"` : ''}>${escapeHtml(b.text)}</code></pre>\n`;
@@ -339,10 +562,10 @@ export function renderMarkdown(markdown, { resolveMention = null, rawHtml = true
         html += '<hr>\n';
         break;
       case 'list':
-        html += renderList(b.items, resolveMention) + '\n';
+        html += renderList(b.items, resolveMention, rawHtml, b.start) + '\n';
         break;
       case 'table': {
-        const cells = (row, tag) => row.map((c) => `<${tag}>${renderInline(c, resolveMention)}</${tag}>`).join('');
+        const cells = (row, tag) => row.map((c) => `<${tag}>${renderInline(c, resolveMention, rawHtml)}</${tag}>`).join('');
         html += `<table><thead><tr>${cells(b.header, 'th')}</tr></thead><tbody>`;
         for (const r of b.rows) html += `<tr>${cells(r, 'td')}</tr>`;
         html += '</tbody></table>\n';
@@ -360,6 +583,7 @@ export function isHtmlDocument(text) {
 export function renderDocumentPage({ title, subtitle = '', markdown, resolveMention = null, origin = null }) {
   const body = renderMarkdown(markdown, { resolveMention });
   const diagrams = body.includes('class="mermaid"');
+  const maths = body.includes('class="language-math"');
   const highlighting = body.includes('<pre><code');
   const served = origin !== null;
   const asset = (path) => `${origin ?? ''}${path}`;
@@ -418,6 +642,8 @@ img { display: block; margin: 8px auto; max-width: 60%; }
 iframe.wv-file { display: block; margin: 8px auto; width: 60%; max-width: 60%; aspect-ratio: 4 / 3;
   border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
 pre.mermaid { background: var(--bg); border: 1px dashed var(--line); text-align: center; }
+div.language-math { margin: 1em 0; overflow-x: auto; }
+span.language-math, div.language-math { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
 .wv-export-note { margin: 2.5em 0 0; padding-top: 1em; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 @media print { .pagebreak { page-break-after: always; break-after: page; } .code-copy { display: none; } }
 </style>
@@ -427,7 +653,7 @@ pre.mermaid { background: var(--bg); border: 1px dashed var(--line); text-align:
 <div class="wv-prose">
 ${body}
 </div>
-${!served && (diagrams || highlighting) ? EXPORT_NOTE : ''}
+${!served && (diagrams || maths || highlighting) ? EXPORT_NOTE : ''}
 <script>
 for (const pre of document.querySelectorAll('pre:not(.mermaid)')) {
   const btn = document.createElement('button');
@@ -450,6 +676,16 @@ document.addEventListener('click', (ev) => {
   caret.setAttribute('aria-expanded', String(open));
 });
 </script>
+${maths && served ? `<link rel="stylesheet" href="${asset('/vendor/vditor/dist/js/katex/katex.min.css')}">
+<script src="${asset('/vendor/vditor/dist/js/katex/katex.min.js')}"></script>
+<script src="${asset('/vendor/vditor/dist/js/katex/mhchem.min.js')}"></script>
+<script>
+if (window.katex) for (const node of document.querySelectorAll('.language-math')) {
+  try {
+    node.innerHTML = katex.renderToString(node.textContent, { displayMode: node.tagName === 'DIV', throwOnError: false });
+  } catch (e) { node.style.whiteSpace = 'pre-wrap'; }
+}
+</script>` : ''}
 ${diagrams && served ? `<script src="${asset('/vendor/mermaid.min.js')}" onerror="document.querySelectorAll('pre.mermaid').forEach(p=>p.style.textAlign='left')"></script>
 <script>if (window.mermaid) mermaid.initialize({ startOnLoad: true, theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default' });</script>` : ''}
 ${

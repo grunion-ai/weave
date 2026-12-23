@@ -115,6 +115,24 @@ if (s) {
     }
   });
 
+  test('a sweep cancelled under the finger still fires the purge (Issue #1801)', async () => {
+    const id = trashed('Cancelled');
+    const { page, hold } = await openPurge('Cancelled');
+    try {
+      await hold.hover();
+      await page.mouse.down();
+      await page.waitForSelector('.hold-btn.holding');
+      await hold.locator('.hold-fill').evaluate((f) => { for (const a of f.getAnimations()) a.cancel(); });
+      assert.equal(await hold.locator('.hold-fill').evaluate((f) => f.getAnimations().length), 0,
+        'the sweep is gone, so finished has rejected and no transitionend can come: a re-render that restyles the fill does this');
+      await page.waitForSelector('.hold-btn.holding', { state: 'detached', timeout: 5000 });
+      await page.mouse.up();
+      assert.equal(await eventually(() => exists(id), false), false, 'the press finished on its own clock rather than sitting in holding');
+    } finally {
+      await page.close();
+    }
+  });
+
   for (const theme of ['light', 'dark']) {
     test(`${theme}: the purge sweep keeps its leading edge`, async () => {
       trashed(`Sweep ${theme}`);

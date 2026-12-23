@@ -11,7 +11,7 @@ const s = await launch('menu flip', (weave) => {
   doc = weave.createEntity(docs, {
     name: 'Markdown — the whole surface',
     values: { Summary: 'Every mark the editor knows' },
-    docs: { Brief: '# Brief\n\nThe body of the document, long enough to draw.' },
+    docs: { Description: 'A short description.', Brief: '# Brief\n\nThe body of the document, long enough to draw.' },
   });
 });
 if (s) {

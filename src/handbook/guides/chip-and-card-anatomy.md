@@ -1,6 +1,6 @@
 # Chip and card anatomy
 
-A record appears in two shapes outside its own page: the **chip**, inline — a relation cell, a `[[…]]` mention in a document, a reference card, a picker — and the **card**, a tile. Both are drawn from the table's two `view` fields (the **view** page in [[table:Handbook/Fields|Fields]] says what they can contain; the entity page's **Appears as** strip shows the live pair once the eye unhides them — a hidden view is not drawn there either, Issue #208). This page is the face: every element, what it does, how you use it, and its **hitbox** — the region a click lands in. Each figure below is the real markup the app draws, with a dashed outline traced on each element's box, so the outline IS the hitbox. The solid grey outline is the one link the whole thing is.
+A record appears in two shapes outside its own page: the **chip**, inline — a relation cell, a `[[…]]` mention in a document, a reference card, a picker — and the **card**, a tile. Both are drawn from the table's two `view` fields (the **view** page in [[table:Handbook/Fields|Fields]] says what they can contain; the entity page's **Appears as** strip shows the live pair once the eye unhides them — a hidden view is not drawn there either). This page is the face: every element, what it does, how you use it, and its **hitbox** — the region a click lands in. Each figure below is the real markup the app draws, with a dashed outline traced on each element's box, so the outline IS the hitbox. The solid grey outline is the one link the whole thing is.
 
 ## The chip
 

@@ -17,7 +17,7 @@ const s = await launch('relation unlink undo', (weave) => {
 
 if (s) {
   const { base, browser, weave } = s;
-  const CHIP = '#main .fieldrow[data-field="Project"] .k-rel';
+  const CHIP = '#main .fieldrow[data-field="Project"] .wv-rel-preview';
   const linked = () => {
     const v = weave.getEntity(task.id).values[projectField.id];
     return Array.isArray(v) ? v[0] ?? null : v ?? null;
@@ -34,7 +34,8 @@ if (s) {
     test(`the relation chip x unlinks behind an Undo toast that puts the link back (${colorScheme}, Issue #1404)`, async () => {
       const page = await open(task.id, { colorScheme });
       try {
-        await page.waitForSelector(`${CHIP} > .x`);
+        await page.waitForSelector(CHIP);
+        await page.hover(CHIP);
         await page.click(`${CHIP} > .x`);
         await undoToast(page).waitFor();
         assert.equal(await eventually(linked, null), null, 'the chip x unlinked the project');
@@ -64,12 +65,12 @@ if (s) {
   test('a phone record page keeps the remove x out of the relation chip and still offers the link picker (Issue #1404)', async (t) => {
     await eachPhone(t, await phoneMatrix(browser), async (page) => {
       await page.goto(`${base}/#/entity/${task.id}`, { waitUntil: 'load' });
-      await page.waitForSelector('.fieldrow[data-field="Project"] .k-rel');
+      await page.waitForSelector('.fieldrow[data-field="Project"] .wv-rel-preview');
       if (!(await page.evaluate(() => matchMedia('(max-width: 600px)').matches))) return 'wider than a phone sheet';
       const v = await page.evaluate(() => {
         const row = document.querySelector('.fieldrow[data-field="Project"]');
         return {
-          removes: row.querySelectorAll('.k-rel > .x').length,
+          removes: row.querySelectorAll('.wv-rel-preview > .x').length,
           buttons: [...row.querySelectorAll('button')].map((b) => (b.textContent || b.title || b.className).trim()),
         };
       });

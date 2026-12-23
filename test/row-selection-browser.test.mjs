@@ -119,6 +119,26 @@ if (s) {
     } finally { await page.close(); }
   });
 
+  test('shift-click after a redraw still spans from the last box, not just the one clicked (Issue #1703)', async () => {
+    const page = await grid();
+    try {
+      await boxes(page).nth(0).check();
+      await page.evaluate(() => {
+        document.querySelector('#main .wv-grid').dataset.beforeRedraw = '1';
+        document.querySelector('#main .table-wrap').wvRefresh();
+      });
+      await page.waitForFunction(() => {
+        const g = document.querySelector('#main .wv-grid');
+        return g && !g.dataset.beforeRedraw && g.querySelectorAll('tbody .sel-box:checked').length === 1;
+      });
+      await boxes(page).nth(3).click({ modifiers: ['Shift'] });
+      await page.waitForFunction(() =>
+        document.querySelectorAll('.wv-grid tbody .sel-box:checked').length === 4, null, { timeout: 4000 }).catch(() => {});
+      assert.equal(await page.locator('.wv-grid tbody .sel-box:checked').count(), 4,
+        'rows 1 through 4 inclusive, with the anchor surviving the redraw');
+    } finally { await page.close(); }
+  });
+
   test('a sort re-orders the grid and the same rows stay chosen', async () => {
     const page = await grid();
     try {

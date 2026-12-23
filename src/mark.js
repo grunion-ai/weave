@@ -26,6 +26,9 @@ export function rope(n, pitch, amp = 4) {
 
 export const H3 = rope(3, 8);
 
+export const MARK_INK = [10.25, 18.25, 27.5, 11.5];
+export const INK_VIEWBOX = MARK_INK.join(" ");
+
 export const px = n => String(+n.toFixed(2)).replace(/\.0+$/, "");
 export const stroke = (d, color, w, extra = "", kids = "") =>
   `<path d="${d}" fill="none" stroke="${color}" stroke-width="${px(w)}" stroke-linecap="round"${extra}` +

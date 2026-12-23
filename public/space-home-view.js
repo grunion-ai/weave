@@ -176,6 +176,7 @@ async function mountSpaceHome(main, space, gen = navDraw, home = api('GET', `/sp
   }
   if (!stillHere()) return;
   const sections = WeaveSpaceHome.homeSections(payload, readRecents());
+  main.querySelector(':scope > .space-home')?.remove();
   main.append(spaceHomePage(sections, {
     lead: sections.tables
       ? spaceHomeLinks('Tables', sections.tables.map((t) => ({ href: `#/table/${t.id}`, name: t.name, icon: t.icon || 'lucide:table', rowCount: t.rowCount })))

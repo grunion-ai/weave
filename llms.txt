@@ -30,6 +30,7 @@ is nothing to build and nothing to install from npm.
 - [README](https://github.com/grunion-ai/weave/blob/main/README.md): what weave is, quickstart, capability comparison, open development, self-hosting, FAQ
 - [AGENTS.md](https://github.com/grunion-ai/weave/blob/main/AGENTS.md): the whole agent guide: Using weave first, then the reference (the 66 MCP tools (17 listed by default, the rest through `weave_call`; `--tools all` lists every one) and their CLI equivalents, configuring a workspace without a browser, entity-ref forms), then Developing weave (repo layout, rules for changing the repo)
 - [Ontology & glossary](https://github.com/grunion-ai/weave/blob/main/docs/ONTOLOGY.md): the entity as weave's one core kind, its five levels, what an entity is made of, and the glossary
+- [REST routes](https://github.com/grunion-ai/weave/blob/main/docs/api.md): every registry route with its method, path, role and command
 - [Architecture map](https://github.com/grunion-ai/weave/tree/main/docs/architecture): interactive runtime map rendered by archify, each node linked to its source at a pinned commit
 - [Feature parity matrix](https://github.com/grunion-ai/weave/blob/main/docs/PARITY.md): historical feature checklist; not a current compatibility or quality rating
 - [weave vs Airtable](https://github.com/grunion-ai/weave/blob/main/docs/comparison/airtable.md): how Airtable concepts map onto weave, and what is missing

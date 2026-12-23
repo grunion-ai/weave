@@ -56,8 +56,8 @@ export function scoped(at, rule) {
   return at.reduceRight((inner, cond) => `${cond} { ${inner} }`, rule);
 }
 
-export function radiusScale(css = readFileSync(join(ROOT, 'public/style.css'), 'utf8')) {
-  return `:root { ${[...css.matchAll(/(--wv-radius-[a-z]+):\s*([^;}]+);/g)].map((m) => `${m[1]}: ${m[2]};`).join(' ')} }`;
+export function scaleTokens(css = readFileSync(join(ROOT, 'public/style.css'), 'utf8')) {
+  return `:root { ${[...css.matchAll(/(--wv-(?:radius|space)-[a-z0-9]+):\s*([^;}]+);/g)].map((m) => `${m[1]}: ${m[2]};`).join(' ')} }`;
 }
 
 export function chipCss(css = [readFileSync(join(ROOT, 'public/chip.css'), 'utf8'), readFileSync(join(ROOT, 'public/style.css'), 'utf8')].join('\n')) {

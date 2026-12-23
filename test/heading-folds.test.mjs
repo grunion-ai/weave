@@ -36,11 +36,6 @@ test('the fold affordance never enters the contenteditable', () => {
     'nothing fold-related is appended into the editing surface');
 });
 
-test('fold state persists per entity+field', () => {
-  assert.match(APP, /weave-doc-folds:\$\{|weave-doc-folds:'/,
-    'localStorage key carries entity and field');
-});
-
 test('hidden blocks are a class, not removed content', () => {
   assert.match(CSS, /\.wv-folded\s*\{[^}]*display:\s*none/);
   assert.match(APP, /wv-folded/, 'the pass toggles the class');

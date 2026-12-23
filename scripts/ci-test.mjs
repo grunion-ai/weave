@@ -59,7 +59,7 @@ export function validate(manifest, results, commit, quarantine = QUARANTINE) {
   return quarantined.length ? { ...summary, quarantined: quarantined.sort((a, b) => a.file.localeCompare(b.file)) } : summary;
 }
 
-export const retryAnnotations = results => results.flatMap(r => (r.retried ?? []).map(file => ({ file, shard: r.id })))
+export const retryAnnotations = results => results.flatMap(r => (r.retried ?? []).map(({ file }) => ({ file, shard: r.id })))
   .sort((a, b) => a.file.localeCompare(b.file))
   .map(({ file, shard }) => `::warning file=${file},title=Passed only on its retry::${file} failed in shard ${shard} and passed when the shard ran it again`);
 
@@ -73,7 +73,7 @@ export function aggregate(manifest, results, commit, quarantine = QUARANTINE) {
 
 export function shardResult(shard, events, run) {
   const records = (type) => events.filter(e => e.type === type).map(e => e.data);
-  return { ...shard, ...run, summaries: records('summary'), skips: records('skip'), cases: records('case'), retried: records('retried').map(r => r.file), stillRed: records('still-red').map(r => r.file) };
+  return { ...shard, ...run, summaries: records('summary'), skips: records('skip'), cases: records('case'), retried: records('retried'), stillRed: records('still-red').map(r => r.file) };
 }
 
 export const ONBOARDING = [

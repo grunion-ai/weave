@@ -2,7 +2,7 @@
   const STEP_NAMES = { account: 'Account', workspace: 'Workspace', work: 'Your work', agent: 'Optional AI app' };
   const ORDER = Object.keys(STEP_NAMES);
   const AT = { account: 'account', workspace: 'workspace', work: 'work', build: 'work', agent: 'agent', done: 'agent' };
-  const STEPS = ['account', 'list', 'closed', 'workspace', 'work', 'build', 'agent', 'done'];
+  const STEPS = ['account', 'list', 'closed', 'trial', 'workspace', 'work', 'build', 'agent', 'done'];
   const SLUG_CODES = new Set(['slug_taken', 'slug_reserved', 'slug_invalid']);
   const SIGNIN_CODES = new Set(['signin_failed', 'signin_unverified', 'provider_down', 'signin_expired']);
 
@@ -14,7 +14,7 @@
     if (query.setup === 'skip' && me.canCreate && !rows.some((r) => r.kind === 'workspace')) return { ...base, step: 'build', skipped: true };
     if (rows.length && query.setup !== 'new') return { ...base, step: 'list' };
     if (!me.canCreate) return { ...base, step: rows.length ? 'list' : 'closed' };
-    return { ...base, step: 'workspace', data: { ...base.data, name: rows.length ? '' : me.accountName ?? '' } };
+    return { ...base, step: me.trialOffer ? 'trial' : 'workspace', data: { ...base.data, name: rows.length ? '' : me.accountName ?? '' } };
   }
 
   function reduce(s, e) {
@@ -22,15 +22,17 @@
     switch (e.type) {
       case 'new':
         if (s.step !== 'list') return s;
-        return s.me.canCreate ? at('workspace', { data: { name: '', slug: '', template: null, other: '', tool: null }, made: null, skipped: false }) : at('closed');
+        return s.me.canCreate ? at(s.me.trialOffer ? 'trial' : 'workspace', { data: { name: '', slug: '', template: null, other: '', tool: null }, made: null, skipped: false }) : at('closed');
       case 'next':
+        if (s.step === 'trial') return at('workspace');
         if (s.step === 'workspace') return at('work', { data: { ...s.data, name: e.name ?? s.data.name, slug: e.slug ?? s.data.slug } });
         if (s.step === 'work') return at('build', { data: { ...s.data, template: e.template ?? null, other: e.other ?? '' } });
         if (s.step === 'agent') return s.connected ? at('done') : s;
         return s;
       case 'back':
         if (s.step === 'work') return at('workspace');
-        if (s.step === 'workspace' && (s.me.rows ?? []).length) return at('list');
+        if (s.step === 'workspace' && s.me.trialOffer) return at('trial');
+        if (['trial', 'workspace'].includes(s.step) && (s.me.rows ?? []).length) return at('list');
         if (s.step === 'agent' && s.data.tool) return at('agent', { data: { ...s.data, tool: null } });
         return s;
       case 'skip':
