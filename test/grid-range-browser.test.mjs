@@ -21,6 +21,7 @@ const s = await launch('grid ranges', (weave) => {
   weave.updateEntity(ids[0], { Kind: 'bug', Tags: ['red', 'blue'] });
   weave.link(ids[0], 'Peer', [ids[1]]);
   weave.updateEntity(ids[0], { Peers: ['Ann', 'Cy'] });
+  weave.setDoc(ids[19], 'Words');
   return { rows, ids };
 });
 

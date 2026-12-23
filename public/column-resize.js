@@ -141,6 +141,19 @@
     return { order: next, frozen };
   }
 
+  function unfold({ whole, shown, next, moved, frozen = 0, nextFrozen = 0 }) {
+    const order = [...whole];
+    const i = next.indexOf(moved);
+    if (i !== shown.indexOf(moved)) {
+      order.splice(order.indexOf(moved), 1);
+      order.splice(i > 0 ? order.indexOf(next[i - 1]) + 1 : order.indexOf(next[1]), 0, moved);
+    }
+    const kept = [...next.slice(0, nextFrozen), ...whole.slice(0, frozen).filter((c) => !shown.includes(c))];
+    let n = 0;
+    while (kept.includes(order[n])) n++;
+    return { order, frozen: Math.max(n, nextFrozen ? order.indexOf(next[nextFrozen - 1]) + 1 : 0) };
+  }
+
   root.WeaveColumnResize = {
     DEFAULT_WIDTHS, NAME_WIDTH, CAP, RATING_METRICS, TOGGLE_METRICS, toggleWidth, chipWidth, ratingFloor, ratingIcons,
     floor({ label = 0, padLeft = 0, padRight = 0, min = 0 } = {}) {
@@ -152,6 +165,6 @@
     fit: ({ content, floor = 0, max = Infinity }) => Math.max(Math.ceil(floor), Math.min(max, Math.ceil(content))),
     nudge: ({ width, delta, floor = 0 }) => Math.max(Math.ceil(floor), Math.round(width + delta)),
     RICH, ratingFits,
-    defaultWidth, maxWidth, layout, frozenFit, canFreeze, plan, target, step,
+    defaultWidth, maxWidth, layout, frozenFit, canFreeze, plan, target, step, unfold,
   };
 })(globalThis);

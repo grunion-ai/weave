@@ -583,6 +583,10 @@ body.wv-col-resizing, body.wv-col-resizing * { cursor: col-resize !important; -w
 .wv-grid:has(th.add-field-head) { width: max-content; }
 .wv-grid th.add-field-head { white-space: nowrap; padding-left: 4px; padding-right: 8px; cursor: default; }
 .add-field-btn { display: flex; align-items: center; justify-content: center; padding: 0; background: none; border: 1px solid transparent; border-radius: var(--wv-radius-chip); color: var(--tblr-secondary); font-size: var(--fs-body); line-height: 1; cursor: pointer; }
+.wv-grid th.empty-head { padding-inline: 4px; cursor: default; }
+.empty-cols-btn { display: inline-flex; align-items: center; font-size: var(--fs-grid); font-weight: inherit; background: none; border: 1px solid transparent; color: var(--tblr-secondary); white-space: nowrap; cursor: pointer; }
+.empty-cols-btn svg { flex: none; transition: transform .12s; }
+.empty-cols-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
 .wv-grid tr.add-entity-row td { padding: 0; border-bottom: 0; position: sticky; bottom: 0; z-index: var(--wv-z-cell); background: var(--tblr-bg-surface); }
 .wv-grid[data-density] tbody tr.add-entity-row > td { height: var(--wv-row-h); box-sizing: border-box; }
 .wv-grid[data-density] tbody tr.add-entity-row .add-entity-btn { height: 100%; padding: 0 12px; display: flex; align-items: center; }
@@ -2000,6 +2004,12 @@ body:has(#cmdk-back) #tray-back { z-index: var(--wv-z-tray-over-cmdk); }
 .view-header > .record-bar { margin-bottom: 8px; color: var(--tblr-secondary); }
 .record-kind { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-grid); white-space: nowrap; }
 .record-kind-ic { flex: none; width: 16px; height: 16px; }
+.record-states { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; margin-right: auto; }
+.record-state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; max-width: 100%; }
+.record-state > * { max-width: 100%; }
+.next-state-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.record-bar:has(> .record-states) > :is(.record-kind, .crumb-actions) { align-self: flex-start; min-height: var(--wv-btn-md-h); }
+@media (max-width: 719px) { .record-states { display: none; } }
 .record-pid { font-family: var(--tblr-font-monospace); font-size: var(--fs-secondary); }
 .new-record-btn { flex: none; display: inline-flex; align-items: center; white-space: nowrap; }
 .new-record-btn svg { width: var(--wv-btn-icon); height: var(--wv-btn-icon); }
@@ -2280,6 +2290,10 @@ input[type="checkbox"].form-check-input:disabled { opacity: .5; cursor: default;
 }
 .tile-field .wv-toggle-word, .fieldrow .wv-toggle-word { white-space: normal; overflow-wrap: anywhere; }
 [data-bs-theme="dark"] .wv-toggle-knob { background: #e0dcd4; box-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
+.next-state-switch { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: flex-start; gap: 12px; margin-top: 16px; font-size: var(--fs-body); line-height: 20px; }
+.next-state-switch .wv-toggle-track { margin-top: 2px; }
+.next-state-switch .vp-switch-text { font-weight: 500; }
+.next-state-switch small { display: block; font-size: var(--fs-secondary); font-weight: 400; color: var(--tblr-secondary); }
 .wv-toggle-labels { display: grid; gap: 8px; }
 .wv-toggle-label-row { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 8px; margin: 0; }
 .chip-pop { max-height: min(70vh, 560px); overflow-y: auto; }
@@ -2420,7 +2434,7 @@ body:has(#fsv-back > .fsv-frame, #side:not([hidden]) > .wv-file-panel, #view-pan
 .btn-ghost-secondary, .btn-ghost.btn-secondary {
   --tblr-btn-hover-color: var(--tblr-body-color); --tblr-btn-hover-bg: var(--wv-hover-wash); --tblr-btn-hover-border-color: transparent;
   --tblr-btn-active-color: var(--tblr-body-color); --tblr-btn-active-bg: var(--wv-hover-wash); --tblr-btn-active-border-color: transparent; }
-:where(.icon-btn, .ws-icon:not(.ws-new):not(.ws-letter), .wv-act-icon, .url-edit, .field-menu, .add-field-btn, .tray-close, .bug-cat, .mention-caret, .doc-caret):hover {
+:where(.icon-btn, .ws-icon:not(.ws-new):not(.ws-letter), .wv-act-icon, .url-edit, .field-menu, .add-field-btn, .empty-cols-btn, .tray-close, .bug-cat, .mention-caret, .doc-caret):hover {
   background: var(--wv-hover-wash); color: var(--tblr-body-color); }
 :where(.search-like, .type-tile, .ws-icon.ws-new):hover { border-color: var(--wv-hover-border); }
 .nav-toggle:hover { color: var(--tblr-body-color); }
@@ -2493,6 +2507,7 @@ body:has(#fsv-back > .fsv-frame, #side:not([hidden]) > .wv-file-panel, #view-pan
 .table-field-row .eye-row, .table-field-line .eye-row { flex: 1; min-width: 0; gap: 8px; }
 .table-fields-popover .chip-pop-row.eye-row, #view-pane .chip-pop-row.eye-row { padding-right: 4px; }
 .field-reorder-gap { flex: 0 0 31px; }
+.new-link { flex: none; height: 18px; line-height: 18px; font-size: var(--fs-meta); }
 .table-field-row .eye-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .field-reorder-handle { border: 0; border-radius: var(--wv-radius-control); background: none; color: var(--tblr-secondary); padding: 8px; cursor: grab; }
 .field-reorder-handle svg { display: block; width: 15px; height: 15px; }
@@ -2757,6 +2772,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
   #main > .table-wrap .wv-grid tbody tr.entity-row > td[data-field]:has(> .wv-cb > .date-cell > input.date-text[value=""]) { display: none; }
   #main > .table-wrap .wv-grid tbody tr.entity-row > td[data-field]:has(> .wv-cb > .ms-box:empty) { display: none; }
   #main > .table-wrap .wv-grid tbody tr.entity-row > td[data-ftype="relation"]:not(:has(> .wv-cb > .ms-box > :is(.k, .mention-wrap, .wv-face-pile))) { display: none; }
+  #main > .table-wrap .wv-grid tbody tr.entity-row > td[data-ftype="relation"] > .wv-cb > .ms-box > .btn { display: none; }
   #main > .table-wrap .wv-grid tbody tr.entity-row > td[data-field] > .wv-cb { height: 24px; overflow: hidden; }
   #main > .table-wrap .wv-grid tbody tr.entity-row > td[data-field].list-hide { display: none; }
   #main > .table-wrap .wv-grid tbody tr.entity-row > td[data-field][data-more] { display: flex; align-items: center; gap: 8px; }

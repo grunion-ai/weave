@@ -10,6 +10,7 @@ const s = await launch('modifier clicks', (weave) => {
   people = weave.createTable({ space: 'Sales', name: 'People' });
   ada = weave.createEntity(people, { name: 'Ada Chen' });
   weave.addRelation(deals.id, { name: 'Owner', targetDb: people.id, cardinality: 'many-to-one', inverseName: 'Deals' });
+  weave.tableView(`${people.id}/Standard`, { show: ['Deals'] });
   acme = weave.createEntity(deals, { name: 'Acme Working Capital' });
   bluefin = weave.createEntity(deals, { name: 'Bluefin Renewal' });
   weave.link(acme.id, 'Owner', [ada.id]);
@@ -147,6 +148,7 @@ if (s) {
     const tables = await page.getAttribute('.system-tables .list-row[data-registry="tables"]', 'data-href');
     await page.goto(`${base}/${tables}`, { waitUntil: 'networkidle' });
     await page.waitForSelector('.wv-grid tbody tr.entity-row');
+    await page.click('.empty-cols-btn');
     const row = page.locator('tr.entity-row').first();
     assert.match(await row.getAttribute('data-href'), /^#\/table\//, 'the row points at the table it stands for');
     const cell = row.locator('td[data-field="Workflows"]');

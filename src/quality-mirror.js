@@ -127,6 +127,7 @@ function buildMirrorTables(w) {
     },
   });
   w.addRelation(cases, { name: 'Suite', targetDb: suites, cardinality: 'many-to-one', inverseName: 'Cases' });
+  w.tableView(`${suites.id}/Standard`, { show: ['Cases'] });
   w.addField(suites, { name: 'Case Count', type: 'rollup', config: { relationField: 'Cases', aggregate: 'count' } });
   w.addField(suites, { name: 'File', type: 'text' });
 }

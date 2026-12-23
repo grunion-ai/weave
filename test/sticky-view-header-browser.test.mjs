@@ -12,7 +12,7 @@ const s = await launch('sticky view header', (weave) => {
   for (let i = 0; i < 200; i++) weave.createEntity('Tasks', { name: `task ${i}`, values: { Note: i } });
   wide = weave.createTable({ space: 'Work', name: 'Wide', description: DESC });
   for (let i = 0; i < 12; i++) weave.addField(wide, { name: `A long column name ${i}`, type: 'text' });
-  for (let i = 0; i < 200; i++) weave.createEntity('Wide', { name: `w${i}` });
+  for (let i = 0; i < 200; i++) weave.createEntity('Wide', { name: `w${i}`, values: { ...(i ? {} : Object.fromEntries(Array.from({ length: 12 }, (_, c) => [`A long column name ${c}`, 'x']))) } });
   const spacesT = Object.values(weave.state.tables).find((t) => t.system === 'spaces');
   weave.addField(spacesT.id, { name: 'Tasks · Note · sum', type: 'rollup', config: { via: 'Work/Tasks', targetField: 'Note', aggregate: 'sum' } });
   weave.updateTable(tasks.id, { hideRollups: false });

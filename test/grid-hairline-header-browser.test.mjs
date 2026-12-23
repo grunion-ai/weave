@@ -10,10 +10,10 @@ const s = await launch('hairline grid header', (weave) => {
   small = weave.createTable({ space: 'Look', name: 'Small' });
   weave.addField(small, { name: 'Owner', type: 'text' });
   weave.addField(small, { name: 'Status', type: 'select', config: { options: ['Open', 'Done'] } });
-  for (let i = 0; i < 80; i++) weave.createEntity(small, { name: `row ${i}`, values: { Owner: 'Sam' } });
+  for (let i = 0; i < 80; i++) weave.createEntity(small, { name: `row ${i}`, values: { Owner: 'Sam', ...(i ? {} : { Status: 'Open' }) } });
   wide = weave.createTable({ space: 'Look', name: 'Wide' });
   for (let i = 0; i < 14; i++) weave.addField(wide, { name: `A long column name ${i}`, type: 'text' });
-  for (let i = 0; i < 60; i++) weave.createEntity(wide, { name: `wide ${i}` });
+  for (let i = 0; i < 60; i++) weave.createEntity(wide, { name: `wide ${i}`, values: i ? {} : Object.fromEntries(Array.from({ length: 14 }, (_, c) => [`A long column name ${c}`, 'x'])) });
 });
 
 if (s) {

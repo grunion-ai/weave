@@ -65,8 +65,8 @@
       "br": 3924
     },
     "/column-resize.js": {
-      "gzip": 2387,
-      "br": 2196
+      "gzip": 2559,
+      "br": 2355
     },
     "/command-palette.js": {
       "gzip": 3626,
@@ -141,8 +141,8 @@
       "br": 2386
     },
     "/grid-window.js": {
-      "gzip": 857,
-      "br": 763
+      "gzip": 985,
+      "br": 870
     },
     "/history-core.js": {
       "gzip": 2567,
@@ -346,10 +346,11 @@
     }
   },
   "raised": {
+    "/column-resize.js": "Feature #413 adds unfold, which puts a move or a freeze made while columns are folded back into the view's whole order: measured 2437 gzip and 2243 Brotli, budget set as that plus a twentieth",
     "/ws-boot.js": "Issue #1850: the boot reads the server-stamped wv_rail_id cookie and draws a cached rail only when the cache was written under that same identity; measured 1104 gzip and 954 Brotli, budget set as that plus a twentieth",
     "/command-palette.js": "Issue #1060: openCommandK adopts the search sheet app.js paints on the tap, reusing its field, results list and focus hold; measured 3453 gzip and 3073 Brotli, budget set as that plus a twentieth",
     "/bug-core.js": "Issue #1708: the recorder keeps only its own fields per event kind and rebuilds each request path from the pathname and six allow-listed query names, so a search term never enters the buffer; measured 3465 gzip and 3028 Brotli, budget set as that plus a twentieth",
-    "/grid-window.js": "Issue #1702: samePage joins the grid cores so a cold open can tell a page whose row stamps moved from one whose cells moved, which is 273 gzip bytes of comparison; measured 816 gzip and 726 Brotli, budget set as that plus a twentieth",
+    "/grid-window.js": "Issue #1702: samePage joins the grid cores so a cold open can tell a page whose row stamps moved from one whose cells moved, which is 273 gzip bytes of comparison; measured 816 gzip and 726 Brotli, budget set as that plus a twentieth. Feature #413 adds foldEmpty, the rule for which empty columns fold: measured 938 gzip and 828 Brotli, budget set as that plus a twentieth",
     "/agent-connect-core.js": "Issue #1276: derive distinct workspace connector names and use them in setup and authentication instructions; measured 2532 gzip and 2183 Brotli bytes.",
     "/app.js": "PR #490 relanded after PR #494 grew app.js past the budget PR #359 measured: gzip 157,089 to 157,228 served, budget set 5% above at 165,090; br unchanged. Issue #1280 (gallery fit modes) grew br from 125,937 budget to 126,142 served; br budget set 5% above at 132,450. Feature #339 (the write-only Integrations Credential cell, its Replace dialog and the read-only kept columns) took served gzip to 165,313 past the 165,090 budget; gzip budget set 5% above at 173,580. Issue #1685 writes every scheduled document draft to local storage and adds the Restore and Discard bar to docSection: served gzip 147,890 past its 147,657 budget; gzip budget set 5% above at 155,285. Issue #1383 gives the phone menu sheet the picker's sheetGrip: served br 118,150 past its 118,113 budget; br budget set 5% above at 124,058. Features #393 to #396 (the Add markers, the empty-field fold row and its per-view toggle, and the Add description row) took served gzip to 156,128 past its 155,285 budget and br to 124,271 past its 124,058 budget; gzip budget set 5% above at 163,935, br at 130,485",
     "/board-core.js": "PR #375 (Feature #353) added coverDrop and photoFieldName: gzip 744 to 895, br 623 to 767. Feature #354 (compare picked cards) added togglePick and compareRows: gzip 895 to 1,172, br 767 to 1,024. Feature #355 (swimlanes) added laneGrid, laneShut and laneFold: gzip 1,172 to 1,750, br 1,024 to 1,552. Budget set 5% above. Issue #1280 (gallery fit modes) added FITS, FRAMES, FLOWS, fitOf, frameOf and flowOf: gzip 1,750 to 1,978, br 1,552 to 1,756. Budget set 5% above. Issue #1930 added COMPACT_CARD_FIELDS and cardFields so a Compact board card draws three field chips: br 1,756 to 1,863. Budget set 5% above",

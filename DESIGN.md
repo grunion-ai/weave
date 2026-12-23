@@ -121,9 +121,11 @@ Every button takes its size from one table, so two buttons of the same kind cann
 | `md` | 28 px | 8 px | 16 px | 4 px | 12 px | control | Every `.btn-sm`, and every icon button in a view header's two rows, the sidebar toggle and the bug button |
 | `lg` | 32 px | 12 px | 16 px | 8 px | 14 px | control | A plain Tabler `.btn`: dialog and form actions |
 | `touch` | 44 px | 16 px | 20 px | 8 px | 16 px | pill | Phone header and toolbar buttons |
-| `xl` | 52 px | 16 px | 24 px | 8 px | 16 px | pill | The phone search bar, the phone New button and the next-state button |
+| `xl` | 52 px | 16 px | 24 px | 8 px | 16 px | pill | The phone search bar, the phone New button and the next-state button on a phone |
 
 A step is a class: `.wv-btn-xs` to `.wv-btn-xl`, with `.btn` as `lg` and `.btn-sm` as `md`. Tabler's own button variables read the step, so a `.btn` gets its height from `--wv-btn-h`, not from its padding. `.wv-btn-square` makes an icon-only button a square at its step's height. A phone rule that grows a button to 44 px switches its step variables to the touch row; it never writes a pixel size of its own.
+
+The next-state button (Feature #413) is a setting of the state field, off until someone turns it on. On a desktop it is an `md` button, 8 px after the state chip, at the left of the record header's second row; two state fields give two pairs. Where the panel is too narrow the row wraps, and a label still too long for its line ends in an ellipsis. `NEXT_STATE_BUTTON` in `public/field-dialog-core.js` holds the default.
 
 The update button in the account row (Feature #408) is decklet's, served from `public/vendor/update/`. Its styles read `--update-*` properties, and `.update-slot` in `public/style.css` fills them from the `md` step on desktop and the `touch` step in phone format. A fill and an icon carry its state, every state has a word, and no state draws an accent edge. It takes the role chip's place, so nothing else in the row moves; while the navigation is closed, the button that opens it carries an 8 px dot instead.
 
@@ -164,12 +166,12 @@ The grid carries its density as `data-density`, written by `public/app.js`, and 
 
 ### Phone list
 
-In phone format a table page draws each row as a name line with a line of chips under it. The markup is the desktop grid's own cells. `public/phone-row.js` decides which fields show from the view's phone row setting, `public/app.js` writes the marks below, and `style.css` only reads them.
+In phone format a table page draws each row as a name line with a line of chips under it. The markup is the desktop grid's own cells. `public/phone-row.js` decides which fields show from the view's phone row setting, `public/app.js` writes the marks below, and `style.css` only reads them. A view with no saved setting has no lead field: its first state field opens the chip line, so every name starts at the same left edge (Feature #413).
 
 | Mark | On | Meaning |
 | --- | --- | --- |
 | `.list-name` | A span in the ID cell | The record's name; hidden on desktop |
-| `.phone-lead` | A span in the ID cell | The lead field's chip, beside the name |
+| `.phone-lead` | A span in the ID cell | The lead field's chip, beside the name, in a view that saved a lead |
 | `data-phone-chip` | A field cell | The cell shows as a chip; the value is its place in the line, from 1 |
 | `.phone-only` | A field cell | A chip whose field is not a visible column, so desktop hides it |
 | `data-phone-labels` | The grid | Each chip carries its field's name |

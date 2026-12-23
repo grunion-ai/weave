@@ -87,3 +87,20 @@ test('a rollup or a lookup that draws rating icons sizes and floors on them, fro
   assert.equal(CR.ratingFloor({ type: 'rollup' }), 0, 'and neither gets a rating floor');
   assert.equal(CR.defaultWidth({ type: 'rating', max: 3 }), CR.DEFAULT_WIDTHS.rating, 'a plain rating still opens at its own 104 default');
 });
+
+test('a move or a freeze made while columns are folded keeps every folded column in its place and on its side of the freeze (Feature #413)', () => {
+  const unfold = (whole, frozen, folded, next, nextFrozen, moved) => {
+    const got = CR.unfold({ whole, shown: whole.filter((n) => !folded.includes(n)), next, moved, frozen, nextFrozen });
+    return [got.order.join(' '), got.frozen];
+  };
+  const whole = ['Name', 'Room', 'Phone', 'Size', 'State', 'Extra'];
+  const folded = ['Room', 'Phone'];
+  assert.deepEqual(unfold(whole, 3, folded, ['Name', 'State', 'Size', 'Extra'], 1, 'Size'), ['Name Room Phone State Size Extra', 3], 'a move on the scroll side leaves the freeze alone');
+  assert.deepEqual(unfold(whole, 3, folded, ['Name', 'Size', 'State', 'Extra'], 2, 'Size'), ['Name Room Phone Size State Extra', 4], 'freezing the next column adds one');
+  assert.deepEqual(unfold(whole, 1, folded, ['Name', 'Size', 'State', 'Extra'], 2, 'Size'), ['Name Room Phone Size State Extra', 4], 'freezing past folded columns takes them along');
+  assert.deepEqual(unfold(whole, 4, folded, ['Name', 'Size', 'State', 'Extra'], 1, 'Size'), ['Name Room Phone Size State Extra', 3], 'unfreezing it gives only itself back');
+  assert.deepEqual(unfold(whole, 3, folded, ['Name', 'Size', 'State', 'Extra'], 0, 'Name'), ['Name Room Phone Size State Extra', 0], 'nothing is frozen once the first column is not');
+  assert.deepEqual(unfold(['Room', 'Name', 'Size', 'State'], 1, ['Room'], ['Name', 'State', 'Size'], 0, 'Size'), ['Room Name State Size', 1], 'a folded column can be the only frozen one');
+  assert.deepEqual(unfold(whole, 3, folded, ['State', 'Name', 'Size', 'Extra'], 1, 'State'), ['State Name Room Phone Size Extra', 1], 'a column put first is the one that is frozen');
+  assert.deepEqual(unfold(whole, 2, [], ['Name', 'Phone', 'Room', 'Size', 'State', 'Extra'], 2, 'Phone'), ['Name Phone Room Size State Extra', 2], 'with nothing folded the answer is the order it was given');
+});

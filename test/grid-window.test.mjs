@@ -174,3 +174,20 @@ test('a field named like a stamp is compared, never stripped (Issue #1702)', () 
   fresh.items[0].fields.updatedAt = 'changed';
   assert.equal(GW.samePage(cached, fresh, [...DRAWN, 'updatedAt']), false);
 });
+
+test('empty columns fold only when a view has ten rows and two of them to fold, in the view\'s own order (Feature #413)', () => {
+  const cols = ['Name', 'Due', 'Room', 'Owner', 'Phone'];
+  const fold = (more) => GW.foldEmpty({ cols, empty: ['Phone', 'Room', 'Due'], rows: 10, ...more });
+  assert.deepEqual(fold(), ['Due', 'Room', 'Phone']);
+  assert.deepEqual(fold({ rows: 9 }), [], 'a short table keeps its columns for typing');
+  assert.deepEqual(fold({ empty: ['Phone'] }), [], 'one empty column stays where it is');
+  assert.deepEqual(fold({ held: ['Due'] }), ['Room', 'Phone']);
+  assert.deepEqual(fold({ held: ['Due', 'Room'] }), [], 'a held column does not count toward the two');
+  assert.deepEqual(fold({ empty: ['Gone', 'Room'] }), [], 'a column the view does not draw is not folded');
+  assert.deepEqual(GW.foldEmpty({ cols }), []);
+});
+
+test('a page whose empty columns changed draws a different grid (Feature #413)', () => {
+  assert.equal(GW.samePage(page({ emptyFields: ['Room'] }), touched({ emptyFields: ['Room'] }), DRAWN), true);
+  assert.equal(GW.samePage(page({ emptyFields: ['Room', 'Due'] }), touched({ emptyFields: ['Room'] }), DRAWN), false);
+});
