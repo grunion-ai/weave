@@ -177,3 +177,38 @@ test('assemble drops export formats the object does not serve and keeps the rest
   const rows = core.assemble('doc', { export: core.exportSection({ name: 'Notes', serves: ['pdf', 'md'], href: (k) => k }) });
   assert.deepEqual(rows.map((r) => r.label), ['Markdown', 'PDF']);
 });
+
+test('the record kind contributes at most one export row, Export, which holds the formats as its choices (Issue #1385)', () => {
+  const rows = core.assemble('record', {
+    duplicate: { label: 'Duplicate', run },
+    export: core.exportSection({ name: 'Plan', serves: ['md', 'html', 'pdf'], href: (k) => `/e/1/entity.${k}` }),
+    delete: { label: 'Move to trash', run },
+  });
+  const exported = rows.filter((r) => r.section === 'export');
+  assert.ok(exported.length <= 1, `the record menu lists ${exported.map((r) => r.label).join(', ')} as separate rows`);
+  assert.deepEqual(rows.map((r) => r.label), ['Duplicate', 'Export', 'Move to trash']);
+  assert.deepEqual(exported[0].choices.map((r) => [r.label, r.hint, r.section, r.href, r.download]), [
+    ['Markdown', '.md', 'export', '/e/1/entity.md', 'Plan.md'],
+    ['HTML', '.html', 'export', '/e/1/entity.html', 'Plan.html'],
+    ['PDF', '.pdf', 'export', '/e/1/entity.pdf', 'Plan.pdf'],
+  ]);
+});
+
+test('a record that serves one format keeps that format as a direct row (Issue #1385)', () => {
+  const rows = core.assemble('record', { export: core.exportSection({ name: 'Plan', serves: ['pdf'], href: (k) => `/e/1/entity.${k}` }) });
+  assert.deepEqual(rows.map((r) => [r.label, r.href, r.choices]), [['PDF', '/e/1/entity.pdf', undefined]]);
+});
+
+test('the table and doc kinds keep one direct row per format (Issue #1385)', () => {
+  const table = core.assemble('table', { export: core.exportSection({ name: 'Task', serves: ['csv'], href: () => '/x.csv' }) });
+  assert.deepEqual(table.map((r) => [r.label, r.href]), [['CSV', '/x.csv']]);
+  const doc = core.assemble('doc', { export: core.exportSection({ name: 'Notes', serves: ['md', 'mmd', 'html', 'pdf'], href: (k) => k }) });
+  assert.deepEqual(doc.map((r) => r.label), ['Markdown', 'Mermaid', 'HTML', 'PDF']);
+});
+
+test('a lone Export row draws without the Export heading above it, and its choices draw under one (Issue #1385)', () => {
+  const rows = core.assemble('record', { export: core.exportSection({ name: 'Plan', serves: ['md', 'html', 'pdf'], href: (k) => k }) });
+  assert.deepEqual(shape(core.plan(rows)), [['export', null, ['Export']]]);
+  assert.deepEqual(shape(core.plan(rows[0].choices)), [['export', 'Export', ['Markdown', 'HTML', 'PDF']]]);
+  assert.throws(() => core.plan([{ label: 'Export', section: 'export', choices: [] }]), /menu row "Export" has nothing to run/);
+});

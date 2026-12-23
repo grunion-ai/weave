@@ -58,7 +58,7 @@ if (s) {
     });
   });
 
-  test('the phone record menu sheet keeps Export Markdown, HTML and PDF out of its top-level rows (Issue #1385)', { todo: 'Issue #1385' }, async (t) => {
+  test('the phone record menu sheet keeps Export Markdown, HTML and PDF out of its top-level rows (Issue #1385)', async (t) => {
     await eachPhone(t, matrix, async (page) => {
       if (!(await openMenu(page))) return POPOVER;
       const rows = await page.evaluate(() => [...document.querySelectorAll('.chip-pop.wv-menu-sheet > .wv-menu-row')]

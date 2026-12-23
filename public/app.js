@@ -3188,7 +3188,7 @@ function menuRow(it, done) {
   const checkable = typeof it.checked === 'boolean' || typeof it.switch === 'boolean';
   const on = typeof it.switch === 'boolean' ? it.switch : it.checked;
   const cls = ['chip-pop-row', 'wv-menu-row', it.danger || it.hold ? 'wv-menu-danger' : '', it.checked ? 'is-current' : '', it.className ?? ''].filter(Boolean).join(' ');
-  const attrs = { role: checkable ? 'menuitemcheckbox' : 'menuitem', tabindex: '-1', ...(checkable ? { 'aria-checked': String(on) } : {}) };
+  const attrs = { role: checkable ? 'menuitemcheckbox' : 'menuitem', tabindex: '-1', ...(checkable ? { 'aria-checked': String(on) } : {}), ...(it.choices ? { 'aria-haspopup': 'menu' } : {}) };
   if (it.hold) {
     const btn = holdToConfirm(it.label, async () => { done(); await it.run(); },
       { holdingLabel: it.holdingLabel ?? 'Hold to confirm…', rowClass: cls, icon: it.icon ?? null, hint: it.hint ?? null });
@@ -3239,7 +3239,10 @@ function menu(items, { anchor = null, point = null, sheet = dockCoversScreen.mat
   sections.forEach((s, i) => {
     if (i) pop.append(el('div', { class: 'wv-menu-sep', role: 'separator' }));
     if (s.label) pop.append(el('div', { class: 'wv-menu-section', role: 'presentation' }, s.label));
-    for (const it of s.items) pop.append(menuRow(it, done));
+    for (const it of s.items) {
+      if (it.choices) pop.append(menuRow({ ...it, run: () => menu(it.choices, { anchor, point, sheet, align, label: it.label, className, trigger, onRun }) }, () => close()));
+      else pop.append(menuRow(it, done));
+    }
   });
   if (minWidth) pop.style.minWidth = `${Math.round(minWidth)}px`;
   document.body.append(pop);
