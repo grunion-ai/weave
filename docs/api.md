@@ -15,7 +15,7 @@ the MCP endpoint, health and a few more) are not in the registry and not in
 this table yet.
 
 <!-- routes:start -->
-114 routes from the command registry in `src/commands.js`.
+115 routes from the command registry in `src/commands.js`.
 
 | Method | Path | Role | Command |
 | --- | --- | --- | --- |
@@ -30,6 +30,7 @@ this table yet.
 | GET | `/api/automations` | observer | `automation.describe` |
 | POST | `/api/automations` | architect | `automation.create` |
 | DELETE | `/api/automations/:automation` | architect | `automation.delete` |
+| GET | `/api/automations/:automation` | observer | `automation.get` |
 | PATCH | `/api/automations/:automation` | architect | `automation.update` |
 | POST | `/api/automations/:automation/secret` | architect | `automation.secret` |
 | POST | `/api/automations/deliveries/:delivery/replay` | editor | `automation.replay` |

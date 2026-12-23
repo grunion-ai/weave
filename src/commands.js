@@ -349,12 +349,14 @@ const linkBody = (a) => ({ entity: a.entity, field: a.field, targets: a.targets 
 const AUTOMATIONS_TOOL = {
   name: 'weave_automations',
   description: [
-    'Automations already on a table, read from their System/Workflows records: action list | describe (rules in prose) | update (patch: name, enabled = the record\'s On) | delete (to the trash) | replay (delivery: a System/Failed Deliveries record;',
+    'Workflows already on a table, read from their System/Workflows records: action list | describe (rules in prose, long text cut) | get (one whole workflow: its table, trigger and actions by name with every text uncut, its Script, state, problem and base)',
+    '| update (patch: any of name, enabled = the record\'s On, table, trigger, actions, each shaped as get answers it and replacing that part alone, or script for the whole rule; a rule that does not compile is refused with the reason and nothing is saved,',
+    'draft: true keeps an unfinished one while the workflow is Off, base from get refuses a write over a newer edit) | delete (to the trash) | replay (delivery: a System/Failed Deliveries record;',
     'sends its stored request again and runs the steps after it) | secret (a webhook-inbound hook secret, shown once: CLI or app only). Create one with weave_create_automation.',
   ].join(' '),
   inputSchema: {
     type: 'object',
-    properties: { action: { type: 'string' }, db: { type: 'string' }, automation: { type: 'string' }, patch: { type: 'object' }, delivery: { type: 'string', description: 'For replay: the id, public id or Name of a System/Failed Deliveries record.' } },
+    properties: { action: { type: 'string' }, db: { type: 'string' }, automation: { type: 'string', description: 'The workflow: its id, its number as #3, or its Name.' }, patch: { type: 'object' }, delivery: { type: 'string', description: 'For replay: the id, public id or Name of a System/Failed Deliveries record.' } },
     required: ['action'],
   },
 };
@@ -931,13 +933,29 @@ export const COMMANDS = [
     run: (w, a) => ({ rules: w.describeAutomations(a.db ?? null) }),
   },
   {
+    name: 'automation.get',
+    engine: ['readAutomation'],
+    writes: 'none', minRole: 'observer', annotations: READ,
+    tool: AUTOMATIONS_TOOL,
+    action: 'get',
+    cli: { command: 'automation', sub: 'get', positional: ['automation'] },
+    http: { method: 'GET', path: '/api/automations/:automation' },
+    run: (w, a) => w.readAutomation(a.automation),
+  },
+  {
     name: 'automation.update',
     engine: ['updateAutomation'],
     writes: 'schema', minRole: 'architect', annotations: EDIT,
     tool: AUTOMATIONS_TOOL,
     action: 'update',
-    cli: { command: 'automation', sub: 'update', positional: ['automation'], args: (a, flags, { json }) => ({ automation: a.automation, patch: json('patch') ?? {} }) },
-    http: { method: 'PATCH', path: '/api/automations/:automation', args: (a, body) => ({ automation: a.automation, patch: body }) },
+    cli: {
+      command: 'automation', sub: 'update', positional: ['automation'], helpFlags: ['patch', 'file'],
+      args: (a, flags, { json, file }) => ({ automation: a.automation, patch: { ...json('patch'), ...(flags.file ? { script: file(flags.file) } : {}) } }),
+    },
+    http: {
+      method: 'PATCH', path: '/api/automations/:automation', args: (a, body) => ({ automation: a.automation, patch: body }),
+      fail: (err, w, a) => (err?.code === 'stale' ? [412, { ...errorBody(err), automation: w.readAutomation(a.automation) }] : null),
+    },
     run: (w, a) => w.updateAutomation(a.automation, a.patch ?? {}),
   },
   {

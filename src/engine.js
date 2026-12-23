@@ -532,6 +532,15 @@ const HOOK_RECORD_ACTIONS = ['set-field', 'add-comment'];
 const ACTION_TEXT_MAX = 200;
 const boundedText = (v) => (typeof v === 'string' && v.length > ACTION_TEXT_MAX ? `${v.slice(0, ACTION_TEXT_MAX)}…` : v);
 const workflowScript = (spec) => `${JSON.stringify(spec, null, 2)}\n`;
+const RULE_PARTS = ['table', 'trigger', 'actions'];
+const RULE_AUDITED = ['enabled', 'name', ...RULE_PARTS, 'script'];
+const RULE_PATCH = [...RULE_AUDITED, 'draft', 'base'];
+function specOf(text) {
+  try {
+    const spec = JSON.parse(text);
+    return spec && typeof spec === 'object' && !Array.isArray(spec) ? spec : {};
+  } catch { return {}; }
+}
 const WORKFLOW_PANEL = ['On', 'Name', 'When', 'Then', 'Health', 'Last Run'];
 const WORKFLOW_STAMPED = ['When', 'Then', 'Last Run'];
 function whenWords({ table, trigger: t }, hookPath = null) {
@@ -9912,7 +9921,7 @@ export class Weave {
   #recordDocRevision(e, f, before, after, { prior = null, fresh = false } = {}) {
     if (this.#inMetaSync) return;
     const db = this.state.tables[e.dbId];
-    if (!db || db.system) return;
+    if (!db || (db.system && db.system !== 'workflows')) return;
     const now = nowISO();
     const [latest] = this.store.listDocRevisions(e.id, f.id, { limit: 1 });
     if (!latest && before) {
@@ -10740,36 +10749,95 @@ export class Weave {
     });
   }
 
-  #myRow(id) {
-    const r = this.#myRules().find((x) => x.row.id === id);
-    if (r) return r.row;
+  #ruleRow(ref) {
     const t = this.#sysTable('workflows');
-    const row = t ? own(this.#reg.state.entities, id) : undefined;
-    return row && row.dbId === t.id && row.deletedAt && this.#reg.#workflowHome(row) === this ? row : null;
+    if (!t || ref == null || typeof ref === 'object') return null;
+    const reg = this.#reg;
+    const mine = reg.#allRules().filter((r) => (reg === this || r.owner === this) && !reg.#rowHidden(r.row)).map((r) => r.row);
+    const text = String(ref).trim();
+    const number = Number(/^(?:(?:System\/)?Workflows)?#?(\d+)$/i.exec(text)?.[1]);
+    const direct = mine.find((row) => row.id === text || row.id === pastedEntityId(text)) ?? mine.find((row) => row.publicId === number);
+    if (direct || !text) return direct ?? null;
+    const named = mine.filter((row) => reg.entityName(row).toLowerCase() === text.toLowerCase());
+    const exact = named.filter((row) => reg.entityName(row) === text);
+    const hits = exact.length ? exact : named;
+    if (hits.length > 1) throw new WeaveError(`${hits.length} workflows are named '${text}': name one by its number, ${hits.map((row) => `#${row.publicId}`).join(' or ')}`, 'ambiguous');
+    return hits[0] ?? null;
   }
 
-  updateAutomation(id, patch) {
-    const row = this.#myRow(id);
-    if (!row || row.deletedAt) throw new WeaveError(`Automation '${id}' not found`, 'not-found');
-    const values = {};
-    if (patch.enabled != null) values.On = !!patch.enabled;
-    if (patch.name != null) values.Name = patch.name;
-    if (Object.keys(values).length) this.#asReg(() => this.#reg.updateEntity(row.id, values));
-    const changed = ['enabled', 'name'].filter((k) => patch[k] != null);
-    const r = this.#myRules().find((x) => x.row === row);
-    const db = r?.dbId ? this.state.tables[r.dbId] : null;
-    if (changed.length && !db?.system) this.#audit('automation-updated', { table: db?.name ?? null, name: this.#reg.entityName(row), patch: changed });
-    return this.#ruleOut(r);
+  #ruleRowOr404(ref) {
+    const row = this.#ruleRow(ref);
+    if (!row) throw new WeaveError(`Automation '${ref}' not found`, 'not-found');
+    return row;
   }
 
-  deleteAutomation(id) {
-    const row = this.#myRow(id);
-    if (!row || row.deletedAt) return { id, deleted: false };
-    const r = this.#myRules().find((x) => x.row === row);
-    const db = r?.dbId ? this.state.tables[r.dbId] : null;
-    this.#asReg(() => this.#reg.deleteEntity(row.id));
-    if (!db?.system) this.#audit('automation-deleted', { table: db?.name ?? null, name: this.#reg.entityName(row) });
-    return { id, deleted: true };
+  #wholeRule(row) {
+    const reg = this.#reg;
+    const rule = reg.#allRules().find((r) => r.row === row);
+    const { trigger, actions, ...out } = rule.owner.#ruleOut(rule);
+    const script = row.docs?.[this.#wfField('Script').id] ?? '';
+    const spec = (rule.trigger && rule.owner.#renderSpec(rule)) ?? specOf(script);
+    const words = (name) => row.values[this.#wfField(name)?.id] ?? null;
+    return {
+      ...out,
+      table: spec.table ?? null, trigger: spec.trigger ?? null, actions: Array.isArray(spec.actions) ? spec.actions : [],
+      when: words('When'), then: words('Then'), script, base: reg.docBase(row.id, 'Script'),
+    };
+  }
+
+  readAutomation(ref) { return this.#wholeRule(this.#ruleRowOr404(ref)); }
+
+  #patchedScript(row, patch) {
+    const parts = RULE_PARTS.filter((k) => patch[k] !== undefined);
+    if (patch.script !== undefined && parts.length) throw new WeaveError(`script is the whole rule: send it, or ${parts.join(' and ')}, not both`, 'invalid');
+    if (patch.script === undefined && !parts.length) return null;
+    const next = patch.script === undefined ? specOf(row.docs?.[this.#wfField('Script').id]) : patch.script;
+    if (typeof next === 'string') return next;
+    for (const k of parts) {
+      if (patch[k] === null) delete next[k];
+      else next[k] = patch[k];
+    }
+    return workflowScript(next);
+  }
+
+  updateAutomation(ref, patch) {
+    const p = patch ?? {};
+    const reg = this.#reg;
+    return reg.store.batch(() => {
+      reg.maybeRefresh();
+      const row = this.#ruleRowOr404(ref);
+      const unknown = Object.keys(p).find((k) => !RULE_PATCH.includes(k));
+      if (unknown) throw new WeaveError(`'${unknown}' is not a part of a workflow; a patch takes ${RULE_PATCH.join(', ')}`, 'invalid');
+      if (p.base != null && reg.docBase(row.id, 'Script') !== p.base) throw new WeaveError('This workflow changed since you read it; nothing was written', 'stale');
+      const values = { ...(p.name != null ? { Name: p.name } : {}), ...(p.enabled != null ? { On: !!p.enabled } : {}) };
+      const script = this.#patchedScript(row, p);
+      if (script != null) {
+        const rule = reg.#workflowRule(row, script);
+        if (!rule.trigger) {
+          const reason = rule.problem.replace(/\.$/, '');
+          if (values.On ?? row.values[this.#wfField('On').id] === true) throw new WeaveError(`Workflow '${p.name ?? reg.entityName(row)}' is On, so its rule has to be complete. ${reason}. Nothing was saved`, 'invalid');
+          if (!p.draft) throw new WeaveError(`${reason}. Nothing was saved; send draft: true to keep an unfinished rule while the workflow is Off`, 'invalid');
+        }
+        values.Script = rule.trigger ? workflowScript(rule.owner.#renderSpec(rule)) : script;
+      }
+      if (Object.keys(values).length) this.#asReg(() => reg.updateEntity(row.id, values));
+      const changed = RULE_AUDITED.filter((k) => p[k] !== undefined);
+      const after = reg.#allRules().find((r) => r.row === row);
+      const db = after.dbId ? after.owner.state.tables[after.dbId] : null;
+      if (changed.length && !db?.system) this.#audit('automation-updated', { table: db?.name ?? null, name: reg.entityName(row), patch: changed });
+      return this.#wholeRule(row);
+    });
+  }
+
+  deleteAutomation(ref) {
+    const row = this.#ruleRow(ref);
+    if (!row) return { id: ref, deleted: false };
+    const reg = this.#reg;
+    const rule = reg.#allRules().find((r) => r.row === row);
+    const db = rule.dbId ? rule.owner.state.tables[rule.dbId] : null;
+    this.#asReg(() => reg.deleteEntity(row.id));
+    if (!db?.system) this.#audit('automation-deleted', { table: db?.name ?? null, name: reg.entityName(row) });
+    return { id: row.id, deleted: true };
   }
 
   #migrating = false;
@@ -11154,10 +11222,9 @@ export class Weave {
     return entry?.hook === true && entry.workspace === this.state.meta.id ? keys.value(name, entry) : null;
   }
 
-  #hookRule(rowId) {
-    const mine = this.#myRules();
-    const rule = mine.find((r) => r.row.id === rowId) ?? mine.find((r) => this.#reg.entityName(r.row) === rowId);
-    if (!rule || rule.row.deletedAt) throw new WeaveError(`Automation '${rowId}' not found`, 'not-found');
+  #hookRule(ref) {
+    const row = this.#ruleRowOr404(ref);
+    const rule = this.#reg.#allRules().find((r) => r.row === row);
     if (rule.trigger?.type !== 'webhook-inbound') throw new WeaveError(`Automation '${this.#reg.entityName(rule.row)}' has no webhook-inbound trigger`, 'invalid');
     return rule;
   }

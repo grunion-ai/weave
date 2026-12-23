@@ -366,13 +366,37 @@ weave automation describe Request
 weave activity --kind automation-ran --limit 20
 ```
 
+## Reading and changing a rule
+
+`get` answers one workflow whole: its `table`, `trigger` and `actions` by name with every text uncut, its `script`, its `state`, the `problem` while setup is incomplete, and a `base` that names this version of the Script. `describe` is the short read and cuts long text at 200 characters. Name a workflow by its id, its number (`#3`) or its Name.
+
+`update` takes a patch, and each key replaces that part and leaves the rest:
+
+| Key | Sets |
+| --- | --- |
+| `name`, `enabled` | the record's Name and On |
+| `table`, `trigger`, `actions` | that part of the rule, shaped as `get` answers it |
+| `script` | the whole rule, as text or as an object, in place of the three above |
+| `draft` | `true` keeps an unfinished rule while the workflow is Off |
+| `base` | the `base` of your last read: when someone changed the Script since, nothing is written and the refusal (`stale`, HTTP 412) carries the workflow as it stands |
+
+```bash
+weave automation get 'Weekday nudge'
+weave automation update 'Weekday nudge' --patch '{"trigger":{"type":"schedule","cron":"0 8 * * *","zone":"America/Los_Angeles"}}'
+weave automation update 'Weekday nudge' --file rule.json
+```
+
+A rule that does not compile is refused with the reason, and nothing in that patch is saved. With `draft: true` an Off workflow keeps it as `Setup incomplete`. A workflow that is On always holds a complete rule, so a draft is refused there too: switch it Off first, or send the finished rule. A patch key weave does not know is refused by name.
+
+Edits to the Script keep a version history. `weave_doc_revisions` and `weave doc-revisions` list the versions of the `Script` field, and `weave_doc_restore` or `weave doc-restore` brings one back.
+
 ## Every door reaches it
 
 | Door | Calls |
 | --- | --- |
-| CLI | `weave automation create <table> --name N --trigger '{json}' --actions '[json]'`, `automation list`, `automation describe`, `automation update <id> --patch '{json}'`, `automation delete <id>` |
-| REST | `POST /api/automations` with `{db, name, trigger, actions, enabled}`, `GET /api/automations?db=<table>` (the rules in prose), `GET /api/automations/list?db=<table>` (the rules as records), `PATCH /api/automations/:id`, `DELETE /api/automations/:id` |
-| MCP | `weave_create_automation`, and `weave_automations` with `action: list | describe | update | delete | replay` |
+| CLI | `weave automation create <table> --name N --trigger '{json}' --actions '[json]'`, `automation list`, `automation describe`, `automation get <workflow>`, `automation update <workflow> --patch '{json}'` or `--file rule.json`, `automation delete <workflow>` |
+| REST | `POST /api/automations` with `{db, name, trigger, actions, enabled}`, `GET /api/automations?db=<table>` (the rules in prose), `GET /api/automations/list?db=<table>` (the rules as records), `GET /api/automations/:id` (one whole workflow), `PATCH /api/automations/:id`, `DELETE /api/automations/:id` |
+| MCP | `weave_create_automation`, and `weave_automations` with `action: list | describe | get | update | delete | replay` |
 | Grid | a new row of `System/Workflows`, its Script written as JSON |
 
 `weave_create_automation`, `weave_automations` and `weave_runs` carry the MCP open-world mark: workflows can call APIs, and runs can send confirmation emails.
