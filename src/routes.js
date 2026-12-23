@@ -2365,7 +2365,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
       viewers.releaseUpload?.();
     }
     const wrote = viewers.tokenWrite;
-    const reads = rx.method === 'POST' && (/^\/(api\/)?mcp$/.test(rx.path) || /\/query$/.test(rx.path) || rx.path === '/api/markdown');
+    const reads = rx.method === 'POST' && (/^\/(api\/)?mcp$/.test(rx.path) || /\/query$|\/automations\/(?:[^/]+\/)?try$/.test(rx.path) || rx.path === '/api/markdown');
     if (wrote && !reads && !['GET', 'HEAD', 'OPTIONS'].includes(rx.method) && res.status < 400) wrote.engine.noteTokenWrite(wrote.accountId, { method: rx.method, path: rx.path, status: res.status });
     return withCookies(res, jar);
   };

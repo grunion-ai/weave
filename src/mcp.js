@@ -275,7 +275,7 @@ export const SUMMARY = {
   weave_delete_comment: 'delete a comment',
   weave_check_formula: 'validate and preview a formula',
   weave_create_automation: 'create an automation rule',
-  weave_automations: 'list, describe, update or delete rules',
+  weave_automations: 'read, change, try and run rules, and read their runs',
   weave_runs: 'external run tracking',
   weave_export_csv: 'a table as CSV',
   weave_attach_file: 'attach or prepare raw upload',

@@ -398,13 +398,72 @@ A rule that does not compile is refused with the reason, and nothing in that pat
 
 Edits to the Script keep a version history. `weave_doc_revisions` and `weave doc-revisions` list the versions of the `Script` field, and `weave_doc_restore` or `weave doc-restore` brings one back.
 
+## Dry runs
+
+`try` answers what a rule would do now and changes nothing. No record is written, no request or email leaves, the run log gains no run, and Health and Last Run keep their values. It takes a saved workflow, or a `spec` of `{table, trigger, actions}` that is not saved yet:
+
+```bash
+weave automation try 'Weekday nudge'
+weave automation try --record 'Request#12' --spec '{"table":"Request",
+  "trigger":{"type":"state-changed","field":"Status","toState":"Approved"},
+  "actions":[{"type":"set-field","field":"Approved on","value":"{{Today:iso}}"}]}'
+```
+
+| Key | What it holds |
+| --- | --- |
+| `state`, `problem` | `Ready`, or `Setup incomplete` with the reason |
+| `trigger` | its type, and for a schedule `next`, the next due minute in UTC |
+| `records` | `total`, the live records of the table; `matched`, how many of them the `where` filter admits now, all of them when the rule has none; and `sample`, the records the dry run used: up to 50 for a schedule, one for a rule that a record fires |
+| `steps` | one entry per action: `say` puts the step in a sentence, `records` counts the records it ran on, and `writes` lists up to 50 changes as `{id, field, from, to}` |
+| `failed` | `{step, type, error}` when a step would fail; nothing after it is tried |
+
+For a rule that a record fires, `record` names the one to try. Leave it out and `try` picks the newest record that could fire the rule. With a `state-changed` trigger that has a `toState`, that is the newest record outside the state, and both the `where` filter and the steps read it as if it had just moved there.
+
+The values in `writes` are plain: an option, a state or a linked record by name, a date as `2026-12-23`, long text cut at 200 characters. For an appended document or a comment, `to` is the text the step adds. An `id` of `null` marks a record the step would create.
+
+A dry run never learns what an outside service would answer. It names a `webhook`, `http-request`, `start-run` or `update-run` step without running it, and a placeholder that needs the answer, such as `{{steps.1.body.id}}`, stays as you wrote it. It follows the steps of this rule only: another rule that would react to one of its writes is not tried. An unfinished rule answers its `problem` and whatever already compiles, with `steps` empty.
+
+## Runs by hand
+
+`run` fires a saved workflow once, On or Off, as long as its State is `Ready`. The writes land, undo takes them back, and Health, Last Run and each record's activity read as when the rule fires by itself. A schedule runs on the records its `where` filter admits now. A rule that a record fires needs that record, reads it as it stands, and refuses one its `where` filter leaves out:
+
+```bash
+weave automation run 'Weekday nudge'
+weave automation run 'Open the account' --record 'Request#12'
+```
+
+Running takes an Editor of the space the table is in, and an Architect for a system table. A `webhook-inbound` or `listener-changed` rule is refused, because it runs on what another tool sends. The answer is the run as the run log holds it; one that waits on an outside answer reads `waiting`, and the log shows how it ended.
+
+## The run log
+
+A workflow keeps its newest 50 runs, and `runs` lists them, newest first:
+
+```bash
+weave automation runs 'Weekday nudge' --limit 5
+```
+
+```json
+{ "id": "5f0c...", "at": "2026-12-23T17:00:04.000Z", "by": "schedule", "outcome": "failed",
+  "records": { "count": 12, "sample": [{ "id": "9b1e...", "publicId": 12, "name": "Renew the lease" }] },
+  "failed": { "step": 2, "type": "webhook", "error": "POST hooks.example.com: HTTP 404" } }
+```
+
+| Key | What it holds |
+| --- | --- |
+| `by` | what started the run: `schedule`, `record`, `delivery` for a posted event, `listener` for a polled change, or `manual` for `run` |
+| `outcome` | `succeeded`, `failed`, or `waiting` while a request is out or waits to be sent again |
+| `records` | the count of records the run reached and up to ten of them. The last record of a failed run is the one it stopped on. A run on a posted or polled item lists the records its `upsert-row` steps wrote |
+| `failed` | the step that stopped the run, its type and the reason |
+
+A schedule that matched nothing is a run of 0 records. A delivery that weave sends again, or that you replay, stays one run, and its `outcome` changes when the retry lands. A run cut off by a server restart reads `failed` once the server is back. `sample` names only the records the reader may open, and a purged record leaves it.
+
 ## Every door reaches it
 
 | Door | Calls |
 | --- | --- |
-| CLI | `weave automation create <table> --name N --trigger '{json}' --actions '[json]'`, `automation list`, `automation describe`, `automation get <workflow>`, `automation update <workflow> --patch '{json}'` or `--file rule.json`, `automation delete <workflow>` |
-| REST | `POST /api/automations` with `{db, name, trigger, actions, enabled}`, `GET /api/automations?db=<table>` (the rules in prose), `GET /api/automations/list?db=<table>` (the rules as records), `GET /api/automations/:id` (one whole workflow), `PATCH /api/automations/:id`, `DELETE /api/automations/:id` |
-| MCP | `weave_create_automation`, and `weave_automations` with `action: list | describe | get | update | delete | replay` |
+| CLI | `weave automation create <table> --name N --trigger '{json}' --actions '[json]'`, `automation list`, `automation describe`, `automation get <workflow>`, `automation update <workflow> --patch '{json}'` or `--file rule.json`, `automation delete <workflow>`, `automation try <workflow>` or `--spec '{json}'`, `automation run <workflow>`, `automation runs <workflow>` |
+| REST | `POST /api/automations` with `{db, name, trigger, actions, enabled}`, `GET /api/automations?db=<table>` (the rules in prose), `GET /api/automations/list?db=<table>` (the rules as records), `GET /api/automations/:id` (one whole workflow), `PATCH /api/automations/:id`, `DELETE /api/automations/:id`, `POST /api/automations/:id/try` with `{record}`, `POST /api/automations/try` with `{spec, record}`, `POST /api/automations/:id/run` with `{record}`, `GET /api/automations/:id/runs?limit=5` |
+| MCP | `weave_create_automation`, and `weave_automations` with `action: list | describe | get | update | delete | try | run | runs | replay` |
 | Grid | a new row of `System/Workflows`, its Script written as JSON |
 
 `weave_create_automation`, `weave_automations` and `weave_runs` carry the MCP open-world mark: workflows can call APIs, and runs can send confirmation emails.

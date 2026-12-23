@@ -283,6 +283,13 @@ entries and the changed record's Modified By read `workflow:<Workflows row id>`,
 while the `automation-ran` entry keeps the person whose write fired the rule
 and names the record in `detail.workflow`.
 
+The record also keeps its rule's newest 50 runs (Feature #409): when each began,
+what started it, its outcome, the ids of up to ten records it reached, and the
+step that stopped it. The run log sits there and not on the records it names,
+because a schedule that matches nothing touches none. `automationRuns` reads it,
+`runAutomation` fires the rule by hand through the path a real trigger takes,
+and `tryAutomation` works out what the rule would write without writing it.
+
 ### Account
 A named token holder with a role: architect, editor, or observer (admin, writer
 and reader before 2026-10-02). The workspace stores
