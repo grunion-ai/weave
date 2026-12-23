@@ -137,9 +137,9 @@ if (s) {
     await cell.waitFor();
     assert.equal(await cell.getAttribute('title'), 'The webhook answered 500');
     await page.goto(`${base}/#/entity/${broken.id}`, { waitUntil: 'networkidle' });
-    const row = page.locator('.entity-values .fieldrow[data-field="Health"] .chip-trigger');
-    await row.waitFor();
-    assert.equal(await row.getAttribute('title'), 'The webhook answered 500', 'and on the row\'s page');
+    const note = page.locator('.wf-note.bad');
+    await note.waitFor();
+    assert.equal(await note.textContent(), 'The webhook answered 500', 'and on the row\'s page');
     await page.close();
   });
 
