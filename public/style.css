@@ -1007,7 +1007,7 @@ a.wv-start-template { text-decoration: none; }
 .wv-slash { position: fixed; z-index: var(--wv-z-modal); width: 260px; max-height: min(360px, calc(100vh - 24px)); overflow-y: auto; overscroll-behavior: contain; --wv-nest-pad: var(--wv-space-4); --wv-radius-inner: max(var(--wv-radius-chip), calc(var(--wv-radius-surface) - var(--wv-nest-pad))); padding: var(--wv-nest-pad); background: var(--tblr-bg-surface); border: 1px solid var(--tblr-border-color); border-radius: var(--wv-radius-surface); box-shadow: var(--wv-shadow-2); font-family: var(--tblr-font-sans-serif); }
 .wv-slash-group { padding: var(--wv-space-8) var(--wv-space-8) var(--wv-space-4); font-size: var(--fs-meta); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--tblr-secondary); }
 .wv-slash-row { display: flex; align-items: center; gap: var(--wv-space-8); padding: var(--wv-space-4) var(--wv-space-8); border-radius: var(--wv-radius-inner); cursor: pointer; color: var(--tblr-body-color); font-size: var(--fs-body); }
-.wv-slash-row.on { background: color-mix(in srgb, var(--tblr-primary) 9%, transparent); box-shadow: inset 2px 0 0 var(--tblr-primary); }
+.wv-slash-row.on { background: rgba(var(--tblr-primary-rgb), .10); }
 .wv-slash-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 1px solid var(--tblr-border-color); border-radius: var(--wv-radius-control); font-size: var(--fs-secondary); font-weight: 700; color: var(--tblr-secondary); background: var(--tblr-bg-surface); }
 .wv-slash-mark svg { width: 16px; height: 16px; }
 .wv-slash-empty { padding: var(--wv-space-8); color: var(--tblr-secondary); font-size: var(--fs-body); }
