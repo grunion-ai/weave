@@ -138,6 +138,25 @@ test('the Health options carry colour, No runs included; State is Setup incomple
   assert.equal(state.config.states[0].default, true);
 });
 
+test('the State of a workflow is weave\'s to work out: every write to it is refused, and none reads as done (Issue #2050)', () => {
+  const { w, t } = demo();
+  const blank = w.createEntity(wf(w).id, { Name: 'By hand' });
+  const ready = w.createAutomation(t.id, closeOut);
+  const refused = (err) => err.code === 'invalid' && /State/.test(err.message) && /Script/.test(err.message);
+  for (const { id } of [blank, ready]) {
+    for (const state of ['Ready', 'Setup incomplete', null]) {
+      assert.throws(() => w.setState(id, 'State', state), refused, `setState ${state}`);
+      assert.throws(() => w.updateEntity(id, { State: state, Name: 'Renamed' }), refused, `updateEntity ${state}`);
+    }
+  }
+  assert.throws(() => w.createEntity(wf(w).id, { Name: 'Born ready', State: 'Ready' }), refused);
+  assert.throws(() => dispatchTool(w, 'weave_set_state', { entity: blank.id, field: 'State', state: 'Ready' }), refused);
+  assert.deepEqual([read(w, blank.id).name, read(w, blank.id).fields.State, read(w, ready.id).fields.State], ['By hand', 'Setup incomplete', 'Ready']);
+  w.addField(wf(w).id, { name: 'Stage', type: 'workflow', config: { states: [{ name: 'Idea', default: true }, { name: 'Agreed' }] } });
+  w.setState(blank.id, 'Stage', 'Agreed');
+  assert.equal(read(w, blank.id).fields.Stage, 'Agreed', 'a state field a person adds still moves');
+});
+
 test('updateAutomation and deleteAutomation work on the row', () => {
   const { w, t } = demo();
   const auto = w.createAutomation(t.id, closeOut);

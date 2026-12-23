@@ -86,7 +86,6 @@ test('a workflow row is ordinary data: create, link, run, document', () => {
   assert.equal(read.raw.Version, 1);
   assert.equal(read.fields.Version, '1', 'the display value wears the number costume');
 
-  w.setState(wf.id, 'State', 'Ready');
   w.updateEntity(wf.id, { Health: 'Healthy' });
   const after = w.readEntity(wf.id);
   assert.equal(after.fields.State, 'Setup incomplete');

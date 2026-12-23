@@ -9811,7 +9811,7 @@ async function showEntity(id) {
 }
 
 function nextStateButton(entity, db, refresh) {
-  const flows = (db?.fields ?? []).filter((x) => x.type === 'workflow');
+  const flows = (db?.fields ?? []).filter((x) => x.type === 'workflow' && !(db.system === 'workflows' && x.name === 'State'));
   const buttons = flows.map((f) => nextStateFor(entity, f, flows.length > 1, refresh)).filter(Boolean);
   if (!buttons.length) return null;
   return flows.length === 1 ? buttons[0] : el('div', { class: 'next-state-stack' }, ...buttons);

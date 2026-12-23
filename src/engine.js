@@ -543,6 +543,7 @@ function specOf(text) {
 }
 const WORKFLOW_PANEL = ['On', 'Name', 'When', 'Then', 'Health', 'Last Run'];
 const WORKFLOW_STAMPED = ['When', 'Then', 'Last Run'];
+const workflowStateRefusal = () => new WeaveError('State on a workflow is worked out by weave from its Script, so it cannot be set: finish the Script and it reads Ready', 'invalid');
 function whenWords({ table, trigger: t }, hookPath = null) {
   if (t.type === 'webhook-inbound') return `A POST arrives at ${hookPath}`;
   const only = t.where != null ? ', matching records only' : '';
@@ -8774,6 +8775,7 @@ export class Weave {
     const db = this.state.tables[e.dbId];
     const field = this.getField(db.id, fieldRef);
     if (field.type !== 'workflow') throw new WeaveError(`Field '${field.name}' is not a workflow`, 'invalid');
+    if (db.system === 'workflows' && field.id === this.#sysField(db, 'State')?.id) throw workflowStateRefusal();
     const before = this.#undoBefore(e, db, [field]);
     this.#setStateInternal(e, db, field, stateRef, depth);
     if (this.#undoChanged(e, before)) this.#recordUndo('update', e, { before });
@@ -10653,6 +10655,8 @@ export class Weave {
       const f = this.#sysField(db, n);
       return f && keyOf(f) !== undefined;
     });
+    const stateF = this.#sysField(db, 'State');
+    if (stateF && keyOf(stateF) !== undefined) throw workflowStateRefusal();
     const onKey = keyOf(onF);
     const settingOn = onKey !== undefined && this.#validateValue(onF, values[onKey]) === true && e?.values[onF.id] !== true;
     if (!stamped.length && !settingOn) return;

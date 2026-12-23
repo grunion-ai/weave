@@ -19,7 +19,7 @@ Every rule is a row of `System/Workflows`, and the row is the whole interface to
 | `When` | the table and the trigger in words, such as `Status moves to Approved in Ops/Request`, written by the engine |
 | `Then` | the actions in words, in order, such as `Set Notes to "approved", then Add a comment`, written by the engine |
 | `Script` | the rule itself, as JSON: `{"table", "trigger", "actions"}` |
-| `State` | `Setup incomplete` while the Script does not compile, `Ready` once it does |
+| `State` | `Setup incomplete` while the Script does not compile, `Ready` once it does. weave works it out, so a write to it is refused |
 | `Health` | `Healthy`, `Warning` while a delivery waits to be sent again, `Failed`, or `No runs` before the first fire |
 | `Health Reason` | why the last run failed or what it waits on, in the engine's words. The grid and the record page show it when you hover the Health chip, click it, or tap it on a phone |
 | `Last Run` | when it last fired, to the minute |
