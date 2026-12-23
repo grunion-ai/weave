@@ -40,7 +40,12 @@
       onFail(err, e.job);
     };
 
-    const refuse = (e, err) => (e.job.keep ? keep(e, err) : answer(e, 'reject', err));
+    let refused = 0;
+    const refuse = (e, err) => {
+      if (e.job.keep) return keep(e, err);
+      refused++;
+      answer(e, 'reject', err);
+    };
 
     async function sendEntry(e) {
       inFlight++;
@@ -151,6 +156,7 @@
       subscribe,
       onSaved,
       get pending() { return pending(); },
+      get refused() { return refused; },
       get state() { return state(); },
     };
   }

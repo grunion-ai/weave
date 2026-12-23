@@ -51,7 +51,7 @@ if (s) {
 
   {
     const theme = 'light';
-    test(`every row menu in the phone drawer, the identity row included, draws one glyph (Issue #1395, ${theme})`, async () => {
+    test(`every row menu in the phone drawer draws one glyph, and the account row's is the weave mark (Issue #1395, Feature #408, ${theme})`, async () => {
       const page = await browser.newPage({ viewport: { width: 402, height: 874 } });
       try {
         await page.addInitScript((t) => localStorage.setItem('weave-theme', t), theme);
@@ -61,13 +61,14 @@ if (s) {
         await page.waitForFunction(() => document.querySelector('#app').classList.contains('nav-held'));
         const menus = await page.$$eval('#sidebar .dots-btn, #sidebar .nav-identity-more', (els) => els.map((b) => ({
           row: b.classList.contains('nav-identity-more') ? 'identity' : (b.closest('.nav-space-row') ? 'space' : 'table'),
-          glyph: [...(b.querySelector('.mi')?.classList ?? [])].find((c) => c.startsWith('mi-')) ?? null,
+          glyph: b.querySelector('.mark-light') ? 'weave mark' : [...(b.querySelector('.mi')?.classList ?? [])].find((c) => c.startsWith('mi-')) ?? null,
         })));
         const shown = JSON.stringify(menus);
         assert.ok(menus.some((m) => m.row === 'identity'), `the drawer carries the identity row menu: ${shown}`);
         assert.ok(menus.some((m) => m.row === 'space'), `the drawer carries the space row menus: ${shown}`);
         for (const m of menus) assert.ok(m.glyph, `the ${m.row} row menu draws a glyph: ${shown}`);
-        assert.equal(new Set(menus.map((m) => m.glyph)).size, 1, `every row menu draws one glyph: ${shown}`);
+        assert.deepEqual(menus.filter((m) => m.row === 'identity').map((m) => m.glyph), ['weave mark'], shown);
+        assert.equal(new Set(menus.filter((m) => m.row !== 'identity').map((m) => m.glyph)).size, 1, `every other row menu draws one glyph: ${shown}`);
       } finally { await page.close(); }
     });
   }

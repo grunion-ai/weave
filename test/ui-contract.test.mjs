@@ -1734,29 +1734,21 @@ test('navigating away dismisses any floating picker', () => {
   assert.match(body, /\.remove\(\)/, 'and removes them');
 });
 
-test('a behind instance raises the toast and tints its chip', () => {
+test('a newer release or a commit on main raises no notice and tints no chip: the update button speaks for it (Feature #408)', () => {
   const nav = fnBody('renderNav');
-  assert.match(nav, /h\.behind/, 'the chip reads the health verdict');
-  assert.match(nav, /is-behind/, 'and wears it');
-  assert.match(nav, /toast\([^)]*behind main/, 'the toast names the condition');
-  assert.match(nav, /behind main \(.*\)\. Run git pull, then restart weave\./, 'and the way out works on a plain clone (Issue #458)');
-  assert.doesNotMatch(nav, /service promote/, 'not a command that needs a gerrit remote (Issue #649 removed it)');
-  const chip = rulesFor('.nav-health.is-behind');
-  assert.ok(chip.color, 'the stale chip changes color');
+  assert.doesNotMatch(nav, /h\.behind|releaseBehind|is-behind/);
+  assert.doesNotMatch(APP, /wv-release-seen|is available\. This instance/);
+  assert.equal(Object.keys(rulesFor('.nav-health.is-behind')).length, 0);
 });
 
-test('a stale process raises the toast and tints its chip louder than behind', () => {
+test('a stale process raises the toast and tints its chip', () => {
   const nav = fnBody('renderNav');
   assert.match(nav, /h\.stale/, 'the chip reads the disk-vs-process verdict');
   assert.match(nav, /is-stale/, 'and wears it');
   assert.match(nav, /toast\([^)]*restart/i, 'the toast names the way out — a restart, not a pull');
   assert.match(nav, /h\.diskSha/, 'and names the commit that served the page');
-  assert.ok(nav.indexOf('h.stale') < nav.indexOf('h.behind'),
-    'stale is decided first: a stale process is also usually behind, and the restart is the answer to both');
   const chip = rulesFor('.nav-health.is-stale');
   assert.ok(chip.color, 'the stale-process chip changes color');
-  assert.notEqual(chip.color, rulesFor('.nav-health.is-behind').color,
-    'and reads apart from the merely-behind chip');
 });
 
 test('the entity page draws the System toggles — one read-only row per systemFields name (Issue #174)', () => {
@@ -1827,7 +1819,7 @@ test('a record page save applies the entity it returned, and the grid repaints f
   assert.match(fnBody('renderEntityView'), /frame\(fresh\) !== frame\(entity\)\) return refresh\(\);/, 'a save that changes the name, face, cover or files still redraws the page');
 });
 
-const SOURCE_GREP_CEILING = { greps: 545, bodies: 171, renderTable: 8 };
+const SOURCE_GREP_CEILING = { greps: 542, bodies: 171, renderTable: 8 };
 
 test('the source greps only come down: a behaviour a browser suite proves loses its regex here', () => {
   const self = read('test/ui-contract.test.mjs');

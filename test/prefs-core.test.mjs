@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 await import('../public/prefs-core.js');
-const { of, read, write, drop, list } = globalThis.WeavePrefs;
+const { of, tab, read, write, drop, list } = globalThis.WeavePrefs;
 
 const fake = (items = {}) => {
   const map = new Map(Object.entries(items));
@@ -85,4 +85,17 @@ test('prefs: the app reads its preferences through the adapter, never straight f
   assert.deepEqual(bare, [], `every other preference goes through WeavePrefs: ${JSON.stringify(bare)}`);
   const index = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   assert.ok(index.indexOf('/prefs-core.js') < index.indexOf('/app.js'), 'the adapter loads before the app that boots on it');
+});
+
+test('prefs: the tab store is the session one, and nothing at all when the browser refuses it (Feature #408)', () => {
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  try {
+    const s = fake();
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get: () => s });
+    assert.equal(tab(), s);
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get: () => { throw new DOMException('denied', 'SecurityError'); } });
+    assert.equal(tab(), null);
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'sessionStorage', had); else delete globalThis.sessionStorage;
+  }
 });

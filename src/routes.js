@@ -1796,7 +1796,7 @@ async function registeredAndSpaceRoutes(c, fromRequest) {
   }
   return NEXT;
 }
-export function createRequestHandler(hub, { version = 'unknown', uptime = () => 0, build = () => null, backup = () => null, cloudBackups = null, serveStatic = null, origin = null, trustProxy = false, limits = LIMITS, oidc = null, mcpOrigins = [], mail = null, baseDomain = null, openSignup = { on: false, limit: 1 }, clerkKey = null, billing = null, posthog = null, paintLog = null, signIn = () => null, anonymousForms = ['1', 'true'].includes(String(process.env.WEAVE_ANONYMOUS_FORMS ?? '').toLowerCase()) } = {}) {
+export function createRequestHandler(hub, { version = 'unknown', uptime = () => 0, build = () => null, backup = () => null, installer = null, updates = true, cloudBackups = null, serveStatic = null, origin = null, trustProxy = false, limits = LIMITS, oidc = null, mcpOrigins = [], mail = null, baseDomain = null, openSignup = { on: false, limit: 1 }, clerkKey = null, billing = null, posthog = null, paintLog = null, signIn = () => null, anonymousForms = ['1', 'true'].includes(String(process.env.WEAVE_ANONYMOUS_FORMS ?? '').toLowerCase()) } = {}) {
   const clerkPane = (() => {
     if (!clerkKey || !oidc) return null;
     let host;
@@ -2219,13 +2219,29 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
           const sha = /^[a-f0-9]{40}$/.test(candidate ?? '') ? candidate : null;
           return out(200, { sha, version, ready: sha != null && serving.stale !== true }, { 'Cache-Control': 'no-store' });
         }
+        const installRole = () => {
+          const home = hub.get(hub.defaultName);
+          const as = roleOn(home);
+          return { as, may: mayAdminister(home, as) && (!home.state.meta.requireAuth || !!as) };
+        };
+
         if (route === 'GET /api/health') {
           const auth = signIn();
-          const doors = { account: Boolean(accountName), billing: Boolean(billing) };
+          const doors = { account: Boolean(accountName), billing: Boolean(billing), ...(updates ? {} : { updates: false }) };
+          const installs = installer?.ready && installRole().may ? { installs: true, ...(installer.failed ? { updateFailed: installer.failed } : {}) } : {};
           const fresh = { 'Cache-Control': 'no-store' };
           if (!mayAdminister(weave, role)) return out(200, { ok: true, name: 'weave', ...(role ? { version, ...doors } : {}), ...(auth ? { auth: { ok: auth.ok } } : {}) }, fresh);
           const nightly = backup();
-          return out(200, { ok: true, name: 'weave', ...doors, version, workspace: weave.state.meta.name, startedAt: STARTED_AT, uptime: Math.round(uptime()), ...(build() ?? {}), ...weave.storageStats(), ...(nightly ? { backup: nightly } : {}), ...(auth ? { auth } : {}) }, fresh);
+          return out(200, { ok: true, name: 'weave', ...doors, version, workspace: weave.state.meta.name, startedAt: STARTED_AT, uptime: Math.round(uptime()), ...(build() ?? {}), ...installs, ...weave.storageStats(), ...(nightly ? { backup: nightly } : {}), ...(auth ? { auth } : {}) }, fresh);
+        }
+
+        if (route === 'POST /api/update') {
+          const { as, may } = installRole();
+          if (!may) return deny(as ? 403 : 401, 'Updating this server needs an architect of its main workspace');
+          if (!installer?.ready) return out(409, { error: 'This server does not install releases by itself', code: 'unsupported' });
+          installer.failed = null;
+          installer.start();
+          return out(202, { ok: true });
         }
 
         const canOpen = (w) => !w.state.meta.requireAuth || roleOn(w) != null;

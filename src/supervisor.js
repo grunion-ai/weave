@@ -235,7 +235,14 @@ export async function startSupervisor({
     const w = { ...rel, child, port: null, inflight: 0, idle: null, settling: defer, queue: [], since: null };
     w.exited = new Promise((r) => child.once('exit', r));
     w.listening = new Promise((res, rej) => {
-      child.on('message', (m) => { if (m?.weave === 'listening') { w.port = m.port; w.reported = m.version; res(); } });
+      child.on('message', (m) => {
+        if (m?.weave === 'update') installFor(w);
+        if (m?.weave !== 'listening') return;
+        w.port = m.port;
+        w.reported = m.version;
+        if (!track) child.send({ weave: 'installs' });
+        res();
+      });
       child.once('exit', (code, signal) => rej(new Refusal(`the worker exited before it listened (${signal ?? `code ${code}`})`)));
       child.once('error', rej);
     });
@@ -249,6 +256,11 @@ export async function startSupervisor({
       workerDied(w, reason);
     });
     return w;
+  }
+
+  function installFor(w) {
+    const tell = ({ version, latest, reason }) => { if (w.child.connected) w.child.send({ weave: 'update-failed', version: version ?? latest ?? null, reason: reason ?? 'no newer release to install' }); };
+    check({ again: true }).then((r) => { if (r.action !== 'swapped') tell(r); }, (err) => tell({ reason: err.message }));
   }
 
   function recordDeath(w, reason) {
@@ -608,23 +620,27 @@ export async function startSupervisor({
     if (!next.watch || next.watch.migrated) markGood(next, at);
     state.attempting = null;
     if (next.commit) state.commit = next.commit;
+    if (!next.watch?.tripped) {
+      delete state.failed[key];
+      delete state.deaths[key];
+    }
     record(true);
     prune(next.dir);
     log.log(`weave supervise: ${from} -> ${to}`);
     return { action: 'swapped', from, to, ...(next.commit ? { commit: next.commit } : {}), ...(rollback ? { rollback } : {}) };
   }
 
-  async function tick() {
+  async function tick(again) {
     if (track) {
       const sha = await refSha(track);
       if (sha === current.commit) return { action: 'current', commit: sha };
       if (state.failed[sha]) return { action: 'skipped', version: sha, reason: state.failed[sha].reason };
       return swapTo(sha, `c${sha}`, () => downloadCommit(sha));
     }
-    await release.refresh();
+    await release.refresh(again);
     const latest = release.status()?.latestRelease;
     if (!latest || !newerVersion(latest, current.version)) return { action: 'current', latest: latest ?? null };
-    if (state.failed[latest]) return { action: 'skipped', version: latest, reason: state.failed[latest].reason };
+    if (state.failed[latest] && !again) return { action: 'skipped', version: latest, reason: state.failed[latest].reason };
     return swapTo(latest, `v${latest}`, () => download(latest));
   }
 
@@ -634,11 +650,11 @@ export async function startSupervisor({
     return p;
   }
 
-  function check({ onEvent: once } = {}) {
+  function check({ onEvent: once, again = false } = {}) {
     if (closing) return Promise.resolve({ action: 'closed' });
     if (!swapping) {
       hook = once ?? (() => {});
-      serially(() => tick().finally(() => { hook = () => {}; }));
+      serially(() => tick(again).finally(() => { hook = () => {}; }));
     }
     return swapping;
   }

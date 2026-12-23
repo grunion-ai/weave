@@ -115,10 +115,10 @@ if (s) {
     const menu = page.locator('.nav-personal-menu');
     await menu.waitFor();
     const labels = (await menu.locator('[role="menuitem"] .wv-menu-label').allInnerTexts()).map((t) => t.trim());
-    assert.deepEqual(labels, ['Theme', 'Keyboard shortcuts', 'Settings', 'Sign out', 'Sign out everywhere']);
+    assert.deepEqual(labels, ['What’s new', 'Check for updates', 'Theme', 'Keyboard shortcuts', 'Settings', 'Sign out', 'Sign out everywhere']);
     const version = (await page.evaluate(() => fetch('/api/health').then((r) => r.json()))).version;
-    const signOut = menu.locator('[role="menuitem"]', { hasText: 'Sign out' }).first();
-    assert.equal((await signOut.locator('.wv-menu-hint').innerText()).trim(), `v${version}`, 'the version sits quietly beside Sign out');
+    const check = menu.locator('[role="menuitem"]', { hasText: 'Check for updates' });
+    assert.equal((await check.locator('.wv-menu-hint').innerText()).trim(), `v${version}`, 'the version sits quietly beside Check for updates');
     await menu.locator('[role="menuitem"]', { hasText: 'Theme' }).click();
     await page.waitForFunction(() => document.documentElement.dataset.bsTheme === 'dark');
     assert.equal(await page.evaluate(() => localStorage.getItem('weave-theme')), 'dark');

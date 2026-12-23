@@ -6,9 +6,7 @@
 //                               (human wins, conflicts reported), push its state into the version history
 // library: import {create, FORMAT} from './create.mjs'
 import fs from 'node:fs';
-import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {fileURLToPath} from 'node:url';
 import {validate, mergeStyle, fillKpi, FORMAT, resolveCanvas} from './validate.mjs';
 import {libraryFor} from '../lib/layouts.mjs';
 import {expandCharts} from '../lib/chart.mjs';
@@ -17,6 +15,7 @@ import {expandIcons} from '../lib/icons.mjs';
 import {flags as spellFlags, flagMap as spellMap, loadChecker} from '../lib/spell.mjs';
 import {stampIds, diffDecks, applyLog, blockOf, hasBlock, putBlock, stillIn} from '../lib/edits.mjs';
 import {engineOf} from '../lib/bug.mjs';
+import {put, template as tplFile, withEngine} from '../lib/update/engine.mjs';
 import {isMain} from '../lib/is-main.mjs';
 
 // page-size presets of ONE model space: the FORMAT table lives in validate.mjs (the module create builds on), re-exported
@@ -25,13 +24,7 @@ export {FORMAT};
 
 export const writeDeck = (out, html) => { const t = `${out}.${process.pid}.tmp`; fs.writeFileSync(t, html); fs.renameSync(t, out); };
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const esc = s => s.replace(/<\/script/gi, '<\\/script');
-const put = (html, mark, to) => {
-  const re = new RegExp(`/\\*${mark}\\*/[\\s\\S]*?/\\*/${mark}\\*/`);
-  if (!re.test(html)) throw new Error(`template marker ${mark} missing`);
-  return html.replace(re, () => `/*${mark}*/${to}/*/${mark}*/`);
-};
 
 // --from: ids are inherited by position — a new slide/row with no id takes the previous file's id at the same index when the
 // roles agree (a regenerated model.json rarely carries ids; text is NOT compared, because a retyped row is exactly the edit
@@ -49,8 +42,10 @@ function inheritIds(deck, prev) {
   for (const [s, ps] of pairs) (s.els || []).forEach((r, k) => { const pr = (ps.els || [])[k]; if (!r.id && pr && pr.id && (pr.role || null) === (r.role || null) && !!(pr.line || pr.curve) === !!(r.line || r.curve) && !(s.els || []).some(x => x.id === pr.id)) r.id = pr.id; });
 }
 
-export function create(model, {style = null, format, space, title, template, from = null, spell = null} = {}) {
+export function create(model, {style = null, format, space, title, template, from = null, spell = null, viewOnly = false, pptx = false} = {}) {
   const {$schema, ...rest} = model, deck = structuredClone(rest);
+  if (viewOnly) deck.viewOnly = true;
+  if (pptx) deck.pptx = true;
   const prevHtml = from ? fs.readFileSync(from, 'utf8') : null, prev = prevHtml ? blockOf(prevHtml, 'DECK') : null;
   if (prev) inheritIds(deck, prev);
   const fmt = format || deck.format || 'slides';
@@ -70,7 +65,7 @@ export function create(model, {style = null, format, space, title, template, fro
   // the deck NAMES itself: --title wins, else the model's own title, else "decklet". It is model data, never markup —
   // the runtime titles the document from it, so the tab, the ⤓ PDF filename and the ⌘S copy filename are one string.
   deck.title = title || deck.title || 'decklet';
-  let html = template || fs.readFileSync(path.join(here, '..', 'template.html'), 'utf8');
+  let html = template || tplFile();
   if (!deck.styles || !deck.styles.roles || !Object.keys(deck.styles.roles).length) { // no roles anywhere → inherit the template's neutral scale
     const tpl = JSON.parse(html.match(/\/\*DECK\*\/([\s\S]*?)\/\*\/DECK\*\//)[1]);
     deck.styles = {...tpl.styles, ...(deck.styles || {}), roles: tpl.styles.roles};
@@ -97,7 +92,7 @@ export function create(model, {style = null, format, space, title, template, fro
   html = put(html, 'DECK', esc(JSON.stringify(deck)));
   html = putBlock(html, 'LOG', log);
   html = put(html, 'KEY', `'decklet:${deck.id}'`);
-  html = put(html, 'ENGINE', `'${JSON.parse(fs.readFileSync(path.join(here, '..', 'package.json'), 'utf8')).version}'`); // the bug report leads with the version that built the file
+  html = withEngine(html, deck.viewOnly);
   html = put(html, 'SPELL', JSON.stringify(spell ? spellMap(deck, spell) : {})); // option C: the flagged words AND their suggestions ride in the file; the editor underlines them and offers the fix
   html = stillIn(html, deck); // #85: slide 1 as static markup in #canvas, for QuickLook, Spotlight and grep (no script runs there)
   return {html, deck, hash, migrate};
@@ -106,11 +101,11 @@ export function create(model, {style = null, format, space, title, template, fro
 if (isMain(import.meta.url)) {
   const a = process.argv.slice(2), o = {};
   for (let k = 0; k < a.length; k++) if (a[k].startsWith('--')) o[a[k].slice(2)] = a[k + 1] && !a[k + 1].startsWith('--') ? a[++k] : true;
-  if (!o.model || !o.out) { console.error('usage: node bin/create.mjs --model model.json [--style style.json] --out deck.html [--format …] [--space WxH] [--title …] [--from prev.html] [--force]'); process.exit(2); }
+  if (!o.model || !o.out) { console.error('usage: node bin/create.mjs --model model.json [--style style.json] --out deck.html [--format …] [--space WxH] [--title …] [--from prev.html] [--view-only] [--pptx] [--force]'); process.exit(2); }
   const model = JSON.parse(fs.readFileSync(o.model, 'utf8'));
   const style = o.style ? JSON.parse(fs.readFileSync(o.style, 'utf8')) : null;
   const spell = await loadChecker(model.lang || 'en'); // optional: nspell + dictionary-en; absent → no flags, the browser's own checker only
-  const {html, deck, hash, migrate} = create(model, {style, format: o.format, space: o.space, title: o.title, from: o.from || null, spell});
+  const {html, deck, hash, migrate} = create(model, {style, format: o.format, space: o.space, title: o.title, from: o.from || null, spell, viewOnly: o['view-only'] === true, pptx: o.pptx === true});
   const flagged = spell ? spellFlags(deck, spell) : null;
   if (flagged === null) console.error('spell: nspell + dictionary-en not installed — no words flagged (npm i -D nspell dictionary-en)');
   else if (flagged.length) {
