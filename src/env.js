@@ -140,7 +140,7 @@ export const ENV = [
   },
   {
     name: 'WEAVE_MAIL_KEY', section: 'deploy', readBy: '`weave serve`', default: 'unset',
-    doc: 'A Resend API key. Set with `WEAVE_MAIL_FROM`, an invite made from **Invite** or `POST /api/invites` is emailed to the address typed, one POST to `api.resend.com/emails`. Unset, or set without `WEAVE_MAIL_FROM`, weave sends no email and the invite answers its link to copy. A wrong or revoked key: the invite is still made, its answer says `mailed: false` with Resend\'s reason in `mailError`, and the server log says why.',
+    doc: 'A Resend API key. Set with `WEAVE_MAIL_FROM`, an invite made from **Invite** or `POST /api/invites` is emailed to the address typed, one POST to `api.resend.com/emails`. The emails a workflow or an external run sends go the same way. Unset, or set without `WEAVE_MAIL_FROM`, weave sends no email and the invite answers its link to copy; a workflow with an `email` part still runs, and its run says the email was not sent. A wrong or revoked key: the invite is still made, its answer says `mailed: false` with Resend\'s reason in `mailError`, and the server log says why.',
   },
   {
     name: 'WEAVE_MAIL_FROM', section: 'deploy', readBy: '`weave serve`', default: 'unset',
