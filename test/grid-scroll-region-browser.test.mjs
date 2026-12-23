@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launch } from './lib/browser.mjs';
+import { hold } from './lib/hold.mjs';
 
 const DESC = Array.from({ length: 10 }, (_, i) => `Line ${i + 1} of the table description.`).join('\n\n');
 
@@ -52,4 +53,38 @@ if (s) {
       assert.ok(g.wrapHeight >= 120, `the box is still worth reading: ${JSON.stringify(g)}`);
     });
   }
+  test('the grid box a trash Undo redraws scrolls from its first painted frame, so + New never drops out for a frame (Issue #2048)', async () => {
+    const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    try {
+      await page.goto(`${base}/#/table/${wide.id}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('.table-wrap.wv-grid-scroll .wv-grid tbody tr.entity-row');
+      await page.evaluate(() => {
+        window.__firstFrames = [];
+        new MutationObserver((list) => {
+          for (const m of list) for (const n of m.addedNodes) {
+            if (!n.classList?.contains('table-wrap')) continue;
+            requestAnimationFrame(() => window.__firstFrames.push({
+              scrolls: n.classList.contains('wv-grid-scroll'),
+              maxHeight: n.style.maxHeight,
+            }));
+          }
+        }).observe(document.querySelector('#main'), { childList: true });
+      });
+      const boxes = page.locator('.wv-grid tbody .sel-box');
+      await boxes.nth(1).check();
+      await boxes.nth(2).check();
+      await hold(page.locator('.sel-puck .sel-act.danger'));
+      const toast = page.locator('.wv-toast', { hasText: 'Moved to trash' }).last();
+      await toast.waitFor();
+      await toast.locator('.wv-toast-action').click();
+      await page.waitForFunction(() => window.__firstFrames.length > 0, null, { timeout: 10000 });
+      const frames = await page.evaluate(() => window.__firstFrames);
+      for (const f of frames) {
+        assert.ok(f.scrolls, `the redrawn grid box was painted as a page-long table before it became the scroller: ${JSON.stringify(frames)}`);
+        assert.ok(f.maxHeight, `and it had its height in that frame: ${JSON.stringify(frames)}`);
+      }
+    } finally {
+      await page.close();
+    }
+  });
 }
