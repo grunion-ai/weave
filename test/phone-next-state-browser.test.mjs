@@ -14,12 +14,14 @@ const s = await launch('phone next-state action', (weave) => {
   const done = weave.createEntity(issues, { name: 'Done one', values: { Status: 'Fixed' } });
   const notes = weave.createTable({ space: 'Development', name: 'Note' });
   const note = weave.createEntity(notes, { name: 'A note' });
+  const workflows = weave.getTable('System/Workflows');
+  const flow = weave.createEntity(workflows, { name: 'Half set up' });
   const at = (t, e) => `#/table/${t.id}?e=${e.id}`;
-  return { rows: { light: [light.id, at(issues, light)], dark: [dark.id, at(issues, dark)] }, done: at(issues, done), note: at(notes, note) };
+  return { rows: { light: [light.id, at(issues, light)], dark: [dark.id, at(issues, dark)] }, done: at(issues, done), note: at(notes, note), flow: at(workflows, flow) };
 });
 
 if (s) {
-  const { base, browser, rows, done, note } = s;
+  const { base, browser, rows, done, note, flow } = s;
   const open = async (hash, { width, theme = 'light' } = {}) => {
     const page = width ? await browser.newPage({ viewport: { width, height: 844 } }) : await phonePage(await phoneBrowser());
     await page.addInitScript((t) => localStorage.setItem('weave-theme', t), theme);
@@ -63,6 +65,11 @@ if (s) {
       const page = await open(hash);
       try { assert.equal(await fab(page), null, hash); } finally { await page.close(); }
     }
+  });
+
+  test('on a phone a workflow has no next-state button, because weave works out its State (Issue #2050)', async () => {
+    const page = await open(flow);
+    try { assert.equal(await fab(page), null); } finally { await page.close(); }
   });
 
   test('on a phone every control of a short row scrolls clear of the next-state button (Issue #1960)', async () => {
