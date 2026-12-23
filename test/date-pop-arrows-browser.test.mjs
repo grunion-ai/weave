@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { engineOf, launch, painted } from './lib/browser.mjs';
+import { atRest, engineOf, launch, painted } from './lib/browser.mjs';
 
 let sprints;
 const s = await launch('date pop arrows', (weave) => {
@@ -98,34 +98,76 @@ if (s) {
     }
   }
 
+  const sideways = async (engine, field, theme) => {
+    const b = engine === 'webkit' ? await engineOf('webkit') : browser;
+    if (!b) return null;
+    const page = await b.newPage({ viewport: { width: 844, height: 390 }, isMobile: engine === 'chromium', hasTouch: true, colorScheme: theme });
+    page.setDefaultTimeout(8000);
+    await page.goto(`${base}/#/table/${sprints.id}?e=${fresh()}`, { waitUntil: 'networkidle' });
+    await page.evaluate((t) => document.documentElement.setAttribute('data-bs-theme', t), theme);
+    const pick = page.locator(`#dock .fieldrow[data-field="${field}"] .date-pick-btn`);
+    await pick.waitFor();
+    await pick.tap();
+    await painted(page, '.date-pop .date-pop-head', { timeout: 8000 });
+    await atRest(page.locator('.date-pop'));
+    return page;
+  };
+  const fit = (page) => page.evaluate(() => {
+    const pop = document.querySelector('.date-pop');
+    const box = pop.getBoundingClientRect();
+    const light = (css) => { const [r, g, b] = css.match(/[\d.]+/g).map(Number); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
+    const days = [...pop.querySelectorAll('.date-day')];
+    pop.scrollTop = pop.scrollHeight;
+    const inner = pop.getBoundingClientRect();
+    const cut = [...days, ...pop.querySelectorAll('.date-pop-link')].filter((n) => {
+      const r = n.getBoundingClientRect();
+      return r.bottom > Math.min(inner.bottom, innerHeight) + 0.5;
+    }).map((n) => n.textContent.trim());
+    const clipLeft = inner.left + pop.clientLeft;
+    const clipRight = clipLeft + pop.clientWidth;
+    const rings = [days[0], days[6], days[days.length - 7], days[days.length - 1]].map((n) => {
+      n.focus();
+      const cs = getComputedStyle(n);
+      const ring = cs.outlineStyle === 'none' ? 0 : parseFloat(cs.outlineWidth) + Math.max(0, parseFloat(cs.outlineOffset));
+      const r = n.getBoundingClientRect();
+      return { ring, left: r.left - ring - clipLeft, right: clipRight - r.right - ring, bottom: Math.min(inner.bottom - pop.clientTop, innerHeight) - r.bottom - ring };
+    });
+    return { top: box.top, bottom: box.bottom, vh: innerHeight, weeks: days.length / 7, cut, rings, surface: light(getComputedStyle(pop).backgroundColor), ink: light(getComputedStyle(days[0]).color) };
+  });
+
   for (const engine of ['chromium', 'webkit']) {
     for (const [field, theme] of [['Due', 'dark'], ['Window', 'light']]) {
-      test(`on a phone held sideways the ${field} popover fits the 390 px tall screen and scrolls to its last day row and footer (${engine}, ${theme}, Issue #1855)`, async () => {
-        const b = engine === 'webkit' ? await engineOf('webkit') : browser;
-        if (!b) return;
-        const page = await b.newPage({ viewport: { width: 844, height: 390 }, isMobile: engine === 'chromium', hasTouch: true, colorScheme: theme });
+      test(`on a phone held sideways the ${field} popover fits the 390 px tall screen and scrolls to its last day row and footer (${engine}, ${theme}, Issue #1855)`, async (t) => {
+        const page = await sideways(engine, field, theme);
+        if (!page) return;
         try {
-          page.setDefaultTimeout(8000);
-          await page.goto(`${base}/#/table/${sprints.id}?e=${fresh()}`, { waitUntil: 'networkidle' });
-          await page.evaluate((t) => document.documentElement.setAttribute('data-bs-theme', t), theme);
-          const pick = page.locator(`#dock .fieldrow[data-field="${field}"] .date-pick-btn`);
-          await pick.waitFor();
-          await pick.tap();
-          await painted(page, '.date-pop .date-pop-head', { timeout: 8000 });
-          const m = await page.evaluate(() => {
-            const pop = document.querySelector('.date-pop');
-            const box = pop.getBoundingClientRect();
-            pop.scrollTop = pop.scrollHeight;
-            const inner = pop.getBoundingClientRect();
-            const cut = [...pop.querySelectorAll('.date-day, .date-pop-link')].filter((n) => {
-              const r = n.getBoundingClientRect();
-              return r.bottom > Math.min(inner.bottom, innerHeight) + 0.5;
-            }).map((n) => n.textContent.trim());
-            return { top: box.top, bottom: box.bottom, vh: innerHeight, cut, theme: document.documentElement.dataset.bsTheme };
-          });
-          assert.equal(m.theme, theme);
+          await page.keyboard.press('Tab');
+          const m = await fit(page);
+          t.diagnostic(`popover [${m.top}, ${m.bottom}] of ${m.vh}; edge day cells ${JSON.stringify(m.rings)}`);
+          assert.ok(theme === 'dark' ? m.surface < m.ink : m.surface > m.ink, `the ${theme} theme paints the popover: surface ${m.surface.toFixed(2)}, day number ${m.ink.toFixed(2)}`);
           assert.ok(m.top >= 0 && m.bottom <= m.vh, `the popover [${m.top}, ${m.bottom}] sits inside the ${m.vh} px tall screen`);
           assert.deepEqual(m.cut, [], 'scrolled to its end, the popover shows every day number and footer link whole');
+          assert.ok(m.rings.every((r) => Math.min(r.left, r.right, r.bottom) + r.ring >= 4 && Math.min(r.left, r.right, r.bottom) >= 0), `every edge day cell keeps room for its focus ring inside the scroll box: ${JSON.stringify(m.rings)}`);
+        } finally { await page.close(); }
+      });
+
+      test(`stepping from a five-row month to a six-row month keeps the ${field} popover inside a phone held sideways (${engine}, ${theme}, Issue #1855)`, async (t) => {
+        const page = await sideways(engine, field, theme);
+        if (!page) return;
+        try {
+          const before = await page.evaluate(() => {
+            const box = document.querySelector('.date-pop').getBoundingClientRect();
+            return { top: box.top, bottom: box.bottom, weeks: document.querySelectorAll('.date-pop .date-day').length / 7 };
+          });
+          assert.equal(before.weeks, 5, 'September 2026 draws five week rows');
+          await page.locator('.date-pop .date-pop-arrow[aria-label="Previous month"]').tap();
+          await page.locator('.date-pop .date-pop-title', { hasText: 'August' }).waitFor();
+          await atRest(page.locator('.date-pop'));
+          const m = await fit(page);
+          t.diagnostic(`five rows [${before.top}, ${before.bottom}], six rows [${m.top}, ${m.bottom}] of ${m.vh}`);
+          assert.equal(m.weeks, 6, 'August 2026 draws six week rows');
+          assert.ok(m.top >= 0 && m.bottom <= m.vh, `after the step the popover [${m.top}, ${m.bottom}] sits inside the ${m.vh} px tall screen; it opened at [${before.top}, ${before.bottom}]`);
+          assert.deepEqual(m.cut, [], 'scrolled to its end, the six-row month shows every day number and footer link whole');
         } finally { await page.close(); }
       });
     }
