@@ -196,6 +196,7 @@ export function validate(deck) {
     for (const [ri, r] of (Array.isArray(s.els) ? s.els : []).entries()) if (r && r.icon != null && !ICONS[r.icon]) E('contract/icon', `slides[${si}].els[${ri}]: icon "${r.icon}" not in the set (${iconNames()})`);
   }
   if (deck.viewOnly != null && typeof deck.viewOnly !== 'boolean') E('view/only', `viewOnly ${JSON.stringify(deck.viewOnly)} is not true or false`);
+  if (deck.pptx != null && typeof deck.pptx !== 'boolean') E('export/pptx', `pptx ${JSON.stringify(deck.pptx)} is not true or false`);
   if (deck.density != null && !DENSITY[deck.density]) E('density/unknown', `density "${deck.density}" not one of ${Object.keys(DENSITY).join('|')}`);
   expandTemplates(deck); expandIcons(deck);
   const layouts = {...libraryFor(deck), ...(deck.layouts || {})};   // a slide may name a library layout the deck does not define

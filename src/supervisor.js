@@ -620,6 +620,10 @@ export async function startSupervisor({
     if (!next.watch || next.watch.migrated) markGood(next, at);
     state.attempting = null;
     if (next.commit) state.commit = next.commit;
+    if (!next.watch?.tripped) {
+      delete state.failed[key];
+      delete state.deaths[key];
+    }
     record(true);
     prune(next.dir);
     log.log(`weave supervise: ${from} -> ${to}`);

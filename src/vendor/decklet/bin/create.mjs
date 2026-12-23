@@ -42,9 +42,10 @@ function inheritIds(deck, prev) {
   for (const [s, ps] of pairs) (s.els || []).forEach((r, k) => { const pr = (ps.els || [])[k]; if (!r.id && pr && pr.id && (pr.role || null) === (r.role || null) && !!(pr.line || pr.curve) === !!(r.line || r.curve) && !(s.els || []).some(x => x.id === pr.id)) r.id = pr.id; });
 }
 
-export function create(model, {style = null, format, space, title, template, from = null, spell = null, viewOnly = false} = {}) {
+export function create(model, {style = null, format, space, title, template, from = null, spell = null, viewOnly = false, pptx = false} = {}) {
   const {$schema, ...rest} = model, deck = structuredClone(rest);
   if (viewOnly) deck.viewOnly = true;
+  if (pptx) deck.pptx = true;
   const prevHtml = from ? fs.readFileSync(from, 'utf8') : null, prev = prevHtml ? blockOf(prevHtml, 'DECK') : null;
   if (prev) inheritIds(deck, prev);
   const fmt = format || deck.format || 'slides';
@@ -100,11 +101,11 @@ export function create(model, {style = null, format, space, title, template, fro
 if (isMain(import.meta.url)) {
   const a = process.argv.slice(2), o = {};
   for (let k = 0; k < a.length; k++) if (a[k].startsWith('--')) o[a[k].slice(2)] = a[k + 1] && !a[k + 1].startsWith('--') ? a[++k] : true;
-  if (!o.model || !o.out) { console.error('usage: node bin/create.mjs --model model.json [--style style.json] --out deck.html [--format …] [--space WxH] [--title …] [--from prev.html] [--view-only] [--force]'); process.exit(2); }
+  if (!o.model || !o.out) { console.error('usage: node bin/create.mjs --model model.json [--style style.json] --out deck.html [--format …] [--space WxH] [--title …] [--from prev.html] [--view-only] [--pptx] [--force]'); process.exit(2); }
   const model = JSON.parse(fs.readFileSync(o.model, 'utf8'));
   const style = o.style ? JSON.parse(fs.readFileSync(o.style, 'utf8')) : null;
   const spell = await loadChecker(model.lang || 'en'); // optional: nspell + dictionary-en; absent → no flags, the browser's own checker only
-  const {html, deck, hash, migrate} = create(model, {style, format: o.format, space: o.space, title: o.title, from: o.from || null, spell, viewOnly: o['view-only'] === true});
+  const {html, deck, hash, migrate} = create(model, {style, format: o.format, space: o.space, title: o.title, from: o.from || null, spell, viewOnly: o['view-only'] === true, pptx: o.pptx === true});
   const flagged = spell ? spellFlags(deck, spell) : null;
   if (flagged === null) console.error('spell: nspell + dictionary-en not installed — no words flagged (npm i -D nspell dictionary-en)');
   else if (flagged.length) {

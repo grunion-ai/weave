@@ -173,6 +173,7 @@ button.nav-space:focus-visible { outline: 2px solid var(--tblr-primary); outline
 .update-slot { display: contents; --update-h: var(--wv-btn-md-h); --update-pad: var(--wv-btn-md-px); --update-gap: var(--wv-btn-md-gap); --update-icon: var(--wv-btn-md-icon); --update-font: 600 var(--wv-btn-md-fs)/16px var(--tblr-font-sans-serif); --update-note-font: 400 var(--fs-meta)/16px var(--tblr-font-sans-serif); --update-radius: var(--wv-radius-control); --update-corner: var(--wv-corner); --update-bg: var(--wv-pill-hover); --update-line: transparent; --update-ink: var(--tblr-body-color); --update-mute: var(--tblr-secondary); --update-go: var(--tblr-primary); --update-on-go: var(--tblr-primary-fg); --update-ok: var(--tblr-success); --update-bad: var(--tblr-danger); }
 .nav-identity:has(.update-btn) .nav-account-role { visibility: hidden; width: 0; margin-left: calc(-1 * var(--wv-space-8)); padding-inline: 0; border-inline-width: 0; overflow: hidden; }
 .nav-identity:has(.update-note) { flex-wrap: wrap; }
+.nav-identity:has(.update-note) .nav-account { flex-basis: 0; }
 .nav-identity .update-note { order: -1; flex: 1 0 100%; padding-bottom: var(--wv-space-4); }
 .update-waits .nav-menu { position: relative; }
 .update-waits .nav-menu::after { content: ""; position: absolute; top: var(--wv-space-4); right: var(--wv-space-4); width: 8px; height: 8px; border-radius: 50%; corner-shape: round; background: var(--tblr-primary); box-shadow: 0 0 0 2px var(--wv-canvas); }

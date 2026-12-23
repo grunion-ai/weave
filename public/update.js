@@ -1,10 +1,12 @@
 function runUpdates(h) {
   const { newer, run } = UpdateRules;
   const from = `v${h.version}`;
-  const BUSY = '#modal-back, #tray-back, #cmdk-back, #fsv-back, #bug-panel';
+  const BUSY = `${NAV_KEY_OWNERS}, #bug-panel`;
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const read = () => api('GET', '/health', undefined, { quiet: true });
-  const waiting = () => saves.pending + [...uploadStates.values()].flatMap((s) => s.jobs).filter((j) => j.state !== 'failed').length;
+  const uploads = (failed) => [...uploadStates.values()].flatMap((s) => s.jobs).filter((j) => (failed ? j.state === 'failed' && j.failure?.retry : j.state !== 'failed')).length;
+  const moving = () => Math.max(saves.pending, writesOut) + uploads(false);
+  const openConflicts = () => toastsUp.filter((t) => t.key?.startsWith('stale:')).length;
   let install = false;
 
   async function installed(to) {
@@ -28,15 +30,16 @@ function runUpdates(h) {
       const to = install ? now.installs && now.latestRelease : now.version;
       return newer(from, to) ? `v${to}` : null;
     },
-    pending: waiting,
+    pending: () => moving() + uploads(true),
     async save() {
+      const settled = saves.refused - openConflicts();
       commitActiveEdit();
       for (let n = 0; n < 40; n++) {
         await flushDocSaves();
-        if (!waiting()) return 0;
+        if (!moving() || saves.state === 'failed') break;
         await pause(250);
       }
-      return waiting();
+      return moving() + uploads(true) + saves.refused - settled;
     },
     update: async (to) => { if (install) await installed(to); },
     reload: () => location.reload(),

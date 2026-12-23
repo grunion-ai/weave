@@ -6,7 +6,7 @@ engine weave composes decks with. MIT.
 | | |
 | --- | --- |
 | Version | **0.14.0** |
-| Commit | **a216763**: "One button updates an open deck to a newer decklet (#249)", 2026-12-23 |
+| Commit | **e5da104**: "Deck edits kept across two browsers, restarts and updates (#256)", 2026-12-23 |
 
 The package version moves slower than the build, so **the commit is the pin**. This pin
 carries the print fixes weave decks were missing: every PDF page shows its slide fully

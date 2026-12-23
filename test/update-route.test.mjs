@@ -16,7 +16,7 @@ async function serving(options, run) {
   w.setRequireAuth(true);
   const { server, port } = await startServer(w, { port: 0, build: () => RELEASE, ...options });
   const call = (role, method, path) => fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { 'Content-Type': 'application/json', ...(role ? { cookie: `wv_session_${w.state.meta.id}=${who[role]}` } : {}) }, ...(method === 'POST' ? { body: '{}' } : {}) });
-  try { await run(call); } finally { server.close(); }
+  try { await run(call, port); } finally { server.close(); }
 }
 
 test('POST /api/update starts the install for an architect and refuses everyone else (Feature #408)', async () => {
@@ -55,5 +55,26 @@ test('with the release check off, health tells a signed-in page never to offer a
   });
   await serving({}, async (call) => {
     assert.equal((await (await call('observer', 'GET', '/api/health')).json()).updates, undefined);
+  });
+});
+
+test('only the workspace the server is built on decides who installs, whatever workspace the request names (Feature #408)', async () => {
+  const [other, open] = [new Weave(), new Weave()];
+  for (const w of [other, open]) w.createSpace({ name: 'S' });
+  const olga = other.createSession(other.createAccount({ name: 'Olga', role: 'architect' }).account.id).token;
+  other.setRequireAuth(true);
+  let started = 0;
+  const installer = { ready: true, failed: { version: '9.9.9', reason: 'the worker never listened' }, start: () => { started++; } };
+  await serving({ installer, workspaces: { other, open } }, async (call, port) => {
+    const as = (cookie, method, path) => fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { 'Content-Type': 'application/json', ...(cookie ? { cookie } : {}) }, ...(method === 'POST' ? { body: '{}' } : {}) });
+    for (const [who, at] of [[null, '/w/open'], [`wv_session_${other.state.meta.id}=${olga}`, '/w/other']]) {
+      assert.equal((await as(who, 'POST', `${at}/api/update`)).status, 401, at);
+      const h = await (await as(who, 'GET', `${at}/api/health`)).json();
+      assert.deepEqual([h.ok, h.installs, h.updateFailed], [true, undefined, undefined], at);
+    }
+    assert.equal(started, 0);
+    assert.equal((await call('editor', 'POST', '/w/open/api/update')).status, 403);
+    assert.equal((await call('architect', 'POST', '/w/open/api/update')).status, 202, 'the architect of the server may press from any workspace');
+    assert.equal(started, 1);
   });
 });

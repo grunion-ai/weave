@@ -593,6 +593,31 @@ test('a page can ask the supervisor to install the newest release now, and to tr
   }
 });
 
+test('a release that failed once and then installed on a press is the one the next start serves (Feature #408)', async () => {
+  const dataPath = dataDir('ask-restart');
+  let bin = 'process.exit(3);\n';
+  const gh = fakeGitHub();
+  const inner = gh.fetch;
+  gh.fetch = async (url) => (String(url).startsWith(REPO_CODELOAD) ? new Response(releaseTarball(NEXT, { bin })) : inner(url));
+  const first = await supervise(dataPath, gh);
+  try {
+    await askUpdate(first.base);
+    await until(async () => (await health(first.base)).updateFailed?.version, NEXT);
+    bin = null;
+    await askUpdate(first.base);
+    await until(async () => (await health(first.base)).version, NEXT);
+    await until(async () => first.sup.status().lastSwap?.ok, true);
+  } finally {
+    await first.sup.close();
+  }
+  const again = await supervise(dataPath, gh);
+  try {
+    assert.equal((await health(again.base)).version, NEXT);
+  } finally {
+    await again.sup.close();
+  }
+});
+
 test('a server that follows a branch offers no install: its version is the branch, not the release (Feature #408)', async () => {
   const { sup, base } = await supervise(dataDir('ask-track'), fakeMain({ heads: { main: MAIN_A } }), { env: TRACK });
   try {

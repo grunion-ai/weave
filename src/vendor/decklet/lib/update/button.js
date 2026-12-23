@@ -12,7 +12,7 @@
   function draw(slot, v, press) {
     let b = slot.querySelector('.update-btn'), note = slot.querySelector('.update-note'), say = slot.querySelector('.update-say');
     if (!say) { say = make('span', 'update-say'); say.setAttribute('role', 'status'); slot.append(say); }
-    if (!v) { b?.remove(); note?.remove(); return; }
+    if (!v) { put(say, ''); b?.remove(); note?.remove(); return; }
     if (!b) {
       b = make('button', 'update-btn');
       b.type = 'button';
@@ -26,7 +26,7 @@
     put(b.lastChild, v.label);
     b.dataset.tone = v.tone ?? 'work';
     b.setAttribute('aria-label', v.name);
-    b.setAttribute(slot.dataset.hint || 'title', v.name);
+    b.setAttribute(slot.dataset.hint || 'title', v.note ? `${v.note} ${v.name}.` : v.name);
     b.setAttribute('aria-busy', String(!!v.busy));
     b.setAttribute('aria-disabled', String(!v.press));
     b.onclick = e => { e.stopPropagation(); if (v.press) press(); };
@@ -34,7 +34,7 @@
       if (!note) { note = make('span', 'update-note'); slot.prepend(note); }
       put(note, v.note);
     } else note?.remove();
-    if (v.say) put(say, v.say);
+    put(say, v.say || '');
   }
 
   root.UpdateButton = {draw};

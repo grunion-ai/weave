@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {isDeepStrictEqual} from 'node:util';
 import {blockOf, stillIn} from '../edits.mjs';
+import {isMain} from '../is-main.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
@@ -19,15 +21,30 @@ export function withEngine(html, viewOnly) {
   return put(put(put(html, 'ENGINE', `'${engineVersion()}'`), 'UPDATE', files('rules.js', 'button.js')), 'UPDATECSS', files('button.css'));
 }
 
-const inFile = (html, mark) => html.match(new RegExp(`${mark === 'TOKENS' ? '' : '(?<==)'}/\\*${mark}\\*/([\\s\\S]*?)/\\*/${mark}\\*/`))?.[1];
+const BLOCKS = ['TOKENS', 'DECK', 'LOG', 'SPELL', 'KEY'];
+function own(html) {
+  const found = {};
+  let at = 0;
+  for (const mark of BLOCKS) {
+    const re = new RegExp(`${mark === 'TOKENS' ? '' : '(?<==)'}/\\*${mark}\\*/([\\s\\S]*?)/\\*/${mark}\\*/`, 'g');
+    re.lastIndex = at;
+    const m = re.exec(html);
+    if (m) { found[mark] = m[1]; at = re.lastIndex; }
+  }
+  return found;
+}
 
 export function renew(prev) {
-  const deck = blockOf(prev, 'DECK');
+  const deck = blockOf(prev, 'DECK'), kept = own(prev);
+  for (const mark of ['TOKENS', 'KEY']) if (kept[mark] == null) throw new Error(`this deck has no ${mark} marker; rebuild it with create --from`);
   let html = withEngine(template(), deck.viewOnly);
-  for (const mark of ['TOKENS', 'DECK', 'LOG', 'KEY', 'SPELL']) {
-    const kept = inFile(prev, mark);
-    if (kept != null) html = put(html, mark, kept);
-    else if (mark === 'TOKENS' || mark === 'KEY') throw new Error(`this deck has no ${mark} marker; rebuild it with create --from`);
-  }
-  return stillIn(html, deck);
+  for (const mark of BLOCKS.toReversed()) if (kept[mark] != null) html = put(html, mark, kept[mark]);
+  const next = stillIn(html, deck), now = own(next);
+  if (BLOCKS.some(mark => kept[mark] != null && now[mark] !== kept[mark]) || !isDeepStrictEqual(blockOf(next, 'DECK'), deck)) throw new Error('the deck did not come back whole');
+  return next;
+}
+
+if (isMain(import.meta.url)) {
+  try { process.stdout.write(renew(fs.readFileSync(process.argv[2], 'utf8'))); }
+  catch (err) { console.error(err.message); process.exitCode = 3; }
 }

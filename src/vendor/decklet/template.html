@@ -140,6 +140,8 @@ body.leased #canvas{cursor:not-allowed}
 #hud .spacer{flex:1}
 #update{display:contents;--update-h:26px;--update-pad:10px;--update-gap:6px;--update-icon:16px;--update-font:500 12px/16px ui-monospace,Menlo,monospace;--update-note-font:12px/16px ui-monospace,Menlo,monospace;--update-radius:6px;--update-bg:var(--card);--update-line:var(--line);--update-ink:var(--fg);--update-mute:var(--muted);--update-go:var(--accent);--update-on-go:var(--card);--update-ok:#3fb950;--update-bad:#f85149}
 body.present #update{display:none}
+@media (max-width:1200px){#update .update-note{display:none}}
+@media (max-width:800px){#update .update-btn span{display:none}}
 /*UPDATECSS*//*/UPDATECSS*/
 /* HUD icons: the Lucide shapes with movingicons.dev motion (github.com/jis3r/icons, MIT). Each plays once on load, a beat apart, and once per hover — never on a loop. The unicode glyphs (⤓ ⊞) drew too small to parse. */
 #hud button{display:inline-flex;align-items:center;justify-content:center;min-height:26px}
@@ -193,7 +195,7 @@ body.dragging,#canvas.dragging{-webkit-user-select:none;user-select:none}
 /* the contact sheet keeps the HUD: pinned above the z-20 sheet only while it is open; ‹ › ⛶ are disabled (the sheet is the navigator), + Slide, ⊞, ⤓ and the autosave dot stay live */
 body.sheet #hud{position:fixed;left:0;right:0;bottom:0;z-index:21;background:var(--bg)}body.sheet #sheet{padding-bottom:64px}
 #hud button:disabled{opacity:.35;cursor:default}
-#pdf[aria-busy]{position:relative;overflow:hidden;min-width:7ch;color:var(--muted);font-variant-numeric:tabular-nums}#pdf[aria-busy]::after{content:'';position:absolute;left:0;bottom:0;height:2px;width:calc(var(--p,0)*100%);background:var(--accent)} /* L2.1: ⤓ while exporting — `n / N` and a hairline bar, tokens only */
+#pdf[aria-busy],#pptx[aria-busy]{position:relative;overflow:hidden;min-width:7ch;color:var(--muted);font-variant-numeric:tabular-nums}#pdf[aria-busy]::after,#pptx[aria-busy]::after{content:'';position:absolute;left:0;bottom:0;height:2px;width:calc(var(--p,0)*100%);background:var(--accent)}
 #grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
 .cell{position:relative;aspect-ratio:var(--AR);border:2px solid var(--line);border-radius:8px;overflow:hidden;cursor:grab;background:var(--card);touch-action:none;-webkit-user-select:none;user-select:none;transition:transform .15s ease}
 .cell.sel{border-color:var(--sel);box-shadow:0 0 0 2px var(--sel)}
@@ -593,9 +595,10 @@ let log,deck,history,base,unsynced=0,i=0,sel=new Set();
 // The stored working copy is trusted only when it was made on THIS file version (deck.rev). A newer file (an agent wrote
 // it) wins as the base, and the browser's log is replayed onto it — human wins, conflicts stay on the entries. So neither a
 // refresh nor a new version ever drops an edit, and a stale copy can never hide what the agent changed.
+const ekey=e=>JSON.stringify({...e,rev:undefined});
 function hydrate(){
   log=JSON.parse(store.get(LKEY)||'null')||structuredClone(LOG0);
-  deck=(()=>{const st=JSON.parse(store.get(KEY)||'null');if(st&&st.rev===DECK.rev)return st;const d=structuredClone(DECK);if(st&&log.length){const r=applyLog(d,log);for(const e of log)if(!e.rev)e.rev=d.rev;if(r.conflicts.length)console.warn('decklet: '+r.conflicts.length+' edit(s) conflict with this version — yours were kept',r.conflicts)}return d})();
+  deck=(()=>{const st=JSON.parse(store.get(KEY)||'null');if(st&&st.rev===DECK.rev&&!HOST)return st;const d=structuredClone(DECK);if(HOST&&(!st||st.rev===DECK.rev)){const have=new Set(LOG0.map(ekey)),mine=log.filter(e=>!e.rev&&!have.has(ekey(e)));applyLog(d,mine);log=[...structuredClone(LOG0),...mine];return d}if(st&&log.length){const r=applyLog(d,log);for(const e of log)if(!e.rev)e.rev=d.rev;if(r.conflicts.length)console.warn('decklet: '+r.conflicts.length+' edit(s) conflict with this version — yours were kept',r.conflicts)}return d})();
   stampIds(deck);base=JSON.stringify(deck);unsynced=log.filter(e=>!e.rev).length;
   history=JSON.parse(store.get(HKEY)||'[]');SPELL=store.get(SKEY)!=='0';SNAP=store.get(GKEY)==='1';
   i=Math.max(0,deck.slides.findIndex(s=>s.id===tab.get('slide')));if(i===0&&!tab.get('slide')&&hashPos()>0)i=hashPos();sel.clear();
@@ -683,7 +686,7 @@ const bc=(()=>{try{return new BroadcastChannel(NS)}catch{return null}})();
 const tell=m=>{if(bc)bc.postMessage(m)};
 if(bc)bc.onmessage=e=>receive(e.data);
 addEventListener('storage',e=>{if(e.key===KEY){receive({model:e.newValue});restoreModel(e.newValue)}else if(e.key===LKEY){receive({log:e.newValue});restoreLog()}});
-let heard=null;const ekey=e=>JSON.stringify({...e,rev:undefined}); // an entry's identity: what changed and when — never the rev a later write stamped on it
+let heard=null;
 function mergeLog(rl){const mine=new Map(log.map(e=>[ekey(e),e]));let ch=false;for(const e of rl){const k=ekey(e),m=mine.get(k);if(!m){log.push(e);mine.set(k,e);ch=true}else if(e.rev&&!m.rev){m.rev=e.rev;ch=true}}if(ch){log.sort((a,b)=>(a.t||'').localeCompare(b.t||''));unsynced=log.filter(e=>!e.rev).length}return ch}
 const restoreModel=v=>{if(LS&&v!=null&&v===heard&&base!==heard&&LS.getItem(KEY)===v)store.set(KEY,base)};
 const restoreLog=()=>{if(!LS)return;let held;try{held=new Set(JSON.parse(LS.getItem(LKEY)).map(ekey))}catch{return}if(log.some(e=>!held.has(ekey(e))))store.set(LKEY,JSON.stringify(log))};
@@ -1500,12 +1503,13 @@ addEventListener('afterprint',()=>{$('pdfpage')?.remove()});
 const deflate=async bytes=>{const cs=new CompressionStream('deflate');const w=cs.writable.getWriter();w.write(bytes);w.close();const out=new Uint8Array(await new Response(cs.readable).arrayBuffer());let s='';for(let i=0;i<out.length;i+=32768)s+=String.fromCharCode.apply(null,out.subarray(i,i+32768));return s};
 const SETTLED='*,*::before,*::after{animation-delay:-99999s!important;animation-iteration-count:1!important;animation-fill-mode:both!important;transition:none!important}';
 const pdfScale=n=>n>40?2:3; // L2.2: 3× to 40 slides; above that 2× — at slide size the third pixel buys nothing a reader sees, and the render is the whole wait
+let pptxBtn=null;
 async function exportPdf(){
   commitEdit();await document.fonts.ready;const css=document.querySelector('style').textContent+SETTLED,S=pdfScale(deck.slides.length),pics=[],annots=[];
   const load=src=>new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=no;im.src=src});
   // ONE offscreen host holds every clone for its whole life. The clone is never repositioned into the page to be serialised
   // and the visible canvas is never repainted to read a colour — both used to flash an inverted slide at the viewer.
-  const pdfbtn=$('pdf'),icon=pdfbtn.innerHTML,N=deck.slides.length,tick=n=>{pdfbtn.textContent=`${n} / ${N}`;pdfbtn.style.setProperty('--p',n/N)}; // L2.1: the button is the progress counter; #pdf[aria-busy]::after is the bar
+  const pdfbtn=pptxBtn||$('pdf'),icon=pdfbtn.innerHTML,N=deck.slides.length,tick=n=>{pdfbtn.textContent=`${n} / ${N}`;pdfbtn.style.setProperty('--p',n/N)};
   pdfbtn.setAttribute('aria-busy','true');tick(0);
   const host=document.createElement('div');host.style.cssText='position:fixed;left:-99999px;top:0;width:0;height:0;overflow:hidden';document.body.appendChild(host);
   try{
@@ -1551,6 +1555,7 @@ async function exportPdf(){
       g.drawImage(pic,dx*S,dy*S,dw*S,dh*S);g.restore();
     }
     }
+    if(pptxBtn){pics.push(new Uint8Array(await(await new Promise(ok=>c.toBlob(ok,'image/png'))).arrayBuffer()));tick(n+1);await new Promise(r=>setTimeout(r));continue}
     let pic=null; // SecurityError below = tainted canvas → caller falls back to print()
     if('CompressionStream' in self){const px=g.getImageData(0,0,c.width,c.height).data,rgb=new Uint8Array(px.length/4*3);for(let i=0,j=0;i<px.length;i+=4){rgb[j++]=px[i];rgb[j++]=px[i+1];rgb[j++]=px[i+2]}
       const z=await deflate(rgb);if(z.length<=6e6)pic={f:'/FlateDecode',d:z}} // upgrade path: a PNG predictor row filter would shrink gradients; flat slide art deflates well without one
@@ -1558,6 +1563,7 @@ async function exportPdf(){
     tick(n+1);await new Promise(r=>setTimeout(r)); // yield to the event loop so the counter and bar paint before the next page
   }
   }finally{host.remove();pdfbtn.removeAttribute('aria-busy');pdfbtn.innerHTML=icon;pdfbtn.style.removeProperty('--p')}
+  if(pptxBtn)return pics;
   // minimal PDF: 1 catalog · 2 pages · per slide {page, image XObject, content}; offsets tracked as bytes (latin-1 strings)
   const obj=[],off=[];let out='%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
   const add=body=>{obj.push(body);return obj.length};
@@ -1574,6 +1580,47 @@ async function exportPdf(){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([Uint8Array.from(out,ch=>ch.charCodeAt(0))],{type:'application/pdf'}));a.download=document.title.replace(/[\/:*?"<>|]+/g,'-')+'.pdf';a.click();
 }
 $('pdf').onclick=()=>exportPdf().catch(()=>printPdf()); // the rasteriser in every engine; the dialog only if it throws
+const crcTable=Uint32Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n});
+const crc32=b=>{let c=-1;for(let k=0;k<b.length;k++)c=crcTable[(c^b[k])&255]^(c>>>8);return~c>>>0};
+const bytes=(...f)=>Uint8Array.from(f.flatMap(([v,n])=>Array.from({length:n},(_,k)=>v>>>8*k&255)));
+function zip(files){
+  const enc=new TextEncoder(),body=[],dir=[];let at=0;
+  for(const [name,data] of files){
+    const nm=enc.encode(name),meta=[[33,2],[crc32(data),4],[data.length,4],[data.length,4],[nm.length,2]];
+    body.push(bytes([0x04034b50,4],[20,2],[0,6],...meta,[0,2]),nm,data);dir.push(bytes([0x02014b50,4],[20,2],[20,2],[0,6],...meta,[0,12],[at,4]),nm);at+=30+nm.length+data.length}
+  return [...body,...dir,bytes([0x06054b50,4],[0,4],[files.length,2],[files.length,2],[dir.reduce((n,p)=>n+p.length,0),4],[at,4],[0,2])]}
+function pptxFile(pngs){
+  const O='http://schemas.openxmlformats.org/',REL=O+'officeDocument/2006/relationships',CT='application/vnd.openxmlformats-officedocument.',box=`cx="${W*9525}" cy="${H*9525}"`,
+    xml=s=>new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+s),
+    rels=list=>xml(`<Relationships xmlns="${O}package/2006/relationships">${list.map(([type,target],k)=>`<Relationship Id="rId${k+1}" Type="${REL}/${type}" Target="${target}"/>`).join('')}</Relationships>`),
+    part=(name,type)=>`<Override PartName="/ppt/${name}.xml" ContentType="${CT}${type}+xml"/>`,
+    ns=`xmlns:a="${O}drawingml/2006/main" xmlns:r="${REL}" xmlns:p="${O}presentationml/2006/main"`,
+    tree='<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>',
+    fill='<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>',line=`<a:ln w="9525">${fill}</a:ln>`,font='<a:latin typeface="Arial"/><a:ea typeface=""/><a:cs typeface=""/>',
+    ink='dk1 lt1 dk2 lt2 accent1 accent2 accent3 accent4 accent5 accent6 hlink folHlink'.split(' '),
+    layout=['slideLayout','../slideLayouts/slideLayout1.xml'],master=['slideMaster','../slideMasters/slideMaster1.xml'];
+  return zip([
+    ['[Content_Types].xml',xml(`<Types xmlns="${O}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>${part('presentation','presentationml.presentation.main')}${part('slideMasters/slideMaster1','presentationml.slideMaster')}${part('slideLayouts/slideLayout1','presentationml.slideLayout')}${part('theme/theme1','theme')}${pngs.map((_,n)=>part(`slides/slide${n+1}`,'presentationml.slide')).join('')}</Types>`)],
+    ['_rels/.rels',rels([['officeDocument','ppt/presentation.xml']])],
+    ['ppt/presentation.xml',xml(`<p:presentation ${ns}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>${pngs.map((_,n)=>`<p:sldId id="${256+n}" r:id="rId${n+3}"/>`).join('')}</p:sldIdLst><p:sldSz ${box}/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`)],
+    ['ppt/_rels/presentation.xml.rels',rels([['slideMaster','slideMasters/slideMaster1.xml'],['theme','theme/theme1.xml'],...pngs.map((_,n)=>['slide',`slides/slide${n+1}.xml`])])],
+    ['ppt/theme/theme1.xml',xml(`<a:theme xmlns:a="${O}drawingml/2006/main" name="decklet"><a:themeElements><a:clrScheme name="decklet">${ink.map((k,n)=>`<a:${k}><a:srgbClr val="${n%2?'FFFFFF':'000000'}"/></a:${k}>`).join('')}</a:clrScheme><a:fontScheme name="decklet"><a:majorFont>${font}</a:majorFont><a:minorFont>${font}</a:minorFont></a:fontScheme><a:fmtScheme name="decklet"><a:fillStyleLst>${fill.repeat(3)}</a:fillStyleLst><a:lnStyleLst>${line.repeat(3)}</a:lnStyleLst><a:effectStyleLst>${'<a:effectStyle><a:effectLst/></a:effectStyle>'.repeat(3)}</a:effectStyleLst><a:bgFillStyleLst>${fill.repeat(3)}</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`)],
+    ['ppt/slideMasters/slideMaster1.xml',xml(`<p:sldMaster ${ns}><p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg><p:spTree>${tree}</p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>`)],
+    ['ppt/slideMasters/_rels/slideMaster1.xml.rels',rels([layout,['theme','../theme/theme1.xml']])],
+    ['ppt/slideLayouts/slideLayout1.xml',xml(`<p:sldLayout ${ns} type="blank"><p:cSld name="Blank"><p:spTree>${tree}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`)],
+    ['ppt/slideLayouts/_rels/slideLayout1.xml.rels',rels([master])],
+    ...pngs.flatMap((png,n)=>[
+      [`ppt/slides/slide${n+1}.xml`,xml(`<p:sld ${ns}><p:cSld><p:spTree>${tree}<p:pic><p:nvPicPr><p:cNvPr id="2" name="Slide ${n+1}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${box}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`)],
+      [`ppt/slides/_rels/slide${n+1}.xml.rels`,rels([layout,['image',`../media/image${n+1}.png`]])],
+      [`ppt/media/image${n+1}.png`,png]])])}
+async function exportPptx(btn){
+  pptxBtn=btn;let pngs;try{pngs=await exportPdf()}finally{pptxBtn=null}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(pptxFile(pngs),{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}));a.download=document.title.replace(/[\/:*?"<>|]+/g,'-')+'.pptx';a.click()}
+if(deck.pptx){
+  const b=$('pdf').cloneNode(true),v=$('vpdf').cloneNode(true);
+  b.id='pptx';b.dataset.tip='Download PPTX';b.setAttribute('aria-label','Download PPTX');b.firstElementChild.innerHTML='<path d="M2 3h20"/><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"/><g data-mi="animate"><path d="m7 21 5-5 5 5"/></g>';
+  b.onclick=()=>exportPptx(b);b.addEventListener('mouseenter',()=>miPlay(b));$('pdf').after(b);
+  v.id='vpptx';v.textContent='Download PPTX';v.onclick=()=>{vmenuUi(false);b.onclick()};$('vpdf').after(v)}
 // option C paint: every text node of every live row, each flagged word a Range in one Highlight. Off, presenting, or no
 // Highlight API (old engines) → nothing painted; the browser's own checker (the spellcheck attribute) is the second layer.
 // SPELL0 is {word:[suggestions]} from 0.10.0 and a plain array of words in a 0.7–0.9 deck: both read as one map here.
@@ -1784,7 +1831,7 @@ async function hostWrite(){
     if(HOST.stale){HOST.stale=0;await rebase()}
     const fresh=log.filter(e=>!e.rev);if(!fresh.length&&!HOST.force)return;HOST.force=0;
     const body=JSON.stringify({model:deck,log:log.map(e=>e.rev?e:{...e,rev:deck.rev})});
-    const r=await fetch('/__decklet/file',{method:'PUT',headers:{'content-type':'application/json','X-Decklet-Token':HOST.t,'If-Match':HOST.rev},body,keepalive:body.length<60000});
+    const r=await fetch('/__decklet/file',{method:'PUT',headers:{'content-type':'application/json','X-Decklet-Token':HOST.t,'X-Decklet-Page':ME,'If-Match':HOST.rev},body,keepalive:body.length<60000});
     if(r.ok){for(const e of fresh)e.rev=deck.rev;HOST.rev=deck.rev||'';return}
     if(r.status!==412)throw new Error('host answered '+r.status);HOST.stale=1}
   throw new Error('the file kept moving')}
@@ -1809,13 +1856,13 @@ const UPKEY=KEY+':update',UPD=globalThis.UpdateRules?UpdateRules.run({
   from:ENGINE,
   can:()=>!!(HOST&&HOST.on)&&!VQ.matches,
   held:()=>{const a=document.activeElement;return present()||!!LEASE||!!document.querySelector('dialog[open]')||!!a&&(a.isContentEditable||/^(INPUT|TEXTAREA)$/.test(a.tagName))},
-  check:async()=>{const r=await fetch('/__decklet',{headers:{'X-Decklet-Token':HOST.t},cache:'no-store',signal:AbortSignal.timeout(4000)}),{engine}=await r.json();return UpdateRules.newer(ENGINE,engine)?engine:null},
+  check:async()=>{const ask=()=>probe(AbortSignal.timeout(4000));let r=await ask();if(r.status===403){await rejoin();r=await ask()}if(!r.ok)throw new Error('host answered '+r.status);const{engine}=await r.json();return UpdateRules.newer(ENGINE,engine)?engine:null},
   pending:()=>unsynced,
   save:async()=>{commitEdit();for(let n=0;n<40&&(writing||unsynced);n++){if(!writing)await writeBack();if(writing||unsynced)await new Promise(r=>setTimeout(r,250))}return unsynced},
   update:async()=>{
     const r=await fetch('/__decklet/update',{method:'POST',headers:{'X-Decklet-Token':HOST.t,'If-Match':HOST.rev}});
     if(r.status===423)throw{reason:(await r.json()).lease.by+' has this deck checked out. Nothing was updated.'};
-    if(!r.ok)throw new Error('host answered '+r.status)},
+    if(!r.ok){const j=await r.json().catch(()=>({}));throw j.reason?{reason:j.reason}:new Error('host answered '+r.status)}},
   reload:()=>location.reload(),
   memory:{get:()=>{try{return JSON.parse(sessionStorage.getItem(UPKEY))}catch{return null}},set:v=>{try{v?sessionStorage.setItem(UPKEY,JSON.stringify(v)):sessionStorage.removeItem(UPKEY)}catch{}}},
   draw:(v,press)=>UpdateButton.draw($('update'),v,press),
@@ -1883,16 +1930,34 @@ async function idbLoad(){try{const range=IDBKeyRange.bound(NS+':',NS+';'); // ev
   if(!r)return;r[0].forEach((k,n)=>{if(!(tabBack&&(k===KEY||k===LKEY)))mem.set(k,r[1][n])});TIER='idb';document.body.classList.remove('nostore');hydrate();setSpell(SPELL);setSnap(SNAP)}
   catch(e){console.warn('decklet: no IndexedDB either — edits live in memory until ⌘S',e)}} // a refusal (Safari on file://) leaves the memory tier
 if(LS)settle();else{autosave('busy','Loading…');idbLoad().then(settle)}
+const ME=Math.random().toString(36).slice(2);
+function hear(m){
+  const mine=log.filter(e=>!e.rev);if(mine.length){const d=JSON.parse(m.model);applyLog(d,mine);m.model=JSON.stringify(d)}
+  receive(m);store.set(KEY,base);store.set(LKEY,JSON.stringify(log))}
+const probe=signal=>fetch('/__decklet',{headers:{'X-Decklet-Token':HOST.t},cache:'no-store',signal});
+const deckIn=h=>{const x=h.match(/=\/\*DECK\*\/([\s\S]*?)\/\*\/DECK\*\//);return x&&JSON.stringify(JSON.parse(x[1]))};
+let joining=null,joinT=null;
+const again=()=>{clearTimeout(joinT);joinT=setTimeout(()=>rejoin().catch(again),3000)};
+const rejoin=()=>joining??=(async()=>{
+  const h=await(await fetch('/',{cache:'no-store'})).text(),t=h.match(/<meta name="decklet-host" content="([\w-]+)">/);
+  if(!t)throw new Error('no decklet server here');
+  HOST.t=t[1];listen();if(LEASE)setLease(null);
+  if(revIn(h)!==HOST.rev)await rebase(h);else if(deckIn(h)!==base)await replay(h);
+  if(unsynced)writeBack()})().finally(()=>{joining=null});
+function listen(){
+  HOST.es?.close();const es=HOST.es=new EventSource('/__decklet/events?t='+encodeURIComponent(HOST.t)+'&p='+ME);
+  es.addEventListener('changed',e=>{let v;try{v=JSON.parse(e.data).rev||''}catch{return}if(v===HOST.rev)return;HOST.stale=1;
+    if(!LEASE)return writeBack();LEASE.chg=Date.now();autosave('agent-edit');clearTimeout(agT);agT=setTimeout(()=>autosave('agent'),1e4)});
+  es.addEventListener('saved',e=>hear(JSON.parse(e.data)));
+  es.addEventListener('error',()=>{UPD&&UPD.lost();if(es.readyState===2)again()});es.addEventListener('open',()=>UPD&&UPD.back());
+  es.addEventListener('lease',e=>{let l;try{l=JSON.parse(e.data)}catch{return}setLease(l)});}
 // hosted: probe, then listen. Edits journaled while the host was away (or a working copy the served file does not match) go now.
-if(HOST)fetch('/__decklet',{headers:{'X-Decklet-Token':HOST.t},cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(!j||!j.ok)return;
+if(HOST)probe().then(r=>r.ok?r.json():null).then(j=>{if(!j||!j.ok)return;
   HOST.on=true;fileH=HOST;HOST.name=j.name||'';if((j.rev||'')!==HOST.rev)HOST.stale=1;else if(base!==JSON.stringify(DECK))HOST.force=1;
   spellAsk([]).then(j=>{SPELLON=!!(j&&j.ok);paintSpell()},()=>{SPELLON=false;paintSpell()}); // the live-check probe: an old server 404s, one without a dictionary 503s
-  const es=new EventSource('/__decklet/events?t='+encodeURIComponent(HOST.t));
-  es.addEventListener('changed',e=>{let v;try{v=JSON.parse(e.data).rev||''}catch{return}if(v===HOST.rev)return;HOST.stale=1;
-    if(!LEASE)return writeBack();LEASE.chg=Date.now();autosave('agent-edit');clearTimeout(agT);agT=setTimeout(()=>autosave('agent'),1e4)}); // leased: rebase at checkin, not per write
-  es.addEventListener('error',()=>UPD&&UPD.lost());es.addEventListener('open',()=>UPD&&UPD.back());
+  listen();
   if(UPD&&!VQ.matches){$('versionrow').hidden=false;$('versionrow').querySelector('span').textContent='decklet '+ENGINE;UPD.seen()}
-  es.addEventListener('lease',e=>{let l;try{l=JSON.parse(e.data)}catch{return}setLease(l)});setInterval(()=>{if(unsynced)beat()},2e4);
+  setInterval(()=>{if(unsynced)beat()},2e4);
   if(unsynced||HOST.stale||HOST.force)writeBack();else{fileAt=new Date();autosave('ok')}},err=>console.warn('decklet: no host answered; saving as a plain file',err));
 
 // self-check — model round-trips through JSON and renderer draws every element (+ master rows + counter)

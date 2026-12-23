@@ -320,6 +320,7 @@ function noteRevisions(method, path, data) {
     if (row?.id && (method === 'GET' || path.endsWith('/query'))) pinClaims(row);
   }
 }
+let writesOut = 0;
 async function api(method, path, body, { signal, quiet = false, gesture = null } = {}) {
   if (method === 'GET' && warmGets.has(path)) {
     const hit = warmGets.get(path);
@@ -330,7 +331,9 @@ async function api(method, path, body, { signal, quiet = false, gesture = null }
   const payload = body === undefined ? undefined : JSON.stringify(body);
   const seen = method === 'PATCH' && rowRevisions.get(path.match(/^\/entities\/([^/?]+)$/)?.[1]);
   const sent = performance.now();
+  const writes = method !== 'GET' && !path.endsWith('/query');
   let res;
+  if (writes) writesOut++;
   try {
     res = await fetch(WS_PREFIX + '/api' + path, {
       method,
@@ -343,6 +346,8 @@ async function api(method, path, body, { signal, quiet = false, gesture = null }
   } catch (err) {
     if (err?.name === 'AbortError') throw err;
     throw Object.assign(new Error(method === 'GET' ? 'Could not reach the server' : 'Could not reach the server; nothing was saved'), { code: 'offline', cause: err });
+  } finally {
+    if (writes) writesOut--;
   }
   const data = await res.json().catch(() => ({}));
   noteSchemaVersion(res.headers.get('X-Weave-Schema-Version'), method === 'GET' || path.endsWith('/query'));
@@ -1746,8 +1751,9 @@ const updateNote = {
 };
 function armUpdates(h) {
   if (!h.version || h.updates === false) return;
-  if (updateNote.get() || (h.installs && h.releaseBehind)) startUpdates().catch(() => {});
-  else setTimeout(() => startUpdates().catch(() => {}), UPDATE_REST_MS);
+  const later = () => setTimeout(() => startUpdates().catch(later), UPDATE_REST_MS);
+  if (updateNote.get() || (h.installs && h.releaseBehind)) startUpdates().catch(later);
+  else later();
 }
 const startUpdates = () => state.updatesP ??= Promise.all([
   ...[...$('#update-assets').content.children].map((n) => new Promise((resolve, reject) => {
@@ -1856,6 +1862,8 @@ function personalMenuButton() {
   return btn;
 }
 
+const releaseNotes = (v) => window.open(`https://github.com/grunion-ai/weave/releases/tag/${v}`, '_blank', 'noopener');
+
 async function personalMenu(btn) {
   const h = state.health ?? await healthNow().catch(() => null);
   const version = h?.version ? `v${h.version}` : null;
@@ -1867,8 +1875,10 @@ async function personalMenu(btn) {
   const fresh = version && WeavePrefs.read('wv-news') === version;
   const out = h?.releaseBehind && !h.installs ? `v${h.latestRelease}` : null;
   menu([
-    ...(version ? [{ label: 'What’s new', hint: fresh ? 'New' : off ? version : null, icon: 'lucide:sparkles', section: 'about', title: `Release notes for ${out ?? version}`, run: () => { WeavePrefs.drop('wv-news'); window.open(`https://github.com/grunion-ai/weave/releases/tag/${out ?? version}`, '_blank', 'noopener'); } }] : []),
-    ...(version && !off ? [{ label: 'Check for updates', hint: out ? `${out} is out` : version, icon: 'lucide:refresh-cw', section: 'about', run: () => startUpdates().then(() => state.updates.ask(), () => toast('The update check did not load. Check the connection and try again.', true)) }] : []),
+    ...(version ? [{ label: 'What’s new', hint: fresh ? 'New' : off ? version : null, icon: 'lucide:sparkles', section: 'about', title: `Release notes for ${version}`, run: () => { WeavePrefs.drop('wv-news'); releaseNotes(version); } }] : []),
+    ...(version && !off ? [out
+      ? { label: 'Check for updates', hint: `${out} is out`, icon: 'lucide:refresh-cw', section: 'about', title: `Release notes for ${out}`, run: () => releaseNotes(out) }
+      : { label: 'Check for updates', hint: version, icon: 'lucide:refresh-cw', section: 'about', run: () => startUpdates().then(() => state.updates.ask(), () => toast('The update check did not load. Check the connection and try again.', true)) }] : []),
     { label: 'Theme', hint: THEME_LABELS[pref], icon: THEME_ICONS[pref], section: 'settings', className: 'nav-theme-row', title: `Theme: ${pref}, choose to switch`, run: cycleTheme },
     { label: 'Keyboard shortcuts', hint: '?', icon: 'lucide:circle-question-mark', section: 'settings', run: openKeySheet },
     { label: 'Settings', icon: 'lucide:sliders-horizontal', section: 'settings', className: 'nav-settings-row', run: () => { location.hash = '#/settings'; } },

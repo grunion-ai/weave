@@ -30,16 +30,17 @@
 
   function view(s) {
     if (s.held && !s.shown) return null;
+    const offline = s.waiting && {label: 'Offline', icon: 'off', tone: 'mute', name: 'The update waits for the connection'};
     const looks = {
       current: s.asked && {label: 'Up to date', icon: 'check', tone: 'ok', name: `Up to date on ${s.from}`, say: `Up to date on ${s.from}`},
-      checking: s.asked && {label: 'Checking', icon: 'turn', busy: true, name: 'Checking for updates'},
+      checking: s.asked ? {label: 'Checking', icon: 'turn', busy: true, name: 'Checking for updates'} : offline,
       available: {label: 'Update', icon: 'up', tone: 'go', press: true, dot: true, name: `Update to ${s.to}`, say: `Version ${s.to} is available`},
       updating: s.pending
         ? {label: 'Saving', icon: 'turn', busy: true, name: `Saving ${some(s.pending)} before the update`}
         : {label: 'Updating', icon: 'turn', busy: true, name: `Updating to ${s.to}`},
       done: {label: 'Updated', icon: 'check', tone: 'ok', name: `Updated to ${s.to}`, say: `Updated to ${s.to}`},
       failed: {label: 'Retry', icon: 'alert', tone: 'bad', press: true, dot: true, name: `Retry the update to ${s.to}`, note: s.reason, say: s.reason},
-      offline: s.waiting && {label: 'Offline', icon: 'off', tone: 'mute', name: 'The update waits for the connection'},
+      offline,
     };
     return looks[s.state] || null;
   }
@@ -102,8 +103,13 @@
         memory?.set({to});
         await Promise.race([update(to), new Promise((_, no) => { limit = setTimeout(() => no(new Error('no answer')), LIMIT); })]);
         clearTimeout(limit);
-        while (held()) await pause(500);
-        const late = await save();
+        let late = 0;
+        while (s.state === 'updating') {
+          while (held()) await pause(500);
+          late = await save();
+          if (late || !held()) break;
+        }
+        if (s.state !== 'updating') return memory?.set(null);
         if (late) { memory?.set(null); return go('stopped', {reason: `${unsaved(late)}, so this page stays on ${from}.`}); }
         leaving = true;
         reload();
@@ -123,7 +129,7 @@
     const visible = () => root.document?.visibilityState !== 'hidden';
     const seen = () => { if (visible() && Date.now() - looked >= AWAY) look(false); };
     root.document?.addEventListener('visibilitychange', seen);
-    setInterval(() => { if (visible() && Date.now() - looked >= HOUR) look(false); }, MINUTE);
+    setInterval(() => { if (visible() && (s.state === 'offline' || Date.now() - looked >= HOUR)) look(false); }, MINUTE);
 
     const note = memory?.get();
     memory?.set(null);
