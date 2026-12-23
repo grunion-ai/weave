@@ -139,6 +139,25 @@ if (s) {
     await close();
   });
 
+  test('a page that gave up on an install stops asking the server about it (Feature #408)', async () => {
+    const { page, close } = await open({ health: { latestRelease: NEXT, releaseBehind: true, installs: true } });
+    await reads(page, 'Update');
+    await page.route('**/api/update', (route) => route.fulfill({ status: 202, json: { ok: true } }));
+    let asked = 0;
+    page.on('request', (r) => { if (r.url().endsWith('/api/health')) asked++; });
+    await page.clock.install();
+    await page.locator(BTN).click();
+    await reads(page, 'Updating');
+    await page.waitForTimeout(500);
+    await page.clock.fastForward(130_000);
+    await reads(page, 'Retry');
+    await page.waitForTimeout(500);
+    const before = asked;
+    for (let i = 0; i < 4; i++) { await page.clock.fastForward(5000); await page.waitForTimeout(300); }
+    assert.equal(asked - before, 0, 'no request follows the answer');
+    await close();
+  });
+
   test('a lost connection reads Offline while an update waits, and Update again when it returns (Feature #408)', async () => {
     const { page, says, close } = await open();
     await page.evaluate(() => dispatchEvent(new Event('offline')));

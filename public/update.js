@@ -9,12 +9,13 @@ function runUpdates(h) {
 
   async function installed(to) {
     await api('POST', '/update', {}, { quiet: true, gesture: false });
-    for (;;) {
+    for (const end = Date.now() + 120_000; Date.now() < end;) {
       await pause(2000);
       const now = await read().catch(() => null);
       if (now && !newer(now.version, to)) return;
       if (now?.updateFailed) throw new Error(now.updateFailed.reason);
     }
+    throw new Error('no answer');
   }
 
   const updates = state.updates = run({
