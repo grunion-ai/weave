@@ -245,10 +245,10 @@ if (s) {
     await key(page, 'step-upsert-row').click();
     assert.equal(await key(page, 'from-0').inputValue(), 'trigger.item.id');
     await key(page, 'from-0').fill('trigger.item.title');
-    assert.equal(await eventually(() => rule(id).state, 'Ready'), 'Ready');
-    const { trigger, actions } = rule(id);
-    assert.deepEqual([trigger.integration, trigger.url, trigger.items, trigger.key], ['Acme', 'https://api.example.com/v1/tasks', 'data', 'id']);
-    assert.deepEqual(actions, [{ type: 'upsert-row', table: 'Work/Purchases', key: 'Name', fields: { Name: 'trigger.item.title' } }]);
+    const filled = [{ type: 'upsert-row', table: 'Work/Purchases', key: 'Name', fields: { Name: 'trigger.item.title' } }];
+    assert.deepEqual(await eventually(() => rule(id).actions, filled), filled);
+    const { state, trigger } = rule(id);
+    assert.deepEqual([state, trigger.integration, trigger.url, trigger.items, trigger.key], ['Ready', 'Acme', 'https://api.example.com/v1/tasks', 'data', 'id']);
     await page.close();
   });
 
