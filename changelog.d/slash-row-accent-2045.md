@@ -1,0 +1,1 @@
+- The selected row in the Tiptap slash menu wears the same pale blue fill as a selected picker row and no longer draws a blue edge that bent around its corners (Issue #2045).
