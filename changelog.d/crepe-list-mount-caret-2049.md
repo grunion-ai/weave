@@ -1,1 +1,0 @@
-- In the Crepe editor, a key typed within one frame of the space that starts a list item keeps its caret, so `- alpha` no longer saves as `- lphaa`. A weave plugin drops the selection restore Crepe's list item schedules at mount when the document changed before that frame ran (Issue #2049).
