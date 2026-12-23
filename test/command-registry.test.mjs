@@ -306,9 +306,9 @@ test('the automation family answers the same on CLI, MCP and HTTP, and a miss na
       [['automation', 'list', 'Task'], ['list', {}, 'automations'], ['GET', '/api/automations/list?db=Task']],
       [['automation', 'get', ':id'], ['get', {}], ['GET', '/api/automations/:id']],
       [['automation', 'try', ':id'], ['try', {}], ['POST', '/api/automations/:id/try']],
+      [['automation', 'update', ':id', '--patch', '{"enabled":false}'], ['update', { patch: { enabled: false } }], ['PATCH', '/api/automations/:id', { enabled: false }]],
       [['automation', 'run', ':id', '--record', 'Task#1'], ['run', { record: 'Task#1' }], ['POST', '/api/automations/:id/run', { record: 'Task#1' }]],
       [['automation', 'runs', ':id'], ['runs', {}, 'runs'], ['GET', '/api/automations/:id/runs']],
-      [['automation', 'update', ':id', '--patch', '{"enabled":false}'], ['update', { patch: { enabled: false } }], ['PATCH', '/api/automations/:id', { enabled: false }]],
       [['automation', 'delete', ':id'], ['delete', {}], ['DELETE', '/api/automations/:id']],
     ];
     for (const [c, [action, args, wrap], [method, path, body]] of steps) {
