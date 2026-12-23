@@ -354,9 +354,9 @@ const AUTOMATIONS_TOOL = {
   name: 'weave_automations',
   description: [
     'Workflows already on a table, read from their System/Workflows records: action list | describe (rules in prose, long text cut) | get (one whole workflow: its table, trigger and actions by name with every text uncut, its Script, state, problem and base)',
-    '| update (patch: any of name, enabled = the record\'s On, table, trigger, actions, each shaped as get answers it and replacing that part alone, or script for the whole rule; a rule that does not compile is refused with the reason and nothing is saved,',
+    '| update (patch: any of name, enabled = the record\'s On, table, trigger, actions, email, each shaped as get answers it and replacing that part alone, or script for the whole rule; a rule that does not compile is refused with the reason and nothing is saved,',
     'draft: true keeps an unfinished one while the workflow is Off, base from get refuses a write over a newer edit) | delete (to the trash)',
-    '| try (a dry run of a saved workflow, or of spec {table, trigger, actions} before it is saved: the problem if it is unfinished, when a schedule runs next, the records it matches and what each step would write; it writes, sends and logs nothing)',
+    '| try (a dry run of a saved workflow, or of spec {table, trigger, actions, email} before it is saved: the problem if unfinished, when a schedule runs next, the records it matches, what each step would write, the email it would send; it writes, sends and logs nothing)',
     '| run (runs a saved workflow now, On or Off, as a real run with undo: a schedule on the records it matches, a record trigger on the record you name; answers the run)',
     '| runs (the newest 50 runs: when, by schedule, record, manual, delivery or listener, outcome succeeded, failed or waiting, the records and the step that failed) | replay (delivery: a System/Failed Deliveries record;',
     'sends its stored request again and runs the steps after it) | secret (a webhook-inbound hook secret, shown once: CLI or app only). Create one with weave_create_automation.',
@@ -364,7 +364,7 @@ const AUTOMATIONS_TOOL = {
   inputSchema: {
     type: 'object',
     properties: { action: { type: 'string' }, db: { type: 'string' }, automation: { type: 'string', description: 'The workflow: its id, its number as #3, or its Name.' }, patch: { type: 'object' }, delivery: { type: 'string', description: 'For replay: the id, public id or Name of a System/Failed Deliveries record.' },
-      spec: { type: 'object', description: 'For try: a rule that is not saved, as {table, trigger, actions}.' }, record: { type: 'string', description: 'For try and run: the record a rule that a record fires runs on, as its id, Table#3 or its Name.' }, limit: { type: 'number', description: 'For runs: how many, 50 at most.' },
+      spec: { type: 'object', description: 'For try: a rule that is not saved, as {table, trigger, actions, email}.' }, record: { type: 'string', description: 'For try and run: the record a rule that a record fires runs on, as its id, Table#3 or its Name.' }, limit: { type: 'number', description: 'For runs: how many, 50 at most.' },
     },
     required: ['action'],
   },
@@ -892,6 +892,7 @@ export const COMMANDS = [
       name: 'weave_create_automation',
       description: [
         'Create an automation rule as a System/Workflows record; its Script holds the rule as JSON. enabled (default true) is the record\'s On: pass false to create it Off.',
+        'email: {to: account names or addresses of people in this workspace, on: every-run (one email per run listing its records), failed (the step and the reason), turned-off (who switched it off)}; a rule with every-run needs no actions.',
         'trigger: {type: entity-created | field-updated | state-changed, field?, toState?, where?: a query filter the firing record must match} or {type: schedule, cron: "0 9 * * 1-5", zone?: IANA zone (UTC by default), where?: a query filter}: a schedule fires on its cron minute in its zone,',
         'once for every live record of the table the where clause admits, and a box that slept catches up with one run or {type: listener-changed, integration, url: an https list endpoint on its Host, items?: path to the list in the answer, key: path to the id in each item, cursor?: {param,',
         'path}, maxInterval?: minutes, 60 by default}: each tick reads the list with the integration key, the first poll is the baseline, then the rule fires once per new or changed item with it as trigger.item;',
@@ -911,16 +912,16 @@ export const COMMANDS = [
       ].join(' '),
       inputSchema: {
         type: 'object',
-        properties: { db: { type: 'string' }, name: { type: 'string' }, trigger: { type: 'object' }, actions: { type: 'array' }, enabled: { type: 'boolean' } },
-        required: ['db', 'trigger', 'actions'],
+        properties: { db: { type: 'string' }, name: { type: 'string' }, trigger: { type: 'object' }, actions: { type: 'array' }, email: { type: 'object', description: '{to: [account name or email address], on: [every-run, failed, turned-off]}' }, enabled: { type: 'boolean' } },
+        required: ['db', 'trigger'],
       },
     },
     cli: {
       command: 'automation', sub: 'create', positional: ['db'],
-      args: (a, flags, { json }) => ({ db: a.db, name: flags.name, trigger: json('trigger'), actions: json('actions') ?? [], enabled: flags.enabled !== 'false' }),
+      args: (a, flags, { json }) => ({ db: a.db, name: flags.name, trigger: json('trigger'), actions: json('actions') ?? [], email: json('email'), enabled: flags.enabled !== 'false' }),
     },
     http: { method: 'POST', path: '/api/automations', status: 201 },
-    run: (w, a) => w.createAutomation(a.db, { name: a.name, trigger: a.trigger, actions: a.actions, enabled: a.enabled }),
+    run: (w, a) => w.createAutomation(a.db, { name: a.name, trigger: a.trigger, actions: a.actions, email: a.email, enabled: a.enabled }),
   },
   {
     name: 'automation.list',
@@ -2119,7 +2120,7 @@ export const COMMANDS = [
       + 'dryRun:true first is cheap: it checks the whole spec, returns every error with its path, and writes nothing. Any error means nothing is written. A build never renames the workspace.',
       inputSchema: {
         type: 'object',
-        properties: { spec: { type: 'object', description: '{description?, spaces:[{name, icon?, description?, tables:[{name, icon?, description?, fields?, records?, fieldOrder? (leading names), hidden? (names), sort? ("Amount desc"), automations? ([{name,trigger,actions}])}]}]}' }, dryRun: { type: 'boolean' }, skipExistingRows: { type: 'boolean', description: 'Skip a record whose Name the table already holds (for a re-run)' } },
+        properties: { spec: { type: 'object', description: '{description?, spaces:[{name, icon?, description?, tables:[{name, icon?, description?, fields?, records?, fieldOrder? (leading names), hidden? (names), sort? ("Amount desc"), automations? ([{name,trigger,actions,email?}])}]}]}' }, dryRun: { type: 'boolean' }, skipExistingRows: { type: 'boolean', description: 'Skip a record whose Name the table holds (for a re-run)' } },
         required: ['spec'],
       },
     },

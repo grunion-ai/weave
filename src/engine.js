@@ -1,5 +1,5 @@
-import { RUN_COLUMNS, RUN_FIELD_KEYS, RUN_STATUSES, RUN_TERMINAL, RUN_MAIL_WINDOW_MS, RUN_MAIL_ATTEMPTS, RULE_RUNS_KEPT, RULE_RUN_SAMPLE, RULE_RUN_BY, LOST_RUN, DROPPED_RUN, TRY_SAMPLE, runInput, runPatch, runOut } from './runs.js';
-import { runEmail } from './mail.js';
+import { RUN_COLUMNS, RUN_FIELD_KEYS, RUN_STATUSES, RUN_TERMINAL, RUN_MAIL_WINDOW_MS, RUN_MAIL_ATTEMPTS, RULE_RUNS_KEPT, RULE_RUN_SAMPLE, RULE_RUN_BY, LOST_RUN, DROPPED_RUN, TRY_SAMPLE, EMAIL_EVENTS, EMAIL_ROWS, RUN_MAIL_LACKS, RULE_MAIL_LACKS, runInput, runPatch, runOut } from './runs.js';
+import { runEmail, ruleEmail, ruleSubject, art } from './mail.js';
 import '../public/chip-core.js';
 import '../public/date-grain.js';
 import '../public/number-core.js';
@@ -576,7 +576,7 @@ const HOOK_RECORD_ACTIONS = ['set-field', 'add-comment'];
 const ACTION_TEXT_MAX = 200;
 const boundedText = (v) => (typeof v === 'string' && v.length > ACTION_TEXT_MAX ? `${v.slice(0, ACTION_TEXT_MAX)}…` : v);
 const workflowScript = (spec) => `${JSON.stringify(spec, null, 2)}\n`;
-const RULE_PARTS = ['table', 'trigger', 'actions'];
+const RULE_PARTS = ['table', 'trigger', 'actions', 'email'];
 const RULE_AUDITED = ['enabled', 'name', ...RULE_PARTS, 'script'];
 const RULE_PATCH = [...RULE_AUDITED, 'draft', 'base'];
 function specOf(text) {
@@ -587,13 +587,17 @@ function specOf(text) {
 }
 const WORKFLOW_PANEL = ['On', 'Name', 'When', 'Then', 'Health', 'Last Run'];
 const WORKFLOW_STAMPED = ['When', 'Then', 'Last Run'];
+const FIRED = ['entity-created', 'field-updated', 'state-changed'];
+function firedWords(t, what = 'record') {
+  if (t.type === 'entity-created') return `${art(what) === 'an' ? 'An' : 'A'} ${what} is created`;
+  if (t.type === 'field-updated') return `${t.field} changes`;
+  return `${t.field} moves${t.toState ? ` to ${t.toState}` : ''}`;
+}
 const workflowStateRefusal = () => new WeaveError('State on a workflow is worked out by weave from its Script, so it cannot be set: finish the Script and it reads Ready', 'invalid');
 function whenWords({ table, trigger: t }, hookPath = null) {
   if (t.type === 'webhook-inbound') return `A POST arrives at ${hookPath}`;
   const only = narrows(t.where) ? ', matching records only' : '';
-  if (t.type === 'entity-created') return `A record is created in ${table}${only}`;
-  if (t.type === 'field-updated') return `${t.field} changes in ${table}${only}`;
-  if (t.type === 'state-changed') return `${t.field} moves${t.toState ? ` to ${t.toState}` : ''} in ${table}${only}`;
+  if (FIRED.includes(t.type)) return `${firedWords(t)} in ${table}${only}`;
   if (t.type === 'listener-changed') {
     const u = new URL(t.url);
     return `An item changes at ${u.host}${u.pathname} through ${t.integration}`;
@@ -629,7 +633,10 @@ function stepBody(text) {
   if (text === '') return null;
   try { return JSON.parse(text); } catch { return text; }
 }
-const thenWords = (spec) => spec.actions.map(actionWords).join(', then ');
+const allOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
+const thenWords = (spec) => spec.actions.map(actionWords).join(', then ') || (spec.email ? `Email ${allOf(spec.email.to)}` : '');
+const mailOf = (a) => a?.identities?.find((i) => i.verifiedEmail)?.verifiedEmail ?? null;
+const mailOpen = (part) => part.mailStatus === 'pending' || part.mailStatus === 'sending';
 const TRIED = Symbol('tried');
 const TRIED_WRITES = ['set-field', 'append-doc', 'add-comment', 'upsert-row'];
 const TRIED_WORDS = { 'set-field': 'value', 'append-doc': 'text', 'add-comment': 'text', 'start-run': 'name' };
@@ -4220,8 +4227,8 @@ export class Weave {
       const have = new Set(held.keys());
       listAt(`${tb.at}.automations`, tb.spec.automations).forEach((rule, k) => {
         const at = `${tb.at}.automations[${k}]`;
-        if (!isObj(rule)) return fail(at, new WeaveError('A rule is an object: {name, trigger, actions, on?}', 'invalid'));
-        extra(at, rule, ['name', 'trigger', 'actions', 'on']);
+        if (!isObj(rule)) return fail(at, new WeaveError('A rule is an object: {name, trigger, actions, email?, on?}', 'invalid'));
+        extra(at, rule, ['name', 'trigger', 'actions', 'email', 'on']);
         const onValid = rule.on === undefined || typeof rule.on === 'boolean';
         if (!onValid) ignored.push({ path: at, keys: ['on'], reason: `on takes true or false, got ${JSON.stringify(rule.on)}; the rule is built On` });
         const name = String(rule.name ?? '').trim();
@@ -4233,11 +4240,11 @@ export class Weave {
           return undefined;
         }
         const made = step(at, () => {
-          try { this.#compileSpec({ table: tb.db.id, trigger: rule.trigger, actions: rule.actions }); } catch (err) {
+          try { this.#compileSpec({ table: tb.db.id, trigger: rule.trigger, actions: rule.actions, email: rule.email }); } catch (err) {
             throw new WeaveError(`Rule '${name}' would read Setup incomplete: ${err.message}`, 'invalid');
           }
           if (this.#trialHosted && !this.#sysTable('workflows')) return true;
-          return this.createAutomation(tb.db.id, { name, trigger: rule.trigger, actions: rule.actions, enabled: rule.on !== false });
+          return this.createAutomation(tb.db.id, { name, trigger: rule.trigger, actions: rule.actions, email: rule.email, enabled: rule.on !== false });
         });
         if (!made) return undefined;
         have.add(name.toLowerCase());
@@ -5069,6 +5076,7 @@ export class Weave {
     const from = a.name;
     a.name = next;
     this.save();
+    this.#reg.#settleWorkflows();
     this.#renameKeyHolder(from, next);
     this.#audit('account-renamed', { from, name: next });
     this.#syncUsers();
@@ -7133,7 +7141,7 @@ export class Weave {
         });
       }
       if (!paths && !placeholders) continue;
-      out.push({ reg, row: rule.row, name: reg.entityName(rule.row), paths, placeholders, before: rule.row.docs?.[script.id] ?? '', next: { dbId: rule.dbId, trigger, actions } });
+      out.push({ reg, row: rule.row, name: reg.entityName(rule.row), paths, placeholders, before: rule.row.docs?.[script.id] ?? '', next: { dbId: rule.dbId, trigger, actions, email: rule.email } });
     }
     return out;
   }
@@ -10367,9 +10375,9 @@ export class Weave {
   webhookTimeoutMs = 5000;
   deliveryAttempts = DELIVERY_ATTEMPTS;
 
-  createAutomation(dbRef, { name, trigger, actions, enabled = true }) {
+  createAutomation(dbRef, { name, trigger, actions, email, enabled = true }) {
     const db = this.getTable(dbRef);
-    const compiled = this.#compileSpec({ table: db.id, trigger, actions });
+    const compiled = this.#compileSpec({ table: db.id, trigger, actions, email });
     const reg = this.#reg;
     const t = this.#sysTable('workflows');
     if (!t) throw new WeaveError('This workspace has no Workflows table to hold the rule: open it from its hub', 'invalid');
@@ -10388,7 +10396,7 @@ export class Weave {
     try { return fn(); } finally { reg.actor = was; }
   }
 
-  #compileSpec(spec) {
+  #compileSpec(spec, { held = [], byAddress = !this.#belowArchitect() } = {}) {
     if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw new WeaveError('The Script is not a rule: write {"table", "trigger", "actions"} as JSON', 'invalid');
     if (spec.table == null || spec.table === '') throw new WeaveError('The Script names no table', 'invalid');
     const db = this.getTable(spec.table);
@@ -10453,7 +10461,11 @@ export class Weave {
       if (a?.type === 'http-request') return this.#compileHttpRequest(db, a);
       throw new WeaveError(`Unknown automation action '${a?.type}'`, 'invalid');
     });
-    if (!acts.length) throw new WeaveError('Automation needs at least one action', 'invalid');
+    const email = this.#compileEmail(spec.email, held, byAddress);
+    if (!acts.length) {
+      if (!email?.on.includes('every-run')) throw new WeaveError('Automation needs at least one action, or an email on every run', 'invalid');
+      if (t.type === 'listener-changed' || (t.type === 'webhook-inbound' && !t.record)) throw new WeaveError(`A ${t.type} rule with no action reaches no record, so its email on every run would never go out: add an action`, 'invalid');
+    }
     if (t.type === 'listener-changed' && acts.some((a) => !LISTENER_ACTIONS.includes(a.type) || a.response)) {
       throw new WeaveError('A listener-changed rule runs on items from the source, not on a record: its actions are upsert-row or http-request, with no response map', 'invalid');
     }
@@ -10462,7 +10474,38 @@ export class Weave {
       if (odd) throw new WeaveError(HOOK_RECORD_ACTIONS.includes(odd.type) ? `A webhook-inbound rule runs on the body it is sent: ${odd.type} needs a trigger that names the record by a path, as record` : `A webhook-inbound rule runs upsert-row and http-request, or set-field and add-comment on the record it names: not ${odd.type}`, 'invalid');
       if (acts.some((a) => a.response)) throw new WeaveError('A webhook-inbound rule\'s http-request takes no response map: its answer has no record to write to', 'invalid');
     }
-    return { dbId: db.id, trigger: t, actions: acts };
+    return { dbId: db.id, trigger: t, actions: acts, ...(email ? { email } : {}) };
+  }
+
+  #compileEmail(email, held, byAddress) {
+    if (email == null) return null;
+    if (typeof email !== 'object' || Array.isArray(email)) throw new WeaveError('email is {"to", "on"}: the people it goes to and the events that send it', 'invalid');
+    const odd = Object.keys(email).find((k) => k !== 'to' && k !== 'on');
+    if (odd) throw new WeaveError(`'${odd}' is not a part of email, which takes to and on`, 'invalid');
+    const events = [email.on ?? []].flat();
+    const to = new Map([email.to ?? []].flat().map((ref) => this.#mailPerson(ref, held, byAddress)).map((x) => [x.id, x]));
+    if (!to.size) throw new WeaveError('email needs to: the people it goes to, by account name or email address', 'invalid');
+    if (!events.length) throw new WeaveError(`email needs on: ${EMAIL_EVENTS.join(', ')}`, 'invalid');
+    const bad = events.find((x) => !EMAIL_EVENTS.includes(x));
+    if (bad !== undefined) throw new WeaveError(`'${bad}' is not an email event; on takes ${EMAIL_EVENTS.join(', ')}`, 'invalid');
+    return { to: [...to.values()], on: EMAIL_EVENTS.filter((x) => events.includes(x)) };
+  }
+
+  #mailPerson(ref, held, byAddress) {
+    const text = String(ref ?? '').trim();
+    const accounts = this.state.meta.accounts ?? {};
+    const was = held.find((x) => x.name === text);
+    const all = Object.values(accounts);
+    const same = (v) => String(v ?? '').toLowerCase() === text.toLowerCase();
+    const a = own(accounts, was?.id) ?? all.find((x) => x.name === text) ?? all.find((x) => same(x.name)) ?? (text && byAddress ? all.find((x) => same(mailOf(x))) : null);
+    if (a) return { id: a.id, name: a.name };
+    if (was) return was;
+    throw new WeaveError(`'${text}' has no account in this workspace: email goes to people with an account here, by account name or email address`, 'invalid');
+  }
+
+  #emailOut({ to, on }) {
+    const accounts = this.state.meta.accounts ?? {};
+    return { to: to.map((x) => own(accounts, x.id)?.name ?? x.name), on: [...on] };
   }
 
   #ruleWhere(db, { type, where }) {
@@ -10632,7 +10675,7 @@ export class Weave {
         }
         return { type: a.type, url: a.url, ...(a.signWith ? { signWith: a.signWith } : {}) };
       });
-      return { table: this.qualifiedName(db), trigger, actions };
+      return { table: this.qualifiedName(db), trigger, actions, ...(c.email ? { email: this.#emailOut(c.email) } : {}) };
     } catch { return null; }
   }
 
@@ -10655,7 +10698,7 @@ export class Weave {
   #wfField(name) { return this.#sysField(this.#sysTable('workflows'), name); }
   #wfOption(row, name) { const f = this.#wfField(name); return f.config.options.find((o) => o.id === row.values[f.id])?.name ?? null; }
 
-  #workflowRule(row, text = row.docs?.[this.#wfField('Script').id] ?? '') {
+  #workflowRule(row, text = row.docs?.[this.#wfField('Script').id] ?? '', byAddress = undefined) {
     const owner = this.#workflowHome(row);
     if (!owner) return null;
     try {
@@ -10665,7 +10708,7 @@ export class Weave {
       try { spec = JSON.parse(src); } catch (err) { throw new WeaveError(`The Script is not JSON: ${err.message}`, 'invalid'); }
       let w = owner;
       if (spec?.table != null && !owner.findTable(spec.table)) w = this.#engines().find((x) => x.findTable(spec.table)) ?? owner;
-      const compiled = w.#compileSpec(spec);
+      const compiled = w.#compileSpec(spec, { held: row.rule?.email?.to, byAddress });
       const heard = compiled.trigger.type === 'listener-changed' ? w.state.meta.listeners?.[row.id] : null;
       const problem = heard?.problem && heard.sig === JSON.stringify(compiled.trigger) ? heard.problem : null;
       return { row, owner: w, ...compiled, problem };
@@ -10680,7 +10723,7 @@ export class Weave {
     const key = this.#rulesKey();
     const c = this.#wfRules;
     if (c && c.key.length === key.length && c.key.every((k, i) => k === key[i])) return c.rules;
-    return this.#cacheRules(unrestricted(() => rows.map((row) => this.#workflowRule(row)).filter(Boolean)));
+    return this.#cacheRules(unrestricted(() => rows.map((row) => this.#workflowRule(row, undefined, false)).filter(Boolean)));
   }
 
   #rulesKey() { return [this.state, this.#wfEpoch, ...this.#engines().flatMap((w) => [w, w.schemaVersion()])]; }
@@ -10692,7 +10735,7 @@ export class Weave {
 
   #settleWorkflows() {
     if (!this.#sysTable('workflows')) return;
-    this.#cacheRules(this.#workflowRows().map((row) => this.#settleWorkflow(row)).filter(Boolean));
+    this.#cacheRules(this.#workflowRows().map((row) => this.#settleWorkflow(row, false)).filter(Boolean));
     if (this.#stampDirty) { this.#stampDirty = false; this.save(); }
   }
   #stampDirty = false;
@@ -10712,20 +10755,24 @@ export class Weave {
     return true;
   }
 
-  #settleWorkflow(row) {
+  #settleWorkflow(row, byAddress = undefined) {
     const F = (n) => this.#wfField(n);
     const script = F('Script');
-    let rule = this.#workflowRule(row);
+    let rule = this.#workflowRule(row, undefined, byAddress);
     if (!rule) return null;
-    const text = row.docs?.[script.id] ?? '';
+    let text = row.docs?.[script.id] ?? '';
+    const rewrite = (spec) => {
+      const next = spec && workflowScript(spec);
+      if (!next || next === text) return;
+      this.#stamp(row, () => { row.docs[script.id] = next; });
+      rule = this.#workflowRule(row, undefined, byAddress);
+      text = next;
+    };
     if (rule.problem && row.rule?.text === text) {
       const hit = this.#tableAnywhere(row.rule.dbId);
-      const spec = hit && hit.owner.#renderSpec(row.rule);
-      const next = spec && workflowScript(spec);
-      if (next && next !== text) {
-        this.#stamp(row, () => { row.docs[script.id] = next; });
-        rule = this.#workflowRule(row);
-      }
+      rewrite(hit && hit.owner.#renderSpec(row.rule));
+    } else if (rule.email && JSON.stringify(specOf(text).email?.to) !== JSON.stringify(rule.owner.#emailOut(rule.email).to)) {
+      rewrite(rule.owner.#renderSpec(rule));
     }
     const on = row.values[F('On').id] === true;
     const lastRun = row.values[F('Last Run').id] ?? null;
@@ -10748,9 +10795,10 @@ export class Weave {
         moved = this.#setOption(row, health, 'No runs') || moved;
       }
       if (!rule.problem) {
-        const next = { text, dbId: rule.dbId, trigger: rule.trigger, actions: rule.actions };
+        const next = { text, dbId: rule.dbId, trigger: rule.trigger, actions: rule.actions, ...(rule.email ? { email: rule.email } : {}) };
         if (JSON.stringify(row.rule) !== JSON.stringify(next)) { row.rule = next; moved = true; }
       }
+      if (this.#watchSwitch(row, on)) moved = true;
       const spec = rule.problem ? null : rule.owner.#renderSpec(rule);
       const hookPath = spec && rule.trigger.type === 'webhook-inbound' ? rule.owner.#hookOf(row.id).path : null;
       for (const [n, words] of [['When', spec && whenWords(spec, hookPath)], ['Then', spec && thenWords(spec)]]) {
@@ -10774,6 +10822,16 @@ export class Weave {
       }
     }
     return rule;
+  }
+
+  #watchSwitch(row, on) {
+    const email = row.rule?.email;
+    if (!email?.on.includes('turned-off') && row.wasOn === undefined) return false;
+    if (row.wasOn === on) return false;
+    if (on) row.mail = row.mail?.filter((job) => job.kind !== 'turned-off' || job.parts.some((p) => p.mailAttempts));
+    else if (row.wasOn && email?.on.includes('turned-off')) this.#queueMail(row, email, { kind: 'turned-off', at: this.now().toISOString(), actor: this.actorName(this.actor) });
+    row.wasOn = on;
+    return true;
   }
 
   #stampRun(row, failure, at = nowISO(), waiting = null, note = null) {
@@ -10839,6 +10897,7 @@ export class Weave {
       health: this.#wfOption(r.row, 'Health'),
       healthReason: r.row.values[this.#wfField('Health Reason').id] ?? null,
       lastRun: r.row.values[this.#wfField('Last Run').id] ?? null,
+      ...(r.email ? { email: r.owner.#emailOut(r.email) } : {}),
     };
     if (r.problem) out.problem = r.problem;
     if (r.trigger?.type === 'webhook-inbound') {
@@ -10851,12 +10910,12 @@ export class Weave {
   #ruleDiffers(heldRule, dbId, rule) {
     if (!heldRule) return [];
     let next;
-    try { next = this.#compileSpec({ table: dbId, trigger: rule.trigger, actions: rule.actions }); } catch { return []; }
+    try { next = this.#compileSpec({ table: dbId, trigger: rule.trigger, actions: rule.actions, email: rule.email }); } catch { return []; }
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-    const now = this.#renderSpec({ dbId, trigger: heldRule.trigger, actions: heldRule.actions });
+    const now = this.#renderSpec({ dbId, trigger: heldRule.trigger, actions: heldRule.actions, email: heldRule.email });
     const want = this.#renderSpec(next);
     if (!now || !want) return [];
-    return ['trigger', 'actions'].filter((k) => !same(now[k], want[k]));
+    return ['trigger', 'actions', 'email'].filter((k) => !same(now[k], want[k]));
   }
   #myRules() { return this.#reg.#allRules().filter((r) => r.owner === this); }
 
@@ -10891,6 +10950,7 @@ export class Weave {
         ...(auto.problem ? { problem: auto.problem } : {}),
         trigger,
         ...(auto.hook ? { hook: auto.hook } : {}),
+        ...(auto.email ? { email: auto.email } : {}),
         actions: auto.actions.map((a) => {
           if (a.type === 'set-field') return { type: a.type, field: fieldName(a.fieldId), value: boundedText(a.value) };
           if (a.type === 'append-doc') return { type: a.type, field: a.fieldId ? fieldName(a.fieldId) : (db ? this.descriptionField(db)?.name ?? null : null), text: boundedText(a.text) };
@@ -10938,7 +10998,7 @@ export class Weave {
     const words = (name) => row.values[this.#wfField(name)?.id] ?? null;
     return {
       ...out,
-      table: spec.table ?? null, trigger: spec.trigger ?? null, actions: Array.isArray(spec.actions) ? spec.actions : [],
+      table: spec.table ?? null, trigger: spec.trigger ?? null, actions: Array.isArray(spec.actions) ? spec.actions : [], email: spec.email ?? null,
       when: words('When'), then: words('Then'), script, base: reg.docBase(row.id, 'Script'),
     };
   }
@@ -11129,88 +11189,220 @@ export class Weave {
       .slice(0, limit).map(runOut);
   }
 
-  #mailingRuns = new Set();
+  #mailing = new Set();
 
   async runMaintenance({ mail = null, origin = null, now = this.now() } = {}) {
     this.#runAccess(true);
     this.maybeRefresh();
-    const ids = Object.values(this.state.entities).filter((e) => !e.deletedAt && e.run && this.state.tables[e.dbId]?.system === 'runs').map((e) => e.id);
+    this.#reg.maybeRefresh();
+    const runs = Object.values(this.state.entities).filter((e) => !e.deletedAt && e.run && this.state.tables[e.dbId]?.system === 'runs').map((e) => this.#runLetter(e.id));
     let sent = 0;
-    for (const id of ids) {
-      if (this.#mailingRuns.has(id)) continue;
-      const claimed = this.store.batch(() => {
-        this.maybeRefresh();
+    for (const letter of [...runs, ...this.#ruleLetters()]) if (await this.#deliverMail(letter, { mail, origin, now })) sent++;
+    return { sent };
+  }
+
+  #runLetter(id) {
+    return {
+      key: `weave-run-${id}`, home: this, lacks: RUN_MAIL_LACKS, waits: true,
+      open: (now) => {
         const row = this.#runRow(id);
         const r = row.run;
         if (!RUN_TERMINAL.has(r.status) && Date.parse(r.deadline) <= now.getTime()) {
           Object.assign(r, { status: 'timed-out', finishedAt: now.toISOString(), error: 'The run did not report completion before its deadline.', mailStatus: r.recipient ? 'pending' : 'disabled' });
           this.#saveRun(row);
         }
-        if (!RUN_TERMINAL.has(r.status) || !['pending', 'sending'].includes(r.mailStatus)) return null;
-        if (r.mailFirstAttempt && now.getTime() - Date.parse(r.mailFirstAttempt) >= RUN_MAIL_WINDOW_MS) {
-          Object.assign(r, { mailStatus: 'failed', mailError: 'Delivery may be ambiguous: the provider deduplication window is nearly 24 hours old. No automatic resend.', mailNextAttempt: null });
-          this.#saveRun(row);
-          return null;
-        }
-        if (r.mailAttempts >= RUN_MAIL_ATTEMPTS) {
-          Object.assign(r, { mailStatus: 'failed', mailError: 'Email delivery stopped after eight attempts; delivery may be ambiguous.', mailNextAttempt: null });
-          this.#saveRun(row);
-          return null;
-        }
-        if (r.mailNextAttempt && Date.parse(r.mailNextAttempt) > now.getTime()) return null;
-        if (r.mailStatus === 'sending' && Date.parse(r.mailLeaseUntil) > now.getTime()) return null;
-        if (typeof mail !== 'function' || !origin) {
-          r.mailError = !mail ? 'Email transport is not configured.' : 'The public origin for email links is not configured.';
-          this.#saveRun(row);
-          return null;
-        }
-        let base;
-        try { base = new URL(origin); } catch {}
-        if (!base || !['https:', 'http:'].includes(base.protocol) || base.username || base.password) {
-          r.mailError = 'The public origin for email links is not configured correctly.';
-          this.#saveRun(row);
-          return null;
-        }
-        if (!r.mailMessage) {
-          const runUrl = `${base.origin}${this.permalink('entity', row.id)}`;
-          const { subject, html, text } = runEmail({ ...runOut(row), runUrl, origin: base.origin });
-          r.mailMessage = { to: r.recipient, subject, html, text, idempotencyKey: `weave-run-${id}` };
-        }
-        r.mailFirstAttempt ??= now.toISOString();
-        r.mailAttempts++;
-        r.mailStatus = 'sending';
-        r.mailLeaseUntil = new Date(now.getTime() + 60_000).toISOString();
-        r.mailNextAttempt = null;
-        this.#saveRun(row);
-        return { message: structuredClone(r.mailMessage), attempt: r.mailAttempts };
+        return RUN_TERMINAL.has(r.status) ? r : null;
+      },
+      save: () => this.#saveRun(this.#runRow(id)),
+      compose: (r, base) => ({ to: r.recipient, ...runEmail({ ...runOut(this.#runRow(id)), runUrl: `${base.origin}${this.permalink('entity', id)}`, origin: base.origin }) }),
+      said: (err) => String(err?.message ?? err).slice(0, 1000),
+    };
+  }
+
+  async #deliverMail(letter, { mail, origin, now }) {
+    if (this.#mailing.has(letter.key)) return false;
+    const held = (fn) => letter.home.store.batch(() => {
+      letter.home.maybeRefresh();
+      const r = letter.open(now);
+      return r ? fn(r) : null;
+    });
+    const claimed = held((r) => {
+      if (!mailOpen(r)) return null;
+      const stop = (mailError) => { Object.assign(r, { mailStatus: 'failed', mailError, mailNextAttempt: null }); letter.save(); return null; };
+      const lost = letter.lost?.(r, now);
+      if (lost) return stop(lost);
+      if (r.mailFirstAttempt && now.getTime() - Date.parse(r.mailFirstAttempt) >= RUN_MAIL_WINDOW_MS) return stop('Delivery may be ambiguous: the provider deduplication window is nearly 24 hours old. No automatic resend.');
+      if (r.mailAttempts >= RUN_MAIL_ATTEMPTS) return stop('Email delivery stopped after eight attempts; delivery may be ambiguous.');
+      if (r.mailNextAttempt && Date.parse(r.mailNextAttempt) > now.getTime()) return null;
+      if (r.mailStatus === 'sending' && Date.parse(r.mailLeaseUntil) > now.getTime()) return null;
+      let base;
+      try { base = new URL(origin); } catch {}
+      const lack = typeof mail !== 'function' ? 'mail' : !origin ? 'origin' : !base || !['https:', 'http:'].includes(base.protocol) || base.username || base.password ? 'base' : null;
+      if (lack && !letter.waits) return stop(letter.lacks[lack]);
+      if (lack) {
+        r.mailError = letter.lacks[lack];
+        letter.save();
+        return null;
+      }
+      if (!r.mailMessage) {
+        const { to, subject, html, text, refused } = letter.compose(r, base);
+        if (refused) return stop(refused);
+        r.mailMessage = { to, subject, html, text, idempotencyKey: letter.key };
+      }
+      r.mailFirstAttempt ??= now.toISOString();
+      r.mailAttempts++;
+      r.mailStatus = 'sending';
+      r.mailLeaseUntil = new Date(now.getTime() + 60_000).toISOString();
+      r.mailNextAttempt = null;
+      letter.save();
+      return { message: structuredClone(r.mailMessage), attempt: r.mailAttempts };
+    });
+    if (!claimed) return false;
+    this.#mailing.add(letter.key);
+    try {
+      const result = await mail(claimed.message);
+      held((r) => {
+        Object.assign(r, { mailStatus: 'sent', mailProviderId: String(result?.id ?? ''), mailError: null, mailLeaseUntil: null, mailNextAttempt: null });
+        letter.save();
       });
-      if (!claimed) continue;
-      this.#mailingRuns.add(id);
-      try {
-        const result = await mail(claimed.message);
-        this.store.batch(() => {
-          this.maybeRefresh();
-          const row = this.#runRow(id);
-          Object.assign(row.run, { mailStatus: 'sent', mailProviderId: String(result?.id ?? ''), mailError: null, mailLeaseUntil: null, mailNextAttempt: null });
-          this.#saveRun(row);
-        });
-        sent++;
-      } catch (err) {
-        this.store.batch(() => {
-          this.maybeRefresh();
-          const row = this.#runRow(id);
-          const r = row.run;
-          if (r.mailStatus !== 'sending' || r.mailAttempts !== claimed.attempt) return;
-          const status = Number(err?.status);
-          const permanent = status >= 400 && status < 500 && ![408, 409, 429].includes(status);
-          const stop = permanent || r.mailAttempts >= RUN_MAIL_ATTEMPTS;
-          Object.assign(r, { mailStatus: stop ? 'failed' : 'pending', mailError: String(err?.message ?? err).slice(0, 1000), mailLeaseUntil: null,
-            mailNextAttempt: stop ? null : new Date(now.getTime() + Math.min(60, 2 ** (r.mailAttempts - 1)) * 60_000).toISOString() });
-          this.#saveRun(row);
-        });
-      } finally { this.#mailingRuns.delete(id); }
+      return true;
+    } catch (err) {
+      held((r) => {
+        if (r.mailStatus !== 'sending' || r.mailAttempts !== claimed.attempt) return;
+        const status = Number(err?.status);
+        const permanent = status >= 400 && status < 500 && ![408, 409, 429].includes(status);
+        const stop = permanent || r.mailAttempts >= RUN_MAIL_ATTEMPTS;
+        Object.assign(r, { mailStatus: stop ? 'failed' : 'pending', mailError: letter.said(err), mailLeaseUntil: null,
+          mailNextAttempt: stop ? null : new Date(now.getTime() + Math.min(60, 2 ** (r.mailAttempts - 1)) * 60_000).toISOString() });
+        letter.save();
+      });
+      return false;
+    } finally { this.#mailing.delete(letter.key); }
+  }
+
+  #ruleLetters() {
+    const mine = this.#reg.#allRules().filter((r) => r.owner === this);
+    return mine.flatMap(({ row }) => (row.mail ?? []).flatMap((job) => job.parts.filter(mailOpen).map((part) => this.#ruleLetter(row.id, job.id, part.account))));
+  }
+
+  #ruleLetter(rowId, jobId, accountId) {
+    const find = () => {
+      const row = own(this.#reg.state.entities, rowId);
+      const job = row?.deletedAt ? null : row?.mail?.find((x) => x.id === jobId);
+      return { row, job, part: job?.parts.find((x) => x.account === accountId) };
+    };
+    return {
+      key: `weave-rule-${jobId}-${accountId}`, home: this.#reg, lacks: RULE_MAIL_LACKS, waits: false,
+      open: () => find().part ?? null,
+      lost: (part, now) => {
+        if (!own(this.state.meta.accounts ?? {}, accountId)) return `${part.name} has no account in this workspace any more`;
+        const waited = now.getTime() - Date.parse(find().job.queuedAt);
+        return !part.mailFirstAttempt && waited >= RUN_MAIL_WINDOW_MS ? 'it waited more than 23 hours for a server to send it' : null;
+      },
+      save: () => { const { row, job } = find(); this.#keepMail(row, job); },
+      compose: (part, base) => {
+        const { row, job } = find();
+        try { return this.#ruleMessage(row, job, part, base); } catch (err) { return { refused: err.message }; }
+      },
+      said: (err) => (Number(err?.status) ? `the mail provider answered ${err.status}` : String(err?.message ?? err).slice(0, 1000)),
+    };
+  }
+
+  #keepMail(row, job) {
+    const reg = this.#reg;
+    const done = !job.parts.some(mailOpen);
+    const lost = done ? job.parts.filter((p) => p.mailStatus === 'failed') : [];
+    const alike = lost.length === job.parts.length && new Set(lost.map((p) => p.mailError)).size === 1;
+    const error = alike ? lost[0].mailError : lost.map((p) => (p.mailError.startsWith(p.name) ? p.mailError : `${p.name}: ${p.mailError}`)).join('; ');
+    reg.#stamp(row, () => {
+      if (!done) return;
+      row.mail = row.mail.filter((x) => x !== job);
+      if (!row.mail.length) delete row.mail;
+      row.runLog = row.runLog?.map((x) => (job.runs.includes(x.id) ? { ...x, email: error ? 'failed' : 'sent', mailError: error || null } : x));
+    });
+    if (error && (!job.runs.length || job.runs.includes(row.runLog?.[0]?.id))) {
+      const failed = reg.#wfOption(row, 'Health') === 'Failed';
+      const was = row.values[reg.#wfField('Health Reason').id];
+      reg.#stampPoll(row, failed ? 'Failed' : 'Warning', `${failed && was ? `${was}. ` : ''}Email was not sent: ${error}`);
     }
-    return { sent };
+    reg.save();
+  }
+
+  #queueMail(row, { to }, { kind, by = null, run = null, at, ids = [], count = 0, stop = null, actor = null }) {
+    const open = row.mail?.find((job) => job.kind === kind && job.parts.every((p, i) => !p.mailAttempts && p.account === to[i]?.id) && job.parts.length === to.length);
+    if (!open) {
+      const parts = to.map(({ id, name }) => ({ account: id, name, mailStatus: 'pending', mailAttempts: 0 }));
+      row.mail = [...(row.mail ?? []), { id: uuid(), kind, by, runs: run ? [run] : [], at, queuedAt: this.now().toISOString(), ids: ids.slice(0, EMAIL_ROWS), count, stop, actor, parts }];
+      return;
+    }
+    const fresh = ids.filter((id) => !open.ids.includes(id));
+    Object.assign(open, { by: open.by === by ? by : null, runs: [...open.runs, run].filter(Boolean).slice(-RULE_RUNS_KEPT), at, count: open.count + count - ids.length + fresh.length, ids: [...open.ids, ...fresh].slice(0, EMAIL_ROWS), stop, actor });
+  }
+
+  #mailKind(email, failed, count) {
+    if (!email) return null;
+    if (failed && email.on.includes('failed')) return 'failed';
+    return email.on.includes('every-run') && count ? (failed ? 'failed' : 'every-run') : null;
+  }
+
+  #ruleMessage(row, job, part, base) {
+    const a = this.state.meta.accounts[part.account];
+    const to = mailOf(a);
+    if (!to) return { refused: `${a.name} has no email address in weave` };
+    const viewer = viewerFor(a);
+    const reg = this.#reg;
+    const { trigger, dbId } = row.rule;
+    const card = withViewers({ of: (w) => (w === this ? viewer : undefined) }, () => {
+      const rows = job.ids.map((id) => this.#liveEntity(id)).filter(Boolean);
+      return this.#mailCard({ trigger, dbId }, reg.entityName(row), { ...job, rows });
+    });
+    const link = (id) => `${base.origin}${this.permalink('entity', id)}`;
+    return { to, ...ruleEmail({ ...card, workspace: this.state.meta.title ?? this.state.meta.name, ruleUrl: link(row.id), recordUrl: link, origin: base.origin }) };
+  }
+
+  #mailCard({ trigger: t, dbId }, name, { kind, by, rows, count, stop = null, actor = null, runs = [] }) {
+    const db = this.state.tables[dbId];
+    const heading = String(name ?? '').replace(/\s+/g, ' ').trim() || 'Untitled workflow';
+    const path = this.#datePath(db, t.where);
+    const lines = rows.map((e) => ({ id: e.id, publicId: e.publicId, name: this.entityName(e), detail: this.#rowDetail(e, e.dbId === dbId ? path : null, t.zone ?? 'UTC') }));
+    if (kind === 'turned-off') return { heading, summary: `Switched Off by ${actor}`, lines: [], count: 0, notes: ['It does not run again until someone switches it On.'] };
+    if (kind === 'failed') {
+      const where = stop.step == null ? 'at its where filter' : `at step ${stop.step}`;
+      const said = `${stop.step == null ? 'The where filter' : `Step ${stop.step}, ${stop.type}`}: ${stop.error}`;
+      return { heading, summary: `Failed ${where}`, lines, count: lines.length, notes: [runs.length > 1 ? `It failed ${runs.length} times. The last time: ${said}` : said] };
+    }
+    return { heading, summary: this.#mailSummary(t, db, by, rows, count), lines, count, notes: [] };
+  }
+
+  #mailSummary(t, db, by, rows, count) {
+    if (t.type === 'schedule') return `${Term.count(count, this.termOf(db))} matched`;
+    if (t.type === 'webhook-inbound') return 'An event is posted';
+    if (t.type === 'listener-changed') return `An item changes at ${urlHost(t.url)}`;
+    if (by === 'manual') return 'Run by hand';
+    const f = db.fields[t.fieldId];
+    return firedWords({ ...t, field: f?.name, toState: f?.config.states?.find((s) => s.id === t.toStateId)?.name }, this.termOf(db).singular);
+  }
+
+  #datePath(db, where) {
+    let found = null;
+    mapWhere(where ?? [], (cond) => {
+      try {
+        const end = found ? null : this.#checkPath(db, cond[0]);
+        if (end && this.#dateCostume(end.db, end.f)) found = cond[0];
+      } catch {}
+      return cond;
+    });
+    return found;
+  }
+
+  #rowDetail(e, path, zone) {
+    const db = this.state.tables[e.dbId];
+    const fields = db.fieldOrder.map((id) => db.fields[id]).filter(Boolean);
+    const dated = path ?? fields.find((f) => f.type === 'date' || f.type === 'daterange')?.name;
+    const day = dated ? [this.#pathValue(e, db, dated, { days: zone })].flat().find((d) => d?.first) : null;
+    if (day) return DG.formatDate(day.first, { format: 'short', now: this.now() });
+    const status = fields.find((f) => f.type === 'workflow');
+    return status ? this.#displayValue(db, status, this.#resolve(e, db, status, 0), e) : null;
   }
 
   #runAutomations(db, e, event, depth) {
@@ -11274,9 +11466,13 @@ export class Weave {
     const ids = this.#runRecords(run, failed);
     const sample = failed && ids.length > RULE_RUN_SAMPLE ? [...ids.slice(0, RULE_RUN_SAMPLE - 1), ids.at(-1)] : ids.slice(0, RULE_RUN_SAMPLE);
     const stop = outcome === 'succeeded' ? null : { step: i < 0 ? null : i + 1, type: run.rule.actions[i]?.type ?? null, error };
-    const entry = { id: run.id, at: run.at, by: run.by, outcome, count: ids.length, sample, stop };
+    const { email } = run.rule;
+    const was = row.runLog?.find((x) => x.id === run.id);
+    const kind = was?.email || outcome === 'waiting' ? null : this.#mailKind(email, failed, ids.length);
+    const entry = { id: run.id, at: run.at, by: run.by, outcome, count: ids.length, sample, stop, ...(was?.email ? { email: was.email, mailError: was.mailError } : kind ? { email: 'pending' } : {}) };
     run.entry = entry;
     reg.#stamp(row, () => {
+      if (kind) this.#queueMail(row, email, { kind, by: run.by, run: run.id, at: run.at, ids: failed ? ids.slice(-1) : ids, count: ids.length, stop });
       const log = [...(row.runLog ?? [])];
       const held = log.findIndex((x) => x.id === run.id);
       const older = log.findIndex((x) => x.at <= run.at);
@@ -11286,20 +11482,28 @@ export class Weave {
     });
   }
 
-  #runItem({ id, at, by, outcome, count, sample, stop }) {
+  #runItem({ id, at, by, outcome, count, sample, stop, email = null, mailError = null }) {
     const seen = sample.map((rid) => own(this.state.entities, rid)).filter((e) => e && !this.#rowHidden(e));
     return {
       id, at, by, outcome,
       records: { count, sample: seen.map((e) => ({ id: e.id, publicId: e.publicId, name: this.entityName(e) })) },
-      failed: outcome === 'failed' ? stop : null, email: null,
+      failed: outcome === 'failed' ? stop : mailError ? { step: null, type: 'email', error: mailError } : null, email,
     };
   }
 
-  #giveUpRuns(row, which, error) {
+  #giveUpRuns({ row, email } = {}, which, error) {
     if (!row?.runLog?.some(which)) return false;
     const reg = this.#reg;
     if (which(row.runLog[0])) reg.#stampPoll(row, 'Failed', error);
-    reg.#stamp(row, () => { row.runLog = row.runLog.map((x) => (which(x) ? { ...x, outcome: 'failed', stop: { ...x.stop, error } } : x)); });
+    reg.#stamp(row, () => {
+      row.runLog = row.runLog.map((x) => {
+        if (!which(x)) return x;
+        const stop = { ...x.stop, error };
+        const kind = x.email ? null : this.#mailKind(email, true, x.count);
+        if (kind) this.#queueMail(row, email, { kind, by: x.by, run: x.id, at: x.at, ids: x.count === 1 ? x.sample : [], count: x.count, stop });
+        return { ...x, outcome: 'failed', stop, ...(kind ? { email: 'pending' } : {}) };
+      });
+    });
     return true;
   }
 
@@ -11307,7 +11511,7 @@ export class Weave {
     const reg = this.#reg;
     const retried = new Set((this.state.meta.deliveries ?? []).map((d) => d.id));
     const lost = (x) => x.outcome === 'waiting' && !retried.has(x.id) && !this.#openRuns.has(x.id);
-    const closed = reg.#allRules().filter(({ row, owner }) => owner === this && this.#giveUpRuns(row, lost, LOST_RUN));
+    const closed = reg.#allRules().filter((rule) => rule.owner === this && this.#giveUpRuns(rule, lost, LOST_RUN));
     if (!closed.length) return;
     this.save();
     if (reg !== this) reg.save();
@@ -11383,7 +11587,7 @@ export class Weave {
 
   tryAutomation(ref = null, { spec = null, record = null, viewerZone = null } = {}) {
     if (ref != null && spec != null) throw new WeaveError('Try a saved workflow or a spec, not both', 'invalid');
-    if (ref == null && spec == null) throw new WeaveError('Name a saved workflow to try, or send a spec: {table, trigger, actions}', 'invalid');
+    if (ref == null && spec == null) throw new WeaveError('Name a saved workflow to try, or send a spec: {table, trigger, actions, email}', 'invalid');
     const rule = ref != null ? this.#ruleAt(ref) : this.#specRule(spec);
     const w = rule.owner;
     return w.#inViewerZone(viewerZone, () => w.#tryRule(rule, spec ?? specOf(rule.row.docs?.[w.#wfField('Script').id]), record));
@@ -11407,14 +11611,23 @@ export class Weave {
     const db = dbId ? this.state.tables[dbId] : null;
     const { broken, ...records } = t ? this.#triedRecords(db, t, record) : this.#uncounted(db);
     const problem = rule.problem ?? broken;
-    const { steps, failed } = problem ? { steps: [] } : this.#triedSteps(rule, db, records);
+    const name = rule.row ? this.#reg.entityName(rule.row) : spec?.name;
+    const { steps, failed, email } = problem ? { steps: [] } : this.#triedSteps(rule, db, records, name);
     return {
       automation: rule.row?.id ?? null,
       state: problem ? 'Setup incomplete' : 'Ready',
       ...(problem ? { problem } : {}),
       trigger: t ? { type: t.type, ...(t.type === 'schedule' ? { next: nextDue(parseCron(t.cron), t.zone, this.now())?.toISOString() ?? null } : {}) } : null,
-      records, steps, ...(failed ? { failed } : {}), email: null,
+      records, steps, ...(failed ? { failed } : {}), email: email ?? null,
     };
+  }
+
+  #triedEmail({ trigger, dbId, email }, name, records, rows, failed) {
+    const kind = email?.on.includes('every-run') ? this.#mailKind(email, !!failed, rows.length) : null;
+    if (!kind) return null;
+    const count = trigger.type === 'schedule' ? records.matched : rows.length;
+    const { notes, ...card } = this.#mailCard({ trigger, dbId }, name, { kind, by: RULE_RUN_BY[trigger.type] ?? 'record', rows, count, stop: failed });
+    return { to: this.#emailOut(email).to, subject: ruleSubject(card), ...card };
   }
 
   #uncounted(db) { return { total: db ? this.query(db.id, { select: [], limit: 1 }).total : null, matched: null, sample: null }; }
@@ -11445,11 +11658,13 @@ export class Weave {
     return rows.find((e) => !there(e) && fires(e)) ?? rows.find((e) => there(e) && fires(e)) ?? null;
   }
 
-  #triedSteps(rule, db, { matched, sample }) {
+  #triedSteps(rule, db, records, name) {
+    const { matched, sample } = records;
     const { trigger: t, actions } = rule;
     const drafts = new Map();
     const tried = actions.map(() => ({ records: 0, said: [], writes: [] }));
     let failed = null;
+    let stopped = null;
     for (const { id } of sample) {
       const e = this.#draftOf(drafts, this.#asFired(t, this.state.entities[id]));
       const outs = { [TRIED]: true };
@@ -11460,7 +11675,7 @@ export class Weave {
         }
         tried[i].records++;
       }
-      if (failed) break;
+      if (failed) { stopped = e; break; }
     }
     const swept = t.type === 'schedule';
     const named = this.#renderSpec(rule).actions;
@@ -11475,7 +11690,8 @@ export class Weave {
         ...(TRIED_WRITES.includes(a.type) ? { writes: writes.slice(0, TRY_SAMPLE) } : {}),
       };
     });
-    return { steps, failed };
+    const rows = stopped ? [stopped] : sample.map(({ id }) => drafts.get(id));
+    return { steps, failed, email: this.#triedEmail(rule, name, records, rows, failed) };
   }
 
   #untriedWords(v, db, t) {
@@ -11663,7 +11879,7 @@ export class Weave {
       if (row?.run && !RUN_TERMINAL.has(row.run.status)) this.updateRun(link.id, { status: 'failed', error: failure });
     }
     ran.forEach(({ e, outs }, i) => {
-      if (!own(this.state.entities, e.id)) return;
+      if (!rule.actions.length || !own(this.state.entities, e.id)) return;
       this.#logActivity(this.#liveRow(e), 'automation-ran', {
         name, workflow: rule.row.id, steps: outs,
         ...(failure != null && i === ran.length - 1 ? { failed: { step: outs.length + 1, error: failure } } : {}),
@@ -11988,7 +12204,7 @@ export class Weave {
       if (this.#inFlight.has(d.request.delivery) || Date.parse(d.next) > now.getTime()) continue;
       const run = this.#reviveRun(d);
       if (!run) {
-        this.#giveUpRuns(own(this.#reg.state.entities, d.workflow), (x) => x.id === d.id, DROPPED_RUN);
+        this.#giveUpRuns(this.#reg.#allRules().find((x) => x.row.id === d.workflow), (x) => x.id === d.id, DROPPED_RUN);
         dropped = this.#dropDelivery(d.request.delivery) || dropped;
         continue;
       }
@@ -13170,6 +13386,10 @@ export class Weave {
     this.#audit('workspace-exported', { blobs: withBlobs });
     const out = JSON.parse(JSON.stringify(this.state));
     delete out.fileBlobs;
+    for (const e of Object.values(out.entities)) {
+      delete e.mail;
+      for (const run of e.runLog ?? []) if (run.email === 'pending') delete run.email;
+    }
     for (const a of Object.values(out.meta.accounts ?? {})) {
       delete a.tokenHash;
       for (const i of a.identities ?? []) delete i.verifiedEmail;

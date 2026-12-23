@@ -320,8 +320,8 @@ schema too), `hidden` names columns to hide, and `sort` is `"Amount desc, Name"`
 or `[{field, dir}]`. A bad name there is an error with its path, like any other.
 
 A table also takes `automations`: a list of rules in the shape the Workflows
-Script holds, `{name, trigger, actions}`, with the table left out and every
-field and state written by name. Each rule is built On after the table's
+Script holds, `{name, trigger, actions, email?}`, with the table left out and
+every field and state written by name. Each rule is built On after the table's
 records, so seeded records land as the spec wrote them; `on: false` builds one
 Off. A rule that would read Setup incomplete is an error at
 `spaces[i].tables[j].automations[k]` naming the reason, so a dry run catches

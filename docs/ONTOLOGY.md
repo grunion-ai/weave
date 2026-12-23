@@ -266,8 +266,8 @@ state-changed, or schedule: a cron expression and a zone, fired by the server's
 minute tick), an optional where clause that names the records any of the four
 runs on, and the actions it fires: set-field, append-doc, add-comment, webhook.
 Since Feature #249 every rule is a record of `System/Workflows`: the
-record's Script document holds it as JSON, `{table, trigger, actions}` with
-names, and `createAutomation`, `listAutomations`, `updateAutomation` and
+record's Script document holds it as JSON, `{table, trigger, actions, email?}`
+with names, and `createAutomation`, `listAutomations`, `updateAutomation` and
 `deleteAutomation` (REST, MCP and the CLI alike) read and write that record.
 
 A rule's `seq` is its record number: minted when the rule is created, never
@@ -290,6 +290,13 @@ step that stopped it. The run log sits there and not on the records it names,
 because a schedule that matches nothing touches none. `automationRuns` reads it,
 `runAutomation` fires the rule by hand through the path a real trigger takes,
 and `tryAutomation` works out what the rule would write without writing it.
+
+A rule may also carry `email`: accounts of this workspace and the events that
+email them (every-run, failed, turned-off). The email waits on the record beside
+the run log and leaves through `runMaintenance`, the sender external runs use,
+so a retry and its idempotency key behave the same. The Script holds account
+names; an address is copied onto a waiting email when it is first sent and goes
+when the email does, and no export carries it.
 
 ### Account
 A named token holder with a role: architect, editor, or observer (admin, writer

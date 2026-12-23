@@ -235,6 +235,35 @@ ${footer}
 
 const when = (v, s) => (v ? `{{#if ${v}}}${s}{{/if}}` : s);
 
+const flat = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+export const ruleSubject = ({ heading, summary }) => `${flat(heading)}: ${flat(summary)}`;
+
+export function ruleEmail({ heading, summary, lines = [], count = 0, notes = [], workspace, ruleUrl, recordUrl, origin, theme } = {}) {
+  const label = ({ publicId, name }) => `#${publicId} ${flat(name)}`;
+  const more = count - lines.length;
+  const rest = more <= 0 ? '' : lines.length ? `and ${more} more` : `${more} you cannot open`;
+  const page = safeUrl(ruleUrl);
+  const why = `You got this email because the ${heading} workflow in the ${workspace} workspace names you. An Architect of the workspace can change who it emails.`;
+  const cells = (at) => lines.map((x) => `<tr class="prow"><td${at('cell val', 'overflow-wrap:anywhere')}><a${at('ink')} href="${esc(safeUrl(recordUrl(x.id)))}">${esc(label(x))}</a></td><td${at('cell val', 'text-align:right;white-space:nowrap')}>${esc(x.detail ?? '')}</td></tr>`);
+  const body = (at) => `
+<div${at('eyebrow')}>Workflow</div>
+<h1${at('h1', 'overflow-wrap:anywhere')}>${esc(heading)}</h1>
+<p${at('lead')}><b${at('ink')}>${esc(summary)}</b></p>
+${notes.map((n) => `<p${at('lead', 'overflow-wrap:anywhere')}>${esc(n)}</p>`).join('\n')}
+${lines.length || rest ? `<table role="presentation" width="100%"${at('panel')}>
+${cells(at).join('\n')}
+${rest ? `<tr class="prow"><td${at('cell val')} colspan="2">${esc(rest)}</td></tr>` : ''}
+</table>` : ''}
+${page ? button(at, page, 'Open workflow') : ''}`;
+  const text = `${heading}
+${summary}
+${notes.map((n) => `\n${n}\n`).join('')}${lines.length || rest ? `\n${lines.map((x) => `${label(x)}${x.detail ? `  ${x.detail}` : ''}\n`).join('')}${rest ? `${rest}\n` : ''}` : ''}${page ? `\nOpen workflow: ${page}\n` : ''}
+${why}
+`;
+  const subject = ruleSubject({ heading, summary });
+  return { subject, preheader: subject, html: shell(theme, { origin, preheader: subject, body, footer: esc(why) }), text };
+}
+
 export function clerkEmail(slug, { origin } = {}) {
   const e = CLERK_EMAILS[slug];
   if (!e) throw new Error(`No weave copy for Clerk template '${slug}' (${Object.keys(CLERK_EMAILS).join(', ')})`);
