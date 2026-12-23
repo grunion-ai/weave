@@ -58,6 +58,12 @@ test('errors', () => {
   assert.throws(() => evaluate('"unclosed', get));
 });
 
+test('dateadd past the date range names the range, not Invalid time value (Issue #1989)', () => {
+  assert.throws(() => evaluate('dateadd("2026-01-01", 999999, "years")', () => 0), /dateadd result is out of range/);
+  assert.throws(() => evaluate('dateadd("2026-01-01T00:00:00Z", -999999999, "days")', () => 0), /dateadd result is out of range/);
+  assert.equal(evaluate('dateadd("2026-01-01", 1, "years")', () => 0), '2027-01-01');
+});
+
 test('dateadd on an empty date is null, not the epoch (Issue #237)', () => {
   assert.equal(evaluate('dateadd(Empty, 1, "days")', (n) => fields[n]), null);
   assert.equal(evaluate('dateadd("", 1, "days")', () => null), null);

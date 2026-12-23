@@ -244,7 +244,6 @@ test('popover options are keyboard navigable', () => {
 test('focus survives the redraw a pick causes', () => {
   assert.match(APP, /state\.refocus/);
   assert.match(APP, /function restoreGridFocus/);
-  assert.match(APP, /else await keepScroll\(\(\) => showDatabase\(db\.id, db\.view\?\.id\)\);\s*\n\s*restoreGridFocus\(\{ now: true \}\);/);
   assert.match(APP, /refocus: null/, 'state must declare the slot');
 });
 
@@ -888,9 +887,8 @@ test('the entity body is blocks, and every block carries a reposition anchor', (
   assert.match(body, /wireBlock\(f\.name, section, \[section\.querySelector\('\.opt-grip'\), section\.querySelector\('\.doc-section-head'\)\]\)/,
     'a document is anchored, and still draggable by its whole head');
 
-  assert.match(body, /given\.includes\(FILES_BLOCK\) \? given : given\.flatMap\(\(k\) => \(k === VALUES_BLOCK \? \[k, FILES_BLOCK\] : \[k\]\)\)/,
-    'an unplaced Files card sits directly under the fields (Feature #357)');
-  assert.match(body, /k === FILES_BLOCK \? \[k, DECK_BLOCK\] : \[k\]/, 'the deck or slide preview follows the Files card (Feature #357)');
+  assert.match(body, /weaveEntityView\.blockOrder\(db\.bodyBlocks, \[\.\.\.blocks\.keys\(\)\]\)/,
+    'the page takes its block order from the core, whose order test/entity-view-core.test.mjs holds (Feature #357, Issue #1690)');
   assert.match(body, /blocks\.set\(DECK_BLOCK, section\)/, 'the deck section takes its place in the body order instead of the top of the page');
 
   const rf = fnBody('reorderField');
@@ -906,8 +904,8 @@ test('the entity body is blocks, and every block carries a reposition anchor', (
 
   assert.match(body, /class: 'fieldrow-label', title: 'Edit field', onclick: \(\) => editFieldDialog\(db, f\)/,
     'the label opens settings without repeating the description in a tooltip');
-  assert.match(body, /note \? descToggle\(f.name, note,/,
-    'a description opens through its own toggle');
+  assert.match(body, /note \? descToggle\(f.name, note\)/,
+    'a description opens through its own toggle, with no stored key (Feature #407)');
   assert.match(body, /class: 'fieldrow-note'/, 'the note spans below the field');
   assert.match(CSS, /\.entity-fields \.fieldrow-label:hover/, 'and reads as clickable on hover');
 });
@@ -956,7 +954,7 @@ test('the filter strip drives the engine where-language, not a client sort (Feat
   assert.ok(app.includes("['in', states]") || app.includes("'in', states]"), 'workflow states use the in operator');
   const loads = app.match(/query`, w(here)?2? \? \{ where/g) ?? app.match(/\{ where \}/g) ?? [];
   assert.ok(app.includes('where ? { where } : {}'), 'showDatabase queries through the filters');
-  assert.ok(app.includes('else await keepScroll(() => showDatabase(db.id, db.view?.id));'), 'onSaved refreshes through the view and its filters');
+  assert.ok(app.includes('else await keepScroll(async () => { await showDatabase(db.id, db.view?.id);'), 'onSaved refreshes through the view and its filters');
   const chips = rulesFor('.filter-chip');
   assert.ok(chips['cursor'] === 'pointer');
 });
@@ -1256,8 +1254,8 @@ test('the eyeball: hidden fields, system columns and deleted rows from one popov
   assert.match(eye, /turn\.then\(async \(\) => \{\s*try \{\s*if \(eyeTails\.get\(db\.id\) !== turn\) return;\s*eyeTails\.delete\(db\.id\);\s*await paint\(painted\);/,
     "the paint runs off the queue, once, after the last write of a burst on this table");
   assert.match(eye, /\} finally \{ release\(\); \}/, 'and the hold it took is always let go');
-  assert.match(eye, /const grid = home\?\.id === 'main' && !redraw;\s*const painted = hides && grid && stillShown\(\) && dropDrawnColumn\(db\.id, hides\);/,
-    'a hide leaves the drawn grid before its write goes out (Issue #328)');
+  assert.match(eye, /const turn = eyeWrites\.then\(async \(\) => \{[\s\S]*?eyeTails\.set\(db\.id, turn\);\s*const painted = hides && grid && stillShown\(\) && dropDrawnColumn\(db\.id, hides\);/,
+    'a hide leaves the drawn grid in the same task, before its queued write goes out (Issue #328), and after the write is registered so the pane keeps the clicked box (Issue #1962)');
   assert.match(eye, /else if \(!painted \|\| !drawnMatches\(liveTable\(\)\)\) await keepScroll/,
     'a hide reads the rows back only when the table disagrees with what was painted (Issue #328)');
   assert.match(fnBody('dropDrawnColumn'), /drawDatabase\(db, drawn\.items, drawn\.trashCount, drawn\.pager, drawn\.list\)/,
@@ -1829,7 +1827,7 @@ test('a record page save applies the entity it returned, and the grid repaints f
   assert.match(fnBody('renderEntityView'), /frame\(fresh\) !== frame\(entity\)\) return refresh\(\);/, 'a save that changes the name, face, cover or files still redraws the page');
 });
 
-const SOURCE_GREP_CEILING = { greps: 547, bodies: 171, renderTable: 8 };
+const SOURCE_GREP_CEILING = { greps: 545, bodies: 171, renderTable: 8 };
 
 test('the source greps only come down: a behaviour a browser suite proves loses its regex here', () => {
   const self = read('test/ui-contract.test.mjs');

@@ -46,7 +46,7 @@ also adds `Company.Deals`, and a rollup over `Deals` totals them per company.
 | --- | --- | --- |
 | MCP over stdio | `node bin/weave.js mcp --data <file.db>` (`weave mcp --data <file>`) | you are an MCP client and the workspace is a local file; the default |
 | MCP over HTTP | `POST /api/mcp` on a running `weave serve`; `/mcp` with a sign-in provider | the workspace lives on a server, local or hosted |
-| REST | `weave serve --data <file.db>`, then routes under `/w/<workspace>/api` (`/api` for the default workspace) | you are writing a script or service |
+| REST | `weave serve --data <file.db>`, then [routes](docs/api.md) under `/w/<workspace>/api` (`/api` for the default) | you are writing a script or service |
 | CLI | `node bin/weave.js <command> --data <file.db>`; `weave build <spec.json> --dry-run` builds from a file | a shell is all you have, or the step belongs in a script |
 | Browser UI | `weave serve`, then http://127.0.0.1:4400 | a person wants to see or edit the result |
 
@@ -331,6 +331,20 @@ A space and a table are born with everything they need: `weave_create_space`
 and `weave_create_table` take `description` and `icon` alongside the name, so
 standing one up is one call rather than a create followed by an update.
 
+**Every table description has a rule.** Unless a table sets its own, the
+description follows the standard: about 120 words in lines that open
+`Purpose:`, `Ontology:` and `Relevance:`, plus `States:` naming every workflow
+state or select option once the table has them. `describe` on
+`weave_create_table`, `weave_update_table`, `weave_build` and the schema
+document sets the table's own rule (`{words, parts, choices, strict}`);
+`false` turns it off and `null` restores the standard. A text or document
+field takes the same kind of rule for its values as `config.fill`
+(`{words, parts, strict}`). A write that misses a rule lands and answers with
+`hints[]`; under `strict: true` an agent write that misses it is refused over
+MCP, while the CLI and HTTP still land it with hints, and a document append
+only ever hints. `weave_ontology` lists the tables whose description misses
+its rule.
+
 **Every field can say what it means.** `config.description` on `weave_add_field`
 and `weave_update_field` (`weave field add … --description`, `--description null`
 to clear) is plain text: what the value represents and how it is written —
@@ -432,6 +446,15 @@ deletions, which is why they need `allowDestructive`. A field whose `type`
 the document changes plans a `migrate-field` step for any pair
 `weave_update_field` converts, and needs `allowDestructive` too because the
 conversion can lose values; a pair it cannot convert is refused.
+The envelope: the document is an array of spaces, each `{space, description,
+icon, tables}`; a table is `{name, description, describe, icon, views, fields}`
+(`describe` only when the table sets its own description rule); a field
+is `{name, type}` plus the type's config keys (Handbook field pages) and, on a
+relation, `targetDb`, `many` and `inverseField`. The `workspace` system space
+carries the `System/Spaces` table, whose rollups name a whole table with
+`viaTable` and take `targetField`, `aggregate` and `where`. A field key the
+format does not know fails the apply, dry run included, naming the key and
+the field (Issue #1634).
 
 ### Views over a table
 
@@ -721,7 +744,10 @@ in `src/handbook/` (`fields/`, `guides/`, `samples/`), which `src/handbook.js`
 loads: edit a page there, not on the running instance. `serve` re-applies them to an
 existing docs workspace on the first boot of each build whose pages changed,
 matched by name, so a guide you wrote yourself is never touched.
-`weave handbook check --data weave.db` reports drift (exit 1 when any) and
+A guide the build stops generating goes in `RETIRED_GUIDES` with its replacement,
+and a hand-written guide the maintainers keep goes in `AUTHORED_GUIDES`.
+`weave handbook check --data weave.db` reports drift, including any Guide row
+none of those lists names (exit 1 when any), and
 `weave handbook sync --data weave.db` applies it on demand.
 
 ## Developing weave
@@ -759,8 +785,8 @@ Every file in `bin/`, `src/` and `public/` has a row. A file's tests usually car
 | `public/style.css`, `public/chip.css`, `public/button-sizes.js` | Styles on Tabler tokens in both themes, chip styles, and the button size table the tests read. Read the surface table in [brand/README.md](brand/README.md) first |
 | `public/grid-window.js`, `public/grid-range.js`, `public/grid-keymap.js`, `public/column-resize.js`, `public/selection-core.js`, `public/list-core.js`, `public/phone-row.js` | The grid's pure cores: windowing, ranges, the keymap, column widths, selection, grouping and the phone row. Read [docs/grid.md](docs/grid.md) first: it maps each grid behaviour to its names |
 | `public/board-core.js`, `public/board-view.js`, `public/view-core.js`, `public/view-pane-core.js`, `public/cell-graphics.js`, `public/reorder.js` | The Board layout, view shapes, the view pane, number cells drawn as bars, rings and heat, drag to reorder |
-| `public/entity-surface-core.js`, `public/breadcrumbs.js`, `public/history-core.js`, `public/field-diff-core.js`, `public/activity-log.js`, `public/activity-panel.js`, `public/actor-core.js` | The record page: the docked record panel, the breadcrumb trail, history diffs, activity and undo, actor names |
-| `public/doc-editor.js`, `public/editor-lib.js`, `public/whiteboard.js` | The document editor, its text helpers, and the whiteboard view of a diagram |
+| `public/entity-surface-core.js`, `public/entity-view-core.js`, `public/breadcrumbs.js`, `public/history-core.js`, `public/field-diff-core.js`, `public/activity-log.js`, `public/activity-panel.js`, `public/actor-core.js` | The record page: the docked record panel, the block order and fold state, the breadcrumb trail, history diffs, activity and undo, actor names |
+| `public/doc-editor.js`, `public/editor-lib.js`, `public/whiteboard.js` | The three document editors (Vditor by default, Crepe and Tiptap behind a per-browser switch), their text helpers, and the whiteboard view of a diagram. Read [DEVELOPMENT.md › Document editors](DEVELOPMENT.md#document-editors) first: it says which editor a user gets, how to switch and which browser tests cover each |
 | `public/field-dialog.js`, `public/field-dialog-core.js`, `public/chip-core.js`, `public/chip-view.js`, `public/icon-registry.js`, `public/mark-icons.js`, `public/term-core.js` | The field dialog, chips and their hues, the icon inventory and mark icons, the nouns a table calls its rows |
 | `public/date-core.js`, `public/date-grain.js`, `public/date-picker.js`, `public/nl-date.js`, `public/number-core.js`, `public/picker-core.js`, `public/prefill-core.js` | Dates (formats, grains, the picker, typed dates), number formats, option ranking, prefill links |
 | `public/upload-core.js`, `public/file-preview-core.js`, `public/save-queue.js`, `public/doc-draft-core.js`, `public/doc-base.js` | Uploads, image previews, the save queue that retries a write after a dropped connection, the unsaved document draft kept in local storage, the SHA-256 document base the editor and the Tasks applet send with a save |

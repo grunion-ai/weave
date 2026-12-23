@@ -42,11 +42,12 @@ for (const engine of ['chromium', 'webkit']) {
   const ROOT = '.wv-tiptap .ProseMirror[contenteditable="true"]';
   const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 
-  async function open(name, doc = '', viewport = { width: 1280, height: 800 }) {
+  async function open(name, doc = '', viewport = { width: 1280, height: 800 }, init = null) {
     const e = weave.createEntity(tableRef, { name });
     if (doc) weave.setDoc(e.id, doc, 'Description');
     const page = await browser.newPage({ viewport });
     await page.addInitScript(() => localStorage.setItem('weave.editor', 'tiptap'));
+    if (init) await page.addInitScript(init);
     await page.goto(`${base}/#/entity/${e.id}`, { waitUntil: 'networkidle' });
     if (!doc) await addDocument(page);
     await page.waitForSelector(ROOT, { timeout: 30000 });
@@ -57,12 +58,12 @@ for (const engine of ['chromium', 'webkit']) {
   async function saved(page, id, want) {
     await page.evaluate(() => window.__weaveFlushDocSaves());
     let doc = '';
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 100; i++) {
       doc = (await fetch(`${base}/api/entities/${id}`).then((r) => r.json())).docs?.Description ?? '';
       if (want.test(doc)) return doc;
       await page.waitForTimeout(100);
     }
-    return doc;
+    assert.fail(`the saved doc never matched ${want}:\n${doc}`);
   }
   const topResult = (page, name) => page.waitForFunction((n) => document.querySelector('#cmdk-results .result')?.textContent.includes(n), name, { timeout: 10000 });
 
@@ -136,7 +137,8 @@ for (const engine of ['chromium', 'webkit']) {
       await press(page, `${MOD}+b`);
       assert.match(await saved(page, id, /\*\*bold\*\*/), /Make this \*\*bold\*\* now\./);
       await page.locator('.wv-bubble-btn[data-mark="italic"]').click();
-      assert.match(await saved(page, id, /\*\*\*bold\*\*\*|_\*\*bold\*\*_|\*\*_bold_\*\*|\*\*\*bold\*\*\*/), /bold/);
+      const boldItalic = /Make this (\*\*\*bold\*\*\*|_\*\*bold\*\*_|\*\*_bold_\*\*) now\./;
+      assert.match(await saved(page, id, boldItalic), boldItalic);
     } finally { await page.close(); }
   });
 
@@ -286,6 +288,23 @@ for (const engine of ['chromium', 'webkit']) {
       }
       assert.equal(tops[0].top, 0, 'the list stays put while rows are in view');
       assert.ok(tops.every((t) => t.inside), 'the active row is always fully visible');
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: the outline rail never lists the heading that repeats the record name, not even on its first paint`, async () => {
+    const doc = '# Echo\n\n## One\n\nbody\n\n## Two\n\nmore\n\n## Three\n\nend\n';
+    const { page } = await open('Echo', doc, undefined, () => {
+      window.__railLabels = [];
+      new MutationObserver(() => {
+        const labels = [...document.querySelectorAll('.doc-rail-dash')].map((n) => n.getAttribute('aria-label'));
+        if (labels.length) window.__railLabels.push(labels.join('|'));
+      }).observe(document, { childList: true, subtree: true });
+    });
+    try {
+      await page.waitForSelector('.doc-fold-layer .doc-fold', { timeout: 20000 });
+      await page.waitForFunction(() => window.__railLabels.length > 0);
+      const painted = await page.evaluate(() => [...new Set(window.__railLabels)]);
+      assert.deepEqual(painted, ['One|Two|Three'], 'every rail the page painted left out the title echo');
     } finally { await page.close(); }
   });
 

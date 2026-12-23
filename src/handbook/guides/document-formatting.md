@@ -61,7 +61,7 @@ Type `#` anywhere in a line and the entity search opens inline, arrow-navigable,
 [[space:Handbook]]   a space
 ```
 
-The stored form is a permalink keyed on the target's id, so renaming the target renames the chip and never breaks the link. Chips render live in the editor, in the rendered view, and in exported HTML. Each is the same pointer chip a relation cell wears, out of the same renderer and the same stylesheet: an outline, no fill, the state mark leading, the `#id` in mono, the name, then the configured chips and the home badge. It draws at the size of the text around it, so a line holding one is no taller than a line without. A bare `[[Table#n]]` is stored as `[[Table#n|Name]]` once the editor resolves it, which is what keeps the chip from being cut to the width of its source (Issue #679). A reference to a missing or deleted record is never drawn as a chip, and a PDF prints the reference's words.
+The stored form is a permalink keyed on the target's id, so renaming the target renames the chip and never breaks the link. Chips render live in the editor, in the rendered view, and in exported HTML. Each is the same pointer chip a relation cell wears, out of the same renderer and the same stylesheet: an outline, no fill, the state mark leading, the `#id` in mono, the name, then the configured chips and the home badge. It draws at the size of the text around it, so a line holding one is no taller than a line without. A bare `[[Table#n]]` is stored as `[[Table#n|Name]]` once the editor resolves it, which is what keeps the chip from being cut to the width of its source. A reference to a missing or deleted record is never drawn as a chip, and a PDF prints the reference's words.
 
 In the editor a chip shows the target's name. Its outline stops where the name does; hover for the table and number. A bare `[[Task#12]]` leaves room for a few characters only, so a long name ends in an ellipsis. Picked from the `#` search, the reference carries the name and fits.
 
@@ -147,7 +147,7 @@ weave doc export Task#5 --format pdf  --out spec.pdf
 weave doc export Task#5 --format html --origin https://weave.example --out spec.html
 ```
 
-An HTML export carries its own chip stylesheet and favicon, so chips keep their outline in a file emailed to someone outside weave. The diagram and highlighting bundles are 4.6 MB, so they stay on the server: `--origin` points the export at a weave that serves them, and an export without one prints its diagram sources and names the flag in a closing line (Issue #1600).
+An HTML export carries its own chip stylesheet and favicon, so chips keep their outline in a file emailed to someone outside weave. The diagram and highlighting bundles are 4.6 MB, so they stay on the server: `--origin` points the export at a weave that serves them, and an export without one prints its diagram sources and names the flag in a closing line.
 
 Or by URL: `/e/<id>/doc/<Field>.md`, `.html`, `.mmd`, `.pdf`. The whole entity downloads as one file from the entity page.
 

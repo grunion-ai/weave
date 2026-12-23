@@ -63,7 +63,7 @@ const uploadStates = new Map();
 let uploadSeq = 0;
 const fileTooBig = (file) => (uploadCore.tooBig(file) ? uploadCore.failure(file, { kind: 'too-large' }).message : null);
 const uploadState = (key) => {
-  if (!uploadStates.has(key)) uploadStates.set(key, { jobs: [], ctl: {}, refreshing: null, again: false });
+  if (!uploadStates.has(key)) uploadStates.set(key, { jobs: [], ctl: {}, landed: new Set(), refreshing: null, again: false });
   return uploadStates.get(key);
 };
 const uploadHostsFor = (key) => [...document.querySelectorAll('[data-upload-key]')].filter((n) => n.dataset.uploadKey === key);
@@ -114,10 +114,9 @@ function sendUpload(path, body, onProgress = () => {}, raw = null) {
 }
 
 async function landedFile(entityId, file, before, fieldName = null) {
-  const seen = (await before) ?? new Set();
   const e = await api('GET', `/entities/${entityId}`);
   const inField = fieldName == null ? null : [].concat(e.raw?.[fieldName] ?? []);
-  return (e.files ?? []).find((x) => x.name === file.name && x.size === file.size && !seen.has(x.id) && (!inField || inField.includes(x.id))) ?? null;
+  return (e.files ?? []).find((x) => x.name === file.name && x.size === file.size && !before.has(x.id) && (!inField || inField.includes(x.id))) ?? null;
 }
 
 const withErrorId = (text, id) => {
@@ -221,6 +220,7 @@ async function runJobs(key, jobs) {
     };
     const land = async (data) => {
       st.jobs = st.jobs.filter((x) => x !== job);
+      if (data?.id) st.landed.add(data.id);
       await st.ctl.landed?.(file, data);
       results.push({ ok: true, name: file.name, size: file.size });
       landed += 1;
@@ -231,7 +231,12 @@ async function runJobs(key, jobs) {
       paintUploads(key);
       continue;
     }
-    const before = st.ctl.known?.();
+    job.before = Promise.resolve(job.before).then((ids) => ids ?? st.ctl.known?.()).catch(() => null);
+    const lookUp = async () => {
+      const ids = await job.before;
+      return ids && st.ctl.found?.(file, new Set([...ids, ...st.landed]));
+    };
+    const stored = (ms) => Promise.race([lookUp().catch(() => null), new Promise((r) => { if (ms) setTimeout(r, ms, null); })]);
     const repaint = () => { for (const t of document.querySelectorAll(`[data-upload-job="${job.id}"]`)) if (!t.classList.contains('is-failed')) paintUploadTile(t, job); };
     const progress = (p) => {
       job.percent = Math.min(100, Math.max(job.percent, Math.floor(p * 100)));
@@ -239,8 +244,8 @@ async function runJobs(key, jobs) {
       repaint();
     };
     try {
-      let data;
-      for (const wait of [...uploadWaits(), null]) {
+      let data = job.unsure ? await stored(uploadCore.LOOKUP_MS) : null;
+      for (const wait of data ? [] : [...uploadWaits(), null]) {
         try {
           data = await st.ctl.send(file, progress);
           break;
@@ -249,12 +254,15 @@ async function runJobs(key, jobs) {
           job.state = 'restarting';
           repaint();
           await new Promise((r) => setTimeout(r, wait));
+          data = await stored();
+          if (data) break;
         }
       }
       await land(data);
     } catch (err) {
-      const lost = err.kind === 'timeout' || err.status === 504;
-      const kept = lost ? await st.ctl.found?.(file, before)?.catch?.(() => null) : null;
+      const lost = uploadCore.maybeStored(err);
+      job.unsure ||= lost;
+      const kept = lost ? await stored(err.kind === 'offline' ? uploadCore.LOOKUP_MS : null) : null;
       if (kept) await land(kept); else fail(err);
     }
     paintUploads(key);
@@ -1236,11 +1244,12 @@ function publishHeaderOn(holder, box, pane) {
   const v = holds ? `${h}px` : '0px';
   if (holder.style.getPropertyValue('--wv-view-h') !== v) holder.style.setProperty('--wv-view-h', v);
 }
+const hasBox = ({ contentRect: { width, height } }) => width > 0 || height > 0;
 function sharedResize(run) {
   const seen = new Set();
   const watch = new ResizeObserver((entries) => {
     for (const node of seen) if (!node.isConnected) { watch.unobserve(node); seen.delete(node); }
-    for (const entry of entries) run(entry.target);
+    for (const { target } of entries.filter(hasBox)) run(target);
   });
   return (node) => { seen.add(node); watch.observe(node); };
 }
@@ -1441,13 +1450,14 @@ function foldDescription(body) {
   } }, 'Show more');
   body.after(more);
 }
-function descToggle(name, panel, key) {
+function descToggle(name, panel, key = null) {
   panel.id = `description-${++descriptionId}`;
   let open = false;
-  try { open = localStorage.getItem(key) === 'true'; } catch {}
+  if (key) try { open = localStorage.getItem(key) === 'true'; } catch {}
   const button = el('button', { class: 'desc-info', type: 'button', 'aria-controls': panel.id }, lucideEl('info'));
   const paint = () => {
     panel.hidden = !open;
+    panel.parentElement?.classList.toggle('fieldrow-note-open', open && panel.parentElement.classList.contains('fieldrow'));
     button.setAttribute('aria-expanded', String(open));
     button.setAttribute('aria-label', `${open ? 'Hide' : 'Show'} ${name} description`);
     if (open) {
@@ -1457,7 +1467,7 @@ function descToggle(name, panel, key) {
   };
   button.addEventListener('click', (e) => {
     e.preventDefault(); e.stopPropagation(); open = !open;
-    try { localStorage.setItem(key, String(open)); } catch {}
+    if (key) try { localStorage.setItem(key, String(open)); } catch {}
     paint();
   });
   paint();
@@ -1611,7 +1621,7 @@ function renderNav() {
             toggleFold(space.spaceId);
           }
         },
-      }, navIconEl(space.icon, 'space'), space.space),
+      }, navIconEl(space.icon, 'space'), el('span', { class: 'nav-space-name', title: space.space }, space.space)),
       disclosure('nav-caret', !isFolded, {
         title: isFolded ? `Expand ${space.space}` : `Collapse ${space.space}`,
         onclick: () => toggleFold(space.spaceId),
@@ -2407,6 +2417,10 @@ function valuePop({ anchor = null, title = '', type = 'text', placeholder = '', 
   return pop;
 }
 
+function tablePickOptions(tables) {
+  return tables.map((t) => ({ id: t.id, label: t.name, hint: t.space }));
+}
+
 function pickerSelect({ name, options, value = null, placeholder = 'Choose…', title = '', multi = false }) {
   const input = el('input', { type: 'hidden', name, value: multi ? '' : value ?? '', multiple: multi ? '' : null });
   if (multi) input.values = options.map((o) => o.id).filter((id) => (value ?? []).includes(id));
@@ -2589,7 +2603,7 @@ function fieldRoute(f, db) {
 }
 
 const cutWatch = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => {
-  for (const { target } of entries) {
+  for (const { target } of entries.filter(hasBox)) {
     const label = target.closest('.fieldrow-label');
     if (!label) continue;
     const cut = target.scrollWidth > target.clientWidth + 0.5;
@@ -3751,7 +3765,7 @@ function avatarUpload(entityId, fieldName, done) {
         entity: entityId, field: fieldName, file: f, preview: false,
       }, progress),
       known: () => api('GET', `/entities/${entityId}`).then((e) => new Set((e.files ?? []).map((x) => x.id))),
-      found: (f, before) => landedFile(entityId, f, before),
+      found: (f, before) => landedFile(entityId, f, before, fieldName),
       refresh: done,
       choose,
     };
@@ -4506,9 +4520,8 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
     const known = new Set((item.files ?? []).map((x) => x.id));
     uploadState(upKey).ctl = {
       send: (file, progress) => streamUpload(`/entities/${id}/fields/${encodeURIComponent(f.name)}/files`, { entity: id, field: f.name, file }, progress),
-      known: () => new Set(known),
+      known: () => known,
       found: (file, before) => landedFile(id, file, before, f.name),
-      landed: (file, meta) => { if (meta?.id) known.add(meta.id); },
       refresh: saved,
       choose: compact ? null : () => uploadHostsFor(upKey).find((n) => n.isConnected)?.querySelector('input[type=file]')?.click(),
     };
@@ -5181,7 +5194,7 @@ async function readAndDrawTable(db, dbId, search, cold = false, gen = navDraw) {
     ...(where ? { where } : {}),
     ...(gridSort(db) ? { sort: gridSort(db) } : {}),
     ...(search ? { search } : {}),
-    ...(whole ? { limit: -1 } : { limit: globalThis.WeaveGridWindow.PAGE, offset: 0 }),
+    ...(whole ? { limit: -1, shape: 'board' } : { limit: globalThis.WeaveGridWindow.PAGE, offset: 0 }),
     ...(group ? { groupBy: db.view.id } : {}),
     includeDeleted: showDeleted,
     fields: gridFields(db),
@@ -5242,8 +5255,17 @@ function gridFields(db) {
   return [...names];
 }
 
+function widenRow(item) {
+  item.raw ??= {};
+  for (const [name, value] of Object.entries(item.fields ?? {})) if (!(name in item.raw)) item.raw[name] = value;
+  item.docs ??= {};
+  return item;
+}
 function graftChips(db, res) {
-  for (const item of res?.items ?? []) if (item.deletedAt) item.deleted = true;
+  for (const item of res?.items ?? []) {
+    widenRow(item);
+    if (item.deletedAt) item.deleted = true;
+  }
   if (!res?.chips) return res;
   const rels = db.fields.filter((f) => f.type === 'relation' || lookupTargetOf(db, f)?.type === 'relation').map((f) => f.name);
   for (const item of res.items ?? []) {
@@ -6290,9 +6312,8 @@ function drawDatabase(db, items, trashCount = 0, pager = null, list = null) {
     if (db.system) await loadSchema();
     if (pager) {
       await pager.refresh();
-      await keepScroll(() => drawDatabase(db, items, trashCount, pager));
-    } else await keepScroll(() => showDatabase(db.id, db.view?.id));
-    restoreGridFocus({ now: true });
+      await keepScroll(() => { drawDatabase(db, items, trashCount, pager); restoreGridFocus({ now: true }); });
+    } else await keepScroll(async () => { await showDatabase(db.id, db.view?.id); restoreGridFocus({ now: true }); });
   };
 
   const redraw = async () => {
@@ -6383,7 +6404,7 @@ async function readAndDrawBoard(db, dbId, search, gen = navDraw) {
   const names = [nameFieldOf(db)?.name, s.chip?.name, ...s.levels.map((l) => l.f.name), s.completedBy?.name, s.dateField?.name,
     ...boardCardFields(db).map((f) => f.name), boardCore.coverField(db)?.name,
     ...(sort ?? []).map((x) => x.field).filter((n) => db.fields.some((f) => f.name === n))].filter(Boolean);
-  const base = { fields: [...new Set(names)], relations: 'chip', limit: -1 };
+  const base = { fields: [...new Set(names)], relations: 'chip', limit: -1, shape: 'board' };
   const filtered = !!(where || search);
   const [, result, everyone, domains] = await Promise.all([
     boardView(),
@@ -6591,8 +6612,6 @@ function fieldVisibilityPopover(anchor, db, trashCount = 0, { redraw = null, row
   const write = (make, { hides = null } = {}) => {
     if (db.view?.blank) { toast(BLANK_READ_ONLY, true); return; }
     const grid = home?.id === 'main' && !redraw;
-    const painted = hides && grid && stillShown() && dropDrawnColumn(db.id, hides);
-    const release = eyeGesture(grid && !painted ? gridHold() : () => {});
     const turn = eyeWrites.then(async () => {
       const patch = make(liveTable());
       if (patch.table) { await api('PATCH', `/tables/${db.id}`, patch.table); await loadSchema(); }
@@ -6600,6 +6619,8 @@ function fieldVisibilityPopover(anchor, db, trashCount = 0, { redraw = null, row
     }).catch((err) => toast(err.message, true));
     eyeWrites = turn;
     eyeTails.set(db.id, turn);
+    const painted = hides && grid && stillShown() && dropDrawnColumn(db.id, hides);
+    const release = eyeGesture(grid && !painted ? gridHold() : () => {});
     turn.then(async () => {
       try {
         if (eyeTails.get(db.id) !== turn) return;
@@ -6977,8 +6998,8 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
 
   const MORE_CMDS = {
     move: (anchor) => picker(anchor, {
-      title: `Move ${nRows()} to…`, placeholder: 'Search tables…',
-      options: otherTables().map((t) => ({ id: t.id, label: t.name, hint: t.space })),
+      title: `Move ${nRows()} to…`, placeholder: globalThis.pickerCore.hint('Table'),
+      options: tablePickOptions(otherTables()),
       onPick: (o) => runBulk('Moved', 'move', { table: o.id }),
     }),
     rollup: (anchor) => relationPicker(anchor, `Roll ${nRows()} up through…`, (f) => {
@@ -7243,7 +7264,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     if (frozenShown) {
       const k = at + frozenShown;
       out.push(`${cell(k)}{border-right:1px solid transparent}`,
-        `@media (min-width: 601px){${cell(k)}::before{content:"";position:absolute;top:0;bottom:0;right:0;width:1px;background:var(--tblr-border-color);opacity:0;pointer-events:none}`
+        `@media (min-width: 720px){${cell(k)}::before{content:"";position:absolute;top:0;bottom:0;right:0;width:1px;background:var(--tblr-border-color);opacity:0;pointer-events:none}`
           + `.table-wrap.wv-scrolled-x ${cell(k)}::before{opacity:1}}`);
     }
     if (grabbed && cols.includes(grabbed)) out.push(`${cell(at + cols.indexOf(grabbed) + 1)}{opacity:var(--wv-source-opacity)}`);
@@ -9280,8 +9301,11 @@ function vditorTheme() {
   return { ui: dark ? 'dark' : 'classic', content: dark ? 'dark' : 'light', hljs: dark ? 'github-dark' : 'github' };
 }
 
+function editorBase(name) {
+  return document.querySelector('#editor-bases')?.dataset[name] ?? `/vendor/${name}`;
+}
 let vditorLoading = null;
-function loadVditor() {
+function loadVditorFiles() {
   vditorLoading ??= new Promise((resolve, reject) => {
     const tpl = document.querySelector('#vditor-assets');
     const css = el('link', { rel: 'stylesheet', href: tpl?.content.querySelector('link')?.getAttribute('href') ?? '/vendor/vditor/dist/index.css' });
@@ -9298,16 +9322,32 @@ function loadVditor() {
   });
   return vditorLoading;
 }
+function loadVditor() {
+  return loadVditorFiles().then(loadVditorIcons);
+}
+const VDITOR_ICON_SCRIPT = 'vditorIconScript';
+const vditorIconUrl = () => `${editorBase('vditor')}/dist/js/icons/ant.js`;
+let vditorIconsLoading = null;
+function loadVditorIcons() {
+  if (document.getElementById(VDITOR_ICON_SCRIPT)) return vditorIconsLoading ?? Promise.resolve();
+  vditorIconsLoading = new Promise((done) => {
+    const js = el('script', { id: VDITOR_ICON_SCRIPT, src: vditorIconUrl() });
+    js.addEventListener('load', () => done(), { once: true });
+    js.addEventListener('error', () => { js.remove(); done(); }, { once: true });
+    document.head.append(js);
+  });
+  return vditorIconsLoading;
+}
 let crepeLoading = null;
 function loadCrepe() {
   crepeLoading ??= new Promise((resolve, reject) => {
-    const css = el('link', { rel: 'stylesheet', href: '/vendor/crepe/crepe.css' });
+    const css = el('link', { rel: 'stylesheet', href: `${editorBase('crepe')}/crepe.css` });
     const failed = () => new Error('The editor did not load. Showing the source instead; reload to try again.');
     const styled = new Promise((ok, fail) => {
       css.addEventListener('load', ok, { once: true });
       css.addEventListener('error', () => fail(failed()), { once: true });
     });
-    const code = import('/vendor/crepe/crepe.js').then((m) => { globalThis.WeaveCrepe = m; }, () => { throw failed(); });
+    const code = import(`${editorBase('crepe')}/crepe.js`).then((m) => { globalThis.WeaveCrepe = m; }, () => { throw failed(); });
     const tpl = document.querySelector('#vditor-assets');
     if (tpl) tpl.before(css); else document.head.append(css);
     Promise.all([styled, code, lazyScript('/doc-editor.js').catch(() => { throw failed(); })])
@@ -9318,7 +9358,7 @@ function loadCrepe() {
 let tiptapLoading = null;
 function loadTiptap() {
   tiptapLoading ??= Promise.all([
-    import('/vendor/tiptap/tiptap.js').then((m) => { globalThis.WeaveTiptap = m; }),
+    import(`${editorBase('tiptap')}/tiptap.js`).then((m) => { globalThis.WeaveTiptap = m; }),
     lazyScript('/doc-editor.js'),
   ]).then(() => {}, () => {
     tiptapLoading = null;
@@ -9329,6 +9369,15 @@ function loadTiptap() {
 function docEditorKind() {
   const kind = WeavePrefs.read('weave.editor');
   return kind === 'crepe' || kind === 'tiptap' ? kind : 'vditor';
+}
+function loadDocEditor() {
+  const kind = docEditorKind();
+  return kind === 'tiptap' ? loadTiptap() : kind === 'crepe' ? loadCrepe() : loadVditor();
+}
+function preloadDocEditor() {
+  if (docEditorKind() !== 'vditor') return loadDocEditor();
+  document.head.append(el('link', { rel: 'prefetch', as: 'script', href: vditorIconUrl() }));
+  return loadVditorFiles();
 }
 const docBubbles = new Set();
 
@@ -9365,13 +9414,13 @@ window.addEventListener('resize', () => {
 const DASH_READING_LINE = 80;
 const docRails = new Set();
 
-function attachDashRail(section, host) {
+function attachDashRail(section, host, recordName = () => '') {
   const track = el('div', { class: 'doc-rail-track' });
   const title = el('div', { class: 'doc-rail-card-title' });
   const text = el('div', { class: 'doc-rail-card-text' });
   const card = el('div', { class: 'doc-rail-card', role: 'tooltip' }, title, text);
   const st = {
-    section, host, track, card, timer: 0, shown: -1, key: '', items: [],
+    section, host, recordName, track, card, timer: 0, shown: -1, key: '', items: [],
     rail: el('nav', { class: 'doc-rail', 'aria-label': 'Document outline' }, track, card),
   };
   const onKey = (e) => { if (e.key === 'Escape') st.hide(); };
@@ -9424,12 +9473,21 @@ function sectionTexts(h) {
   return texts;
 }
 
+function docBlocks(root) {
+  return [...root.children].filter((b) => !b.matches('.prosemirror-virtual-cursor, .ProseMirror-widget'));
+}
+
+function titleEchoOf(blocks, recordName) {
+  return blocks.length > 1 && blocks[0].tagName === 'H1' && globalThis.WeaveEditorLib.isTitleEcho(headText(blocks[0]), recordName) ? blocks[0] : null;
+}
+
 function refreshDashRail(st) {
   if (!document.body.contains(st.section)) { st.close(); docRails.delete(st); return; }
   const root = st.host.querySelector(DOC_BLOCK_ROOT);
   if (!root) return;
+  const echo = titleEchoOf(docBlocks(root), st.recordName());
   const heads = [...root.querySelectorAll(':scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6')]
-    .filter((h) => h.offsetParent !== null);
+    .filter((h) => h !== echo && h.offsetParent !== null);
   const lib = globalThis.WeaveEditorLib;
   const spec = lib.railSpec(heads.map((h) => ({ level: +h.tagName[1], text: headText(h) })));
   if (!spec.length) { st.close(); st.rail.remove(); return; }
@@ -9467,7 +9525,7 @@ const docFolds = new Set();
 const DOC_DECOR = [docBubbles, refChipLayers, docCodeAuto, docCodeRaw, docRails, docFolds];
 
 function docFoldState(entityId, field, next) {
-  const key = `weave-doc-folds:${entityId}:${field}`;
+  const key = weaveEntityView.headingFoldsKey(entityId, field);
   if (next === undefined) return new Set(WeavePrefs.list(key));
   WeavePrefs.write(key, JSON.stringify([...next]));
   return next;
@@ -9490,18 +9548,14 @@ function refreshHeadingFolds(st) {
   if (!root) return;
   if (!st.layer.isConnected) st.host.append(st.layer);
   const lib = globalThis.WeaveEditorLib;
-  const blocks = [...root.children].filter((b) => !b.matches('.prosemirror-virtual-cursor, .ProseMirror-widget'));
-  const echo = blocks.length > 1 && blocks[0].tagName === 'H1'
-    && lib.isTitleEcho(headText(blocks[0]), st.recordName());
+  const blocks = docBlocks(root);
+  const echo = !!titleEchoOf(blocks, st.recordName());
   const echoChanged = !!blocks[0] && blocks[0].classList.contains('wv-title-echo') !== echo;
   const levels = blocks.map((b, i) => (echo && i === 0 ? null : /^H[1-6]$/.test(b.tagName) ? +b.tagName[1] : null));
   const folded = docFoldState(st.entityId, st.field);
   const headKey = (h) => `${h.tagName[1]}:${headText(h)}`;
-  const hide = new Set();
-  levels.forEach((lvl, i) => {
-    if (lvl == null || !folded.has(headKey(blocks[i]))) return;
-    for (const j of lib.foldRange(levels, i)) hide.add(j);
-  });
+  const keys = blocks.map((b, i) => (levels[i] == null ? null : headKey(b)));
+  const hide = weaveEntityView.foldedBlocks(levels, keys, folded, lib.foldRange);
   const marks = blocks.map((_, i) => [echo && i === 0 ? 'wv-title-echo' : '', hide.has(i) ? 'wv-folded' : ''].filter(Boolean).join(' '));
   const markBlocks = root.closest('.wv-crepe, .wv-tiptap')?.weaveMarkBlocks;
   if (markBlocks) markBlocks(marks);
@@ -9515,16 +9569,14 @@ function refreshHeadingFolds(st) {
   const carets = [];
   levels.forEach((lvl, i) => {
     if (lvl == null || blocks[i].offsetParent === null) return;
-    const key = headKey(blocks[i]);
+    const key = keys[i];
     const isFolded = folded.has(key);
     const r = blocks[i].getBoundingClientRect();
     carets.push(disclosure('doc-fold' + (isFolded ? ' folded' : ''), !isFolded, {
       title: isFolded ? 'Unfold section' : 'Fold section',
       style: `top:${r.top - base.top + r.height / 2}px;`,
       onclick: () => {
-        const next = docFoldState(st.entityId, st.field);
-        next.has(key) ? next.delete(key) : next.add(key);
-        docFoldState(st.entityId, st.field, next);
+        docFoldState(st.entityId, st.field, weaveEntityView.toggled(docFoldState(st.entityId, st.field), key));
         refreshHeadingFolds(st);
         for (const rail of docRails) rail.schedule();
       },
@@ -9621,7 +9673,7 @@ function teardownDocEditors() {
 function dropDecor(st) { clearTimeout(st.timer); st.stop?.(); (st.layer ?? st.rail)?.remove(); }
 
 function docSectionCollapse(entityId, field, next) {
-  const key = `weave-doc-collapsed:${entityId}:${field}`;
+  const key = weaveEntityView.sectionFoldKey(entityId, field);
   if (next === undefined) return WeavePrefs.read(key) === '1';
   WeavePrefs.write(key, next ? '1' : '');
   return next;
@@ -9781,8 +9833,8 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   const fills = [];
   const repaints = [];
   const repaint = (fill) => { repaints.push(fill); if (later) fills.push(fill); };
-  const holds = (name) => !later || (!!entity.fields && name in entity.fields);
-  const holdsDoc = (name) => !later || (!!entity.docs && name in entity.docs);
+  const holds = (name) => weaveEntityView.arrived(later, entity.fields, name);
+  const holdsDoc = (name) => weaveEntityView.arrived(later, entity.docs, name);
   const asNode = (x) => (x?.nodeType ? x : document.createTextNode(x ?? ''));
   const streamed = (f, draw) => {
     let node = asNode(holds(f.name) ? draw() : el('span', { class: 'fieldrow-pending' }));
@@ -9992,7 +10044,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
       }
       if (locked) options.hidden = true; else showIntroControls(options);
     }
-    const rail = attachDashRail(section, host);
+    const rail = attachDashRail(section, host, () => nameInput.value);
     const folds = attachHeadingFolds(host, id, f.name, () => nameInput.value);
     noteDocBase(id, f.name, entity.docs?.[f.name] ?? '');
     let docEd = null;
@@ -10045,8 +10097,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         docEd = ed;
       };
       const kind = docEditorKind();
-      const load = kind === 'tiptap' ? loadTiptap : kind === 'crepe' ? loadCrepe : loadVditor;
-      load().then(mount, (err) => {
+      loadDocEditor().then(mount, (err) => {
         if (!host.isConnected) return;
         mountSourceEditor();
         toast(err.message, true);
@@ -10107,9 +10158,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   };
 
 
-  const VALUES_BLOCK = '@values';
-  const FILES_BLOCK = '@files';
-  const DECK_BLOCK = '@deck';
+  const { VALUES: VALUES_BLOCK, FILES: FILES_BLOCK, DECK: DECK_BLOCK } = weaveEntityView;
   const SHEET_FIELD_TYPES = new Set(['workflow', 'select', 'multiselect', 'relation']);
   const SHEET_HANDS_OFF = 'button, a, input, select, textarea, [contenteditable], .fieldrow-label';
   const relationCount = (v) => (Array.isArray(v) ? v.length : v == null ? 0 : 1);
@@ -10175,7 +10224,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     const note = fieldDescription(f) ? el('div', { class: 'fieldrow-note' }, el('div', { class: 'desc-clamp clamped' }, fieldDescription(f))) : null;
     const sheetKind = SHEET_FIELD_TYPES.has(f.type);
     const [shownName, ...marks] = fieldNameLabel(f, f.name, db, { route: false });
-    const labelKids = [el('span', { class: 'fieldrow-name' }, shownName), ...marks, note ? descToggle(f.name, note, `wv.desc.${db.id}.${f.id}`) : null];
+    const labelKids = [el('span', { class: 'fieldrow-name' }, shownName), ...marks, note ? descToggle(f.name, note) : null];
     const node = el('div', { class: 'fieldrow' },
       f.type === 'attachments' || locked ? handle(f.name) : el('span', { class: 'opt-grip', title: 'Drag to reorder' }, iconEl('lucide:grip-vertical', 'wv-icon')),
       watchCut(locked ? el('label', { class: 'fieldrow-label' }, ...labelKids)
@@ -10298,9 +10347,6 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
       body);
     blocks.set(DECK_BLOCK, section);
   }
-  const given = db.bodyBlocks ?? [VALUES_BLOCK];
-  const named = (given.includes(FILES_BLOCK) ? given : given.flatMap((k) => (k === VALUES_BLOCK ? [k, FILES_BLOCK] : [k])))
-    .flatMap((k) => (k === FILES_BLOCK ? [k, DECK_BLOCK] : [k]));
   let filesCard = null;
   let placed = false;
   const drawFiles = () => {
@@ -10314,35 +10360,19 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     const introTable = db.fields.some((f) => f.type === 'attachments' && (f.displayInline || f.preview === 'intro'));
     const pages = (introTable ? [] : loose.filter((file) => !file.missing && fileKind(file) === 'html')).map((file) => el('div', { class: 'entity-files-page' }, fileViewerEl(file)));
     const filesCaret = foldCaret('Collapse files', id, FILES_BLOCK, [filesBody, ...pages], { stop: true });
-    const makeField = async () => {
-      try {
-        const name = boardCore.freeFieldName(db, 'Files');
-        await api('POST', `/tables/${db.id}/fields`, { name, type: 'attachments' });
-        const repaint = async () => { await loadSchema(); refresh(); };
-        if (!(await saveValues(id, { [name]: loose.map((f) => f.id) }, { paint: repaint }))) return;
-        await loadSchema();
-        toast(`${loose.length === 1 ? 'The file moved' : 'The files moved'} into a new ${name} field`);
-        refresh();
-      } catch (err) { toast(err.message, true); }
-    };
     const filesHead = el('div', { class: 'block-head' },
-      handle('the files'), filesCaret, el('span', { class: 'block-name' }, `Files · ${loose.length}`),
-      locked ? null : el('button', {
-        type: 'button', class: 'btn btn-sm btn-ghost-secondary entity-files-make',
-        title: `Make an attachments field on ${db.name} that holds these files`, onclick: makeField,
-      }, 'Make a field'));
+      handle('the files'), filesCaret, el('span', { class: 'block-name' }, `Files · ${loose.length}`));
     filesCard = wireBlock(FILES_BLOCK, el('div', { class: 'entity-files-card' }, filesHead, filesBody, ...pages), [filesHead.querySelector('.opt-grip'), filesHead]);
     if (!placed) return;
-    const order = [...named, ...blocks.keys()];
-    const next = order.slice(order.indexOf(FILES_BLOCK) + 1).map((k) => blocks.get(k)).find((n) => n?.isConnected);
+    const next = weaveEntityView.blocksAfter(FILES_BLOCK, db.bodyBlocks, [...blocks.keys()]).map((k) => blocks.get(k)).find((n) => n.isConnected);
     if (next) next.before(filesCard); else left.append(filesCard);
   };
   drawFiles();
   if (later) fills.push(drawFiles);
 
-  for (const key of [...named, ...blocks.keys()]) {
+  for (const key of weaveEntityView.blockOrder(db.bodyBlocks, [...blocks.keys()])) {
     const node = blocks.get(key);
-    if (node && !node.isConnected) left.append(node);
+    if (!node.isConnected) left.append(node);
   }
   placed = true;
   let appears = appearsAsPanel(db, entity, refresh);
@@ -11783,7 +11813,7 @@ function newRowTray(start) {
   const tables = allTables().filter((t) => !t.system);
   const tablePick = start ? null : pickerSelect({
     name: 'table', title: 'Table', value: db.id,
-    options: tables.map((t) => ({ id: t.id, label: t.name, sub: t.space })),
+    options: tablePickOptions(tables),
   });
   const choiceFields = () => {
     const hidden = new Set(db.hiddenFields ?? []);
@@ -12555,7 +12585,7 @@ healthNow().catch(() => {});
 if (!location.hash || location.hash === '#/') bootHomeReads = homeReads();
 withPageLoader(() => loadSchema().then(renderRoute).catch(paintRouteError)).finally(() => {
   closeBootReads();
-  setTimeout(() => loadVditor().catch(() => {}), 1500);
+  setTimeout(() => preloadDocEditor().catch(() => {}), 1500);
 });
 wireSearchButton();
 buildWsRail();

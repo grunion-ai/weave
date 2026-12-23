@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,6 +23,7 @@ const section = (doc, heading) => {
 const slug = (heading) => heading.trim().toLowerCase().replace(/[^\p{L}\p{N} -]/gu, '').replace(/ /g, '-');
 const anchors = (doc) => new Set(doc.split('\n').filter((l) => /^#{1,6} /.test(l)).map((l) => slug(l.replace(/^#+ /, ''))));
 
+const ORIENTATION_BYTES = 25000;
 const REQUIRED = [['Dev gate', 'dev.yml'], ['PR gate', 'pr.yml'], ['security scan', 'security.yml']];
 
 test('CLAUDE.md is a routing table: every route resolves to an owner heading and every gate exists', () => {
@@ -48,6 +49,7 @@ test('each named fact has one owner among the maintainer docs', () => {
     ['the browser waits', /\batRest\b/, 'DEVELOPMENT.md'],
     ['the required checks', /`security scan`/, 'DEVELOPMENT.md'],
     ['the tracker read copy and its renumbering', /renumber/, 'DEVELOPMENT.md'],
+    ['the document editor switch', /weave\.editor/, 'DEVELOPMENT.md'],
     ['the vendored versions, which README renders from the lock', /\b(mermaid|DOMPurify|KaTeX|Vditor|highlight\.js|@tabler\/core)\s+v?\d+\.\d/i, null],
   ];
   for (const [fact, re, owner] of FACTS) {
@@ -72,6 +74,56 @@ test('DEVELOPMENT.md names exactly the required checks the workflows run', () =>
   }
 });
 
+test('Daily flow gives each required check the local command that reproduces it', () => {
+  const flow = section(DEV, '## Daily flow');
+  const syntax = read('.github/workflows/dev.yml').match(/- name: Syntax\n\s+run: (.+)\n/)[1].trim();
+  assert.ok(flow.includes(`\`${syntax}\``), `Daily flow quotes the Dev gate syntax command from dev.yml: ${syntax}`);
+  assert.match(flow, /`node bin\/weave\.js serve --port 4401[^`]*`/, 'Daily flow names the Dev gate boot command');
+  assert.match(flow, /`npm test -- --affected --base=origin\/main`/, 'Daily flow names the PR gate local command');
+  const scan = read('.github/workflows/security.yml').match(/run: (node scripts\/security-scan\.mjs[^\n]*)\n/)[1].trim();
+  assert.ok(flow.includes(`\`${scan}\``), `Daily flow names the security scan command from security.yml: ${scan}`);
+  for (const tool of ['semgrep', 'zizmor', 'gitleaks', 'actionlint', 'hadolint']) {
+    assert.match(flow, new RegExp(`\\b${tool}\\b`), `Daily flow says the security scan needs ${tool} installed`);
+  }
+});
+
+const shipLinks = () => {
+  const ship = section(CLAUDE, '## Ship a change');
+  assert.ok(ship, 'CLAUDE.md has a Ship a change block');
+  return { ship, links: [...ship.matchAll(/\]\(([^)#\s]+)#([^)\s]+)\)/g)].map(([, path, anchor]) => `${path}#${anchor}`) };
+};
+
+test('CLAUDE.md Ship a change links each step to its owner heading and restates none of it (Issue #2015)', () => {
+  const { ship, links } = shipLinks();
+  const steps = ship.split('\n').filter((l) => /^\d+\. /.test(l));
+  assert.ok(steps.length >= 5 && steps.length <= 8, `the block has ${steps.length} steps`);
+  for (const step of ship.split(/\n(?=\d+\. )/).slice(1)) assert.match(step, /\]\([^)#\s]+#[^)\s]+\)/, `the step links its owner: ${step}`);
+  for (const owner of ['DEVELOPMENT.md#the-tracker', 'DEVELOPMENT.md#daily-flow', 'DEVELOPMENT.md#running-tests', 'DEVELOPMENT.md#required-checks', 'CONTRIBUTING.md#the-rules']) {
+    assert.ok(links.includes(owner), `the block links ${owner}`);
+  }
+  assert.ok(CLAUDE.indexOf('\n## Ship a change\n') < CLAUDE.indexOf('\n## House rules\n'), 'a routine change reads it before the full table');
+  const required = section(DEV, '### Required checks');
+  assert.ok(required, 'DEVELOPMENT.md has a Required checks heading for the block to link');
+  for (const [check] of REQUIRED) {
+    assert.match(required, new RegExp(`\\n- \`${check}\`: \`[^\`]+\``), `Required checks gives ${check} a local command`);
+    assert.ok(!ship.includes(check), `the block leaves ${check} to its owner`);
+  }
+});
+
+test('a routine change is oriented without the maintainer internals, and within a byte budget (Issue #2015)', () => {
+  const internals = section(DEV, '## Maintainer internals');
+  assert.ok(internals, 'DEVELOPMENT.md groups the internals under one maintainer heading');
+  for (const h of ['Dev supervisor', 'Ledgers', 'Shared test manager', 'Verification', 'Sheriff', 'Dev smoke and soak']) {
+    assert.match(internals, new RegExp(`\\n#{3,4} ${h}\\n`), `Maintainer internals holds ${h}`);
+  }
+  const { links } = shipLinks();
+  const inside = anchors(internals);
+  for (const link of links) assert.ok(!(link.startsWith('DEVELOPMENT.md#') && inside.has(link.split('#')[1])), `the block sends a routine change into the internals: ${link}`);
+  const read = [CLAUDE, CONTRIBUTING, section(DEV, '## The tracker'), section(DEV, '## Daily flow'), section(DEV, '## Running tests')];
+  const bytes = read.reduce((n, doc) => n + Buffer.byteLength(doc), 0);
+  assert.ok(bytes <= ORIENTATION_BYTES, `orienting for a routine change reads ${bytes} bytes, over ${ORIENTATION_BYTES}; move internals under Maintainer internals`);
+});
+
 test('test runs have one policy: targeted locally, the full suite on CI', () => {
   const runs = section(DEV, '## Running tests');
   assert.ok(runs, 'DEVELOPMENT.md has a Running tests section');
@@ -79,9 +131,11 @@ test('test runs have one policy: targeted locally, the full suite on CI', () => 
   assert.match(runs, /npm test -- --targeted/);
   assert.match(runs, /Never invoke bare `node --test`/);
   assert.match(runs, /\.github\/test-tools/, 'the Playwright pin browser runs install');
+  assert.match(runs, /\]\(#ledgers\)/, 'Running tests sends a red ledger to its table');
+  const ledgers = section(DEV, '### Ledgers');
   for (const ledger of ['a11y-baseline', 'byte-budget', 'click-budget', 'cutoff-baseline', 'feedback-budget', 'flicker-fixed', 'onboarding-steps', 'render-budget', 'touch-baseline', 'touch-held', 'ui-surface-baseline', 'vitals-budget']) {
     assert.ok(existsSync(join(ROOT, `test/${ledger}.json`)), `test/${ledger}.json exists`);
-    assert.match(runs, new RegExp(`test/${ledger}\\.json`), `Running tests lists the ${ledger} ledger`);
+    assert.match(ledgers, new RegExp(`test/${ledger}\\.json`), `Ledgers lists the ${ledger} ledger`);
   }
   assert.doesNotMatch(DEV, /Use `npm test` for full verification|Full landing verification remains mandatory|optional, for debugging a failure/, 'no second policy');
   const repoMap = section(AGENTS, '### Repo map');
@@ -123,4 +177,26 @@ test('AGENTS.md and CONTRIBUTING.md point at the owners instead of restating the
   for (const rule of [/Zero runtime dependencies/, /No build step/, /Both themes/, /Never commit workspace data/, /No inline comments/, /changelog\.d\//, /SOUL\.md/]) {
     assert.match(theRules, rule, `CONTRIBUTING.md owns ${rule}`);
   }
+});
+
+test('DEVELOPMENT.md documents the weave.editor switch with every value docEditorKind accepts (Issue #2005)', () => {
+  const app = read('public/app.js');
+  const body = app.match(/function docEditorKind\(\) \{([\s\S]*?)\n\}/)?.[1];
+  assert.ok(body, 'public/app.js defines docEditorKind');
+  assert.match(body, /WeavePrefs\.read\('weave\.editor'\)/, 'docEditorKind reads the weave.editor preference');
+  const fallback = body.match(/:\s*'(\w+)';/)?.[1];
+  const kinds = [...new Set([...body.matchAll(/'(\w+)'/g)].map((m) => m[1]))];
+  assert.ok(fallback && kinds.length >= 2, `docEditorKind accepts ${kinds.join(', ')}`);
+  const editors = section(DEV, '### Document editors');
+  assert.ok(editors, 'DEVELOPMENT.md has a Document editors section');
+  assert.match(editors, /`weave\.editor`/);
+  assert.match(editors, new RegExp(`\\b${fallback}\\b[^.]*\\bdefault\\b|\\bdefault\\b[^.]*\\b${fallback}\\b`, 'i'), `the section names ${fallback} as the default`);
+  for (const kind of kinds) assert.match(editors, new RegExp(`\\b${kind}\\b`, 'i'), `the section names the ${kind} editor`);
+  for (const [, file] of editors.matchAll(/`(test\/[\w./*-]+)`/g)) {
+    if (file.includes('*')) {
+      const re = new RegExp(`^${file.slice(5).replace(/[.]/g, '\\.').replace(/\*/g, '.*')}$`);
+      assert.ok(readdirSync(join(ROOT, 'test')).some((f) => re.test(f)), `the section names ${file}, which matches no test file`);
+    } else assert.ok(existsSync(join(ROOT, file)), `the section names ${file}, which does not exist`);
+  }
+  assert.match(AGENTS, /DEVELOPMENT\.md#document-editors/, 'the AGENTS.md repo map points at the Document editors section');
 });

@@ -1,6 +1,6 @@
 const FIELDS = [['minute', 0, 59], ['hour', 0, 23], ['day', 1, 31], ['month', 1, 12], ['weekday', 0, 7]];
 const MINUTE = 60_000;
-export const CATCH_UP_MS = 7 * 24 * 60 * MINUTE;
+const CATCH_UP_MS = 7 * 24 * 60 * MINUTE;
 
 function parseField(name, src, lo, hi) {
   if (src === '*') return null;
@@ -59,7 +59,7 @@ export function dueBetween(cron, zone, since, until) {
   return null;
 }
 
-export const POLL_WINDOW_MS = 60 * MINUTE;
+const POLL_WINDOW_MS = 60 * MINUTE;
 export const POLL_SLOWEST_DEFAULT = 60;
 export const POLL_SLOWEST_MAX = 24 * 60;
 

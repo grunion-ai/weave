@@ -14,10 +14,13 @@ if (s) {
       await page.hover(ROW('Kind'));
       const read = await page.$eval(ROW('Kind'), (row) => {
         const chip = row.querySelector('.k');
-        const surface = getComputedStyle(document.querySelector('#dock')).getPropertyValue('--tblr-bg-surface').trim();
+        const probe = document.createElement('span');
+        probe.style.backgroundColor = 'var(--tblr-bg-surface)';
+        chip.parentElement.append(probe);
+        const surface = getComputedStyle(probe).backgroundColor;
+        probe.remove();
         return {
           wash: getComputedStyle(row).backgroundColor,
-          washToken: getComputedStyle(row).getPropertyValue('--wv-pill-hover').trim(),
           chip: getComputedStyle(chip).backgroundColor,
           ring: getComputedStyle(chip).boxShadow,
           surface,
@@ -26,6 +29,7 @@ if (s) {
       assert.notEqual(read.wash, 'rgba(0, 0, 0, 0)', 'the row is washed on hover');
       assert.notEqual(read.chip, read.wash, 'the chip fill differs from the row wash');
       assert.match(read.chip, /^rgb\(/, `the chip fill is opaque, got ${read.chip}`);
+      assert.equal(read.chip, read.surface, 'the chip fill is the resolved surface colour');
       assert.match(read.ring, /0px 0px 0px 1px/, `the chip wears a 1px ring, got ${read.ring}`);
       await page.mouse.move(2, 2);
       assert.equal(await styleOf(page.locator(`${ROW('Kind')} .k`), 'boxShadow', 'none'), 'none', 'the ring goes away with the hover');

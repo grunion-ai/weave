@@ -108,3 +108,26 @@ test('capped tokens cannot widen themselves through the MCP tunnel', async () =>
   const widen = await rpc({ jsonrpc: '2.0', id: 13, method: 'tools/call', params: { name: 'weave_accounts', arguments: { action: 'set', account: 'writer-acct', role: 'admin' } } }, writer);
   assert.equal(widen.data.result.isError, true, 'a writer cannot widen itself');
 });
+
+test('a tools/call body over MAX_BODY_BYTES answers a JSON-RPC error naming the byte limit and the tools for large content (Issue #1984)', async (t) => {
+  const { MAX_BODY_BYTES } = await import('../src/routes.js');
+  const { server: own } = await startServer(new Weave(), { port: 0 });
+  t.after(() => { own.closeAllConnections(); own.close(); });
+  const at = `http://127.0.0.1:${own.address().port}`;
+  const msg = { jsonrpc: '2.0', id: 41, method: 'tools/call', params: { name: 'weave_create_entity', arguments: { db: 'Notes', name: 'big', doc: 'x'.repeat(MAX_BODY_BYTES + 1024) } } };
+  for (const path of ['/api/mcp', '/mcp']) {
+    const res = await fetch(`${at}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(msg) });
+    assert.equal(res.status, 200, path);
+    const data = await res.json();
+    assert.equal(data.jsonrpc, '2.0');
+    assert.equal(data.id, null);
+    assert.equal(data.error.code, -32600);
+    assert.equal(data.error.data.code, 'too-large');
+    assert.equal(data.error.data.limit, MAX_BODY_BYTES);
+    assert.ok(data.error.message.includes(String(MAX_BODY_BYTES)), data.error.message);
+    assert.match(data.error.message, /weave_set_doc/);
+    assert.match(data.error.message, /weave_attach_file/);
+  }
+  const plain = await fetch(`${at}/api/records`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(msg) });
+  assert.equal(plain.status, 413, 'other routes keep the plain 413');
+});

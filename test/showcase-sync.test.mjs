@@ -8,6 +8,8 @@ import { ROOT } from './lib/source.mjs';
 import { bootAndStop } from './lib/serve-fixture.mjs';
 import { seedWeaver, seedFieldShowcase, syncShowcase, showcaseHash } from '../src/weaver-seed.js';
 import { tempDir } from './lib/temp.mjs';
+import { syncDocumentationPresentation } from '../src/documentation-presentation.js';
+import { buildPresentation } from '../src/handbook/presentation.js';
 
 const BIN = join(ROOT, 'bin', 'weave.js');
 const dir = tempDir('weave-showcase-sync-');
@@ -103,5 +105,40 @@ test('serve brings an existing docs workspace\'s Showcase up to the current buil
     assert.equal(w.state.meta.showcaseSync, showcaseHash());
   } finally {
     w.store.close?.();
+  }
+});
+
+const PUBLIC_SHOWCASE = ['Documents', 'Projects', 'Meetings', 'Docs', 'Notes', 'Tasks', 'Comments', 'Expenses', 'Contracts', 'Deploys', 'Approvals', 'Line Items', 'Tags', 'Activity'];
+const showcaseDescription = (w) => w.listSpaces().find((sp) => sp.name === 'Showcase').description;
+const showcaseTables = (w) => w.listTables(w.listSpaces().find((sp) => sp.name === 'Showcase').id).map((t) => t.name);
+
+test('the Showcase description names every table the seeded Showcase holds, and a second boot changes nothing (Issue #1251)', () => {
+  const fresh = seedWeaver(new Weave());
+  const pub = seedWeaver(new Weave());
+  for (const name of PUBLIC_SHOWCASE) pub.createTable({ space: 'Showcase', name });
+  for (const w of [fresh, pub]) {
+    const first = syncDocumentationPresentation(w);
+    assert.ok(first.descriptions >= 1, 'the sync rewrote the seeded description');
+    const description = showcaseDescription(w);
+    for (const name of showcaseTables(w)) assert.ok(description.includes(`**${name}**`), `the Showcase description never names ${name}`);
+    const again = syncDocumentationPresentation(w);
+    assert.equal(again.descriptions, 0, 'the second boot rewrites nothing');
+    assert.equal(again.applied, false, 'the second boot writes nothing');
+    assert.equal(showcaseDescription(w), description);
+  }
+  assert.equal(showcaseTables(pub).length, 18);
+  assert.doesNotMatch(showcaseDescription(fresh), /\*\*Contracts\*\*/, 'a fresh instance is not told about tables it lacks');
+});
+
+test('an unedited Showcase still on an earlier seeded description moves to the new one; an edited one is kept (Issue #1251)', () => {
+  const showcase = buildPresentation(seedWeaver(new Weave())).spaces.find((s) => s.name === 'Showcase');
+  const earlier = [showcase.previousDescription].flat();
+  assert.ok(earlier.includes('Working examples of relations, workflows, computed fields, documents, and templates. Open the records to see how they connect.'));
+  for (const old of [...earlier, 'A person wrote this.']) {
+    const w = seedWeaver(new Weave());
+    w.updateSpace('Showcase', { description: old });
+    syncDocumentationPresentation(w);
+    if (old === 'A person wrote this.') assert.equal(showcaseDescription(w), old);
+    else assert.match(showcaseDescription(w), /\*\*Field Types\*\*/);
   }
 });

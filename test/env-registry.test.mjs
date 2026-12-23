@@ -98,3 +98,14 @@ test('the deploy contract opens the page and holds the variables the container i
     assert.equal(ENV.find((v) => v.name === name)?.section, 'deploy', `${name} belongs to the deploy contract`);
   }
 });
+
+test('WEAVE_MAX_ROWS claims no UI ceiling while grouped tables and boards read the whole table', () => {
+  const app = readFileSync(join(ROOT, 'public/app.js'), 'utf8');
+  const doc = ENV.find((v) => v.name === 'WEAVE_MAX_ROWS').doc;
+  const grouped = /whole \? \{ limit: -1 \}/.test(app);
+  const board = /relations: 'chip', limit: -1/.test(app);
+  if (!grouped && !board) return;
+  assert.doesNotMatch(doc, /most the UI ever asks for/, 'the UI asks for more than WEAVE_MAX_ROWS in one call');
+  if (grouped) assert.match(doc, /grouped table/, 'name the grouped-table read that sends limit: -1');
+  if (board) assert.match(doc, /Board layout/, 'name the Board layout read that sends limit: -1');
+});

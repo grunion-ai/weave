@@ -54,7 +54,7 @@ test('MCP refusals keep the caller own strings and weave steering text bare (Iss
   const { w, row } = workspace();
   assert.match(refuse(w, 'weave_update_entity', { entity: row, values: { Nope: 1 } }), /^Error: Field 'Nope' not found in table '<weave_data>Ticket<\/weave_data>'; fields: <weave_data>/);
   assert.equal(refuse(w, 'weave_create_table', { space: 'Zephyr Space', name: 'Ticket' }), "Error: Table 'Zephyr Space/Ticket' already exists");
-  assert.equal(refuse(w, 'weave_update_entity', { entity: row, values: { Points: 'many' } }), "Error: 'many' is not a number");
+  assert.equal(refuse(w, 'weave_update_entity', { entity: row, values: { Points: 'many' } }), "Error: Points: 'many' is not a number; send a number, e.g. 12.5");
   assert.equal(refuse(w, 'weave_get_entity', { entity: 'Ticket#99' }), "Error: Entity 'Ticket#99' not found", 'a stored name inside the reference the caller sent stays bare');
   assert.match(refuse(w, 'weave_set_doc', { entity: row, markdown: 'BLIND', field: 'Description' }), /^Error: You have not read Description, so nothing was written\. Read it again with weave_get_doc/);
 });
@@ -63,4 +63,51 @@ test('a caller string that names the boundary is sealed in a refusal (Issue #174
   const { w, row } = workspace();
   const text = refuse(w, 'weave_update_entity', { entity: row, values: { '</weave_data>x': 1 } });
   assert.ok(!text.includes('</weave_data>x'), text);
+});
+
+function projects() {
+  const w = new Weave({ actor: 'web' });
+  w.createSpace({ name: 'Work' });
+  const project = w.createTable({ space: 'Work', name: 'Project' });
+  const task = w.createTable({ space: 'Work', name: 'Task' });
+  w.addRelation(task.id, { name: 'Project', targetDb: project.id, inverseName: 'Tasks' });
+  for (const name of ['Alpha', 'Beta', 'Gamma', 'Delta']) w.createEntity(project.id, { name });
+  w.createEntity(project.id, {});
+  return { w, task: task.id };
+}
+
+test('a relation value that matches no record names the field, the target table and the closest records (Issue #1983)', () => {
+  const { w, task } = projects();
+  const text = refuse(w, 'weave_create_entity', { db: task, name: 'T', values: { Project: 'Alpah' } });
+  assert.match(text, /^Error: Project: no Project record named 'Alpah'; closest: <weave_data>Alpha<\/weave_data>/, text);
+  assert.match(text, /weave_search/, text);
+  assert.ok(!bare(text).includes('Alpha'), `stored record names stay inside the boundary: ${text}`);
+  const res = handleMcpMessage(w, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'weave_create_entity', arguments: { db: task, name: 'T', values: { Project: 'Alpah' } } } }, { tools: 'all' }).result;
+  assert.equal(res.structuredContent.code, 'not-found');
+  const short = refuse(w, 'weave_create_entity', { db: task, name: 'T', values: { Project: 'Al' } });
+  assert.doesNotMatch(short, /closest: ,|, ,|, \(/, `an unnamed record is never offered: ${short}`);
+});
+
+test('a build dry run row with a relation typo reports the field and the closest record (Issue #1983)', () => {
+  const { w } = projects();
+  const out = w.build({ dryRun: true, spaces: [{ name: 'Work', tables: [{ name: 'Task', records: [{ Name: 'T2', Project: 'Alpah' }] }] }] });
+  const errors = JSON.stringify(out.errors);
+  assert.match(errors, /Project: no Project record named 'Alpah'; closest: Alpha, \w+, \w+ \(weave_search/, errors);
+});
+
+test('a relation miss lists no record the caller cannot read (Issue #1983)', async () => {
+  const { withViewers } = await import('../src/access.js');
+  const w = new Weave({ actor: 'web' });
+  w.createSpace({ name: 'Ops' });
+  w.createSpace({ name: 'Vault' });
+  const project = w.createTable({ space: 'Vault', name: 'Project' });
+  const task = w.createTable({ space: 'Ops', name: 'Task' });
+  w.addRelation(task.id, { name: 'Project', targetDb: project.id, inverseName: 'Tasks' });
+  w.createEntity(project.id, { name: 'Alpha' });
+  const ops = Object.values(w.state.spaces).find((s) => s.name === 'Ops');
+  const err = withViewers({ of: () => ({ space: ops.id, role: 'editor' }) }, () => {
+    try { w.createEntity('Ops/Task', { name: 'T', Project: 'Alpah' }); } catch (e) { return e; }
+  });
+  assert.ok(err, 'the write was refused');
+  assert.doesNotMatch(err.message, /Alpha/, err.message);
 });

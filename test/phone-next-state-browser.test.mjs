@@ -65,6 +65,26 @@ if (s) {
     }
   });
 
+  test('on a phone every control of a short row scrolls clear of the next-state button (Issue #1960)', async () => {
+    const page = await open(rows.dark[1]);
+    try {
+      await page.waitForSelector('#dock .doc-add');
+      const got = await page.evaluate(() => {
+        const dock = document.querySelector('#dock');
+        dock.scrollTop = dock.scrollHeight;
+        const top = document.querySelector('.next-state-fab').getBoundingClientRect().top;
+        const pick = 'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"]';
+        const under = [...dock.querySelectorAll(pick)]
+          .filter((e) => !e.closest('.next-state-fab') && e.getClientRects().length && getComputedStyle(e).visibility === 'visible')
+          .filter((e) => e.getBoundingClientRect().bottom > top + 2)
+          .map((e) => (e.getAttribute('aria-label') || e.textContent).trim());
+        return { under, last: document.querySelector('.doc-add').getBoundingClientRect().bottom, top };
+      });
+      assert.deepEqual(got.under, [], `controls still under the button with the dock scrolled to its end: ${got.under.join(', ')}`);
+      assert.ok(got.last <= got.top, `Add description ends at ${got.last}, above the button at ${got.top}`);
+    } finally { await page.close(); }
+  });
+
   test('on a desktop the row pane shows no next-state button (Feature #273)', async () => {
     const page = await open(rows.light[1], { width: 1280 });
     try { assert.equal(await fab(page), null); } finally { await page.close(); }

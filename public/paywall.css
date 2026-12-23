@@ -35,6 +35,7 @@
 .paywall-cta-section::after { content: "\2192"; transition: transform .15s ease; }
 .paywall-cta-section:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .paywall-cta-section:hover::after { transform: translateX(3px); }
+.paywall :is(.paywall-faq summary, .paywall-cta-section) { scroll-margin-bottom: calc(var(--wv-space-48, 48px) * 3); }
 .paywall-dock { position: sticky; bottom: 0; display: grid; gap: 12px; padding: 32px 0 calc(16px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, color-mix(in srgb, var(--pw-ground) 0%, transparent), var(--pw-ground) 42%); }
 .paywall-fine { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 13px; text-align: center; }
 .paywall-fine::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; corner-shape: round; background: var(--ok); }

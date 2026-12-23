@@ -109,3 +109,31 @@ test('MCP refusal details keep tokens and caller strings bare (Issue #1824)', ()
   const sentActor = refusalDetail(w, 'weave_set_doc', { entity: row, markdown: 'web' });
   assert.equal(sentActor.modifiedBy, 'web', 'a string the caller sent stays bare');
 });
+
+function deals() {
+  const w = new Weave();
+  w.createSpace({ name: 'Sales' });
+  const deal = w.createTable({ space: 'Sales', name: 'Deal' });
+  w.addField(deal.id, { name: 'Amount', type: 'number' });
+  w.addField(deal.id, { name: 'Close', type: 'date' });
+  return { w, deal: deal.id };
+}
+
+test('a field type refusal names the field, the rejected value and an accepted example (Issue #2013)', () => {
+  const { w, deal } = deals();
+  const text = (values) => call(w, 'weave_create_entity', { db: deal, name: 'D', values }).content[0].text;
+  assert.equal(text({ Amount: 'five' }), "Error: Amount: 'five' is not a number; send a number, e.g. 12.5");
+  assert.equal(text({ Amount: { x: 1 } }), 'Error: Amount: {"x":1} is not a number; send a number, e.g. 12.5');
+  assert.equal(text({ Close: 'someday' }), "Error: Close: 'someday' is not a valid date; send a date, e.g. 2026-12-14");
+});
+
+test('an unknown where-operator lists the accepted operators and the nearest one (Issue #2014)', () => {
+  const w = new Weave();
+  w.createSpace({ name: 'Sales' });
+  const deal = w.createTable({ space: 'Sales', name: 'Deal' });
+  w.addField(deal.id, { name: 'Amount', type: 'number' });
+  w.createEntity(deal.id, { name: 'D', Amount: 3 });
+  const text = (op) => call(w, 'weave_query', { db: deal.id, where: [['Amount', op, 1]] }).content[0].text;
+  assert.equal(text('gt'), "Error: Unknown operator 'gt'; nearest: '>'. Operators: =, !=, <, <=, >, >=, contains, in, is-empty, not-empty");
+  assert.match(text('contain'), /nearest: 'contains'/);
+});

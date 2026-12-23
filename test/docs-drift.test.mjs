@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { TOOLS, listTools, primer } from '../src/mcp.js';
 import { VOCABULARY } from '../src/vocabulary.js';
+import { COMMANDS } from '../src/commands.js';
 import { GUIDES, FIELD_DOCS } from '../src/handbook.js';
 import { Weave, FIELD_TYPES } from '../src/engine.js';
 import { renderBlocks, applyBlocks, FILES, LIBRARIES } from '../scripts/agent-docs.mjs';
@@ -96,7 +97,7 @@ test('every count the Handbook states is the count the code has (Issue #1246)', 
 
 const TOOL_NAMES = new Set(TOOLS.map((t) => t.name));
 const unknownTools = (text) => [...text.matchAll(/(?<!<)\bweave_[a-z_]+/g)].map(([name]) => name)
-  .filter((name) => !TOOL_NAMES.has(name) && name !== 'weave_data');
+  .filter((name) => !TOOL_NAMES.has(name) && !['weave_data', 'weave_meta'].includes(name));
 
 const VERBS = new Map([['help', new Set()]]);
 for (const [, command, rest] of HELP.split('\n').map((line) => line.match(/^ {2}([a-z][\w-]*)(.*)$/)).filter(Boolean)) {
@@ -138,6 +139,34 @@ test('every block scripts/agent-docs.mjs generates is current in the doc that ca
   }
   for (const name of ['tool-map', 'cli-map', 'vocabulary']) assert.ok(name in renderBlocks('AGENTS.md'), `AGENTS.md has no generated ${name}`);
   assert.ok('third-party' in renderBlocks('README.md'), 'README.md has no generated third-party list');
+});
+
+test('docs/api.md lists every registry route once and docs/persistence.md every table src/store.js creates (Issue #1590)', () => {
+  assert.ok(FILES.includes('docs/api.md') && FILES.includes('docs/persistence.md'), `scripts/agent-docs.mjs writes ${FILES.join(', ')}`);
+  const routes = blockOf(read('docs/api.md'), 'routes') ?? '';
+  const rows = routes.split('\n').filter((l) => /^\| (GET|HEAD|POST|PUT|PATCH|DELETE)\b/.test(l));
+  const served = COMMANDS.filter((c) => c.http);
+  assert.ok(served.length >= 100, `only ${served.length} registry commands carry an http route`);
+  assert.equal(rows.length, served.length, 'one route row per registry command with an http route');
+  for (const c of served) {
+    const hits = rows.filter((r) => r.endsWith(`| \`${c.name}\` |`));
+    assert.equal(hits.length, 1, `${c.name} appears ${hits.length} times in the route table`);
+    for (const path of [c.http.path, ...(c.http.also ?? [])]) assert.ok(hits[0].includes(`\`${path}\``), `${c.name} row names ${path}`);
+    for (const method of [c.http.method, ...(c.http.methods ?? [])]) assert.ok(hits[0].startsWith(`| ${method}`) || hits[0].includes(`, ${method}`), `${c.name} row names ${method}`);
+  }
+  assert.match(read('AGENTS.md'), /\]\(docs\/api\.md\)/, 'AGENTS.md sends script writers to the route reference');
+  const storage = blockOf(read('docs/persistence.md'), 'storage') ?? '';
+  const ddl = read('src/store.js');
+  const tables = [...ddl.matchAll(/CREATE TABLE IF NOT EXISTS (\w+) \(([^;]*)\);/g)];
+  assert.ok(tables.length >= 10, `only ${tables.length} CREATE TABLE statements found in src/store.js`);
+  for (const [, table, body] of tables) {
+    const hits = storage.split('\n').filter((l) => l.startsWith(`| \`${table}\` |`));
+    assert.equal(hits.length, 1, `${table} appears ${hits.length} times in the storage table`);
+    for (const column of body.split(',').map((part) => part.trim().split(/\s+/)[0]).filter((w) => /^[a-z_]+$/.test(w))) {
+      assert.ok(hits[0].includes(`\`${column}\``), `${table} row names its column ${column}`);
+    }
+  }
+  assert.match(read('README.md'), /\]\(docs\/persistence\.md#tables\)/, 'the README FAQ that sends readers to sqlite3 links the table reference');
 });
 
 test('the drift gate fails when a doc names a tool, CLI verb, view kind, option colour, template count or vendored version the code does not have (Issues #1563, #1586, #1591)', () => {
@@ -365,4 +394,129 @@ test("every quote in SOUL.md's sourced sections is a line the file it names carr
     }
   }
   assert.ok(checked >= 7, `only ${checked} quotes found: SOUL.md's sourced sections no longer parse`);
+});
+
+const TOP = new Set(readdirSync(ROOT).filter((f) => f !== 'node_modules'));
+const TRACKED_DOCS = [...new Set([
+  ...ALL_DOCS,
+  ...readdirSync(ROOT).filter((f) => f.endsWith('.md') && f !== 'CHANGELOG.md'),
+  ...['src/handbook', 'brand'].flatMap((dir) => readdirSync(join(ROOT, dir), { recursive: true })
+    .filter((f) => f.endsWith('.md')).map((f) => `${dir}/${f}`)),
+  '.github/PULL_REQUEST_TEMPLATE.md',
+])];
+const prose = (text) => text.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, '');
+const ticked = (text) => [...prose(text).matchAll(/`([^`\n]+)`/g)].map(([, token]) => token);
+const exists = (path) => existsSync(join(ROOT, path));
+
+function pathsFor(file, token) {
+  if (/[<>*$\s{}~]/.test(token)) return [];
+  const path = token.replace(/(?::\d+(?:-\d+)?|#.*)$/, '');
+  if (/^[a-z][\w.-]*\.test\.mjs$/.test(path)) return [join('test', path), join(dirname(file), path)];
+  if (!TOP.has(path.split('/')[0])) return [];
+  if (!/^[\w.-]+\/[\w./-]*\.\w+$/.test(path) && !/^[\w.-]+\/[\w./-]+\/$/.test(path)) return [];
+  return [path, join(dirname(file), path)];
+}
+const deadPaths = (file, text) => ticked(text).filter((token) => {
+  const paths = pathsFor(file, token);
+  return paths.length && !paths.some(exists);
+});
+
+const SOURCE = [...['src', 'bin', 'scripts', 'public', 'test', '.github'].flatMap((dir) => readdirSync(join(ROOT, dir), { recursive: true })
+  .filter((f) => /\.(?:m?js|ya?ml|sh)$/.test(f) && !/(?:^|\/)vendor\//.test(f)).map((f) => `${dir}/${f}`)), 'Dockerfile']
+  .filter((f) => statSync(join(ROOT, f)).isFile()).map(read).join('\n');
+const SETTINGS = new Set(SOURCE.match(/\bWEAVE_[A-Z0-9_]*[A-Z0-9]\b/g));
+const unknownSettings = (text) => [...new Set(prose(text).match(/\bWEAVE_[A-Z0-9_]*[A-Z0-9]\b/g) ?? [])].filter((name) => !SETTINGS.has(name));
+
+const IDENT = /^([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)(?:\(.*\)|\[.*)?$/;
+function identifierRows(text) {
+  return prose(text).split('\n').filter((line) => line.startsWith('|')).flatMap((line) => {
+    const [first = '', ...rest] = line.split(/(?<!\\)\|/).slice(1, -1).map((cell) => cell.trim());
+    if (!/^`[^`]+`(?:,\s*`[^`]+`)*$/.test(first)) return [];
+    const ids = [...first.matchAll(/`([^`]+)`/g)].map(([, token]) => token.match(IDENT)?.[1]);
+    const files = rest.map((cell) => cell.match(/^`([\w.-]+\/[\w./-]+\.\w+)`$/)?.[1]).filter(Boolean);
+    return ids.some((id) => !id) || files.length !== 1 ? [] : ids.map((id) => ({ id, file: files[0] }));
+  });
+}
+const deadIdentifiers = (text) => identifierRows(text)
+  .filter(({ id, file }) => !new RegExp(`(?<![\\w$])${escapeRe(id.split('.').at(-1))}(?![\\w$])`).test(exists(file) ? read(file) : ''))
+  .map(({ id, file }) => `${id} in ${file}`);
+
+test('the drift gate fails when a doc cites a path, test file, setting or identifier the tree does not have (Issue #1593)', () => {
+  const doc = [
+    'Run `test/no-such-file.test.mjs` and `no-such-either.test.mjs`, then read `docs/no-such-page.md:12` and `src/handbook/`.',
+    `Set \`${'WEAVE_'}NOT_A_SETTING\` or \`WEAVE_DATA\`.`,
+    '',
+    '| Piece | Where |',
+    '| --- | --- |',
+    '| `menuCore.nope(kind)` | `public/menu-core.js` |',
+    '| `menuCore.plan`, `notThere` | `public/menu-core.js` |',
+    '',
+    '```sh',
+    'node test/also-missing.test.mjs',
+    '`src/missing-in-fence.js`',
+    '```',
+    'Skipped: `test/<area>.test.mjs`, `releases/c$sha/`, `public/*.js`, `/api/health`, `~/.weave/weave.db`.',
+  ].join('\n');
+  assert.deepEqual(deadPaths('docs/fixture.md', doc),
+    ['test/no-such-file.test.mjs', 'no-such-either.test.mjs', 'docs/no-such-page.md:12']);
+  assert.deepEqual(unknownSettings(doc), [`${'WEAVE_'}NOT_A_SETTING`]);
+  assert.deepEqual(deadIdentifiers(doc), ['menuCore.nope in public/menu-core.js', 'notThere in public/menu-core.js']);
+});
+
+test('every path, test file, setting and table identifier a tracked doc cites is one the tree has (Issue #1593)', () => {
+  let paths = 0;
+  let identifiers = 0;
+  for (const file of TRACKED_DOCS) {
+    const text = read(file);
+    paths += ticked(text).filter((token) => pathsFor(file, token).length).length;
+    identifiers += identifierRows(text).length;
+    assert.deepEqual(deadPaths(file, text), [], `${file} cites paths the tree does not have`);
+    assert.deepEqual(unknownSettings(text), [], `${file} names WEAVE_ settings no source file reads`);
+    assert.deepEqual(deadIdentifiers(text), [], `${file} pairs an identifier with a file that does not define it`);
+  }
+  assert.ok(paths >= 500, `only ${paths} cited paths found: the path pattern no longer matches the docs`);
+  assert.ok(identifiers >= 10, `only ${identifiers} identifier rows found: the table pattern no longer matches docs/menu-contract.md or docs/persistence.md`);
+});
+
+test('AGENTS.md teaches the table description standard, describe and config.fill as the code enforces them (Issue #1976)', async () => {
+  const { TABLE_DESCRIPTION_STANDARD } = await import('../src/field-hints.js');
+  const agents = read('AGENTS.md');
+  const section = agents.split('**Every table description has a rule.**')[1]?.split('\n\n')[0];
+  assert.ok(section, 'AGENTS.md has no "Every table description has a rule." paragraph');
+  const flat = section.replace(/\s+/g, ' ');
+  assert.match(flat, new RegExp(`about ${TABLE_DESCRIPTION_STANDARD.words} words`), 'the standard word count');
+  for (const part of TABLE_DESCRIPTION_STANDARD.parts) assert.ok(flat.includes(`\`${part.name}:\``), `the standard part ${part.name}`);
+  assert.match(flat, /`describe`/);
+  assert.match(flat, /`false` turns it off/);
+  assert.match(flat, /`null` (?:uses|restores) the standard/);
+  assert.match(flat, /`config\.fill`/);
+  assert.match(flat, /hints/);
+  assert.match(flat, /`strict: true`[^.]*refused[^.]*MCP/);
+  assert.match(flat, /append[^.]*only ever hints/);
+  assert.match(agents.replace(/\s+/g, ' '), /a table is `\{name, description, describe, icon, views, fields\}`/);
+});
+
+test('every screenshot command a contributor doc gives passes only flags scripts/screenshots.mjs reads (Issue #2007)', () => {
+  const reads = new Set([...read('scripts/screenshots.mjs').matchAll(/\barg\("([a-z-]+)"/g)].map((m) => m[1]));
+  assert.ok(reads.has('port'), 'the script reads --port');
+  for (const file of ['CONTRIBUTING.md', 'README.md', 'DEVELOPMENT.md', 'docs/README.md']) {
+    for (const [cmd] of read(file).matchAll(/node scripts\/screenshots\.mjs[^`\n]*/g)) {
+      for (const [, flag] of cmd.matchAll(/--([a-z-]+)/g)) {
+        assert.ok(reads.has(flag), `${file}: "${cmd}" passes --${flag}, which scripts/screenshots.mjs ignores`);
+      }
+    }
+  }
+});
+
+test('the DEVELOPMENT Ledgers table lists every JSON file in test/ and spells out their count (Issue #2008)', () => {
+  const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+    'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const tens = { 2: 'twenty', 3: 'thirty', 4: 'forty' };
+  const spell = (n) => n < 20 ? words[n] : tens[Math.floor(n / 10)] + (n % 10 ? `-${words[n % 10]}` : '');
+  const files = readdirSync(join(ROOT, 'test')).filter((f) => f.endsWith('.json')).sort();
+  const section = read('DEVELOPMENT.md').split('\n### Ledgers\n')[1].split('\n### ')[0];
+  const listed = [...section.matchAll(/^\| `test\/([^`]+\.json)` \|/gm)].map((m) => m[1]).sort();
+  assert.deepEqual(listed, files, 'every test/*.json file has one row in the Ledgers table');
+  const [, said] = section.match(/^([A-Za-z-]+) JSON files in `test\/`/m) ?? [];
+  assert.equal(said?.toLowerCase(), spell(files.length), 'the Ledgers count is the number of JSON files in test/');
 });

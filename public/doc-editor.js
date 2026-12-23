@@ -12,7 +12,6 @@ const DEFERRED_INSERTS = {
   '⁣code⁣': { md: '```\ncode\n```', select: 'code' },
   '⁣divider⁣': { md: '\n***\n\n', caretAfter: true },
 };
-const ENTITY_LINK_MARKER = refMarker('entity');
 const REF_MARKER_RE = /⁣ref:(entity|table|space)⁣/;
 const holdsCommandMarker = (v) => REF_MARKER_RE.test(v)
   || globalThis.WeaveEditorLib.BLOCK_MARKER_RE.test(v)
@@ -511,6 +510,54 @@ function attachInlineListPaste(host) {
   }, { capture: true });
 }
 
+const WEIGHT_WORDS = { normal: 400, bold: 700, bolder: 700, lighter: 300 };
+
+function weightOf(el) {
+  const w = el.style?.fontWeight;
+  if (!w) return null;
+  return WEIGHT_WORDS[w] ?? (Number(w) || null);
+}
+
+function cleanPastedHtml(html) {
+  if (!html || !/docs-internal-guid|font-weight/i.test(html)) return null;
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  let changed = false;
+  for (const b of [...doc.body.querySelectorAll('b, strong')]) {
+    const w = weightOf(b);
+    if (!b.id?.startsWith('docs-internal-guid') && (w === null || w >= 600)) continue;
+    b.replaceWith(...b.childNodes);
+    changed = true;
+  }
+  for (const span of [...doc.body.querySelectorAll('span')]) {
+    if ((weightOf(span) ?? 0) < 600 || span.closest('b, strong, h1, h2, h3, h4, h5, h6')) continue;
+    const strong = doc.createElement('strong');
+    strong.append(...span.childNodes);
+    span.append(strong);
+    span.style.fontWeight = '';
+    changed = true;
+  }
+  return changed ? doc.body.innerHTML : null;
+}
+
+const CLEANED_PASTES = new WeakSet();
+
+function attachPasteCleanup(host) {
+  host.addEventListener('paste', (e) => {
+    const data = e.clipboardData;
+    if (CLEANED_PASTES.has(e) || !data || data.files?.length || !e.target?.isConnected) return;
+    const html = cleanPastedHtml(data.getData('text/html'));
+    if (html === null) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const next = new DataTransfer();
+    next.setData('text/plain', data.getData('text/plain'));
+    next.setData('text/html', html);
+    const again = new ClipboardEvent('paste', { clipboardData: next, bubbles: true, cancelable: true });
+    CLEANED_PASTES.add(again);
+    e.target.dispatchEvent(again);
+  }, { capture: true });
+}
+
 const WORD_SEGMENTS = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'word' }) : null;
 const DOUBLE_CLICK_SLOP = 4;
 
@@ -626,13 +673,14 @@ function mountDocEditor(host, { value, placeholder, onInput: hand, onBlur, autoF
   attachCodeFenceReturn(host);
   attachListMarkers(host);
   attachListMove(host);
+  attachPasteCleanup(host);
   attachInlineListPaste(host);
   attachWordDoubleClick(host);
   attachHintClamp(host);
   holdDocFrames(host);
   const editor = new Vditor(host, {
     mode: 'ir',
-    cdn: '/vendor/vditor',
+    cdn: editorBase('vditor'),
     value,
     placeholder,
     lang: 'en_US',
@@ -657,7 +705,7 @@ function mountDocEditor(host, { value, placeholder, onInput: hand, onBlur, autoF
     preview: {
       markdown: { sanitize: true },
       hljs: { enable: true, style: t.hljs, lineNumber: false },
-      theme: { current: t.content, path: '/vendor/vditor/dist/css/content-theme' },
+      theme: { current: t.content, path: `${editorBase('vditor')}/dist/css/content-theme` },
       math: { engine: 'KaTeX' },
     },
     hint: { emoji: window.weaveIconRegistry?.emojiTable() ?? {}, emojiPath: '/vendor/icons', extend: [{ key: '/', hint: slashHint }, { key: '#', hint: entityHint }] },
@@ -755,7 +803,8 @@ function placeToolbarBubble(st) {
   }
   bar.style.bottom = '';
   if (!on || inBar) return;
-  const r = block ? caretBlock(root, range.startContainer).getBoundingClientRect() : range.getBoundingClientRect();
+  const anchor = block ? caretBlock(root, range.startContainer) : null;
+  const r = !block ? range.getBoundingClientRect() : anchor === root ? firstLineRect(root) : anchor.getBoundingClientRect();
   const base = st.host.getBoundingClientRect();
   const barW = bar.offsetWidth, barH = bar.offsetHeight;
   const want = block ? r.left - base.left : r.left - base.left + r.width / 2 - barW / 2;
@@ -763,6 +812,14 @@ function placeToolbarBubble(st) {
   const above = r.top - base.top - barH - 8;
   bar.style.left = `${left}px`;
   bar.style.top = `${above >= 0 ? above : r.bottom - base.top + 8}px`;
+}
+
+function firstLineRect(root) {
+  const box = root.getBoundingClientRect();
+  const cs = getComputedStyle(root);
+  const top = box.top + (parseFloat(cs.paddingTop) || 0);
+  const line = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 16) * 1.5;
+  return { left: box.left + (parseFloat(cs.paddingLeft) || 0), top, bottom: top + line, width: box.width };
 }
 
 function caretBlock(root, node) {
@@ -793,19 +850,31 @@ function docUploadStrip(host) {
   return strip;
 }
 
+function wireDocMount(editor, { host, root, pull, entityId, hand, readOnly }) {
+  const takeFiles = (e, data) => {
+    if (readOnly || !data?.files?.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    uploadDocFiles(data.files, entityId, () => editor, hand, host);
+  };
+  root.addEventListener('paste', (e) => takeFiles(e, e.clipboardData), true);
+  root.addEventListener('drop', (e) => takeFiles(e, e.dataTransfer), true);
+  host.addEventListener('focusout', () => { pull(); flushDocSaves(); });
+  docPulls.set(editor, pull);
+  liveEditors.add(editor);
+}
+
 async function uploadDocFiles(files, entityId, getEditor, onInput, host = null) {
   if (!entityId) return 'This document has no record to attach to';
   const input = host?.querySelector(DOC_UPLOAD_INPUT);
   if (input) input.value = '';
   const key = host?.parentNode ? docUploadStrip(host).dataset.uploadKey : `doc:${entityId}`;
-  const seen = api('GET', `/entities/${entityId}`).then((e) => new Set((e.files ?? []).map((x) => x.id)), () => new Set());
-  const mine = new Set();
+  const seen = api('GET', `/entities/${entityId}`).then((e) => new Set((e.files ?? []).map((x) => x.id)), () => null);
   uploadState(key).ctl = {
     send: (f, progress) => streamUpload(`/entities/${entityId}/files`, { entity: entityId, file: f }, progress),
-    known: () => seen.then((ids) => new Set([...ids, ...mine])),
+    known: () => seen,
     found: (f, before) => landedFile(entityId, f, before),
     landed: (f, meta) => {
-      mine.add(meta.id);
       const url = `${WS_PREFIX}/api/files/${meta.id}`;
       const mime = f.type || '';
       const md = /^image\/(png|jpeg|gif|webp)$/.test(mime) ? `![](${url})`
@@ -1568,26 +1637,14 @@ function mountCrepeEditor(host, { value, entityId, placeholder, onInput: hand, o
     else if (autoFocus) editor.focus();
   });
   crepeCellCaret(M, crepe, root);
-  const takeFiles = (e, data) => {
-    if (readOnly || !data?.files?.length) return;
-    e.preventDefault();
-    e.stopPropagation();
-    uploadDocFiles(data.files, entityId, () => editor, hand, host);
-  };
-  root.addEventListener('paste', (e) => takeFiles(e, e.clipboardData), true);
-  root.addEventListener('drop', (e) => takeFiles(e, e.dataTransfer), true);
-  host.addEventListener('focusout', () => {
-    if (!ready) return;
-    const v = current();
-    if (v !== handed) { handed = v; hand(v); }
-    flushDocSaves();
+  wireDocMount(editor, {
+    host, root, entityId, hand, readOnly,
+    pull: () => {
+      if (!ready) return;
+      const v = current();
+      if (v !== handed) { handed = v; hand(v); }
+    },
   });
-  docPulls.set(editor, () => {
-    if (!ready) return;
-    const v = current();
-    if (v !== handed) { handed = v; hand(v); }
-  });
-  liveEditors.add(editor);
   return editor;
 }
 
@@ -1958,17 +2015,7 @@ function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, 
     if (now.length === marks.length && now.every((m, i) => m === marks[i])) return;
     tt.view.dispatch(tt.state.tr.setMeta(marksKey, marks));
   };
-  const takeFiles = (e, data) => {
-    if (readOnly || !data?.files?.length) return;
-    e.preventDefault();
-    e.stopPropagation();
-    uploadDocFiles(data.files, entityId, () => editor, hand, host);
-  };
-  root.addEventListener('paste', (e) => takeFiles(e, e.clipboardData), true);
-  root.addEventListener('drop', (e) => takeFiles(e, e.dataTransfer), true);
-  host.addEventListener('focusout', () => { push(); flushDocSaves(); });
-  docPulls.set(editor, push);
-  liveEditors.add(editor);
+  wireDocMount(editor, { host, root, entityId, hand, readOnly, pull: push });
   queueMicrotask(() => {
     scheduleDecorFor(host);
     if (autoFocus && !readOnly) tt.commands.focus('end');

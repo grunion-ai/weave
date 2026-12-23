@@ -4,6 +4,7 @@ import { toolCommand, toolDefinition, COMMANDS, ROLES } from './commands.js';
 import { guided } from './field-hints.js';
 import { Weave, WeaveError, FIELD_TYPES } from './engine.js';
 import { RANK } from './access.js';
+import { nearestNames } from './vocabulary.js';
 import '../public/starter-core.js';
 import { submitForm, FORM_MIN_ROLE, listForms, createForm, updateForm, getFormDefinition } from './forms.js';
 const PROTOCOL_VERSION = '2024-11-05';
@@ -62,7 +63,13 @@ function storedNames(weave, own) {
   const names = new Set();
   const keep = (x) => { if (!x.system && x.name && !own.has(x.name)) names.add(seal(x.name)); };
   for (const sp of Object.values(weave.state.spaces)) keep(sp);
-  for (const t of Object.values(weave.state.tables)) { keep(t); for (const f of Object.values(t.fields)) keep(f); }
+  for (const t of Object.values(weave.state.tables)) {
+    keep(t);
+    for (const f of Object.values(t.fields)) {
+      keep(f);
+      if (!t.system) for (const c of [...(f.config?.options ?? []), ...(f.config?.states ?? [])]) keep(c);
+    }
+  }
   return names;
 }
 function ownSpans(text, own) {
@@ -81,16 +88,24 @@ function sealDetail(v, own, key = null) {
   if (!v || typeof v !== 'object') return v;
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [/^[a-z][a-zA-Z\d]*$/.test(k) ? k : sealDetail(k, own), sealDetail(x, own, k)]));
 }
+function sealNames(text, stored, own) {
+  const names = stored.filter((n) => text.includes(n)).sort((x, y) => y.length - x.length);
+  if (!names.length) return text;
+  const spans = ownSpans(text, own);
+  const sent = (at, n) => spans.some(([from, to]) => from <= at && at + n.length <= to);
+  return text.replace(new RegExp(`(?<!${NAME_EDGE})(?:${names.map(escapeRe).join('|')})(?!${NAME_EDGE})`, 'gu'), (n, at) => (sent(at, n) ? n : `<weave_data>${n}</weave_data>`));
+}
+function sealHints(weave, args, result) {
+  if (!Array.isArray(result?.hints) || !result.hints.some((h) => typeof h === 'string')) return result;
+  const own = sentNames(args);
+  const stored = [...storedNames(weave, own)];
+  return { ...result, hints: result.hints.map((h) => (typeof h === 'string' ? sealNames(seal(h), stored, own) : h)) };
+}
 function sealRefusal(weave, args, res) {
   const { error: raw, code, rpc, ...detail } = res.structuredContent;
-  let error = seal(raw);
   const own = sentNames(args);
-  const names = [...storedNames(weave, own)].filter((n) => error.includes(n)).sort((x, y) => y.length - x.length);
-  if (names.length) {
-    const spans = ownSpans(error, own);
-    const sent = (at, n) => spans.some(([from, to]) => from <= at && at + n.length <= to);
-    error = error.replace(new RegExp(`(?<!${NAME_EDGE})(?:${names.map(escapeRe).join('|')})(?!${NAME_EDGE})`, 'gu'), (n, at) => (sent(at, n) ? n : `<weave_data>${n}</weave_data>`));
-  }
+  const records = (Array.isArray(detail.closest) ? detail.closest : []).filter((n) => typeof n === 'string' && n && !own.has(n)).map(seal);
+  const error = sealNames(seal(raw), [...new Set([...storedNames(weave, own), ...records])], own);
   return { ...res, content: [{ type: 'text', text: `Error: ${error}` }], structuredContent: { ...sealDetail(detail, own), error, code, rpc } };
 }
 export const COMPACT_TOOLS = new Set([
@@ -344,7 +359,7 @@ export function toolTable() {
   return ['| Tool | What it does | Effect |', '| --- | --- | --- |', ...TOOLS.map((t) => `| \`${t.name}\` | ${t.annotations.title} | ${effect(t.annotations)} |`)].join('\n');
 }
 
-export function toolProfile(env = process.env) {
+function toolProfile(env = process.env) {
   return env.WEAVE_MCP_TOOLS === 'all' ? 'all' : 'core';
 }
 export function listTools(profile = toolProfile()) {
@@ -403,12 +418,15 @@ export const ROLE_TOOLS = Object.fromEntries(ROLES.filter((r) => r !== 'architec
 export function toolWrites(name, args = {}) {
   try { return !(toolCommand(name, args) ?? DOOR_TOOLS[name])?.annotations.readOnlyHint; } catch { return true; }
 }
-const unknownTool = (name) => Object.assign(new Error(`Unknown tool: ${name}`), { code: -32601 });
+const unknownTool = (name, caller) => {
+  const near = nearestNames(name, TOOLS.filter((t) => visible(caller, t.name)).map((t) => t.name), 3);
+  return new WeaveError(`Unknown tool: ${name}${near.length ? `; closest: ${near.join(', ')}` : ''}. weave_call {name:"help"} lists every tool`, 'not-found');
+};
 const label = (name, c) => (typeof c.action === 'string' ? `${name} ${c.action}` : !c.name || (c.tool?.name === name && c.action === undefined) ? name : `${name} (${c.name})`);
 const holds = (caller, c) => Weave.roleName(tierOf(caller, c) ?? caller.role) ?? 'none';
 const needs = (name, c, caller) => new WeaveError(`${label(name, c)} needs an ${c.minRole} token on this workspace; this token is ${holds(caller, c)}`, 'forbidden');
 const floor = (name) => rowsOf(name).map((c) => (c.owns ? { ...c, minRole: 'observer' } : c)).sort((a, b) => RANK[a.minRole] - RANK[b.minRole])[0];
-const hidden = (name, caller) => (rowsOf(name).length ? needs(name, { ...floor(name), action: undefined, tool: { name } }, caller) : unknownTool(name));
+const hidden = (name, caller) => (rowsOf(name).length ? needs(name, { ...floor(name), action: undefined, tool: { name } }, caller) : unknownTool(name, caller));
 
 const isMap = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 const toolProps = (name) => TOOLS.find((t) => t.name === name)?.inputSchema.properties;
@@ -418,6 +436,14 @@ function checkArgs(name, args, tail = '') {
   const props = toolProps(name);
   const unknown = props ? unknownArgs(props, args) : [];
   if (unknown.length) throw new WeaveError(`${name} takes ${Object.keys(props).join(', ') || 'no arguments'}; unknown ${quoted(unknown)}${tail}`, 'invalid');
+}
+const ARG_HINTS = { db: 'Table name, Space/Name, or id', entity: 'Entity id or "Table#publicId"', markdown: "the document text; '' clears the document" };
+function checkRequired(name, args) {
+  const schema = TOOLS.find((t) => t.name === name)?.inputSchema;
+  const missing = (schema?.required ?? []).filter((k) => !isMap(args) || args[k] === undefined);
+  if (!missing.length) return;
+  const what = (k, { description, enum: options, type } = {}) => description || ARG_HINTS[k] || (options ? `one of ${options.join(', ')}` : type ? `${/^[aeiou]/.test(type) ? 'an' : 'a'} ${type}` : 'a value');
+  throw new WeaveError(`${name} needs ${missing.map((k) => `${k}: ${what(k, schema.properties[k])}`).join('; ')}`, 'invalid');
 }
 function checkRowArgs(name, args, required) {
   const unknown = unknownArgs(toolProps(name), args);
@@ -451,6 +477,7 @@ export function dispatchTool(weave, name, args = {}, { caller = null } = {}) {
   }
   const given = command?.toolArgs?.(args) ?? args;
   checkArgs(name, given);
+  checkRequired(name, given);
   if (command) {
     const result = command.run(weave, given, { caller, origin: envOrigin(), door: 'mcp' });
     return command.toolResult ? command.toolResult(result) : result;
@@ -468,7 +495,7 @@ export function dispatchTool(weave, name, args = {}, { caller = null } = {}) {
     case 'weave_form_submit':
       return submitForm(weave, args.form, { values: args.values, note: args.note, categories: args.categories, events: [] }, { actor: weave.actor, idempotencyKey: args.idempotencyKey, server: { version: VERSION, workspace: weave.state.meta.name } });
     default:
-      throw unknownTool(name);
+      throw unknownTool(name, caller);
   }
 }
 
@@ -500,7 +527,8 @@ export function handleMcpMessage(weave, msg, { version = VERSION, caller = null,
         const args = params.arguments ?? {};
         try {
           const result = callTool(weave, params.name, args, caller);
-          return reply(textResult(result, storedSource(weave, params.name, args, result)));
+          const source = storedSource(weave, params.name, args, result);
+          return reply(textResult(source ? result : sealHints(weave, args, result), source));
         } catch (err) {
           return reply(sealRefusal(weave, args, mcpToolError(err)));
         }

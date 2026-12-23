@@ -1,1 +1,0 @@
-- The render, click, feedback and flicker budget suites build their cells with `journeyCells` and look the handset engine up inside the phone case, so a handset that will not launch fails the phone cells by name while the desktop cells still run, and no phone cell can measure on the desktop engine; the dead `if (!handset)` skips are gone from four more suites (Issue #1935).

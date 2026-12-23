@@ -293,3 +293,16 @@ test('a backslash escape in the description reads as the punctuation in the card
   const t = w.createEntity('Task', { name: 'Escaped', doc: '\\- X and 7\\) Y \\*not em\\*' });
   assert.equal(w.renderView(t.id, 'card').description, '- X and 7) Y *not em*');
 });
+
+test('a card description reads references, escapes and inline marks as text, never raw syntax (Issue #1998)', () => {
+  const { w, tasks, t } = build();
+  w.createTable({ space: 'Dev', name: 'Note' });
+  w.createEntity('Note', { name: 'Bluefin' });
+  w.setDoc(t.id, 'Ask [[Note#1|Bluefin]] about ~~old~~ __the__ plan.\n', 'Description');
+  assert.equal(w.renderView(t.id, 'card').description, 'Ask Bluefin about old the plan.');
+  w.setDoc(t.id, 'See [[Note#1]], **bold**, *em*, `a\\b`, \\*kept\\* and ![logo](x.png) [site](https://x.test).\n', 'Description');
+  assert.equal(w.renderView(t.id, 'card').description, 'See Note#1, bold, em, a\\b, *kept* and logo site.');
+  w.updateField(tasks, 'Card', { config: { description: 'large' } });
+  w.setDoc(t.id, '# Plan\n\n- [ ] Call [[Note#1|Bluefin]]\n', 'Description');
+  assert.equal(w.renderView(t.id, 'card').description, 'Plan Call Bluefin');
+});

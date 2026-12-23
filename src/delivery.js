@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 const MINUTE = 60_000;
 export const DELIVERY_ATTEMPTS = 8;
-export const RETRY_DELAY_CAP_MS = 60 * MINUTE;
+const RETRY_DELAY_CAP_MS = 60 * MINUTE;
 
 export function retryable({ status = null, network = false, refused = false } = {}) {
   if (refused) return false;
@@ -83,7 +83,7 @@ export function sentValues(body) {
 }
 
 export const HOOK_BODY_MAX = 64 * 1024;
-export const HOOK_FRESH_MS = 5 * MINUTE;
+const HOOK_FRESH_MS = 5 * MINUTE;
 export const HOOK_LOG_KEEP = 50;
 export const hookKeyName = (id) => `integration:hook:${id}`;
 

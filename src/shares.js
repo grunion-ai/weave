@@ -78,7 +78,7 @@ function alive(weave, scope) {
 
 const live = (weave, g) => !!g?.token && !g.revokedAt && !(g.expiresAt && Date.parse(g.expiresAt) <= nowMs(weave)) && alive(weave, g.scope);
 
-export function scopeTitle(weave, scope) {
+function scopeTitle(weave, scope) {
   try {
     switch (scope.kind) {
       case 'entities': return `${scope.ids.length} selected entries`;

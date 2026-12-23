@@ -30,7 +30,7 @@ export const decodePath = (pathname) => {
   catch { throw new WeaveError('Malformed percent-escape in the path', 'invalid'); }
 };
 
-export const ifMatchRevision = (header) => {
+const ifMatchRevision = (header) => {
   const tag = String(header ?? '').split(',')[0].trim().replace(/^W\//, '').replace(/^"|"$/g, '');
   return tag && tag !== '*' ? tag : null;
 };
@@ -45,6 +45,15 @@ export const clientAddress = ({ forwarded, remote, trustProxy }) => {
 
 
 export const MAX_BODY_BYTES = 10 * 1024 * 1024;
+const MCP_TOO_LARGE = Symbol('mcp-too-large');
+const mcpTooLarge = () => ({
+  jsonrpc: '2.0', id: null,
+  error: {
+    code: -32600,
+    message: `Request too large: an MCP request takes ${MAX_BODY_BYTES} bytes at most, and nothing was written. Send a long document in parts with weave_set_doc mode "append", or upload a file with weave_attach_file (prepare: true with size answers a one-use upload URL).`,
+    data: { code: 'too-large', limit: MAX_BODY_BYTES },
+  },
+});
 export const MAX_ATTACH_BODY_BYTES = Math.ceil(((FILE_MAX_BYTES + PREVIEW_MAX_BYTES) * 4) / 3) + 64 * 1024;
 export const COMPRESSIBLE = /^(text\/|application\/(json|javascript|xml)|image\/svg\+xml)/i;
 const ATTACH_ROUTE = /^\/api\/entities\/[^/]+\/(?:fields\/[^/]+\/)?files$/;
@@ -2131,10 +2140,12 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
         }
         const body = ['POST', 'PUT', 'PATCH'].includes(rx.method)
           ? await rx.readBody(attaching ? MAX_ATTACH_BODY_BYTES : undefined).catch((err) => {
+            if (err?.code === 'too-large' && path === '/api/mcp') return MCP_TOO_LARGE;
             if (!attaching || err?.code !== 'too-large') throw err;
             throw new WeaveError(`This upload is larger than ${mbText(FILE_MAX_BYTES)}, the most a file can be`, 'too-large');
           })
           : {};
+        if (body === MCP_TOO_LARGE) return out(200, mcpTooLarge(), { 'Cache-Control': 'no-store' });
         weave.actor = actorForRequest;
         const prepareUpload = ({ entity, field, name, mime = 'application/octet-stream', size, contentBase64, preview = null, sameOrigin = false }) => {
           const guard = guarded();

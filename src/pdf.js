@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { parseBlocks, hideEscapes, showEscapes } from './markdown.js';
+import { parseBlocks, hideEscapes, showEscapes, stripIcons } from './markdown.js';
 
 const HELV = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
 const HELV_BOLD = [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584];
@@ -247,6 +247,7 @@ function textWidth(font, text, size) {
 }
 
 const MATH_RUN = /\$(?!\d)([^$\n]+)\$/g;
+const CODE_RUN = /`([^`]+)`/g;
 
 export function stripInline(text) {
   const maths = [];
@@ -254,7 +255,12 @@ export function stripInline(text) {
     maths.push(tex);
     return `\u0001${maths.length - 1}\u0001`;
   });
-  return restoreMaths(showEscapes(hideEscapes(held)
+  const codes = [];
+  const bare = hideEscapes(held).replace(CODE_RUN, (_, code) => {
+    codes.push(code);
+    return `\u0002${codes.length - 1}\u0002`;
+  });
+  const plain = stripIcons(bare)
     .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
     .replace(/\[\[([^\]]+)\]\]/g, '$1')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -262,12 +268,53 @@ export function stripInline(text) {
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/~~([^~]+)~~/g, '$1')
     .replace(/\*([^*]+)\*/g, '$1')
-    .replace(/`([^`]+)`/g, (_, code) => showEscapes(code, true))
-    .replace(/_([^_]+)_/g, '$1')), maths);
+    .replace(/_([^_]+)_/g, '$1');
+  return restoreMaths(showEscapes(restoreCodes(plain, codes)), maths);
+}
+
+function restoreCodes(text, codes) {
+  return codes.length ? String(text).replace(/\u0002(\d+)\u0002/g, (m, n) => (codes[Number(n)] === undefined ? m : showEscapes(codes[Number(n)], true))) : text;
 }
 
 function restoreMaths(text, maths) {
   return maths.length ? String(text).replace(/\u0001(\d+)\u0001/g, (m, n) => maths[Number(n)] ?? m) : text;
+}
+
+function uniGlyphWidth(uni, cp, size) {
+  const gid = uni.gidFor(cp) || uni.gidFor(MISSING_GLYPH_CP);
+  return uni.widthFor(gid) * size / 1000;
+}
+
+function longestFit(font, text, start, size, limit, { tail = 0, most = text.length - start } = {}) {
+  const uni = unicodeFont();
+  const uniTail = uni && tail ? uniGlyphWidth(uni, tail, size) : 0;
+  const plainTail = tail ? charWidth(font, tail, size) : 0;
+  let plain = 0;
+  let wide = 0;
+  let unicode = false;
+  let cut = 1;
+  const offer = (c, p, u) => {
+    if (c >= 2 && c <= most && (unicode ? u + uniTail : p + plainTail) <= limit) cut = c;
+  };
+  let i = start;
+  while (i < text.length) {
+    const code = text.charCodeAt(i);
+    const next = i + 1 < text.length ? text.charCodeAt(i + 1) : 0;
+    if (uni && code > 255 && !WINANSI_EXTRA[code]) unicode = true;
+    plain += charWidth(font, code, size);
+    if (code >= 0xd800 && code <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+      offer(i + 1 - start, plain, uni ? wide + uniGlyphWidth(uni, code, size) : 0);
+      plain += charWidth(font, next, size);
+      if (uni) wide += uniGlyphWidth(uni, ((code - 0xd800) << 10) + (next - 0xdc00) + 0x10000, size);
+      i += 2;
+    } else {
+      if (uni) wide += uniGlyphWidth(uni, code, size);
+      i += 1;
+    }
+    offer(i - start, plain, wide);
+    if (unicode ? wide > limit : plain > limit && (!uni || wide > limit)) return { cut, over: true };
+  }
+  return { cut, over: (unicode ? wide : plain) > limit };
 }
 
 function wrap(font, text, size, maxWidth) {
@@ -276,14 +323,16 @@ function wrap(font, text, size, maxWidth) {
   let line = '';
   for (const word of words) {
     const candidate = line ? line + ' ' + word : word;
-    if (textWidth(font, candidate, size) <= maxWidth || !line) {
-      line = candidate;
-      while (textWidth(font, line, size) > maxWidth && line.length > 1) {
-        let cut = line.length - 1;
-        while (cut > 1 && textWidth(font, line.slice(0, cut), size) > maxWidth) cut--;
-        lines.push(line.slice(0, cut));
-        line = line.slice(cut);
+    const fits = textWidth(font, candidate, size) <= maxWidth;
+    if (fits || !line) {
+      let start = 0;
+      while (!fits && candidate.length - start > 1) {
+        const { cut, over } = longestFit(font, candidate, start, size, maxWidth, { most: candidate.length - start - 1 });
+        if (!over) break;
+        lines.push(candidate.slice(start, start + cut));
+        start += cut;
       }
+      line = candidate.slice(start);
     } else {
       lines.push(line);
       line = word;
@@ -451,8 +500,7 @@ export function markdownToPdf(markdown, { title = 'Document', subtitle = '' } = 
             let text = stripInline(cell ?? '');
             const maxW = widths[c] * scale - 6;
             if (textWidth(font, text, 9.5) > maxW) {
-              while (text.length > 1 && textWidth(font, `${text}\u2026`, 9.5) > maxW) text = text.slice(0, -1);
-              text = `${text.trimEnd()}\u2026`;
+              text = `${text.slice(0, longestFit(font, text, 0, 9.5, maxW, { tail: 0x2026 }).cut).trimEnd()}\u2026`;
             }
             b.ops.push(b.tj(text, font, 9.5, x, b.y, '0 0 0 rg '));
             x += widths[c] * scale;

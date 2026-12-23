@@ -28,7 +28,7 @@ if (s) {
 
   const openCold = async (page, note) => {
     await page.goto(`${base}/#/`, { waitUntil: 'networkidle' });
-    await page.waitForSelector('#main');
+    await page.waitForSelector('#main .table-wrap', { state: 'detached' });
     await watch(page);
     const fresh = page.waitForResponse((res) => res.request().method() === 'POST' && res.url().endsWith(`/tables/${tasks.id}/query`));
     await page.goto(`${base}/#/table/${tasks.id}`, { waitUntil: 'networkidle' });
@@ -66,6 +66,23 @@ if (s) {
       weave.updateEntity(rows[0], { Note: 'three' });
       assert.equal(await openCold(page, 'three'), 2, 'the reader was left looking at the cached cell');
       assert.equal(await page.locator(`tr[data-eid="${rows[0]}"] td[data-field="Note"]`).innerText(), 'three');
+    } finally { await page.close(); }
+  });
+
+  test('a cold open starts from a drawn home page even when the home reads are slow, so it paints cached then fresh (Issue #1810)', async () => {
+    const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    try {
+      await warm(page);
+      let free;
+      const held = new Promise((r) => { free = r; });
+      await page.route(/\/api\/workspace$/, async (route) => { setTimeout(free, 500); await held; await route.continue(); });
+      await page.route(`**/tables/${tasks.id}/query`, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await route.continue();
+      });
+      weave.updateEntity(rows[0], { Note: 'four' });
+      assert.equal(await openCold(page, 'four'), 2, 'the reader was left looking at the cached cell');
+      assert.equal(await page.locator(`tr[data-eid="${rows[0]}"] td[data-field="Note"]`).innerText(), 'four');
     } finally { await page.close(); }
   });
 }
