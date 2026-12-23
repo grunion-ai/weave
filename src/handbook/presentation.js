@@ -12,6 +12,32 @@ const panel = (title, text, links, extra = '') => `<!doctype html><html lang="en
 :root{color-scheme:light dark;font-family:system-ui,sans-serif;color:light-dark(#202630,#e9edf4);background:light-dark(#fff,#181b21)}*{box-sizing:border-box}body{margin:0;padding:4px 0 12px}h2{font-size:clamp(21px,4vw,28px);line-height:1.2;letter-spacing:-.025em;margin:0 0 8px;font-weight:650}p{line-height:1.6;margin:0 0 16px;max-width:72ch;color:light-dark(#526071,#b4bfce)}nav{display:flex;flex-wrap:wrap;gap:8px}a{color:inherit;text-decoration:none;display:block;padding:11px 14px;border:1px solid light-dark(#d9dee6,#353d48);border-radius:8px;background:light-dark(#f7f9fc,#202630);flex:1 1 165px}a:hover{border-color:#5288ef;background:light-dark(#edf3ff,#243146)}a:focus-visible,summary:focus-visible{outline:3px solid #5288ef;outline-offset:3px}a strong{font-size:14px;font-weight:600}a span{display:block;font-size:12px;line-height:1.5;margin-top:4px;color:light-dark(#526071,#b4bfce)}a strong span{display:inline;color:#5288ef}details{border-top:1px solid light-dark(#d9dee6,#353d48);padding:12px 0}summary{cursor:pointer;font-size:14px;font-weight:600}details p{font-size:14px;margin:10px 0}code{overflow-wrap:anywhere;font-size:12px}ol{padding-left:22px;font-size:14px;line-height:1.7}small{display:block;margin:12px 0;color:light-dark(#526071,#b4bfce)}@media(max-width:440px){a{flex-basis:45%;padding:10px}h2{font-size:22px}}
 </style></head><body><h2>${escape(title)}</h2><p>${escape(text)}</p><nav aria-label="Explore this topic">${links.join('')}</nav>${extra}</body></html>`;
 
+const SHOWCASE_TABLES = {
+  'People': 'the people the Field Types examples link to.',
+  'Field Types': 'every field type, in several configurations, side by side.',
+  'Formatting': 'every construct a document can hold, each written in the construct it names.',
+  'Documents': 'every kind of document weave supports, one row per kind.',
+  'Icons': 'the icon vocabulary and how an icon value is written.',
+  'Projects': 'the workstreams the other sample rows hang off.',
+  'Meetings': 'meetings that take comments.',
+  'Docs': 'sample memos that take comments.',
+  'Notes': 'notes about a row or about a table, through one Related field.',
+  'Tasks': 'work under a project, and the busiest relation target in the set.',
+  'Comments': 'one On field that points at a task, a meeting or a doc.',
+  'Expenses': 'spend that needs a sign-off, totalled from its line items.',
+  'Contracts': 'agreements awaiting signature.',
+  'Deploys': 'production pushes that need a go or no-go.',
+  'Approvals': 'one sign-off workflow whose Of field points at an expense, a contract or a deploy.',
+  'Line Items': 'the counter-example: a plain relation to one expense.',
+  'Tags': 'one label applied to many kinds of record.',
+  'Activity': 'an audit log whose Subject field points at whatever changed.',
+};
+const showcaseDescription = w => {
+  const space = w.listSpaces().find(s => s.name === 'Showcase');
+  const rows = space ? w.listTables(space.id).map(t => `- **${t.name}**${SHOWCASE_TABLES[t.name] ? `: ${SHOWCASE_TABLES[t.name]}` : ''}`) : [];
+  return ['Working examples of fields, documents, and relations. Open a record to see how it connects.', rows.join('\n')].filter(Boolean).join('\n\n');
+};
+
 export function buildPresentation(w) {
   const table = name => { const t = w.findTable(name); return t && !t.deletedAt ? `/w/weave/#/table/${t.id}` : ''; };
   const space = name => { const s = w.listSpaces().find(x => x.name === name); return s ? `/w/weave/#/space/${s.id ?? s.spaceId}` : ''; };
@@ -35,7 +61,7 @@ export function buildPresentation(w) {
   return {
     spaces: [
       { name: 'Handbook', previousDescription: "**Official documentation and how-tos** — the pages you would hand to someone using Weave for the first time.\n\nPrescriptive rather than exploratory: how to install it, how the data model works, what each field type does. Design rationale and open questions belong in **Wiki** instead.", description: 'Guides to using weave: build a workspace, connect an agent, and learn from working examples.', bannerPath: banners.handbook, html: start },
-      { name: 'Showcase', previousDescription: "What a field can be, and what a document can hold. `Field Types` puts every field type and several configurations of the same type side by side in one grid; `Formatting` gives every document construct a row written in the construct it names.", description: 'Working examples of relations, workflows, computed fields, documents, and templates. Open the records to see how they connect.', bannerPath: banners.showcase, html: showcase },
+      { name: 'Showcase', previousDescription: ['Working examples of relations, workflows, computed fields, documents, and templates. Open the records to see how they connect.', "What a field can be, and what a document can hold. `Field Types` puts every field type and several configurations of the same type side by side in one grid; `Formatting` gives every document construct a row written in the construct it names.", 'Every field type, in several configurations — the range of what a field can be, visible in one grid'], description: showcaseDescription(w), bannerPath: banners.showcase, html: showcase },
       { name: 'Development', bannerPath: banners.development, html: development },
       { name: 'Quality', bannerPath: banners.quality, html: quality },
       { name: 'Wiki', previousDescription: "**Design notes and architecture** — why Weave is shaped the way it is.\n\nWhere the Handbook says *how*, the Wiki says *why*: the trade-offs behind the storage layer, the reasoning behind the API surface, notes that are still being argued with. Content graduates to a Handbook guide once it stops changing.", description: 'Architecture, data-model decisions, and the reasoning behind weave.', bannerPath: banners.wiki, html: wiki },
