@@ -1,0 +1,1 @@
+- The Crepe editor list tests wait one animation frame after each key that can mount a list item, since Crepe restores the selection it saw at mount on that frame and pulled the caret back from a key typed sooner (Issue #2046).
