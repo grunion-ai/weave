@@ -156,3 +156,23 @@ test('the input window is three painted frames, so a busy host widens it in mill
   assert.equal(answering(1270, { input: 1000, frames: [] }), true, 'a page that painted nothing in between has not answered yet');
   assert.equal(answering(1270, { input: 1000, frames: [1000, 1050, 1100, 1150, 1200] }), false, 'the budget is a number of frames, and three painted at 20 Hz spend it');
 });
+
+test('trash-undo: a redrawn grid painted page-long for one frame drops + New and shows the rows under it, and that frame is a flash (Issue #2048)', () => {
+  const f = (t, px) => ({ t, px });
+  const SURFACE = [255, 255, 255], ROWS = [232, 236, 241], FOOT = [246, 247, 249];
+  const grid = (footer) => ({
+    width: 640, height: 411,
+    at: (x, y) => {
+      if (x < 160 || y < 80) return SURFACE;
+      if (y >= 372 && y < 392) return footer ? FOOT : ROWS;
+      if (y >= 392) return footer ? SURFACE : ROWS;
+      return ROWS;
+    },
+  });
+  const frames = [f(0, grid(true)), f(16, grid(true)), f(32, grid(false)), f(121, grid(true)), f(137, grid(true))];
+  const flashes = frameFlashes(frames, { maxMs: 120 });
+  assert.equal(flashes.length, 1, 'the page-long frame between two boxed frames is caught');
+  assert.equal(flashes[0].at, 32);
+  assert.equal(flashes[0].ms, 89, 'it stayed up as long as the sweep measured');
+  assert.deepEqual(frameFlashes([f(0, grid(true)), f(16, grid(true)), f(32, grid(true))]), [], 'a redraw that keeps its box from the first frame paints nothing in between');
+});
