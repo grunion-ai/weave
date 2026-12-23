@@ -340,7 +340,8 @@ if (s) {
   });
 
   test('the View pane\'s Display offers Board with the Columns and Gallery presets', async () => {
-    seed({ layout: 'table' });
+    const sort = [{ field: 'Best Price', dir: 'desc' }];
+    seed({ layout: 'table', sort });
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     try {
       await page.goto(`${base}/#/table/${list.id}`, { waitUntil: 'networkidle' });
@@ -353,11 +354,12 @@ if (s) {
       await page.click('.board-preset:text-is("Gallery")');
       await eventually(() => view().groups, 'stacked');
       assert.equal(view().picture, 'medium', 'Gallery shows the cover at its own size');
+      assert.deepEqual(view().sort, sort, 'Gallery leaves Sort as stored');
       await openPane(page, 'display');
       await page.click('.board-preset:text-is("Columns")');
       await eventually(() => view().groups, 'side');
       assert.equal(view().picture, 'off');
-      assert.equal(view().sort, undefined, 'Columns is Manual');
+      assert.deepEqual(view().sort, sort, 'Columns leaves Sort as stored');
       await openPane(page, 'display');
       await page.click('.board-picture .seg-opt:text-is("Large")');
       await eventually(() => view().picture, 'large');
@@ -470,6 +472,36 @@ if (s) {
       assert.deepEqual(page.errors, []);
     } finally { await page.close(); }
   });
+  for (const theme of ['light', 'dark']) {
+    for (const width of [1280, 375]) {
+      test(`the Columns preset keeps the view's stored Sort and the cards stay sorted (Issue #1908, ${theme}, ${width} px)`, async () => {
+        const sort = [{ field: 'Best Price', dir: 'desc' }];
+        seed({ groups: 'stacked', picture: 'medium', sort });
+        const sorted = [ids.mat, ids.chair, ids.desk];
+        const page = await open({ theme, width });
+        try {
+          assert.equal(await page.getAttribute('html', 'data-bs-theme'), theme);
+          assert.deepEqual(await tilesIn(page, 'Ready to Buy'), sorted, 'priciest first before the pick');
+          if (width < 600) {
+            await page.click('.table-tools-btn');
+            await page.click('.table-view-btn');
+            await page.waitForSelector('.table-view-popover .board-preset');
+          } else await openPane(page, 'display');
+          const columns = page.locator('.board-preset:text-is("Columns")');
+          assert.doesNotMatch(await columns.getAttribute('title'), /Manual/, 'the button no longer promises Manual order');
+          await columns.click();
+          await eventually(() => view().groups, 'side');
+          assert.equal(view().picture, 'off');
+          assert.deepEqual(view().sort, sort, 'Sort stays as stored');
+          assert.match(JSON.stringify(view().group), /State/, 'the column field stays State');
+          await page.waitForFunction(() => document.querySelector('.wv-board')?.dataset.groups === 'side' && document.querySelector('.wv-board')?.dataset.picture === 'off');
+          assert.deepEqual(await tilesIn(page, 'Ready to Buy'), sorted, 'the cards are still priciest first');
+          assert.match(await page.locator('.board-footer').textContent(), /Sorted by Best Price/);
+          assert.deepEqual(page.errors, []);
+        } finally { await page.close(); }
+      });
+    }
+  }
   test('the Display pane offers Fit and its shape rows only while the board shows a picture (Issue #1834)', async () => {
     shaped({ picture: 'off', fit: 'capped' });
     const page = await open();
