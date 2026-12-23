@@ -87,10 +87,6 @@ function previewChip(cls, { icon, name }, placeholder) {
 function optionPreview(o) {
   return previewChip(`k k-select hue-${o.hue ?? 'slate'}`, o, 'Option');
 }
-function statePreview(st) {
-  const cat = chipCore.categoryOrDefault(st.category ?? 'in-progress');
-  return previewChip(`k k-state cat-${cat} hue-${chipCore.stateHue(st, cat)}`, st, 'State');
-}
 
 function termSection(state) {
   const T = WeaveTerm;
@@ -151,11 +147,11 @@ function choiceListEditor(state, key, onChange, { noun, preview, controls, blank
   const draw = () => {
     wrap.replaceChildren(
       ...state[key].map((x, i) => {
-        const chip = preview(x);
+        const chip = preview ? preview(x) : null;
         return el('div', { class: 'opt-row' },
           optRowGrip(wrap, () => state[key], i, (next) => { state[key] = next; commit(); }),
           iconButton(x.icon || null, (id) => { x.icon = id ?? ''; commit(); }),
-          el('input', { class: 'opt-name', value: x.name, placeholder: noun, oninput: (e) => { x.name = e.target.value; chip.rename(x.name); onChange(); } }),
+          el('input', { class: 'opt-name', value: x.name, placeholder: noun, oninput: (e) => { x.name = e.target.value; chip?.rename(x.name); onChange(); } }),
           ...controls(x, commit, i),
           chip,
           el('button', { type: 'button', class: 'opt-del', title: `Remove ${noun.toLowerCase()}`, onclick: () => { state[key].splice(i, 1); commit(); } }, '✕'));
@@ -233,7 +229,6 @@ function stateListEditor(state, onChange) {
   const fdc = fieldDialogCore;
   return choiceListEditor(state, 'states', onChange, {
     noun: 'State',
-    preview: statePreview,
     controls: (s, commit, i) => {
       const pick = pickerSelect({ name: `wf-cat-${i}`, options: fdc.STATE_CATEGORIES.map((c) => ({ id: c, label: c })), value: chipCore.categoryOrDefault(s.category ?? 'in-progress') });
       pick.classList.add('opt-cat');
