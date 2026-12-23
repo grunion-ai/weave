@@ -2604,7 +2604,7 @@ function fieldRoute(f, db) {
 
 const REQUIRED_PREF = 'weave-required';
 const requiredOff = () => WeavePrefs.read(REQUIRED_PREF) === 'off';
-const requiredMark = () => el('span', { class: 'field-mark field-required', title: 'Required: new records need it; edits cannot empty it' }, '*');
+const requiredMark = () => el('span', { class: 'field-mark field-required', title: 'Required' }, '*');
 function requiredAsks(db, given = {}) {
   if (!db || db.system || requiredOff()) return [];
   const name = nameFieldOf(db)?.name;

@@ -1020,7 +1020,7 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
       }
     }
     if (requirable()) {
-      kids.push(checkRow(['Required', el('span', { class: 'fx-hint required-hint' }, ' New records need it; edits cannot empty it')], required, (on) => { required = on; }, 'margin:12px 0 0'));
+      kids.push(checkRow('Required', required, (on) => { required = on; }, 'margin:12px 0 0'));
     }
     cfgWrap.replaceChildren(...kids);
   }

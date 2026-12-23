@@ -25,6 +25,7 @@ if (s) {
     const page = await open();
     assert.equal(await page.locator('th.col-head[data-col="Description"] .field-required').count(), 1, 'the header marks it');
     assert.equal(await page.locator('th.col-head[data-col="Owner"] .field-required').count(), 0);
+    assert.equal(await page.locator('th.col-head[data-col="Description"] .field-required').getAttribute('title'), 'Required', 'the mark names itself and adds no description');
     await page.click('.wv-grid .add-entity-btn');
     const ask = page.locator('#tray .required-ask[data-field="Description"] textarea');
     await ask.waitFor();
@@ -48,6 +49,8 @@ if (s) {
       await page.click('th.col-head[data-col="Owner"]', { position: { x: 16, y: 12 } });
       const box = page.locator('#tray label.form-check', { hasText: 'Required' }).locator('input');
       await box.waitFor();
+      assert.equal((await page.locator('#tray label.form-check', { hasText: 'Required' }).textContent()).trim(), 'Required', 'the row holds the label alone, with no help text');
+      assert.equal(await page.locator('#tray .required-hint').count(), 0);
       await box.click();
       await page.click('#tray .tray-actions button[type="submit"]');
       await page.waitForSelector('#tray', { state: 'detached' });

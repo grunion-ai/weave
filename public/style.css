@@ -1202,7 +1202,6 @@ body:has(#modal-back) #wv-toasts > .wv-toast:not(:last-child) { display: none; }
 .field-mark { display: inline-flex; align-items: center; vertical-align: middle; margin-left: 4px; font-size: var(--fs-meta); font-weight: 400; line-height: 1; color: var(--tblr-secondary); cursor: help; }
 .field-mark > .wv-icon, .field-mark > .wv-icon svg { width: var(--wv-icon-sm); height: var(--wv-icon-sm); }
 .field-mark.field-required { color: var(--tblr-danger); font-weight: 600; }
-.form-check-label .required-hint { color: var(--tblr-secondary); }
 
 .doc-section { margin: 0 0 24px; position: relative; padding-left: 16px; }
 .doc-draft-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
