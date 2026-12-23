@@ -322,3 +322,116 @@ test('an 8 MB blob lands in one flushed write and one directory fsync, not one p
   writeFileDurable('/d/big.bin', bytes, {}, { fs, platform: 'linux' });
   assert.deepEqual(calls, [`write:${bytes.length}:true`, 'rename', 'fsync:dir']);
 });
+
+const refused = () => Object.assign(new Error('disk I/O error'), { code: 'ERR_SQLITE_ERROR', errcode: 10, errstr: 'disk I/O error' });
+const LOGO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+
+function refuseSave(w, nth = 1) {
+  const real = w.store.save;
+  let calls = 0;
+  w.store.save = (...args) => {
+    if (++calls < nth) return real.apply(w.store, args);
+    w.store.save = real;
+    throw refused();
+  };
+}
+
+function diskSeed(t) {
+  const dir = tmp();
+  const w = new Weave({ path: join(dir, 'ws.db') });
+  t.after(() => w.store.close());
+  const made = seed(w);
+  const stored = () => (existsSync(join(dir, 'files')) ? readdirSync(join(dir, 'files')).sort() : []);
+  return { w, dir, stored, ...made };
+}
+
+const notSavedError = (err) => err instanceof WeaveError && err.code === 'not-saved';
+
+test('a refused deleteFile keeps the bytes and the page storage; the next one removes them (Issue #2036)', (t) => {
+  const { w, stored, entity, file } = diskSeed(t);
+  w.writeFileStorage(file, { draft: 'kept' });
+  refuseSave(w);
+  assert.throws(() => w.deleteFile(entity, file), notSavedError);
+  assert.deepEqual(w.getEntity(entity).files.map((f) => f.id), [file]);
+  assert.equal(w.readFile(file).bytes.toString(), '<h1>deck</h1>');
+  assert.deepEqual(w.readFileStorage(file).items, { draft: 'kept' });
+  assert.equal(w.deleteFile(entity, file).deleted, true);
+  assert.deepEqual(stored(), []);
+});
+
+test('a refused hard deleteEntity keeps the bytes and the document history; the next one removes them (Issue #2036)', (t) => {
+  const { w, stored, entity, file } = diskSeed(t);
+  w.setDoc(entity, 'first draft');
+  const history = w.listDocRevisions(entity).length;
+  refuseSave(w);
+  assert.throws(() => w.deleteEntity(entity, { hard: true }), notSavedError);
+  assert.equal(w.readFile(file).bytes.toString(), '<h1>deck</h1>');
+  assert.equal(w.listDocRevisions(entity).length, history);
+  assert.deepEqual(w.deleteEntity(entity, { hard: true }), { id: entity, purged: true });
+  assert.deepEqual(stored(), []);
+});
+
+test('a refused deleteWorkspaceLogo keeps the logo bytes; the next one removes them (Issue #2036)', (t) => {
+  const { w, stored } = diskSeed(t);
+  const logo = w.setWorkspaceLogo({ name: 'mark.png', bytes: LOGO });
+  refuseSave(w);
+  assert.throws(() => w.deleteWorkspaceLogo(), notSavedError);
+  assert.deepEqual(w.getWorkspaceLogo().bytes, LOGO);
+  w.deleteWorkspaceLogo();
+  assert.equal(stored().includes(logo.id), false);
+  assert.throws(() => w.getWorkspaceLogo(), (err) => err.code === 'not-found');
+});
+
+test('a refused setWorkspaceLogo keeps the old logo and leaves no new bytes; the next one swaps them (Issue #2036)', (t) => {
+  const { w, stored } = diskSeed(t);
+  const old = w.setWorkspaceLogo({ name: 'mark.png', bytes: LOGO });
+  const before = stored();
+  refuseSave(w);
+  assert.throws(() => w.setWorkspaceLogo({ name: 'next.gif', bytes: GIF }), notSavedError);
+  assert.equal(w.getWorkspaceLogo().meta.id, old.id);
+  assert.deepEqual(w.getWorkspaceLogo().bytes, LOGO);
+  assert.deepEqual(stored(), before);
+  const next = w.setWorkspaceLogo({ name: 'next.gif', bytes: GIF });
+  assert.deepEqual(w.getWorkspaceLogo().bytes, GIF);
+  assert.equal(stored().includes(old.id), false);
+  assert.equal(stored().includes(next.id), true);
+});
+
+test('a refused hard deleteTable keeps the bytes of its rows; the next one removes them (Issue #2036)', (t) => {
+  const { w, stored, file } = diskSeed(t);
+  refuseSave(w);
+  assert.throws(() => w.deleteTable('Deck', { hard: true }), notSavedError);
+  assert.equal(w.readFile(file).bytes.toString(), '<h1>deck</h1>');
+  w.deleteTable('Deck', { hard: true });
+  assert.deepEqual(stored(), []);
+});
+
+test('hard deletes inside one batch drop no bytes until the batch commits (Issue #2036)', (t) => {
+  const { w, stored, entity, file } = diskSeed(t);
+  const second = w.createEntity('Deck', { name: 'Q4' });
+  const other = w.attachToField(second.id, 'Slides', { name: 'q4.txt', mime: 'text/plain', bytes: Buffer.from('q4') });
+  const both = stored();
+  const purgeBoth = () => w.store.batch(() => {
+    w.deleteEntity(entity, { hard: true });
+    assert.deepEqual(stored(), both);
+    w.deleteEntity(second.id, { hard: true });
+  });
+  refuseSave(w, 2);
+  assert.throws(purgeBoth, notSavedError);
+  assert.equal(w.readFile(file).bytes.toString(), '<h1>deck</h1>');
+  assert.equal(w.readFile(other.id).bytes.toString(), 'q4');
+  purgeBoth();
+  assert.deepEqual(stored(), []);
+});
+
+test('an in-memory workspace still frees the bytes of a deleted file and a replaced logo (Issue #2036)', () => {
+  const w = new Weave();
+  const { entity, file } = seed(w);
+  const old = w.setWorkspaceLogo({ name: 'mark.png', bytes: LOGO });
+  w.setWorkspaceLogo({ name: 'next.gif', bytes: GIF });
+  w.deleteFile(entity, file);
+  assert.equal(w.state.fileBlobs[file], undefined);
+  assert.equal(w.state.fileBlobs[old.id], undefined);
+  assert.deepEqual(w.getWorkspaceLogo().bytes, GIF);
+});

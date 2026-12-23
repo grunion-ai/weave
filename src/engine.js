@@ -1793,6 +1793,7 @@ export class Weave {
     Object.defineProperty(this, 'keyStore', { get: () => this.#keyStore ?? openKeyStore({ path: this.keystorePath, env: this.keystoreEnv }) });
     this.store = store ?? new Store(path);
     this.store.onRollback = (err, loaded) => this.#rolledBack(err, loaded);
+    this.store.onCommit = () => this.#dropFreedBlobs();
     const workspaceOf = (loaded) => {
       if (loaded && (!loaded.meta || (loaded.tables == null && loaded.databases == null))) {
         throw new WeaveError(`'${path}' is not a Weave workspace file`, 'invalid');
@@ -2294,12 +2295,14 @@ export class Weave {
         if (this.store.save(this.state, { dirty: this.#dirty, all: this.#dirtyAll })) { this.#rows?.byPublicId.clear(); this.#rows?.byKey.clear(); }
       });
       this.#forgetPending();
+      if (!this.store.path) this.#dropFreedBlobs();
     }
     this.#schemaVersion = null;
     this.#buildProven = null;
   }
 
   #rolledBack(err, loaded) {
+    this.#freedBlobs.clear();
     if (this.#detachedStorage) return err;
     this.#adoptRolledBack(loaded);
     this.#forgetPending();
@@ -3520,6 +3523,7 @@ export class Weave {
     try {
       return this.store.batch(fn);
     } catch (err) {
+      this.#freedBlobs.clear();
       this.#adoptRolledBack(state);
       this.#dirty = dirty;
       this.#dirtyAll = dirtyAll;
@@ -8813,10 +8817,12 @@ export class Weave {
     }
     delete this.state.entities[id];
     this.#unindexRow(e);
-    for (const f of e.files) for (const blob of fileBlobIds(f)) this.#dropBlob(blob);
-    this.store.deleteDocRevisions(id);
+    for (const f of e.files) for (const blob of fileBlobIds(f)) this.#freedBlobs.add(blob);
     this.#mark(id);
-    this.save();
+    this.store.batch(() => {
+      this.store.deleteDocRevisions(id);
+      this.save();
+    });
     return { id, purged: true };
   }
 
@@ -11987,11 +11993,22 @@ export class Weave {
     return b64 == null ? null : Buffer.from(b64, 'base64');
   }
 
+  #freedBlobs = new Set();
+
+  #dropFreedBlobs() {
+    if (!this.#freedBlobs.size) return;
+    const ids = [...this.#freedBlobs];
+    this.#freedBlobs.clear();
+    for (const id of ids) {
+      try { this.#dropBlob(id); } catch {}
+    }
+  }
+
   #dropBlob(id) {
     if (this.state.meta.detachedRegistry?.files.includes(id)) return;
-    if (this.state.fileBlobs) delete this.state.fileBlobs[id];
     if (this.state.meta.logo?.id === id) return;
     if (this.#fileHolder(id)) return;
+    if (this.state.fileBlobs) delete this.state.fileBlobs[id];
     const p = this.#blobPath(id);
     if (p && !this.store.siblingNames(id)) rmSync(p, { force: true });
   }
@@ -12216,11 +12233,17 @@ export class Weave {
     const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(String(bytes), 'base64');
     const mime = logoType(buf);
     if (!mime) throw new WeaveError('A logo must be a PNG, JPEG, GIF, WebP or SVG image', 'unsupported-type');
-    if (this.state.meta.logo) this.deleteWorkspaceLogo();
+    const old = this.state.meta.logo;
     const logo = { id: uuid(), name: String(name), size: buf.length, mime, createdAt: nowISO() };
     this.#writeBlob(logo.id, buf);
     this.state.meta.logo = logo;
-    this.save();
+    if (old) this.#freedBlobs.add(old.id);
+    try {
+      this.save();
+    } catch (err) {
+      this.#dropBlob(logo.id);
+      throw err;
+    }
     return logo;
   }
 
@@ -12236,13 +12259,14 @@ export class Weave {
     const logo = this.state.meta.logo;
     if (!logo) return;
     delete this.state.meta.logo;
-    this.#dropBlob(logo.id);
+    this.#freedBlobs.add(logo.id);
     this.save();
   }
 
   deleteFile(entityId, fileId) {
     this.#mayWriteRow(entityId);
     const e = this.getEntity(entityId);
+    this.#blobPath(fileId);
     const had = e.files.find((f) => f.id === fileId);
     const db = this.state.tables[e.dbId];
     if (this.#holdsRequired()) {
@@ -12256,11 +12280,13 @@ export class Weave {
         e.values[f.id] = e.values[f.id].filter((id) => id !== fileId);
       }
     }
-    this.#dropBlob(fileId);
-    if (had?.preview) this.#dropBlob(had.preview.id);
-    if (had) this.store.deleteFileStorage(fileId);
+    this.#freedBlobs.add(fileId);
+    if (had?.preview) this.#freedBlobs.add(had.preview.id);
     this.#mark(e);
-    this.save();
+    this.store.batch(() => {
+      if (had) this.store.deleteFileStorage(fileId);
+      this.save();
+    });
     return { id: fileId, entity: e.id, deleted: !!had };
   }
 

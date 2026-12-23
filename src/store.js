@@ -469,14 +469,16 @@ export class Store {
     if (!this.#db) this.#open();
     this.#db.exec('BEGIN IMMEDIATE');
     this.#batch = true;
+    let result;
     try {
-      const result = fn();
+      result = fn();
       this.#db.exec('COMMIT');
-      return result;
     } catch (err) {
       this.#db.exec('ROLLBACK');
       throw this.onRollback?.(err, this.#loadState()) ?? err;
     } finally { this.#batch = false; }
+    this.onCommit?.();
+    return result;
   }
 
   save(state, { dirty = null, all = false } = {}) {

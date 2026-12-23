@@ -14,6 +14,8 @@ export function stubBrowserDriver(root) {
   const dir = join(root, 'node_modules', 'playwright');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'playwright', version: '0.0.0-stub', main: 'index.js' }));
+  mkdirSync(join(root, '.github', 'test-tools'), { recursive: true });
+  writeFileSync(join(root, '.github', 'test-tools', 'package.json'), JSON.stringify({ devDependencies: { playwright: '0.0.0-stub' } }));
   writeFileSync(join(dir, 'index.js'),
     'const browser = { launch: async () => ({ close: async () => {} }) };\n'
     + 'module.exports = { chromium: browser, firefox: browser, webkit: browser };\n');
