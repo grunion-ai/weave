@@ -20,7 +20,7 @@ const s = await launch('menu triggers', (weave) => {
 
 const ROWS = {
   table: ['Add description…', 'Move to space…', 'Duplicate', 'Open trash', 'New share page…', 'Forms…', 'Copy create link', 'CSV', 'Move to trash'],
-  record: ['Duplicate', 'Markdown', 'HTML', 'PDF', 'Move to trash'],
+  record: ['Duplicate', 'Export', 'Move to trash'],
   doc: ['Markdown', 'Mermaid', 'HTML', 'PDF'],
   space: ['Open trash', 'Move to trash'],
   'share-page': ['Move to trash'],
@@ -145,7 +145,7 @@ if (s) {
 
   const EXPORTS = [
     { kind: 'table', hash: `#/table/${tableId}`, trigger: '#main .head-bar .dots-btn[title="Table actions"]', rows: [['CSV', '.csv']] },
-    { kind: 'record', hash: `#/entity/${entityId}`, trigger: '#main .view-header .head-bar .dots-btn', rows: [['Markdown', '.md'], ['HTML', '.html'], ['PDF', '.pdf']] },
+    { kind: 'record', hash: `#/entity/${entityId}`, trigger: '#main .view-header .head-bar .dots-btn', rows: [['Markdown', '.md'], ['HTML', '.html'], ['PDF', '.pdf']], behind: 'Export' },
     { kind: 'doc', hash: `#/entity/${entityId}`, trigger: '#main .doc-section[data-doc-field="Notes"] .doc-dl .dots-btn', rows: [['Markdown', '.md'], ['Mermaid', '.mmd'], ['HTML', '.html'], ['PDF', '.pdf']] },
   ];
   for (const x of EXPORTS) {
@@ -155,6 +155,19 @@ if (s) {
         await page.waitForSelector(x.trigger, { state: 'attached' });
         await page.locator(x.trigger).click({ force: true });
         await page.waitForSelector(MENU);
+        if (x.behind) {
+          assert.equal(await page.locator(`${MENU} .wv-menu-section`).count(), 0, `the lone ${x.behind} row needs no heading above it`);
+          const row = page.locator(`${MENU} .wv-menu-row`, { hasText: x.behind });
+          assert.equal(await row.getAttribute('aria-haspopup'), 'menu', `${x.behind} says it opens a menu`);
+          await row.focus();
+          await page.keyboard.press('Enter');
+          await page.waitForSelector(`${MENU} .wv-menu-section`);
+          const focused = await page.evaluate(() => document.activeElement?.querySelector('.wv-menu-label')?.textContent.trim() ?? null);
+          assert.equal(focused, x.rows[0][0], 'Enter on the row lands the keyboard on the first format');
+          await page.keyboard.press('ArrowDown');
+          const walked = await page.evaluate(() => document.activeElement?.getAttribute('href') ?? null);
+          assert.ok(walked?.endsWith(x.rows[1][1]), `ArrowDown reaches the ${x.rows[1][0]} link (${walked})`);
+        }
         const seen = await page.evaluate((m) => {
           const pop = document.querySelector(m);
           const labels = [...pop.querySelectorAll('.wv-menu-section')].map((n) => n.textContent.trim());
@@ -171,6 +184,7 @@ if (s) {
           assert.ok(r[2].endsWith(r[1]), `${r[0]} links to its ${r[1]} (${r[2]})`);
           assert.ok(r[3].endsWith(r[1]), `${r[0]} downloads as ${r[1]} (${r[3]})`);
         }
+        if (x.kind === 'record') assert.deepEqual(seen.rows.map((r) => r[2].replace(/^.*\/e\//, '/e/')), x.rows.map((r) => `/e/${entityId}/entity${r[1]}`));
       } finally { await page.close(); }
     });
   }

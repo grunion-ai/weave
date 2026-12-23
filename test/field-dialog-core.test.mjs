@@ -11,6 +11,7 @@ const core = globalThis.fieldDialogCore;
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ENGINE = readFileSync(join(ROOT, 'src/engine.js'), 'utf8');
 const FORMULA = readFileSync(join(ROOT, 'src/formula.js'), 'utf8');
+const DIALOG = readFileSync(join(ROOT, 'public/field-dialog.js'), 'utf8');
 
 test('type catalog matches the engine DEFINABLE_TYPES exactly', () => {
   const literal = ENGINE.match(/export const DEFINABLE_TYPES = \[([\s\S]*?)\];/)[1];
@@ -841,4 +842,14 @@ test('recipeResult names the kind of value a recipe gives, so the tray can warn 
   assert.equal(core.recipeChangeNote('Score', 'number', 'number'), null);
   assert.equal(core.recipeChangeNote('Score', 'number', 'text'),
     'Score gives text instead of a number after this change: a filter, a sort or a formula that reads it may stop matching.');
+});
+
+test('every full-width checkbox row in the field dialog is built by checkRow', () => {
+  assert.ok(/^function checkRow\(label, on, flip\b/m.test(DIALOG), 'field-dialog.js has no top-level checkRow(label, on, flip)');
+  assert.equal(DIALOG.match(/form-check full/g)?.length, 1, 'a form-check full row built outside checkRow');
+});
+
+test('option rows and state rows come from one choiceListEditor with no per-kind mousedown guard', () => {
+  assert.ok(!/\bonRow\b/.test(DIALOG), 'choiceListEditor still takes a per-kind onRow hook');
+  assert.ok(!/'mousedown', \(e\) => e\.stopPropagation\(\)/.test(DIALOG), 'a choice row still swallows mousedown');
 });

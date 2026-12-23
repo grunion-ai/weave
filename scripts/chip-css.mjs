@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const ROOT_TOKENS = /--wv-chip-|--fs-|--wv-hit:|--wv-cg-|--wv-pop-|--wv-icon-rest:|--wv-shade-rgb:|--tblr-border-radius:/;
+const ROOT_TOKENS = /--wv-chip-|--fs-|--wv-hit:|--wv-cg-|--wv-pop-|--wv-icon-rest:|--wv-shade-rgb:|--wv-shadow-|--wv-z-|--tblr-border-radius:/;
 const CHIP_SELECTORS = /^(:root|\.k\b|\.k-|\.k\.|\.av\b|\.hue-|\.mention|\.wv-card|\.wv-prose|\.cg-|\.wv-rat|\[data-bs-theme="dark"\] \.(k|hue|av))/;
 
 export function selectorList(sels) {
@@ -56,8 +56,8 @@ export function scoped(at, rule) {
   return at.reduceRight((inner, cond) => `${cond} { ${inner} }`, rule);
 }
 
-export function radiusScale(css = readFileSync(join(ROOT, 'public/style.css'), 'utf8')) {
-  return `:root { ${[...css.matchAll(/(--wv-radius-[a-z]+):\s*([^;}]+);/g)].map((m) => `${m[1]}: ${m[2]};`).join(' ')} }`;
+export function scaleTokens(css = readFileSync(join(ROOT, 'public/style.css'), 'utf8')) {
+  return `:root { ${[...css.matchAll(/(--wv-(?:radius|space)-(?!inner\b)[a-z0-9]+):\s*([^;}]+);/g)].map((m) => `${m[1]}: ${m[2]};`).join(' ')} }`;
 }
 
 export function chipCss(css = [readFileSync(join(ROOT, 'public/chip.css'), 'utf8'), readFileSync(join(ROOT, 'public/style.css'), 'utf8')].join('\n')) {

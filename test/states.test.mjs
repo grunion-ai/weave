@@ -126,11 +126,27 @@ test('journeys, overlays and the cut-off sweep are filtered views of the catalog
   assert.ok(!JOURNEYS.some((j) => j.name === 'activity-panel'), 'the budgets keep the journeys they hold numbers for');
 });
 
+test('the flicker sweep and the budgets walk a switch into a second workspace the grid seed mounts, and no other probe does (Issue #1849)', async () => {
+  const j = JOURNEYS.find((x) => x.name === 'switch-workspace');
+  assert.ok(j, 'a switch-workspace journey is in the budgets plan');
+  assert.deepEqual(journeyCells(j), ['desktop']);
+  assert.deepEqual(seedsOf(j), ['grid']);
+  for (const probe of ['flicker', 'budgets']) assert.ok(plan(probe).some((p) => p.state === j), `${probe} walks it`);
+  for (const probe of ['cutoff', 'collision', 'touch', 'endings']) assert.ok(!plan(probe).some((p) => p.state === j), `${probe} does not`);
+  const root = new Weave();
+  const handles = await SEEDS.grid(root);
+  const mounted = Object.values(handles.workspaces ?? {});
+  assert.equal(mounted.length, 1, 'the grid seed hands the server one more workspace to mount');
+  assert.ok(mounted[0] instanceof Weave);
+  assert.notEqual(mounted[0].state.meta.id, root.state.meta.id);
+  assert.deepEqual(Object.keys((await SEEDS.messy(new Weave())).workspaces ?? {}), [], 'the cut-off seed keeps a one-chip rail');
+});
+
 test('each probe keeps the surfaces it walked before the catalog, and adds the board and list views and the kitchen sink', () => {
   const rests = (probe) => unique(plan(probe).filter((p) => p.state.open === 'rest').map((p) => p.state.name)).sort();
   const overlays = (probe) => unique(plan(probe).filter((p) => p.state.open === 'overlay').map((p) => p.state.name)).sort();
   const journeys = (probe) => unique(plan(probe).filter((p) => p.state.open === 'journey').map((p) => p.state.name)).sort();
-  assert.equal(JOURNEYS.length, 15);
+  assert.equal(JOURNEYS.length, 16);
   assert.equal(SWEEP_JOURNEYS.length, 16);
   assert.equal(OVERLAYS.length, 42);
   assert.deepEqual(rests('cutoff'), ['board-view', 'sink-board', 'sink-row', 'sink-table']);

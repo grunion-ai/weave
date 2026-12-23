@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Weave } from '../src/engine.js';
 import { seed } from '../scripts/seed.mjs';
 import { launch } from './lib/browser.mjs';
+import { STATES } from './lib/states.mjs';
 
 let crm;
 const s = await launch('⌘K grouped results', (weave) => {
@@ -20,9 +21,13 @@ const s = await launch('⌘K grouped results', (weave) => {
 if (s) {
   const { base, browser } = s;
 
-  async function open(theme = 'light') {
+  async function open(theme = 'light', { scriptDelay = 0 } = {}) {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
     await ctx.addInitScript((t) => { try { localStorage.setItem('weave-theme', t); } catch {} }, theme);
+    if (scriptDelay) await ctx.route('**/command-palette.js*', async (route) => {
+      await new Promise((r) => setTimeout(r, scriptDelay));
+      await route.continue();
+    });
     const page = await ctx.newPage();
     await page.goto(`${base}/`, { waitUntil: 'networkidle' });
     return { ctx, page };
@@ -30,16 +35,22 @@ if (s) {
   async function palette(page, text = null) {
     await page.keyboard.press('ControlOrMeta+k');
     await page.waitForSelector('#cmdk-input');
-    if (text != null) {
-      await page.fill('#cmdk-input', text);
-      await page.waitForFunction((t) => document.querySelector('#cmdk-results')?.dataset.query === t, text);
-    }
+    if (text != null) await page.fill('#cmdk-input', text);
+    await page.waitForFunction((t) => document.querySelector('#cmdk-results')?.dataset.query === t, text ?? '');
   }
   const groups = (page) => page.$$eval('#cmdk-results [role="group"]', (gs) => gs.map((g) => ({
     label: document.getElementById(g.getAttribute('aria-labelledby'))?.textContent,
     rows: [...g.querySelectorAll('[role="option"] .cmdk-name')].map((n) => n.textContent),
   })));
   const activeName = (page) => page.$eval('#cmdk-results .result.active .cmdk-name', (n) => n.textContent);
+
+  test('an empty palette says what will fill it even when the palette script arrives late (Issue #2024)', async () => {
+    const { ctx, page } = await open('light', { scriptDelay: 1500 });
+    try {
+      await palette(page);
+      assert.match(await page.locator('#cmdk-results').innerText(), /Records and tables you open show up here/);
+    } finally { await ctx.close(); }
+  });
 
   test('an empty palette opens on Recent once two records have been opened', async () => {
     const { ctx, page } = await open();
@@ -200,5 +211,17 @@ if (s) {
     assert.ok(lum(d.bg) < 80, `dark surface is dark: ${d.bg}`);
     assert.ok(lum(d.where) > lum(d.bg) + 60, `muted text stays legible on it: ${d.where} on ${d.bg}`);
     await dark.ctx.close();
+  });
+
+  test('the a11y command palette state returns only once the lazy palette script has drawn its rows, so axe never judges the bare shell (Issue #1968)', async () => {
+    const { ctx, page } = await open('dark');
+    await page.goto(`${base}/#/entity/${s.wizard.id}`);
+    await page.waitForFunction(() => /Design onboarding wizard/.test(document.querySelector('#main')?.textContent));
+    await page.reload({ waitUntil: 'networkidle' });
+    await ctx.route(/\/command-palette\.js/, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+    const state = STATES.find((st) => st.name === 'command palette');
+    await state.act(page);
+    assert.equal(await page.locator('#cmdk-opt-0').count(), 1, 'the Recent row the a11y baseline names is drawn when the state hands over to axe');
+    await ctx.close();
   });
 }

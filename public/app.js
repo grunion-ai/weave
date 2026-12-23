@@ -63,7 +63,7 @@ const uploadStates = new Map();
 let uploadSeq = 0;
 const fileTooBig = (file) => (uploadCore.tooBig(file) ? uploadCore.failure(file, { kind: 'too-large' }).message : null);
 const uploadState = (key) => {
-  if (!uploadStates.has(key)) uploadStates.set(key, { jobs: [], ctl: {}, refreshing: null, again: false });
+  if (!uploadStates.has(key)) uploadStates.set(key, { jobs: [], ctl: {}, landed: new Set(), refreshing: null, again: false });
   return uploadStates.get(key);
 };
 const uploadHostsFor = (key) => [...document.querySelectorAll('[data-upload-key]')].filter((n) => n.dataset.uploadKey === key);
@@ -114,10 +114,9 @@ function sendUpload(path, body, onProgress = () => {}, raw = null) {
 }
 
 async function landedFile(entityId, file, before, fieldName = null) {
-  const seen = (await before) ?? new Set();
   const e = await api('GET', `/entities/${entityId}`);
   const inField = fieldName == null ? null : [].concat(e.raw?.[fieldName] ?? []);
-  return (e.files ?? []).find((x) => x.name === file.name && x.size === file.size && !seen.has(x.id) && (!inField || inField.includes(x.id))) ?? null;
+  return (e.files ?? []).find((x) => x.name === file.name && x.size === file.size && !before.has(x.id) && (!inField || inField.includes(x.id))) ?? null;
 }
 
 const withErrorId = (text, id) => {
@@ -221,6 +220,7 @@ async function runJobs(key, jobs) {
     };
     const land = async (data) => {
       st.jobs = st.jobs.filter((x) => x !== job);
+      if (data?.id) st.landed.add(data.id);
       await st.ctl.landed?.(file, data);
       results.push({ ok: true, name: file.name, size: file.size });
       landed += 1;
@@ -231,7 +231,12 @@ async function runJobs(key, jobs) {
       paintUploads(key);
       continue;
     }
-    const before = st.ctl.known?.();
+    job.before = Promise.resolve(job.before).then((ids) => ids ?? st.ctl.known?.()).catch(() => null);
+    const lookUp = async () => {
+      const ids = await job.before;
+      return ids && st.ctl.found?.(file, new Set([...ids, ...st.landed]));
+    };
+    const stored = (ms) => Promise.race([lookUp().catch(() => null), new Promise((r) => { if (ms) setTimeout(r, ms, null); })]);
     const repaint = () => { for (const t of document.querySelectorAll(`[data-upload-job="${job.id}"]`)) if (!t.classList.contains('is-failed')) paintUploadTile(t, job); };
     const progress = (p) => {
       job.percent = Math.min(100, Math.max(job.percent, Math.floor(p * 100)));
@@ -239,8 +244,8 @@ async function runJobs(key, jobs) {
       repaint();
     };
     try {
-      let data;
-      for (const wait of [...uploadWaits(), null]) {
+      let data = job.unsure ? await stored(uploadCore.LOOKUP_MS) : null;
+      for (const wait of data ? [] : [...uploadWaits(), null]) {
         try {
           data = await st.ctl.send(file, progress);
           break;
@@ -249,12 +254,15 @@ async function runJobs(key, jobs) {
           job.state = 'restarting';
           repaint();
           await new Promise((r) => setTimeout(r, wait));
+          data = await stored();
+          if (data) break;
         }
       }
       await land(data);
     } catch (err) {
-      const lost = err.kind === 'timeout' || err.status === 504;
-      const kept = lost ? await st.ctl.found?.(file, before)?.catch?.(() => null) : null;
+      const lost = uploadCore.maybeStored(err);
+      job.unsure ||= lost;
+      const kept = lost ? await stored(err.kind === 'offline' ? uploadCore.LOOKUP_MS : null) : null;
       if (kept) await land(kept); else fail(err);
     }
     paintUploads(key);
@@ -327,7 +335,7 @@ async function api(method, path, body, { signal, quiet = false, gesture = null }
     res = await fetch(WS_PREFIX + '/api' + path, {
       method,
       signal,
-      headers: { 'Content-Type': 'application/json', 'X-Weave-Zone': LOCAL_ZONE, ...(seen ? { 'If-Match': `"${seen}"` } : {}) },
+      headers: { 'Content-Type': 'application/json', 'X-Weave-Zone': LOCAL_ZONE, ...(requiredOff() ? { 'X-Weave-Required': 'off' } : {}), ...(seen ? { 'If-Match': `"${seen}"` } : {}) },
       body: payload,
       keepalive: (leaving || document.visibilityState === 'hidden')
         && new TextEncoder().encode(payload ?? '').length < 60_000,
@@ -621,7 +629,7 @@ function tray(title, bodyNodes, onSubmit, submitLabel = 'Create', { stay = false
     e.preventDefault();
     if (!stay && !holdSubmit(form)) return;
     try {
-      await onSubmit(new FormData(form));
+      await onSubmit(new FormData(form), form);
       if (!stay) close();
     } catch (err) {
       if (!err.shown) toast(err.message, true);
@@ -652,7 +660,7 @@ function tray(title, bodyNodes, onSubmit, submitLabel = 'Create', { stay = false
 }
 
 const state = { schema: [], route: null, refocus: null, trail: [], showDeleted: new Set(),
-  selected: new Map() };
+  selected: new Map(), selectAnchor: new Map() };
 
 const heldRows = new Map();
 const HELD_ROWS_CAP = 5000;
@@ -1236,11 +1244,12 @@ function publishHeaderOn(holder, box, pane) {
   const v = holds ? `${h}px` : '0px';
   if (holder.style.getPropertyValue('--wv-view-h') !== v) holder.style.setProperty('--wv-view-h', v);
 }
+const hasBox = ({ contentRect: { width, height } }) => width > 0 || height > 0;
 function sharedResize(run) {
   const seen = new Set();
   const watch = new ResizeObserver((entries) => {
     for (const node of seen) if (!node.isConnected) { watch.unobserve(node); seen.delete(node); }
-    for (const entry of entries) run(entry.target);
+    for (const { target } of entries.filter(hasBox)) run(target);
   });
   return (node) => { seen.add(node); watch.observe(node); };
 }
@@ -1258,6 +1267,7 @@ publishKeyboardInset();
 const CRUMB_ICON_FALLBACK = { space: 'lucide:folder', table: 'lucide:table', row: weaveBreadcrumbs.ROW_MARK };
 function crumbIconEl(c) {
   if (c.kind === 'ws') return wsMarkEl();
+  if (c.bare || c.kind === 'record') return null;
   if (c.avatar) return chipElFrom(chipView.avatarHtml(c.avatar, { cls: 'crumb-ic crumb-av' }));
   return iconEl(c.icon, 'wv-icon crumb-ic') ?? (CRUMB_ICON_FALLBACK[c.kind] ? iconEl(CRUMB_ICON_FALLBACK[c.kind], 'wv-icon crumb-ic') : null);
 }
@@ -1271,7 +1281,7 @@ function crumbInner(c) {
     el('span', { class: 'crumb-nm' }, c.label ?? ''),
   ];
 }
-const watchCrumbPath = sharedResize((path) => fitCrumbs(path, path.wvFoldFrom ?? 1));
+const watchCrumbPath = sharedResize((path) => fitCrumbs(path, path.wvFoldFrom ?? 1, path.wvFoldLead));
 const watchHeadBar = sharedResize((bar) => {
   if (!bar.isConnected) return;
   bar.classList.remove('head-bar-tight');
@@ -1284,7 +1294,7 @@ function fitHeadBar(bar) {
   watchHeadBar(bar);
   return bar;
 }
-function crumbPath(crumbs, { copy = null, foldFrom = 1 } = {}) {
+function crumbPath(crumbs, { copy = null, foldFrom = 1, foldLead = false } = {}) {
   const path = el('span', { class: 'crumb-path' });
   crumbs.forEach((c, i) => {
     const copyBtn = copy && i === crumbs.length - 1 ? el('button', {
@@ -1305,11 +1315,12 @@ function crumbPath(crumbs, { copy = null, foldFrom = 1 } = {}) {
     path.append(slot);
   });
   path.wvFoldFrom = foldFrom;
+  path.wvFoldLead = foldLead;
   watchCrumbPath(path);
   return path;
 }
 
-function fitCrumbs(path, foldFrom) {
+function fitCrumbs(path, foldFrom, foldLead = false) {
   if (!path.isConnected) return;
   path.querySelector(':scope > .crumb-more-slot')?.remove();
   const slots = [...path.querySelectorAll(':scope > .crumb-slot')];
@@ -1326,7 +1337,7 @@ function fitCrumbs(path, foldFrom) {
   const plan = fit ? widths.map((w, i) => (i === widths.length - 1 && Number.isFinite(mins[i]) ? mins[i] : w)) : widths;
   const room = path.clientWidth - spent;
   const n = slots.length;
-  let fold = weaveBreadcrumbs.foldPlan(plan, room, { from: foldFrom, more: CRUMB_MORE_PX, mins });
+  let fold = weaveBreadcrumbs.foldPlan(plan, room, { from: foldFrom, more: CRUMB_MORE_PX, mins, lead: foldLead });
   let more = true;
   const over = weaveBreadcrumbs.foldFloor(plan, fold, { more: CRUMB_MORE_PX, mins }) > room;
   const pair = fit && dockCoversScreen.matches && n > 2 && plan[n - 2] + plan[n - 1] <= room;
@@ -1439,13 +1450,14 @@ function foldDescription(body) {
   } }, 'Show more');
   body.after(more);
 }
-function descToggle(name, panel, key) {
+function descToggle(name, panel, key = null) {
   panel.id = `description-${++descriptionId}`;
   let open = false;
-  try { open = localStorage.getItem(key) === 'true'; } catch {}
+  if (key) try { open = localStorage.getItem(key) === 'true'; } catch {}
   const button = el('button', { class: 'desc-info', type: 'button', 'aria-controls': panel.id }, lucideEl('info'));
   const paint = () => {
     panel.hidden = !open;
+    panel.parentElement?.classList.toggle('fieldrow-note-open', open && panel.parentElement.classList.contains('fieldrow'));
     button.setAttribute('aria-expanded', String(open));
     button.setAttribute('aria-label', `${open ? 'Hide' : 'Show'} ${name} description`);
     if (open) {
@@ -1455,7 +1467,7 @@ function descToggle(name, panel, key) {
   };
   button.addEventListener('click', (e) => {
     e.preventDefault(); e.stopPropagation(); open = !open;
-    try { localStorage.setItem(key, String(open)); } catch {}
+    if (key) try { localStorage.setItem(key, String(open)); } catch {}
     paint();
   });
   paint();
@@ -1609,7 +1621,7 @@ function renderNav() {
             toggleFold(space.spaceId);
           }
         },
-      }, navIconEl(space.icon, 'space'), space.space),
+      }, navIconEl(space.icon, 'space'), el('span', { class: 'nav-space-name', title: space.space }, space.space)),
       disclosure('nav-caret', !isFolded, {
         title: isFolded ? `Expand ${space.space}` : `Collapse ${space.space}`,
         onclick: () => toggleFold(space.spaceId),
@@ -1725,6 +1737,7 @@ function renderNav() {
   const identity = el('div', { class: 'nav-identity' }, accountSlot(), personalMenuButton());
   document.querySelector('#sidebar .nav-pinned')?.remove();
   $('#sidebar').append(el('div', { class: 'nav-pinned' }, foot, system, state.healthChip, state.trialChip, identity));
+  state.accountFace?.();
 }
 
 const SYSTEM_FOLD_KEY = 'system';
@@ -1774,6 +1787,7 @@ async function refreshAccountChip() {
   }
   const walled = await bootRead('/workspace').then((w) => !!w.requireAuth, (err) => err.status === 401);
   slot.dataset.state = walled ? 'signed-out' : 'none';
+  state.accountFace = null;
   slot.replaceChildren(walled ? el('a', {
     class: 'nav-account-chip nav-account-signin',
     href: `${WS_PREFIX}/auth?next=${encodeURIComponent(location.pathname + location.hash)}`,
@@ -1789,17 +1803,20 @@ function accountChip(me) {
   const name = accountDisplayName(me.account.name) || 'Signed in';
   const role = ACCOUNT_ROLE_LABELS[me.role] ?? me.role ?? '';
   let avatar = el('span', { class: `av nav-account-av hue-${chipCore.hueForName(name)}`, 'aria-hidden': 'true' }, chipCore.initialsFor(name));
-  const people = workspaceUsers([me.account.name]);
-  const face = () => {
+  const face = state.accountFace = () => {
+    if (avatar.dataset.face) return;
+    const people = workspaceUsers([me.account.name]);
     const u = people.rows.find((r) => r.name === me.account.name);
-    if (!u?.avatar || avatar.dataset.face) return;
+    if (!u?.avatar) {
+      if (!people.done) people.read?.then(face);
+      return;
+    }
     const next = chipElFrom(chipView.avatarHtml(u.avatar, { cls: 'nav-account-av' }));
     next.dataset.face = '1';
     avatar.replaceWith(next);
     avatar = next;
   };
   queueMicrotask(face);
-  if (!people.done) people.read?.then(face);
   return el('span', {
     class: 'nav-account-chip',
     title: `${name}${role ? `, ${role}` : ''} in ${accountWorkspaceName()}`,
@@ -2089,7 +2106,7 @@ function relearnRows(pop, next, refocus = null) {
 }
 
 function holdToConfirm(label, onConfirm, {
-  holdingLabel = 'Hold to confirm…', rowClass = 'dropdown-item', icon = null, hint = null,
+  holdingLabel = 'Hold to confirm…', rowClass = 'dropdown-item', icon = null, hint = null, onShort = null,
 } = {}) {
   const fill = el('span', { class: 'hold-fill' });
   const text = el('span', { class: 'hold-label' }, label);
@@ -2110,18 +2127,25 @@ function holdToConfirm(label, onConfirm, {
     btn.classList.add('holding');
     text.textContent = holdingLabel;
     const thisPress = press;
+    const began = Date.now();
+    const onClock = () => setTimeout(() => finish(thisPress), Math.max(0, sweepMs() - (Date.now() - began)));
     const sweep = fill.getAnimations()[0];
-    if (sweep) sweep.finished.then(() => finish(thisPress), () => {});
-    else setTimeout(() => finish(thisPress), sweepMs());
+    if (sweep) sweep.finished.then(() => finish(thisPress), onClock);
+    else onClock();
   };
+  let went = false;
   const stop = () => {
+    const short = armed && !went;
     armed = false;
+    went = false;
     btn.classList.remove('holding');
     text.textContent = label;
+    if (short) onShort?.();
   };
   const finish = (thisPress) => {
     setTimeout(async () => {
       if (!armed || press !== thisPress) return;
+      went = true;
       stop();
       await onConfirm();
     }, 80);
@@ -2137,8 +2161,8 @@ function holdToConfirm(label, onConfirm, {
   return btn;
 }
 
-function holdIcon(icon, title, onConfirm, { rowClass, label = title } = {}) {
-  const btn = holdToConfirm('', onConfirm, { rowClass, holdingLabel: '' });
+function holdIcon(icon, title, onConfirm, { rowClass, label = title, onShort = null } = {}) {
+  const btn = holdToConfirm('', onConfirm, { rowClass, holdingLabel: '', onShort });
   btn.classList.remove('text-danger');
   btn.insertBefore(lucideEl(icon, 'wv-icon hold-icon'), btn.querySelector('.hold-label'));
   btn.setAttribute('aria-label', label);
@@ -2175,7 +2199,8 @@ function restoreGridFocus({ now = false } = {}) {
 
 
 function searchPicker({ anchor = null, title = '', placeholder: given = null, options, currentId = null, onPick, multi = null, clearId = null, grid = false, groups = false, custom = null }) {
-  document.querySelector('.chip-pop')?.remove();
+  const host = anchor?.closest?.('.table-control-popover') ?? null;
+  [...document.querySelectorAll('.chip-pop')].find((p) => p !== host)?.remove();
   const core = globalThis.pickerCore;
   if (grid) currentId = window.weaveIconRegistry?.canonical(currentId) ?? currentId;
   let st = core.blank({
@@ -2366,7 +2391,6 @@ function searchPicker({ anchor = null, title = '', placeholder: given = null, op
   return pop;
 }
 const PHONE_SHORT_LIST = 8;
-const PHONE_ROW_H = { compact: 68, comfortable: 88, spacious: 118 };
 
 function anchorPop(pop, anchor) {
   if (anchor?.getBoundingClientRect) {
@@ -2391,6 +2415,10 @@ function valuePop({ anchor = null, title = '', type = 'text', placeholder = '', 
   dismissOutside({ open: () => pop.isConnected, inside: (t) => pop.contains(t), close: () => pop.remove() });
   input.focus();
   return pop;
+}
+
+function tablePickOptions(tables) {
+  return tables.map((t) => ({ id: t.id, label: t.name, hint: t.space }));
 }
 
 function pickerSelect({ name, options, value = null, placeholder = 'Choose…', title = '', multi = false }) {
@@ -2574,13 +2602,45 @@ function fieldRoute(f, db) {
   return `${what}${f.via ? ` via ${f.via}` : ''}${table ? ` → ${table}` : ''}`;
 }
 
-function fieldNameLabel(f, text = f?.name, db = null) {
+const REQUIRED_PREF = 'weave-required';
+const requiredOff = () => WeavePrefs.read(REQUIRED_PREF) === 'off';
+const requiredMark = () => el('span', { class: 'field-mark field-required', title: 'Required' }, '*');
+function requiredAsks(db, given = {}) {
+  if (!db || db.system || requiredOff()) return [];
+  const name = nameFieldOf(db)?.name;
+  return db.fields.filter((f) => f.required && f.name !== name && f.default == null && !(f.name in given) && !fieldDialogCore.REQUIRED_AFTER_CREATE.includes(f.type));
+}
+const requiredControls = (asks) => asks.map((f) => el('label', { class: 'new-row-field required-ask', dataset: { field: f.name } },
+  el('span', { class: 'new-row-label' }, fieldNameLabel(f)), prefillControl(f)));
+
+const cutWatch = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => {
+  for (const { target } of entries.filter(hasBox)) {
+    const label = target.closest('.fieldrow-label');
+    if (!label) continue;
+    const cut = target.scrollWidth > target.clientWidth + 0.5;
+    label.classList.toggle('is-cut', cut);
+    if (label.dataset.title) label.title = cut ? '' : label.dataset.title;
+    if (cut) label.setAttribute('tabindex', '0'); else label.removeAttribute('tabindex');
+  }
+}) : null;
+
+function watchCut(label, name) {
+  label.dataset.name = name;
+  if (label.title) label.dataset.title = label.title;
+  const shown = label.querySelector('.fieldrow-name');
+  if (shown && cutWatch) cutWatch.observe(shown);
+  return label;
+}
+
+function fieldNameLabel(f, text = f?.name, db = null, { route: marked = true } = {}) {
+  const marks = f?.required ? [requiredMark()] : [];
   if (f?.type === 'relation') {
+    if (!marked) return [text, ...marks];
     const route = fieldRoute(f, db);
-    return route ? [text, el('span', { class: 'field-mark', title: route }, globalThis.weaveChipView.ROUTE_GLYPH)] : [text];
+    return route ? [text, el('span', { class: 'field-mark', title: route }, globalThis.weaveChipView.ROUTE_GLYPH), ...marks] : [text, ...marks];
   }
   const kind = COMPUTED_NAME_MARKS[f?.type];
-  if (!kind) return [text];
+  if (!kind) return [text, ...marks];
   return [text, el('span', {
     class: 'field-mark',
     title: fieldRoute(f, db) ?? `${kind} — computed from other values, not editable`,
@@ -2892,7 +2952,7 @@ function fitChips(grid, rows = null) {
 const overflowsY = (n) => n.scrollHeight > n.clientHeight + 1;
 const WEAVE_DEV = ['localhost', '127.0.0.1'].includes(location.hostname);
 function checkRowPitch(grid) {
-  const tr = grid.querySelector('tbody tr.entity-row');
+  const tr = [...grid.querySelectorAll('tbody tr.entity-row')].find((row) => row.getClientRects().length);
   const want = parseFloat(getComputedStyle(grid).getPropertyValue('--wv-row-h'));
   if (!tr || !want) return;
   const got = tr.getBoundingClientRect().height;
@@ -2937,28 +2997,29 @@ function fitPhoneChipLines(grid, only = null) {
   for (const [, cells] of rows) for (const td of cells) { td.classList.remove('list-hide', 'phone-count-only'); delete td.dataset.more; }
   fitChips(grid, only);
   if (!phone) return;
-  for (const [tr, cells] of rows) {
+  const plans = rows.map(([tr, cells]) => {
     const drawn = cells.filter((td) => td.getClientRects().length).sort((a, b) => Number(a.dataset.phoneChip) - Number(b.dataset.phoneChip));
-    if (!drawn.length) continue;
     const cut = drawn.filter((td) => [...td.querySelectorAll('.k-label')].some(overflowsX));
-    for (const td of cut) td.classList.add('list-hide');
-    const shown = drawn.filter((td) => !cut.includes(td));
-    if (!shown.length) {
-      cut[0].classList.replace('list-hide', 'phone-count-only');
-      cut[0].dataset.more = `+${cut.length}`;
-      continue;
-    }
-    const values = shown.map(foldValueCounters);
-    const box = tr.getBoundingClientRect();
-    const trStyle = getComputedStyle(tr);
-    const edge = box.right - (parseFloat(trStyle.paddingRight) || 0);
-    const floor = box.bottom - (parseFloat(trStyle.borderBottomWidth) || 0);
+    return { tr, cut, shown: drawn.filter((td) => !cut.includes(td)) };
+  }).filter((p) => p.cut.length || p.shown.length);
+  for (const p of plans) {
+    for (const td of p.cut) td.classList.add('list-hide');
+    if (!p.shown.length) {
+      p.cut[0].classList.replace('list-hide', 'phone-count-only');
+      p.cut[0].dataset.more = `+${p.cut.length}`;
+    } else p.values = p.shown.map(foldValueCounters);
+  }
+  const measured = plans.filter((p) => p.shown.length).map((p) => {
+    const box = p.tr.getBoundingClientRect();
+    const trStyle = getComputedStyle(p.tr);
+    return { ...p, edge: box.right - (parseFloat(trStyle.paddingRight) || 0), floor: box.bottom - (parseFloat(trStyle.borderBottomWidth) || 0), boxes: p.shown.map((td) => td.getBoundingClientRect()) };
+  });
+  for (const { shown, cut, values, edge, floor, boxes } of measured) {
+    const counted = cut.length || values.some(Boolean);
+    const fits = (n) => boxes[n - 1].bottom <= floor + 0.5 && ((n === shown.length && !counted) || boxes[n - 1].right + PHONE_MORE_W <= edge);
     let n = shown.length;
-    const fits = () => {
-      const r = shown[n - 1].getBoundingClientRect();
-      return r.bottom <= floor + 0.5 && ((n === shown.length && !cut.length && !values.some(Boolean)) || r.right + PHONE_MORE_W <= edge);
-    };
-    while (n > 1 && !fits()) shown[--n].classList.add('list-hide');
+    while (n > 1 && !fits(n)) n--;
+    for (const td of shown.slice(n)) td.classList.add('list-hide');
     const hidden = cut.length + shown.length - n + values.slice(0, n).reduce((a, b) => a + b, 0);
     if (hidden) shown[n - 1].dataset.more = `+${hidden}`;
   }
@@ -3139,7 +3200,7 @@ function menuRow(it, done) {
   const checkable = typeof it.checked === 'boolean' || typeof it.switch === 'boolean';
   const on = typeof it.switch === 'boolean' ? it.switch : it.checked;
   const cls = ['chip-pop-row', 'wv-menu-row', it.danger || it.hold ? 'wv-menu-danger' : '', it.checked ? 'is-current' : '', it.className ?? ''].filter(Boolean).join(' ');
-  const attrs = { role: checkable ? 'menuitemcheckbox' : 'menuitem', tabindex: '-1', ...(checkable ? { 'aria-checked': String(on) } : {}) };
+  const attrs = { role: checkable ? 'menuitemcheckbox' : 'menuitem', tabindex: '-1', ...(checkable ? { 'aria-checked': String(on) } : {}), ...(it.choices ? { 'aria-haspopup': 'menu' } : {}) };
   if (it.hold) {
     const btn = holdToConfirm(it.label, async () => { done(); await it.run(); },
       { holdingLabel: it.holdingLabel ?? 'Hold to confirm…', rowClass: cls, icon: it.icon ?? null, hint: it.hint ?? null });
@@ -3190,7 +3251,10 @@ function menu(items, { anchor = null, point = null, sheet = dockCoversScreen.mat
   sections.forEach((s, i) => {
     if (i) pop.append(el('div', { class: 'wv-menu-sep', role: 'separator' }));
     if (s.label) pop.append(el('div', { class: 'wv-menu-section', role: 'presentation' }, s.label));
-    for (const it of s.items) pop.append(menuRow(it, done));
+    for (const it of s.items) {
+      if (it.choices) pop.append(menuRow({ ...it, run: () => menu(it.choices, { anchor, point, sheet, align, label: it.label, className, trigger, onRun }) }, () => close()));
+      else pop.append(menuRow(it, done));
+    }
   });
   if (minWidth) pop.style.minWidth = `${Math.round(minWidth)}px`;
   document.body.append(pop);
@@ -3307,7 +3371,7 @@ async function duplicateEntity(db, id, opts = {}) {
   const row = await api('GET', `/entities/${id}`);
   const values = { ...row.fields };
   for (const f of db.fields) {
-    if (READONLY_FIELD_TYPES.includes(f.type) || f.type === 'document') delete values[f.name];
+    if (READONLY_FIELD_TYPES.includes(f.type) || (f.type === 'document' && !f.required)) delete values[f.name];
   }
   return api('POST', `/tables/${db.id}/entities`, { values }, opts);
 }
@@ -3573,9 +3637,30 @@ function dressedText(md, input, { literal = false } = {}) {
   return dressed;
 }
 
-function dressedUrl(value, input) {
+const ID_LIKE = /^(?=\S*\d)\S{16,}$/;
+
+function idValue(f, value, node) {
+  if (f.type !== 'text' || typeof value !== 'string' || !ID_LIKE.test(value) || !node?.nodeType) return node;
+  const current = () => (node.isConnected ? node.title || value : node.wvEditor?.value ?? value);
+  const copy = el('button', { type: 'button', class: 'id-copy', title: `Copy ${f.name}`, 'aria-label': `Copy ${f.name}`,
+    onclick: (e) => { e.stopPropagation(); copyText(current(), `${f.name} copied`); } }, iconEl('lucide:copy', 'wv-icon'));
+  return el('span', { class: 'id-value' }, node, copy);
+}
+
+function urlLinkEl(value) {
   const parts = globalThis.WeaveEditorLib.urlParts(value);
-  const dressed = el('span', { class: 'url-dressed', tabindex: 0, title: parts.href });
+  if (!parts) return null;
+  return el('a', {
+    class: 'url-link', href: parts.href,
+    target: parts.external ? '_blank' : null, rel: parts.external ? 'noopener' : null,
+    onclick: (e) => e.stopPropagation(),
+  }, el('span', { class: 'url-host' }, parts.host), el('span', { class: 'url-rest' }, parts.rest));
+}
+
+function dressedUrl(value, input) {
+  const link = urlLinkEl(value);
+  if (!link) return null;
+  const dressed = el('span', { class: 'url-dressed', tabindex: 0, title: link.href });
   const edit = (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -3583,11 +3668,6 @@ function dressedUrl(value, input) {
     input.focus();
     input.select();
   };
-  const link = el('a', {
-    class: 'url-link', href: parts.href,
-    target: parts.external ? '_blank' : null, rel: parts.external ? 'noopener' : null,
-    onclick: (e) => e.stopPropagation(),
-  }, el('span', { class: 'url-host' }, parts.host), el('span', { class: 'url-rest' }, parts.rest));
   const pen = el('button', { class: 'url-edit', type: 'button', title: 'Edit the link', onclick: edit },
     iconEl('lucide:pencil', 'wv-icon'));
   dressed.append(link, pen);
@@ -3706,7 +3786,7 @@ function avatarUpload(entityId, fieldName, done) {
         entity: entityId, field: fieldName, file: f, preview: false,
       }, progress),
       known: () => api('GET', `/entities/${entityId}`).then((e) => new Set((e.files ?? []).map((x) => x.id))),
-      found: (f, before) => landedFile(entityId, f, before),
+      found: (f, before) => landedFile(entityId, f, before, fieldName),
       refresh: done,
       choose,
     };
@@ -3748,6 +3828,48 @@ function entityAvatarEl(entity, db, refresh) {
     title: entity.avatar.file ? 'Change photo' : 'Upload a photo',
     upload: avatarUpload(entity.id, f.name, async () => refresh?.()),
   });
+}
+function relationTargetTable(f, s) {
+  const tables = allTables();
+  if (f.targetDbIds && s.db) return tables.find((d) => `${d.space}/${d.name}` === s.db) ?? null;
+  return tables.find((d) => d.id === f.targetDbId) ?? null;
+}
+function relationTableIcon(t) {
+  return iconEl(t?.icon || 'lucide:table', 'wv-icon');
+}
+function relationRemoveBtn(onRemove) {
+  return onRemove ? el('button', {
+    type: 'button', class: 'x', title: 'Remove',
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); onRemove(); },
+  }, iconEl('lucide:x', 'wv-icon wv-icon-xs')) : null;
+}
+function relationLinkEl(f, s, { onRemove = null } = {}) {
+  if (s.locked) return relationChipEl(f, s);
+  const t = relationTargetTable(f, s);
+  return el('span', { class: 'k k-link', dataset: { eid: s.id } },
+    el('a', { class: 'mention k-link-open', href: `#/entity/${s.id}`, title: s.name, onclick: (e) => e.stopPropagation() },
+      el('span', { class: 'k-link-table', title: t?.name ?? null }, relationTableIcon(t)),
+      el('span', { class: 'k-label' }, s.name),
+      el('span', { class: 'k-link-arrow' }, iconEl('lucide:arrow-up-right', 'wv-icon'))),
+    relationRemoveBtn(onRemove));
+}
+const PREVIEW_SKIPS = new Set(['relation', 'lookup', 'rollup']);
+function relationPreviewMeta(f, s) {
+  const target = relationTargetTable(f, s);
+  const table = target?.name ?? s.db?.split('/').pop() ?? null;
+  const v = s.chip;
+  const typeOf = (seg) => seg.type ?? target?.fields?.find((x) => x.name === seg.label)?.type;
+  const ident = v?.state?.name ?? v?.fields?.find((x) => x.value !== '' && !PREVIEW_SKIPS.has(typeOf(x)))?.value ?? null;
+  return [table, ident].filter(Boolean).join(' · ');
+}
+function relationPreviewEl(f, s, { onRemove = null } = {}) {
+  const t = relationTargetTable(f, s);
+  return el('span', { class: 'wv-rel-preview', dataset: { eid: s.id } },
+    el('a', { class: 'wv-rel-preview-name', href: `#/entity/${s.id}`, title: s.name, onclick: (e) => e.stopPropagation() },
+      el('span', { class: 'wv-rel-preview-icon', title: t?.name ?? null }, relationTableIcon(t)),
+      el('span', { class: 'k-label' }, s.name)),
+    el('span', { class: 'wv-rel-preview-meta' }, relationPreviewMeta(f, s)),
+    relationRemoveBtn(onRemove));
 }
 function relationChipEl(f, s, { onRemove = null } = {}) {
   if (s.locked) return el('span', { class: 'k k-rel k-locked', title: 'A record in a private space you are not a member of' }, iconEl('lucide:lock', 'wv-icon wv-icon-xs'), el('span', {}, s.name || 'Private'));
@@ -4084,13 +4206,17 @@ const filePanel = (() => {
   return { open, close, mounted, get isOpen() { return isOpen(); } };
 })();
 
-function labeledEditorFor(f, item, db, onSaved, { compact = false, fit = false, label, locked = false } = {}) {
-  const node = editorFor(f, item, db, onSaved, { compact, fit, locked });
+const NAMED_CONTROLS = 'input, select, textarea';
+const CELL_CONTROLS = 'input, button, select, textarea, a, [tabindex]';
+function labeledEditorFor(f, item, db, onSaved, { compact = false, fit = false, label, locked = false, tabStop = true, panel = false, emptyLabel = null } = {}) {
+  const node = editorFor(f, item, db, onSaved, { compact, fit, locked, panel, emptyLabel });
   if (node instanceof Element) {
     const name = label ?? `${f.name}, ${item.name || `#${item.publicId}`}`;
-    for (const n of [node, node.wvEditor, ...node.querySelectorAll('*')].filter(Boolean)) {
-      if (n.matches('input, select, textarea') && !n.hasAttribute('aria-label') && !n.hasAttribute('aria-labelledby')) n.setAttribute('aria-label', name);
+    const controls = [node, ...node.querySelectorAll(CELL_CONTROLS)];
+    for (const n of [...controls, node.wvEditor].filter(Boolean)) {
+      if (n.matches(NAMED_CONTROLS) && !n.hasAttribute('aria-label') && !n.hasAttribute('aria-labelledby')) n.setAttribute('aria-label', name);
     }
+    if (!tabStop) for (const n of controls) if (n.matches(CELL_CONTROLS)) n.tabIndex = -1;
   }
   return node;
 }
@@ -4147,8 +4273,11 @@ function optionIcon(field, name) {
   const ico = (field.optionsFull ?? []).find((x) => x.name === name)?.icon;
   return ico ? iconEl(ico, 'ico wv-icon') : null;
 }
-function optionChipEl(f, name) {
+const addLabel = (name) => `Add ${String(name).replace(/^\p{Lu}(?!\p{Lu})/u, (c) => c.toLowerCase())}`;
+const emptyAdd = (text, attrs = {}) => el('button', { type: 'button', ...attrs, class: `wv-empty-add ${attrs.class ?? ''}`.trim() }, text);
+function optionChipEl(f, name, emptyLabel = null) {
   const unset = name == null ? ' is-empty' : '';
+  if (name == null && emptyLabel && f.type !== 'multiselect') return emptyAdd(emptyLabel, { class: 'chip-trigger', title: f.name });
   switch (f.type) {
     case 'workflow': return el('button', { class: `${stateChipClass(f, name)}${unset} chip-trigger`, type: 'button', title: f.name }, ...stateNodes(f, name));
     case 'multiselect': return el('span', { class: `k k-multi ${optionHue(f, name)}` }, optionIcon(f, name), chipLabel(name));
@@ -4192,7 +4321,7 @@ async function saveValues(id, values, { paint = null, label = Object.keys(values
     return null;
   }
 }
-function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked = false } = {}) {
+function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked = false, panel = false, emptyLabel = null } = {}) {
   const id = item.id;
   const val = item.fields[f.name];
   if (db?.system === 'runs') return readOnlyValue(f, val);
@@ -4233,6 +4362,10 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
     }
     return box;
   }
+  if (farRel?.type === 'url') {
+    const links = (Array.isArray(val) ? val : [val]).map(urlLinkEl).filter(Boolean);
+    if (links.length) return el('span', { class: 'url-dressed url-lookup', title: `${f.name}: lookup, read-only` }, ...links);
+  }
   if (READONLY_FIELD_TYPES.includes(f.type) && f.type !== 'document') {
     const text = fieldValueCell(val);
     const rawVal = item?.raw?.[f.name];
@@ -4252,8 +4385,8 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
     return box;
   }
   if (f.type === 'workflow') {
-    const trigger = optionChipEl(f, val);
-    const paint = (name) => { const next = optionChipEl(f, name); trigger.className = next.className; trigger.replaceChildren(...next.childNodes); };
+    const trigger = optionChipEl(f, val, emptyLabel);
+    const paint = (name) => { const next = optionChipEl(f, name, emptyLabel); trigger.className = next.className; trigger.replaceChildren(...next.childNodes); };
     return chipPicker({
       trigger,
       field: f,
@@ -4270,9 +4403,9 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
     });
   }
   if (f.type === 'select') {
-    const trigger = optionChipEl(f, val);
+    const trigger = optionChipEl(f, val, emptyLabel);
     if (db?.system === 'workflows' && f.name === 'Health' && item.fields?.['Health Reason']) trigger.title = item.fields['Health Reason'];
-    const paint = (v) => { const next = optionChipEl(f, v); trigger.className = next.className; trigger.replaceChildren(...next.childNodes); };
+    const paint = (v) => { const next = optionChipEl(f, v, emptyLabel); trigger.className = next.className; trigger.replaceChildren(...next.childNodes); };
     return chipPicker({
       trigger,
       field: f,
@@ -4289,7 +4422,7 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
     const paint = (ids) => {
       box.replaceChildren();
       for (const v of ids ?? []) box.append(optionChipEl(f, v), ' ');
-      if (!ids?.length) box.append(el('span', { class: 'k k-add' }, iconEl('+', 'wv-icon wv-icon-xs')));
+      if (!ids?.length) box.append(emptyLabel ? el('span', { class: 'wv-empty-add' }, emptyLabel) : el('span', { class: 'k k-add' }, iconEl('+', 'wv-icon wv-icon-xs')));
     };
     paint(current);
     chipPickerMulti({
@@ -4331,6 +4464,7 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
     const pile = compact && all.length > 1 && all.every((s) => s.avatar);
     const current = pile ? [] : compact && !fit && all.length > CAP ? all.slice(0, CAP) : all;
     const hidden = pile ? 0 : all.length - current.length;
+    const preview = panel && !compact && !f.many && current.length === 1 && !current[0].locked;
     if (pile) box.append(chipElFrom(chipView.facePileHtml(all, { href: (s) => `#/entity/${s.id}` })), ' ');
     for (const s of current) {
       const onRemove = compact || dockCoversScreen.matches ? null : async () => {
@@ -4338,15 +4472,17 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
           await unlinkWithUndo(id, f, s, saved);
         } catch (err) { toast(err.message, true); }
       };
-      box.append(relationChipEl(f, s, { onRemove }), ' ');
+      if (preview) box.append(relationPreviewEl(f, s, { onRemove }));
+      else box.append((panel ? relationLinkEl : relationChipEl)(f, s, { onRemove }), ' ');
     }
+    if (preview) box.classList.add('wv-rel-preview-box');
     if (hidden > 0) {
       box.append(el('span', {
         class: 'k k-more', title: `${hidden} more — open the cell to see them`,
       }, `+${hidden}`), ' ');
     }
-    box.append(ghostBtn({
-      
+    const blank = emptyLabel && !all.length;
+    box.append((blank ? emptyAdd : (text, attrs) => ghostBtn(attrs, text))(blank ? emptyLabel : '+ link', {
       onclick: () => linkSearch(f, {
         linked: all,
         commit: async (add, drop) => {
@@ -4357,7 +4493,7 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
           await saved(last && { ...last, affected: [...new Set(wrote.flatMap((r) => r.affected ?? []))] });
         },
       }),
-    }, '+ link'));
+    }));
     return box;
   }
   if (f.type === 'document') {
@@ -4409,9 +4545,8 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
     const known = new Set((item.files ?? []).map((x) => x.id));
     uploadState(upKey).ctl = {
       send: (file, progress) => streamUpload(`/entities/${id}/fields/${encodeURIComponent(f.name)}/files`, { entity: id, field: f.name, file }, progress),
-      known: () => new Set(known),
+      known: () => known,
       found: (file, before) => landedFile(id, file, before, f.name),
-      landed: (file, meta) => { if (meta?.id) known.add(meta.id); },
       refresh: saved,
       choose: compact ? null : () => uploadHostsFor(upKey).find((n) => n.isConnected)?.querySelector('input[type=file]')?.click(),
     };
@@ -4492,11 +4627,11 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
   if (f.type === 'date') {
     return dateControl({
       value: item.raw?.[f.name] ?? '', title: f.name, costume: f,
-      placeholder: 'type a date…', onChange: (iso) => patch(iso),
+      placeholder: emptyLabel ?? 'type a date…', onChange: (iso) => patch(iso),
     });
   }
   if (f.type === 'daterange') {
-    return rangeControl({ value: item.raw?.[f.name] ?? null, title: f.name, costume: f, compact, onChange: (r) => patch(r) });
+    return rangeControl({ value: item.raw?.[f.name] ?? null, title: f.name, costume: f, compact, ...(emptyLabel ? { placeholder: emptyLabel } : {}), onChange: (r) => patch(r) });
   }
   const rawVal = item.raw?.[f.name] ?? val;
   if (rawVal != null && typeof rawVal === 'object') {
@@ -4509,8 +4644,10 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
     class: 'form-control form-control-sm wv-edit inline-edit',
     type: f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text',
     value: boxVal ?? '',
+    placeholder: emptyLabel,
     onclick: (e) => e.stopPropagation(),
   });
+  if (emptyLabel && (boxVal ?? '') === '') input.classList.add('wv-empty-add');
   input.addEventListener('change', () => patch(input.value === '' ? null
     : f.type === 'number' ? (isPercent ? Math.round(Number(input.value) * 1e8) / 1e10 : Number(input.value))
     : input.value));
@@ -4617,6 +4754,15 @@ function nextViewName(db, base = 'View') {
   for (let n = 2; ; n++) if (!taken.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
 }
 let viewEdit = null;
+async function putViewBack(dbId, name, spec, position, reopen) {
+  let made;
+  try { made = await api('PATCH', `/tables/${dbId}/views/${encodeURIComponent(name)}`, { ...spec, position }); }
+  catch (err) { toast(err.message, true); return; }
+  await loadSchema();
+  if (!reopen) return showDatabase(dbId);
+  const hash = `#/table/${dbId}/view/${made.id}`;
+  if (location.hash === hash) await showDatabase(dbId, made.id); else location.hash = hash;
+}
 function viewStrip(db) {
   const cur = db.view;
   const views = db.views ?? [];
@@ -4672,22 +4818,39 @@ function viewStrip(db) {
     const active = cur && !cur.blank && v.id === cur.id;
     const grip = el('button', { class: 'view-grip', type: 'button', 'aria-label': `Reorder ${v.name}`, title: 'Drag to reorder; Alt+↑ / Alt+↓ to move' }, lucideEl('grip-vertical'));
     const name = el('a', { class: 'view-name', href: viewHref(db, v), draggable: 'false', ...(active ? { 'aria-current': 'true' } : {}) }, v.name);
-    name.addEventListener('click', (e) => { if (active) e.preventDefault(); });
-    const act = (cls, icon, label, run) => el('button', { class: `view-act ${cls}`, type: 'button', 'aria-label': `${label} ${v.name}`, title: label, onclick: run }, lucideEl(icon));
-    const del = holdIcon('trash-2', 'Hold to delete', async () => {
-      try { await api('DELETE', at(v.id)); } catch (err) { toast(err.message, true); return; }
-      await loadSchema();
-      if (cur?.id !== v.id) return showDatabase(db.id);
-      const bare = `#/table/${db.id}`;
-      if (location.hash === bare) showDatabase(db.id, null); else location.hash = bare;
-    }, { rowClass: 'view-act view-del', label: `Hold to delete ${v.name}` });
+    name.addEventListener('click', (e) => {
+      if (active) e.preventDefault();
+      else if (strip.closest('#view-pane')) viewPane.views = false;
+    });
+    const act = (cls, icon, label, run, { disabled = false, title = label } = {}) => el('button', {
+      class: `view-act ${cls}`, type: 'button', 'aria-label': `${label} ${v.name}`, title,
+      disabled: disabled ? '' : undefined, onclick: run,
+    }, lucideEl(icon));
+    const sole = views.length === 1;
+    const del = sole
+      ? act('view-del', 'trash-2', 'Delete', null, { disabled: true, title: `${v.name} is the only view of this table, which keeps at least one` })
+      : holdIcon('trash-2', 'Hold to delete', async () => {
+        const spec = { ...v };
+        delete spec.id;
+        delete spec.name;
+        const onScreen = !!cur && !cur.blank && cur.id === v.id;
+        try { await api('DELETE', at(v.id)); } catch (err) { toast(err.message, true); return; }
+        await loadSchema();
+        if (!onScreen) await showDatabase(db.id);
+        else {
+          const bare = `#/table/${db.id}`;
+          if (location.hash === bare) await showDatabase(db.id, null); else location.hash = bare;
+        }
+        toast(`Deleted ${v.name}`, false, { label: 'Undo', run: () => putViewBack(db.id, v.name, spec, i, onScreen) });
+      }, { rowClass: 'view-act view-del', label: `Hold to delete ${v.name}`, onShort: () => toast(`Hold the trash to delete ${v.name}`, false, null, { key: 'view-del-hold' }) });
+    const openFirst = i === 0 ? null : act('view-first-btn', 'arrow-up', 'Open first', () => move(v, 0, '.view-name'));
     const row = el('div', { class: 'view-tab view-row' + (active ? ' active' : ''), role: 'listitem', dataset: { view: v.id } },
       grip, name,
       i === 0 ? el('span', { class: 'view-first', title: 'This view opens with the table' }, 'Opens first') : null,
       el('span', { class: 'view-acts' },
         act('view-rename-btn', 'pencil', 'Rename', () => edit({ mode: 'rename', id: v.id, name: v.name, orig: v.name })),
         act('view-dup-btn', 'copy', 'Duplicate', () => edit({ mode: 'dup', after: v.id, from: v.id, position: i + 1, name: nextViewName(db, v.name) })),
-        del),
+        openFirst, del),
       el('span', { class: 'view-check', 'aria-hidden': 'true' }, active ? '✓' : ''));
     RO().guard(grip);
     grip.addEventListener('pointerdown', (e) => {
@@ -4752,6 +4915,10 @@ function prefillControl(f, value) {
     const on = /^(true|1|yes)$/.test(v) || (!!f.on && v === String(f.on).toLowerCase());
     return el('input', { type: 'checkbox', name, class: 'form-check-input', ...(on ? { checked: '' } : {}) });
   }
+  if (f.type === 'daterange') {
+    const end = (part) => el('input', { type: 'date', name: `${name}::${part}`, class: 'form-control', 'aria-label': `${name} ${part}`, value: value?.[part] ?? null });
+    return el('span', { class: 'new-row-range', dataset: { range: name } }, end('start'), end('end'));
+  }
   if (f.type === 'document' || manyRelation(f)) {
     const text = Array.isArray(value) ? value.join('\n') : value ?? '';
     return el('textarea', { name, class: 'form-control', rows: 3 }, text);
@@ -4762,6 +4929,11 @@ function prefillControl(f, value) {
 function prefillValues(form, fields) {
   const values = {};
   for (const f of fields) {
+    if (f.type === 'daterange') {
+      const [start, end] = ['start', 'end'].map((part) => form?.elements.namedItem(`${f.name}::${part}`)?.value);
+      if (start && end) values[f.name] = { start, end };
+      continue;
+    }
     const node = form?.elements.namedItem(f.name);
     if (!node) continue;
     if (node.type === 'checkbox') { if (node.checked) values[f.name] = true; continue; }
@@ -5056,7 +5228,7 @@ async function readAndDrawTable(db, dbId, search, cold = false, gen = navDraw) {
     ...(where ? { where } : {}),
     ...(gridSort(db) ? { sort: gridSort(db) } : {}),
     ...(search ? { search } : {}),
-    ...(whole ? { limit: -1 } : { limit: globalThis.WeaveGridWindow.PAGE, offset: 0 }),
+    ...(whole ? { limit: -1, shape: 'board' } : { limit: globalThis.WeaveGridWindow.PAGE, offset: 0 }),
     ...(group ? { groupBy: db.view.id } : {}),
     includeDeleted: showDeleted,
     fields: gridFields(db),
@@ -5117,8 +5289,17 @@ function gridFields(db) {
   return [...names];
 }
 
+function widenRow(item) {
+  item.raw ??= {};
+  for (const [name, value] of Object.entries(item.fields ?? {})) if (!(name in item.raw)) item.raw[name] = value;
+  item.docs ??= {};
+  return item;
+}
 function graftChips(db, res) {
-  for (const item of res?.items ?? []) if (item.deletedAt) item.deleted = true;
+  for (const item of res?.items ?? []) {
+    widenRow(item);
+    if (item.deletedAt) item.deleted = true;
+  }
   if (!res?.chips) return res;
   const rels = db.fields.filter((f) => f.type === 'relation' || lookupTargetOf(db, f)?.type === 'relation').map((f) => f.name);
   for (const item of res.items ?? []) {
@@ -5232,7 +5413,7 @@ function tableControlPopover(anchor, db, className, rows, { selector = `.${[...a
   document.body.append(pop);
   trigger().setAttribute('aria-expanded', 'true');
   position();
-  off = dismissOutside({ inside: (t) => pop.contains(t) || (!!t.closest?.(selector) && t.closest(selector).closest('#main, #dock') === home), close: () => pop.remove() });
+  off = dismissOutside({ inside: (t) => pop.contains(t) || !!t.closest?.('.picker-pop') || (!!t.closest?.(selector) && t.closest(selector).closest('#main, #dock') === home), close: () => pop.remove() });
   window.addEventListener('resize', position);
   pop.querySelector('.view-tab.active .view-name,.seg-opt.on,.eye-row:not(label),.eye-row > input,.filter-chip:not(label),.filter-chip > input,.chip-pop-row:not(label)')?.focus({ preventScroll: true });
   return pop;
@@ -5670,24 +5851,31 @@ function displayBlock(db, save) {
     out.push(el('hr'), el('p', { class: 'vp-hint' }, 'Σ Rollups show in the Table layout.'));
     return out;
   }
-  out.push(el('hr'), paneSwitch({ label: 'Σ Rollups', hint: 'Totals for every group and the whole table', on: rollups, data: { rollups: '' }, onChange: (on) => save({ rollups: on }) }));
+  out.push(el('hr'), paneSwitch({ label: 'Σ Rollups', hint: 'Totals for every group and the whole table', on: rollups, data: { rollups: '' },
+    onChange: async (on) => { if (on && !db.view?.blank) await footDefaultCount(db); save({ rollups: on }); } }));
   if (!rollups) return out;
-  out.push(el('div', { class: 'vp-line vp-subtotals' }, el('span', { class: 'view-layout-label' }, 'Subtotals'),
-    keyedSeg(segCtl(VP.SUBTOTALS.map((id) => ({ id, label: VP.SUBTOTAL_LABELS[id] })), v.subtotals ?? 'all', (next) => save({ subtotals: next })), 'subtotals')));
-  const cols = visibleCols(db).filter((c) => footAggregatesFor(db, colField(db, c)).length);
-  if (cols.length) {
+  if (v.group?.length) {
+    out.push(el('div', { class: 'vp-line vp-subtotals' }, el('span', { class: 'view-layout-label' }, 'Subtotals'),
+      keyedSeg(segCtl(VP.SUBTOTALS.map((id) => ({ id, label: VP.SUBTOTAL_LABELS[id] })), v.subtotals ?? 'all', (next) => save({ subtotals: next })), 'subtotals')));
+  }
+  const totaled = (c) => footAggregatesFor(db, colField(db, c)).length;
+  const cols = visibleCols(db).filter(totaled);
+  const hidden = db.fields.map((f) => f.name).filter((c) => !cols.includes(c) && totaled(c));
+  if (cols.length || hidden.length) {
     const box = el('div', { class: 'vp-aggs' });
-    out.push(el('div', { class: 'eye-head' }, 'Per column'), box);
-    footStatLists(db, cols).then((lists) => box.replaceChildren(...lists)).catch((err) => toast(err.message, true));
+    const head = el('div', { class: 'eye-head' }, 'Per column');
+    out.push(head, box);
+    footStatLists(db, cols, hidden).then((lists) => { head.hidden = !lists.length; box.replaceChildren(...lists); }).catch((err) => toast(err.message, true));
   }
   return out;
 }
-async function footStatLists(db, cols) {
+async function footStatLists(db, cols, hidden = []) {
   const spacesT = registryTable('spaces');
   if (!spacesT) return [];
   let rollups = (await api('GET', `/tables/${db.id}/stats`)).rollups ?? [];
   const nameCol = db.fields.find((x) => x.role === 'name')?.name ?? 'Name';
-  return cols.map((col) => {
+  const stored = hidden.filter((col) => rollups.some((r) => (r.targetField ?? nameCol) === col && !r.where));
+  const list = (col) => {
     const box = el('div', { class: 'vp-agg', dataset: { col } });
     const have = (agg) => rollups.find((r) => (r.targetField ?? nameCol) === col && r.aggregate === agg && !r.where);
     const paint = () => box.replaceChildren(el('div', { class: 'vp-agg-name' }, col),
@@ -5706,7 +5894,20 @@ async function footStatLists(db, cols) {
     };
     paint();
     return box;
+  };
+  return [...cols.map(list), ...(stored.length ? [el('div', { class: 'eye-head vp-agg-hidden' }, 'Hidden'), ...stored.map(list)] : [])];
+}
+function footDefaultCount(db) {
+  const spacesT = registryTable('spaces');
+  if (!spacesT) return eyeWrites;
+  eyeWrites = eyeWrites.then(async () => {
+    try {
+      const { rollups = [] } = await api('GET', `/tables/${db.id}/stats`);
+      if (rollups.some((r) => !r.where)) return;
+      await footRollupWrite(db, nameFieldOf(db)?.name ?? 'Name', 'count', true, null, spacesT);
+    } catch (err) { toast(err.message, true); }
   });
+  return eyeWrites;
 }
 async function footRollupWrite(db, col, agg, on, cur, spacesT) {
   if (on && !cur) {
@@ -5743,9 +5944,14 @@ function paneValue(db, key) {
   }
   if (key === 'sort') return (gridSort(db) ?? []).map((s) => `${s.field} ${s.dir === 'desc' ? '↓' : '↑'}`).join(', ') || 'None';
   if (key === 'group') return (v.group ?? []).map((l) => l.field).join(listCore.SEP) || 'None';
-  if (key === 'fields') return `${visibleCols(db).length} of ${systemDefault(db).fields.length}`;
+  if (key === 'fields') return fieldsCount(db);
   const layout = v.layout === 'board' ? 'Board' : 'Table';
   return `${layout}, ${DENSITY_LABELS[gridDensity(db)]}${showsRollups(db) ? `, Σ ${({ all: 'every level', top: 'top level', none: 'grand total' })[v.subtotals ?? 'all']}` : ''}`;
+}
+function fieldsCount(db) {
+  const shown = visibleCols(db).length + (db.columns ? 0 : (db.systemFields ?? []).filter((n) => SYSTEM_COLS[n]).length);
+  const total = new Set([...db.fields.map((f) => f.name), ...Object.keys(SYSTEM_COLS)]).size;
+  return `${shown} of ${total}`;
 }
 function paneChanged(db, key) {
   const v = db.view ?? {};
@@ -6140,9 +6346,8 @@ function drawDatabase(db, items, trashCount = 0, pager = null, list = null) {
     if (db.system) await loadSchema();
     if (pager) {
       await pager.refresh();
-      await keepScroll(() => drawDatabase(db, items, trashCount, pager));
-    } else await keepScroll(() => showDatabase(db.id, db.view?.id));
-    restoreGridFocus({ now: true });
+      await keepScroll(() => { drawDatabase(db, items, trashCount, pager); restoreGridFocus({ now: true }); });
+    } else await keepScroll(async () => { await showDatabase(db.id, db.view?.id); restoreGridFocus({ now: true }); });
   };
 
   const redraw = async () => {
@@ -6159,6 +6364,7 @@ function drawDatabase(db, items, trashCount = 0, pager = null, list = null) {
       if (db.system === 'tables') return tableTray({ after: redraw });
       if (db.system === 'fields') return fieldTray(redraw);
       if (db.system === 'users') return newUserDialog(db, redraw);
+      if (requiredAsks(db, filterSeed(db)).length) return newRowTray(db);
       const seed = { name: db.system === 'spaces' ? 'New space' : '' };
       const inside = db.system ? {} : filterSeed(db);
       if (Object.keys(inside).length) seed.values = inside;
@@ -6233,7 +6439,7 @@ async function readAndDrawBoard(db, dbId, search, gen = navDraw) {
   const names = [nameFieldOf(db)?.name, s.chip?.name, ...s.levels.map((l) => l.f.name), s.completedBy?.name, s.dateField?.name,
     ...boardCardFields(db).map((f) => f.name), boardCore.coverField(db)?.name,
     ...(sort ?? []).map((x) => x.field).filter((n) => db.fields.some((f) => f.name === n))].filter(Boolean);
-  const base = { fields: [...new Set(names)], relations: 'chip', limit: -1 };
+  const base = { fields: [...new Set(names)], relations: 'chip', limit: -1, shape: 'board' };
   const filtered = !!(where || search);
   const [, result, everyone, domains] = await Promise.all([
     boardView(),
@@ -6404,7 +6610,7 @@ function eyeGesture(hold) {
 }
 const REFERENCE_PANELS = ['References', 'Referenced by'];
 const showsRefPanel = (db, name) => (db?.referencePanels ?? []).includes(name);
-function fieldVisibilityPopover(anchor, db, trashCount = 0, { redraw = null, rowsSection = true, mount = false, refPanels = false, activity = null, follow = null } = {}) {
+function fieldVisibilityPopover(anchor, db, trashCount = 0, { redraw = null, rowsSection = true, mount = false, refPanels = false, activity = null, emptyFields = null, follow = null } = {}) {
   let pop;
   const home = mount ? $('#main') : anchor.closest('#main, #dock');
   const raw = () => allTables().find((d) => d.id === db.id) ?? db;
@@ -6441,8 +6647,6 @@ function fieldVisibilityPopover(anchor, db, trashCount = 0, { redraw = null, row
   const write = (make, { hides = null } = {}) => {
     if (db.view?.blank) { toast(BLANK_READ_ONLY, true); return; }
     const grid = home?.id === 'main' && !redraw;
-    const painted = hides && grid && stillShown() && dropDrawnColumn(db.id, hides);
-    const release = eyeGesture(grid && !painted ? gridHold() : () => {});
     const turn = eyeWrites.then(async () => {
       const patch = make(liveTable());
       if (patch.table) { await api('PATCH', `/tables/${db.id}`, patch.table); await loadSchema(); }
@@ -6450,6 +6654,8 @@ function fieldVisibilityPopover(anchor, db, trashCount = 0, { redraw = null, row
     }).catch((err) => toast(err.message, true));
     eyeWrites = turn;
     eyeTails.set(db.id, turn);
+    const painted = hides && grid && stillShown() && dropDrawnColumn(db.id, hides);
+    const release = eyeGesture(grid && !painted ? gridHold() : () => {});
     turn.then(async () => {
       try {
         if (eyeTails.get(db.id) !== turn) return;
@@ -6473,8 +6679,11 @@ function fieldVisibilityPopover(anchor, db, trashCount = 0, { redraw = null, row
     const previous = order.slice(0, order.indexOf(name)).reverse().find((n) => shown.includes(n));
     return { show: [name], ...(next ? { move: { field: name, before: next } } : previous ? { move: { field: name, after: previous } } : {}) };
   }, { hides: visibleCols(liveTable()).includes(name) ? name : null });
-  const showAll = (on) => write((t) => (db.view ? { fields: on ? [...order] : [] }
-    : { table: { hiddenFields: on ? [] : order.filter(isField), systemFields: on ? order.filter((n) => !isField(n)) : [] } }));
+  const showAll = (on) => write(() => {
+    const keep = raw().fields.find((f) => f.role === 'name')?.name;
+    if (db.view) return { fields: on ? [...order] : keep ? [keep] : [] };
+    return { table: { hiddenFields: on ? [] : order.filter((n) => isField(n) && n !== keep), systemFields: on ? order.filter((n) => !isField(n)) : [] } };
+  });
   const move = (from, target, after) => {
     if (from === target || db.view?.blank) return;
     order = order.filter((n) => n !== from);
@@ -6494,7 +6703,8 @@ function fieldVisibilityPopover(anchor, db, trashCount = 0, { redraw = null, row
     const g = (t.view?.group ?? []).findIndex((l) => l.field === name);
     if (g >= 0) return `Group ${g + 1}`;
     const k = (gridSort(t) ?? []).findIndex((x) => x.field === name);
-    return k >= 0 ? `Sort ${k + 1}` : null;
+    if (k >= 0) return `Sort ${k + 1}`;
+    return (t.view?.filters?.[name] ?? []).length ? 'Filter' : null;
   };
   const tagEl = (name) => { const t = tagOf(name); return t ? el('span', { class: 'vp-tag' }, t) : null; };
   const checkRow = (on, label, run, dataset = {}) => el('label', { class: 'chip-pop-row eye-row', dataset },
@@ -6556,6 +6766,11 @@ function fieldVisibilityPopover(anchor, db, trashCount = 0, { redraw = null, row
     syncActivity();
     pop?.reposition?.();
   };
+  const flipEmptyFields = async () => {
+    try { await emptyFields.toggle(); } catch (err) { toast(err.message, true); }
+    const box = pop?.querySelector('[data-empty-fields] input');
+    if (box) box.checked = emptyFields.on();
+  };
   const flipRefPanel = (name) => write((t) => {
     const on = new Set(t.referencePanels ?? []);
     if (on.has(name)) on.delete(name); else on.add(name);
@@ -6566,6 +6781,9 @@ function fieldVisibilityPopover(anchor, db, trashCount = 0, { redraw = null, row
     ...(activity && !dockCoversScreen.matches ? [el('div', { class: 'table-field-foot' },
       el('div', { class: 'eye-head' }, 'This record'),
       el('div', { class: 'table-field-line' }, gap(), checkRow(activity.on(), 'Activity', flipActivity, { recordActivity: '' })))] : []),
+    ...(emptyFields ? [el('div', { class: 'table-field-foot' },
+      el('div', { class: 'eye-head' }, 'This view'),
+      el('div', { class: 'table-field-line' }, gap(), checkRow(emptyFields.on(), 'Fold empty fields', flipEmptyFields, { emptyFields: '' })))] : []),
     el('div', { class: 'field-visibility-actions' },
       el('button', { class: 'btn btn-sm btn-ghost-primary', type: 'button', onclick: () => showAll(true) }, 'Show all'),
       el('button', { class: 'btn btn-sm btn-ghost-primary', type: 'button', onclick: () => showAll(false) }, 'Hide all')),
@@ -6634,6 +6852,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     fitFrame = 0;
     if (!wrap.isConnected) return;
     const fit = wrap.scrollWidth <= wrap.clientWidth + 1;
+    wrap.style.setProperty('--wv-wrap-w', `${wrap.clientWidth}px`);
     wrap.classList.toggle('wv-fit', fit);
     wrap.classList.toggle('wv-overflow-x', !fit);
     wrap.classList.toggle('wv-grid-scroll', !fit && state.route?.page === 'db');
@@ -6648,7 +6867,8 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
   const SEL = () => globalThis.WeaveSelection;
   let repaintRange = () => {};
   const chosen = () => state.selected.get(db.id) ?? new Set();
-  let anchor = null;
+  const anchor = () => state.selectAnchor.get(db.id) ?? null;
+  const setAnchor = (id) => state.selectAnchor.set(db.id, id);
   const drawnIds = () => [...wrap.querySelectorAll('tbody tr.entity-row')].map((r) => r.dataset.eid);
   let sortedItems = items;
   const ordered = () => (pager ? pager.rows : sortedItems);
@@ -6678,18 +6898,13 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     drawPuck();
   };
   const setChosen = (next) => { state.selected.set(db.id, next); paintSelection(); };
-  const clearChosen = () => { anchor = null; setChosen(new Set()); };
+  const clearChosen = () => { setAnchor(null); setChosen(new Set()); };
 
   const onBox = (e, id) => {
     const L = SEL();
-    let next;
-    if (e.shiftKey && anchor && anchor !== id) {
-      next = new Set(chosen());
-      for (const x of L.range(drawnIds(), anchor, id)) next.add(x);
-    } else {
-      next = L.toggle(chosen(), id);
-    }
-    anchor = id;
+    const span = e.shiftKey && anchor() && anchor() !== id ? L.range(drawnIds(), anchor(), id) : [];
+    const next = span.length ? new Set([...chosen(), ...span]) : L.toggle(chosen(), id);
+    setAnchor(id);
     setChosen(next);
   };
 
@@ -6818,8 +7033,8 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
 
   const MORE_CMDS = {
     move: (anchor) => picker(anchor, {
-      title: `Move ${nRows()} to…`, placeholder: 'Search tables…',
-      options: otherTables().map((t) => ({ id: t.id, label: t.name, hint: t.space })),
+      title: `Move ${nRows()} to…`, placeholder: globalThis.pickerCore.hint('Table'),
+      options: tablePickOptions(otherTables()),
       onPick: (o) => runBulk('Moved', 'move', { table: o.id }),
     }),
     rollup: (anchor) => relationPicker(anchor, `Roll ${nRows()} up through…`, (f) => {
@@ -6889,7 +7104,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     const td = el('td', {
       dataset: { ftype: f.type, field: f.name },
       class: (isNumCell(f, item) ? 'num' : '') + extra + kind,
-    }, cellBox(labeledEditorFor(f, item, db, onSaved, { compact: true, fit: true })));
+    }, cellBox(labeledEditorFor(f, item, db, onSaved, { compact: true, fit: true, tabStop: false })));
     const at = phone.chips.indexOf(f.name) + 1;
     if (at) { td.dataset.phoneChip = String(at); td.style.order = String(at); }
     return f.type === 'attachments'
@@ -6936,7 +7151,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
       }
     }
     for (const td of row.querySelectorAll(':scope > td[data-field]:not(.cell-nostop, .phone-only)')) td.tabIndex = 0;
-    for (const n of row.querySelectorAll('td :is(input, button, select, textarea, a, [tabindex])')) n.tabIndex = -1;
+    for (const n of row.querySelectorAll(`:scope > td:not([data-field]) :is(${CELL_CONTROLS})`)) n.tabIndex = -1;
     return row;
   };
 
@@ -6986,7 +7201,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
           el('span', { class: 'group-head-field' }, level.f.name),
           listHeadingEl({ levels: grouping.levels }, n.level, n),
           el('span', { class: 'group-count' }, VP.nodeCount(n.rows, db.term)),
-          grouping.rollups ? null : groupSummaryEl(db, grouping.levels, n))));
+          groupSummaryEl(db, grouping.levels, n))));
   };
   const buildSumRow = (s) => {
     const grand = s.kind === 'grand';
@@ -7084,7 +7299,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     if (frozenShown) {
       const k = at + frozenShown;
       out.push(`${cell(k)}{border-right:1px solid transparent}`,
-        `@media (min-width: 601px){${cell(k)}::before{content:"";position:absolute;top:0;bottom:0;right:0;width:1px;background:var(--tblr-border-color);opacity:0;pointer-events:none}`
+        `@media (min-width: 720px){${cell(k)}::before{content:"";position:absolute;top:0;bottom:0;right:0;width:1px;background:var(--tblr-border-color);opacity:0;pointer-events:none}`
           + `.table-wrap.wv-scrolled-x ${cell(k)}::before{opacity:1}}`);
     }
     if (grabbed && cols.includes(grabbed)) out.push(`${cell(at + cols.indexOf(grabbed) + 1)}{opacity:var(--wv-source-opacity)}`);
@@ -7451,12 +7666,10 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
   const tokenH = {};
   const listRows = () => dockCoversScreen.matches && wrap.parentElement === main && main.id === 'main';
   const rowH = () => {
-    const d = gridDensity(db);
-    const key = listRows() ? `${d}:list` : d;
-    if (!tokenH[key] && table?.isConnected && table.dataset.density === d) {
-      tokenH[key] = parseFloat(getComputedStyle(table).getPropertyValue('--wv-row-h')) || 0;
-    }
-    return tokenH[key] || (listRows() ? PHONE_ROW_H[d] : GW().ROW_H[d]);
+    if (!table?.isConnected) return 0;
+    const key = `${table.dataset.density}:${listRows() ? 'list' : 'grid'}`;
+    if (!tokenH[key]) tokenH[key] = parseFloat(getComputedStyle(table).getPropertyValue('--wv-row-h')) || 0;
+    return tokenH[key];
   };
   const spacer = () => el('tr', { class: 'wv-spacer', 'aria-hidden': 'true' },
     el('td', { colspan: String(colCount) }));
@@ -7579,8 +7792,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
       if (td !== document.activeElement && td.contains(document.activeElement)) continue;
       const shown = (r) => JSON.stringify([r.fields?.[f.name] ?? null, db.system === 'integrations' && f.type === 'key' ? r.fields?.['Key Hint'] ?? null : null]);
       if (was && shown(was) === shown(item)) continue;
-      td.replaceChildren(cellBox(labeledEditorFor(f, item, db, onSaved, { compact: true, fit: true })));
-      for (const n of td.querySelectorAll(':is(input, button, select, textarea, a, [tabindex])')) n.tabIndex = -1;
+      td.replaceChildren(cellBox(labeledEditorFor(f, item, db, onSaved, { compact: true, fit: true, tabStop: false })));
     }
     for (const td of tr.querySelectorAll(':scope > td.sys-cell')) td.replaceChildren(cellBox(sysValue(td.dataset.sys, item)));
     const listName = tr.querySelector(':scope > td.pid-cell .list-name');
@@ -7644,6 +7856,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     markClippedCells(table);
   };
   wrap.wvRewindow = rewindow;
+  wrap.wvRowH = rowH;
   wrap.wvScrollToRow = ensureRow;
   wrap.wvSetDensity = setDensity;
   wrap.wvPatchRows = patchRows;
@@ -7706,7 +7919,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
               onclick: () => {
                 const loaded = loadedIds();
                 const L = SEL();
-                anchor = null;
+                setAnchor(null);
                 setChosen(L.headState(chosen().size, loaded.length) === 'all'
                   ? new Set() : L.selectAll(loaded));
               },
@@ -7816,16 +8029,16 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
       }
       case 'clearRange': clearRange(); return true;
       case 'rate': td.querySelector('.wv-rating')?.dispatchEvent(new CustomEvent('rate', { detail: verb.value })); return true;
-      case 'toggleSelect': anchor = eid; setChosen(SEL().toggle(chosen(), eid)); return true;
+      case 'toggleSelect': setAnchor(eid); setChosen(SEL().toggle(chosen(), eid)); return true;
       case 'extendSelect': {
-        const out = KM().extend({ ids: drawnIds(), anchor, at: eid, dir: verb.dir });
-        anchor = out.anchor;
+        const out = KM().extend({ ids: drawnIds(), anchor: anchor(), at: eid, dir: verb.dir });
+        setAnchor(out.anchor);
         setChosen(out.selected);
         const c = stops(td.parentElement).indexOf(td);
         stops(wrap.querySelector(`tbody tr.entity-row[data-eid="${out.at}"]`))?.[c]?.focus();
         return true;
       }
-      case 'selectAll': anchor = null; setChosen(SEL().selectAll(loadedIds())); return true;
+      case 'selectAll': setAnchor(null); setChosen(SEL().selectAll(loadedIds())); return true;
       case 'help': openKeySheet(); return true;
       default: return false;
     }
@@ -8091,10 +8304,9 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     else openEntity(row.dataset.eid);
   }, true);
   main.append(wrap);
-  settle();
+  refit();
   document.fonts?.ready?.then(() => { if (wrap.isConnected) settle(); });
   requestAnimationFrame(() => { if (wrap.isConnected) settle(); });
-  rewindow();
   const destroy = () => { stop.abort(); fitWatch.disconnect(); };
   wrap.wvDestroy = destroy;
   return destroy;
@@ -9123,8 +9335,11 @@ function vditorTheme() {
   return { ui: dark ? 'dark' : 'classic', content: dark ? 'dark' : 'light', hljs: dark ? 'github-dark' : 'github' };
 }
 
+function editorBase(name) {
+  return document.querySelector('#editor-bases')?.dataset[name] ?? `/vendor/${name}`;
+}
 let vditorLoading = null;
-function loadVditor() {
+function loadVditorFiles() {
   vditorLoading ??= new Promise((resolve, reject) => {
     const tpl = document.querySelector('#vditor-assets');
     const css = el('link', { rel: 'stylesheet', href: tpl?.content.querySelector('link')?.getAttribute('href') ?? '/vendor/vditor/dist/index.css' });
@@ -9141,16 +9356,32 @@ function loadVditor() {
   });
   return vditorLoading;
 }
+function loadVditor() {
+  return loadVditorFiles().then(loadVditorIcons);
+}
+const VDITOR_ICON_SCRIPT = 'vditorIconScript';
+const vditorIconUrl = () => `${editorBase('vditor')}/dist/js/icons/ant.js`;
+let vditorIconsLoading = null;
+function loadVditorIcons() {
+  if (document.getElementById(VDITOR_ICON_SCRIPT)) return vditorIconsLoading ?? Promise.resolve();
+  vditorIconsLoading = new Promise((done) => {
+    const js = el('script', { id: VDITOR_ICON_SCRIPT, src: vditorIconUrl() });
+    js.addEventListener('load', () => done(), { once: true });
+    js.addEventListener('error', () => { js.remove(); done(); }, { once: true });
+    document.head.append(js);
+  });
+  return vditorIconsLoading;
+}
 let crepeLoading = null;
 function loadCrepe() {
   crepeLoading ??= new Promise((resolve, reject) => {
-    const css = el('link', { rel: 'stylesheet', href: '/vendor/crepe/crepe.css' });
+    const css = el('link', { rel: 'stylesheet', href: `${editorBase('crepe')}/crepe.css` });
     const failed = () => new Error('The editor did not load. Showing the source instead; reload to try again.');
     const styled = new Promise((ok, fail) => {
       css.addEventListener('load', ok, { once: true });
       css.addEventListener('error', () => fail(failed()), { once: true });
     });
-    const code = import('/vendor/crepe/crepe.js').then((m) => { globalThis.WeaveCrepe = m; }, () => { throw failed(); });
+    const code = import(`${editorBase('crepe')}/crepe.js`).then((m) => { globalThis.WeaveCrepe = m; }, () => { throw failed(); });
     const tpl = document.querySelector('#vditor-assets');
     if (tpl) tpl.before(css); else document.head.append(css);
     Promise.all([styled, code, lazyScript('/doc-editor.js').catch(() => { throw failed(); })])
@@ -9161,7 +9392,7 @@ function loadCrepe() {
 let tiptapLoading = null;
 function loadTiptap() {
   tiptapLoading ??= Promise.all([
-    import('/vendor/tiptap/tiptap.js').then((m) => { globalThis.WeaveTiptap = m; }),
+    import(`${editorBase('tiptap')}/tiptap.js`).then((m) => { globalThis.WeaveTiptap = m; }),
     lazyScript('/doc-editor.js'),
   ]).then(() => {}, () => {
     tiptapLoading = null;
@@ -9172,6 +9403,15 @@ function loadTiptap() {
 function docEditorKind() {
   const kind = WeavePrefs.read('weave.editor');
   return kind === 'crepe' || kind === 'tiptap' ? kind : 'vditor';
+}
+function loadDocEditor() {
+  const kind = docEditorKind();
+  return kind === 'tiptap' ? loadTiptap() : kind === 'crepe' ? loadCrepe() : loadVditor();
+}
+function preloadDocEditor() {
+  if (docEditorKind() !== 'vditor') return loadDocEditor();
+  document.head.append(el('link', { rel: 'prefetch', as: 'script', href: vditorIconUrl() }));
+  return loadVditorFiles();
 }
 const docBubbles = new Set();
 
@@ -9208,13 +9448,13 @@ window.addEventListener('resize', () => {
 const DASH_READING_LINE = 80;
 const docRails = new Set();
 
-function attachDashRail(section, host) {
+function attachDashRail(section, host, recordName = () => '') {
   const track = el('div', { class: 'doc-rail-track' });
   const title = el('div', { class: 'doc-rail-card-title' });
   const text = el('div', { class: 'doc-rail-card-text' });
   const card = el('div', { class: 'doc-rail-card', role: 'tooltip' }, title, text);
   const st = {
-    section, host, track, card, timer: 0, shown: -1, key: '', items: [],
+    section, host, recordName, track, card, timer: 0, shown: -1, key: '', items: [],
     rail: el('nav', { class: 'doc-rail', 'aria-label': 'Document outline' }, track, card),
   };
   const onKey = (e) => { if (e.key === 'Escape') st.hide(); };
@@ -9267,12 +9507,21 @@ function sectionTexts(h) {
   return texts;
 }
 
+function docBlocks(root) {
+  return [...root.children].filter((b) => !b.matches('.prosemirror-virtual-cursor, .ProseMirror-widget'));
+}
+
+function titleEchoOf(blocks, recordName) {
+  return blocks.length > 1 && blocks[0].tagName === 'H1' && globalThis.WeaveEditorLib.isTitleEcho(headText(blocks[0]), recordName) ? blocks[0] : null;
+}
+
 function refreshDashRail(st) {
   if (!document.body.contains(st.section)) { st.close(); docRails.delete(st); return; }
   const root = st.host.querySelector(DOC_BLOCK_ROOT);
   if (!root) return;
+  const echo = titleEchoOf(docBlocks(root), st.recordName());
   const heads = [...root.querySelectorAll(':scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6')]
-    .filter((h) => h.offsetParent !== null);
+    .filter((h) => h !== echo && h.offsetParent !== null);
   const lib = globalThis.WeaveEditorLib;
   const spec = lib.railSpec(heads.map((h) => ({ level: +h.tagName[1], text: headText(h) })));
   if (!spec.length) { st.close(); st.rail.remove(); return; }
@@ -9310,7 +9559,7 @@ const docFolds = new Set();
 const DOC_DECOR = [docBubbles, refChipLayers, docCodeAuto, docCodeRaw, docRails, docFolds];
 
 function docFoldState(entityId, field, next) {
-  const key = `weave-doc-folds:${entityId}:${field}`;
+  const key = weaveEntityView.headingFoldsKey(entityId, field);
   if (next === undefined) return new Set(WeavePrefs.list(key));
   WeavePrefs.write(key, JSON.stringify([...next]));
   return next;
@@ -9333,18 +9582,14 @@ function refreshHeadingFolds(st) {
   if (!root) return;
   if (!st.layer.isConnected) st.host.append(st.layer);
   const lib = globalThis.WeaveEditorLib;
-  const blocks = [...root.children].filter((b) => !b.matches('.prosemirror-virtual-cursor, .ProseMirror-widget'));
-  const echo = blocks.length > 1 && blocks[0].tagName === 'H1'
-    && lib.isTitleEcho(headText(blocks[0]), st.recordName());
+  const blocks = docBlocks(root);
+  const echo = !!titleEchoOf(blocks, st.recordName());
   const echoChanged = !!blocks[0] && blocks[0].classList.contains('wv-title-echo') !== echo;
   const levels = blocks.map((b, i) => (echo && i === 0 ? null : /^H[1-6]$/.test(b.tagName) ? +b.tagName[1] : null));
   const folded = docFoldState(st.entityId, st.field);
   const headKey = (h) => `${h.tagName[1]}:${headText(h)}`;
-  const hide = new Set();
-  levels.forEach((lvl, i) => {
-    if (lvl == null || !folded.has(headKey(blocks[i]))) return;
-    for (const j of lib.foldRange(levels, i)) hide.add(j);
-  });
+  const keys = blocks.map((b, i) => (levels[i] == null ? null : headKey(b)));
+  const hide = weaveEntityView.foldedBlocks(levels, keys, folded, lib.foldRange);
   const marks = blocks.map((_, i) => [echo && i === 0 ? 'wv-title-echo' : '', hide.has(i) ? 'wv-folded' : ''].filter(Boolean).join(' '));
   const markBlocks = root.closest('.wv-crepe, .wv-tiptap')?.weaveMarkBlocks;
   if (markBlocks) markBlocks(marks);
@@ -9358,16 +9603,14 @@ function refreshHeadingFolds(st) {
   const carets = [];
   levels.forEach((lvl, i) => {
     if (lvl == null || blocks[i].offsetParent === null) return;
-    const key = headKey(blocks[i]);
+    const key = keys[i];
     const isFolded = folded.has(key);
     const r = blocks[i].getBoundingClientRect();
     carets.push(disclosure('doc-fold' + (isFolded ? ' folded' : ''), !isFolded, {
       title: isFolded ? 'Unfold section' : 'Fold section',
       style: `top:${r.top - base.top + r.height / 2}px;`,
       onclick: () => {
-        const next = docFoldState(st.entityId, st.field);
-        next.has(key) ? next.delete(key) : next.add(key);
-        docFoldState(st.entityId, st.field, next);
+        docFoldState(st.entityId, st.field, weaveEntityView.toggled(docFoldState(st.entityId, st.field), key));
         refreshHeadingFolds(st);
         for (const rail of docRails) rail.schedule();
       },
@@ -9464,7 +9707,7 @@ function teardownDocEditors() {
 function dropDecor(st) { clearTimeout(st.timer); st.stop?.(); (st.layer ?? st.rail)?.remove(); }
 
 function docSectionCollapse(entityId, field, next) {
-  const key = `weave-doc-collapsed:${entityId}:${field}`;
+  const key = weaveEntityView.sectionFoldKey(entityId, field);
   if (next === undefined) return WeavePrefs.read(key) === '1';
   WeavePrefs.write(key, next ? '1' : '');
   return next;
@@ -9580,6 +9823,42 @@ function entityHop(entity) {
 }
 
 const entityRefs = (id) => Promise.all(['references-from', 'references'].map((path) => api('GET', `/entities/${id}/${path}`).catch(() => [])));
+function panelViewOf(db) {
+  const table = allTables().find((d) => d.id === db.id) ?? db;
+  const r = state.route;
+  return pickTableView(table, r?.page === 'db' && r.dbId === table.id ? r.view : undefined);
+}
+const FILLED_WHEN_OFF = new Set(['checkbox', 'toggle']);
+const blankValue = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
+const emptyFieldsOpen = new Set();
+function foldEmptyFields(values, shown, entity, { db, holds }) {
+  const label = el('span', { class: 'fieldrow-fold-label' });
+  const row = el('button', {
+    type: 'button', class: 'fieldrow-fold hidden', 'aria-expanded': 'false',
+    onclick: () => {
+      if (emptyFieldsOpen.has(entity.id)) emptyFieldsOpen.delete(entity.id); else emptyFieldsOpen.add(entity.id);
+      sync();
+    },
+  }, iconEl('lucide:chevron-right', 'wv-icon fieldrow-fold-chev'), label);
+  values.append(row);
+  const byName = new Map(shown.map((f) => [f.name, f]));
+  const isBlank = (f) => holds(f.name) && !FILLED_WHEN_OFF.has(f.type) && blankValue(entity.fields?.[f.name]);
+  const sync = () => {
+    const folds = !db.system && !panelViewOf(db).showEmptyFields;
+    const open = emptyFieldsOpen.has(entity.id);
+    const blank = [...values.querySelectorAll(':scope > .fieldrow:not(.fieldrow-system)')]
+      .filter((r) => byName.has(r.dataset.field) && isBlank(byName.get(r.dataset.field)));
+    for (const r of values.querySelectorAll(':scope > .fieldrow')) r.classList.toggle('hidden', folds && !open && blank.includes(r));
+    const rows = [...values.querySelectorAll(':scope > .fieldrow')];
+    const last = rows.findLast((r) => !r.classList.contains('hidden'));
+    for (const r of rows) r.classList.toggle('fieldrow-last', r === last);
+    row.classList.toggle('hidden', !folds || !blank.length);
+    row.setAttribute('aria-expanded', String(open));
+    label.textContent = `${blank.length} empty field${blank.length === 1 ? '' : 's'}`;
+  };
+  sync();
+  return { sync };
+}
 async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPeek = false, onClose = null, editors = null, crumbs = null, dockControls = null, later = null }) {
   const id = entity.id;
   const db = allTables().find((d) => d.id === entity.dbId);
@@ -9588,8 +9867,8 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   const fills = [];
   const repaints = [];
   const repaint = (fill) => { repaints.push(fill); if (later) fills.push(fill); };
-  const holds = (name) => !later || (!!entity.fields && name in entity.fields);
-  const holdsDoc = (name) => !later || (!!entity.docs && name in entity.docs);
+  const holds = (name) => weaveEntityView.arrived(later, entity.fields, name);
+  const holdsDoc = (name) => weaveEntityView.arrived(later, entity.docs, name);
   const asNode = (x) => (x?.nodeType ? x : document.createTextNode(x ?? ''));
   const streamed = (f, draw) => {
     let node = asNode(holds(f.name) ? draw() : el('span', { class: 'fieldrow-pending' }));
@@ -9616,9 +9895,11 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   });
   if (locked) nameInput.readOnly = true;
   if (!CSS.supports('field-sizing', 'content')) {
-    const fit = () => { nameInput.style.height = 'auto'; nameInput.style.height = `${nameInput.scrollHeight}px`; };
+    let fitWidth = -1;
+    const fit = () => { nameInput.style.height = 'auto'; nameInput.style.height = `${nameInput.scrollHeight + nameInput.offsetHeight - nameInput.clientHeight}px`; fitWidth = nameInput.clientWidth; };
     nameInput.addEventListener('input', fit);
     requestAnimationFrame(fit);
+    new ResizeObserver(() => { if (nameInput.isConnected && nameInput.clientWidth !== fitWidth) fit(); }).observe(nameInput);
   }
   nameInput.addEventListener('input', () => { for (const st of docFolds) st.schedule(); });
   if (later) fills.push(() => { if (nameInput.value !== (entity.name ?? '') && document.activeElement !== nameInput) nameInput.value = entity.name ?? ''; });
@@ -9658,9 +9939,20 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     'aria-pressed': String(activityPanel.openFor === id), onclick: () => activityPanel.toggle(id, mount),
   }, iconEl('lucide:history', 'wv-icon'));
   const eye = el('button', { class: 'btn btn-sm eye-btn', title: 'Show / hide fields', 'aria-label': 'Show or hide fields' }, eyeGlyph());
+  let emptyFieldsSync = () => {};
   const openEye = (at = eye) => fieldVisibilityPopover(eye, db, 0, {
     redraw: refresh, rowsSection: false, refPanels: true, follow: at,
     activity: { on: () => activityPanel.openFor === id, toggle: () => activityPanel.toggle(id, mount) },
+    emptyFields: db?.system ? null : {
+      on: () => !panelViewOf(db).showEmptyFields,
+      toggle: async () => {
+        const v = panelViewOf(db);
+        if (v.blank) { toast(BLANK_READ_ONLY, true); return; }
+        await api('PATCH', `/tables/${db.id}/views/${encodeURIComponent(v.id)}`, { showEmptyFields: v.showEmptyFields ? null : true });
+        await loadSchema();
+        emptyFieldsSync();
+      },
+    },
   });
   eye.wvOpenFromMenu = openEye;
   eye.addEventListener('click', (e) => {
@@ -9688,11 +9980,11 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
           ? (crumbs ?? weaveBreadcrumbs.dockCrumbs([entityHop(entity)]))
           : weaveBreadcrumbs.entityCrumbs($('#ws-name').textContent || 'workspace', state.trail, entityHop(entity)), {
           copy: { title: 'Copy permalink', run: () => copyText(`${location.origin}/e/${id}`, 'Permalink copied') },
-          foldFrom: 1,
+          foldFrom: 1, foldLead: inPeek,
         }),
         poseControls.length ? el('span', { class: 'crumb-pane wv-toolbar' }, ...poseControls) : null, saveMarkFor(inPeek)),
       fitHeadBar(el('div', { class: 'wv-toolbar record-bar head-bar' },
-        el('span', { class: 'record-kind', title: db?.name ?? entity.db ?? '' },
+        inPeek ? null : el('span', { class: 'record-kind', title: db?.name ?? entity.db ?? '' },
           iconEl(db?.icon, 'wv-icon record-kind-ic') ?? iconEl('lucide:table', 'wv-icon record-kind-ic'),
           entity.publicId != null ? el('span', { class: 'record-pid' }, `#${entity.publicId}`) : null),
         el('span', { class: 'crumb-actions wv-toolbar' }, activityBtn, eye, shareBtn, dlBtn))),
@@ -9704,7 +9996,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     if (nextFab && fab && nextFab.outerHTML === fab.outerHTML) return;
     nextFab?.remove();
     nextFab = fab;
-    if (fab) mount.append(fab);
+    if (inPeek) { if (fab) mount.append(fab); } else phoneBarAction(fab);
   };
   if ((db?.fields ?? []).filter((x) => x.type === 'workflow').every((x) => holds(x.name))) drawFab();
   repaint(drawFab);
@@ -9738,7 +10030,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     const dl = kindDots('doc', f, () => ({ entity }), { title: `${f.name} downloads`, align: 'left', extraClass: 'doc-dl' });
 
     const body = el('div', { class: 'doc-section-body' }, host);
-    const nameEl = el('span', { class: 'doc-section-name' }, f.name);
+    const nameEl = el('span', { class: 'doc-section-name' }, f.name, f.required ? requiredMark() : null);
     let sourceBox = null;
     let docOpen = !!f.displayInline || !docSectionCollapse(id, f.name);
     const caret = foldCaret('Collapse section', id, f.name, [body], {
@@ -9756,6 +10048,19 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         }, iconEl('⧉')),
         dl), 'doc', f, () => ({ entity })),
       body);
+    if (!locked && !f.displayInline) {
+      const markEmpty = () => section.classList.toggle('doc-section-empty', holdsDoc(f.name) && !(pendingDocSaves.get(`${id}::${f.name}`)?.value ?? entity.docs?.[f.name] ?? '').trim() && !section.querySelector(':scope > .doc-draft-bar'));
+      section.append(el('button', {
+        type: 'button', class: 'doc-add',
+        onclick: () => {
+          section.classList.remove('doc-section-empty');
+          if (!docOpen) caret.click();
+          if (docEd) docEd.focus(); else if (sourceBox) sourceBox.focus(); else host.wvFocus = true;
+        },
+      }, lucideEl('plus'), addLabel(f.name)));
+      markEmpty();
+      if (!holdsDoc(f.name)) fills.push(markEmpty);
+    }
 
     if (f.displayInline) {
       section.classList.add('document-inline');
@@ -9773,7 +10078,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
       }
       if (locked) options.hidden = true; else showIntroControls(options);
     }
-    const rail = attachDashRail(section, host);
+    const rail = attachDashRail(section, host, () => nameInput.value);
     const folds = attachHeadingFolds(host, id, f.name, () => nameInput.value);
     noteDocBase(id, f.name, entity.docs?.[f.name] ?? '');
     let docEd = null;
@@ -9803,6 +10108,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         }, 'Discard draft'),
       );
       section.insertBefore(bar, body);
+      section.classList.remove('doc-section-empty');
     };
     offerHeldDraft();
     const mountEditor = () => {
@@ -9812,6 +10118,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
           value: pendingDocSaves.get(`${id}::${f.name}`)?.value ?? entity.docs?.[f.name] ?? '',
           entityId: id,
           readOnly: !!entity.readOnly,
+          autoFocus: !!host.wvFocus,
           placeholder: entity.readOnly ? '' : `Write ${f.name}… press / for blocks`,
           onInput: (value) => {
             if (f.displayInline) section.classList.toggle('document-inline-empty', !value.trim());
@@ -9824,8 +10131,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         docEd = ed;
       };
       const kind = docEditorKind();
-      const load = kind === 'tiptap' ? loadTiptap : kind === 'crepe' ? loadCrepe : loadVditor;
-      load().then(mount, (err) => {
+      loadDocEditor().then(mount, (err) => {
         if (!host.isConnected) return;
         mountSourceEditor();
         toast(err.message, true);
@@ -9886,9 +10192,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   };
 
 
-  const VALUES_BLOCK = '@values';
-  const FILES_BLOCK = '@files';
-  const DECK_BLOCK = '@deck';
+  const { VALUES: VALUES_BLOCK, FILES: FILES_BLOCK, DECK: DECK_BLOCK } = weaveEntityView;
   const SHEET_FIELD_TYPES = new Set(['workflow', 'select', 'multiselect', 'relation']);
   const SHEET_HANDS_OFF = 'button, a, input, select, textarea, [contenteditable], .fieldrow-label';
   const relationCount = (v) => (Array.isArray(v) ? v.length : v == null ? 0 : 1);
@@ -9953,12 +10257,13 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     }
     const note = fieldDescription(f) ? el('div', { class: 'fieldrow-note' }, el('div', { class: 'desc-clamp clamped' }, fieldDescription(f))) : null;
     const sheetKind = SHEET_FIELD_TYPES.has(f.type);
-    const labelKids = [fieldNameLabel(f, f.name, db), note ? descToggle(f.name, note, `wv.desc.${db.id}.${f.id}`) : null];
+    const [shownName, ...marks] = fieldNameLabel(f, f.name, db, { route: false });
+    const labelKids = [el('span', { class: 'fieldrow-name' }, shownName), ...marks, note ? descToggle(f.name, note) : null];
     const node = el('div', { class: 'fieldrow' },
       f.type === 'attachments' || locked ? handle(f.name) : el('span', { class: 'opt-grip', title: 'Drag to reorder' }, iconEl('lucide:grip-vertical', 'wv-icon')),
-      locked ? el('label', { class: 'fieldrow-label' }, ...labelKids)
-        : el('label', { class: 'fieldrow-label', title: 'Edit field', onclick: () => editFieldDialog(db, f) }, ...labelKids),
-      streamed(f, () => labeledEditorFor(f, entity, db, saved, { label: f.name, locked })),
+      watchCut(locked ? el('label', { class: 'fieldrow-label' }, ...labelKids)
+        : el('label', { class: 'fieldrow-label', title: 'Edit field', onclick: () => editFieldDialog(db, f), onkeydown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); editFieldDialog(db, f); } } }, ...labelKids), f.name),
+      streamed(f, () => idValue(f, entity.fields?.[f.name], labeledEditorFor(f, entity, db, saved, { label: f.name, locked, panel: true, emptyLabel: locked ? null : addLabel(f.name) }))),
       sheetKind ? el('span', { class: 'fieldrow-chev', 'aria-hidden': 'true' }, chevron()) : null, note);
     node.dataset.ftype = f.type;
     if (f.type === 'attachments') {
@@ -9990,11 +10295,15 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     repaint(() => value.replaceChildren(SYSTEM_COLS[n](entity)));
     values.append(el('div', { class: 'fieldrow fieldrow-system', dataset: { field: n } },
       el('span', { class: 'opt-grip', 'aria-hidden': 'true' }),
-      el('label', { class: 'fieldrow-label' }, n),
+      watchCut(el('label', { class: 'fieldrow-label' }, el('span', { class: 'fieldrow-name' }, n)), n),
       value));
   }
 
-  if (values.childElementCount) {
+  const foldsEmpty = foldEmptyFields(values, shown, entity, { db, holds });
+  repaint(foldsEmpty.sync);
+  emptyFieldsSync = foldsEmpty.sync;
+
+  if (values.querySelector(':scope > .fieldrow')) {
     const sumValue = (row) => {
       const read = () => row.querySelector('.fieldrow-value').textContent;
       const node = el('span', { class: 'wv-sum-value' }, read());
@@ -10002,13 +10311,13 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
       return node;
     };
     const summary = el('div', { class: 'entity-values-summary hidden' },
-      ...[...values.children].map((row) => {
+      ...[...values.children].filter((row) => row.dataset.field).map((row) => {
         const f = shown.find((x) => x.name === row.dataset.field);
         const system = row.classList.contains('fieldrow-system');
         const label = row.querySelector('.fieldrow-label');
         return el('span', { class: 'wv-sum' + (system ? ' wv-sum-system' : ''), dataset: { field: row.dataset.field }, title: fieldDescription(f) || null },
-          el('span', { class: 'wv-sum-label', onclick: f && !locked ? () => editFieldDialog(db, f) : null }, system ? label.textContent : fieldNameLabel(f)),
-          system ? sumValue(row) : streamed(f, () => labeledEditorFor(f, entity, db, saved, { compact: true, label: f.name, locked })));
+          el('span', { class: 'wv-sum-label', onclick: f && !locked ? () => editFieldDialog(db, f) : null }, system ? label.textContent : fieldNameLabel(f, f?.name, db, { route: false })),
+          system ? sumValue(row) : streamed(f, () => labeledEditorFor(f, entity, db, saved, { compact: true, label: f.name, locked, panel: true })));
       }));
     const fieldsCaret = foldCaret('Collapse fields', id, VALUES_BLOCK, [values], {
       stop: true,
@@ -10072,9 +10381,6 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
       body);
     blocks.set(DECK_BLOCK, section);
   }
-  const given = db.bodyBlocks ?? [VALUES_BLOCK];
-  const named = (given.includes(FILES_BLOCK) ? given : given.flatMap((k) => (k === VALUES_BLOCK ? [k, FILES_BLOCK] : [k])))
-    .flatMap((k) => (k === FILES_BLOCK ? [k, DECK_BLOCK] : [k]));
   let filesCard = null;
   let placed = false;
   const drawFiles = () => {
@@ -10088,35 +10394,19 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     const introTable = db.fields.some((f) => f.type === 'attachments' && (f.displayInline || f.preview === 'intro'));
     const pages = (introTable ? [] : loose.filter((file) => !file.missing && fileKind(file) === 'html')).map((file) => el('div', { class: 'entity-files-page' }, fileViewerEl(file)));
     const filesCaret = foldCaret('Collapse files', id, FILES_BLOCK, [filesBody, ...pages], { stop: true });
-    const makeField = async () => {
-      try {
-        const name = boardCore.freeFieldName(db, 'Files');
-        await api('POST', `/tables/${db.id}/fields`, { name, type: 'attachments' });
-        const repaint = async () => { await loadSchema(); refresh(); };
-        if (!(await saveValues(id, { [name]: loose.map((f) => f.id) }, { paint: repaint }))) return;
-        await loadSchema();
-        toast(`${loose.length === 1 ? 'The file moved' : 'The files moved'} into a new ${name} field`);
-        refresh();
-      } catch (err) { toast(err.message, true); }
-    };
     const filesHead = el('div', { class: 'block-head' },
-      handle('the files'), filesCaret, el('span', { class: 'block-name' }, `Files · ${loose.length}`),
-      locked ? null : el('button', {
-        type: 'button', class: 'btn btn-sm btn-ghost-secondary entity-files-make',
-        title: `Make an attachments field on ${db.name} that holds these files`, onclick: makeField,
-      }, 'Make a field'));
+      handle('the files'), filesCaret, el('span', { class: 'block-name' }, `Files · ${loose.length}`));
     filesCard = wireBlock(FILES_BLOCK, el('div', { class: 'entity-files-card' }, filesHead, filesBody, ...pages), [filesHead.querySelector('.opt-grip'), filesHead]);
     if (!placed) return;
-    const order = [...named, ...blocks.keys()];
-    const next = order.slice(order.indexOf(FILES_BLOCK) + 1).map((k) => blocks.get(k)).find((n) => n?.isConnected);
+    const next = weaveEntityView.blocksAfter(FILES_BLOCK, db.bodyBlocks, [...blocks.keys()]).map((k) => blocks.get(k)).find((n) => n.isConnected);
     if (next) next.before(filesCard); else left.append(filesCard);
   };
   drawFiles();
   if (later) fills.push(drawFiles);
 
-  for (const key of [...named, ...blocks.keys()]) {
+  for (const key of weaveEntityView.blockOrder(db.bodyBlocks, [...blocks.keys()])) {
     const node = blocks.get(key);
-    if (node && !node.isConnected) left.append(node);
+    if (!node.isConnected) left.append(node);
   }
   placed = true;
   let appears = appearsAsPanel(db, entity, refresh);
@@ -10182,16 +10472,22 @@ const activityPanel = (() => {
 })();
 
 function quickCreate(db) {
+  const asks = requiredAsks(db);
+  let named = true;
   if (computedName(db)) {
-    api('POST', `/tables/${db.id}/entities`, {})
-      .then(async (e) => { await loadSchema(); openEntity(e.id); })
-      .catch((err) => toast(err.message, true));
-    return;
+    named = false;
+    if (!asks.length) {
+      api('POST', `/tables/${db.id}/entities`, {})
+        .then(async (e) => { await loadSchema(); openEntity(e.id); })
+        .catch((err) => toast(err.message, true));
+      return;
+    }
   }
   tray(`New ${rowNoun(db)}`, [
-    el('input', { name: 'name', placeholder: 'Name', class: 'form-control' }),
-  ], async (fd) => {
-    const e = await api('POST', `/tables/${db.id}/entities`, { name: fd.get('name') });
+    named ? el('input', { name: 'name', placeholder: 'Name', class: 'form-control' }) : null,
+    ...requiredControls(asks),
+  ], async (fd, form) => {
+    const e = await api('POST', `/tables/${db.id}/entities`, { ...(named ? { name: fd.get('name') } : {}), values: prefillValues(form, asks) });
     await loadSchema();
     openEntity(e.id);
   });
@@ -10503,10 +10799,11 @@ async function relatedGrid(entity, f, onSaved) {
           class: 'add-entity-btn', type: 'button',
           onclick: () => tray(`New ${target.term.singular}`, [
             el('input', { name: 'name', placeholder: 'Name', class: 'form-control', required: '' }),
-          ], async (fd) => {
+            ...requiredControls(requiredAsks(target)),
+          ], async (fd, form) => {
             const name = fd.get('name').trim();
             if (!name) throw new Error(`Name the ${target.term.singular} first`);
-            const made = await api('POST', `/tables/${target.id}/entities`, { values: { Name: name } });
+            const made = await api('POST', `/tables/${target.id}/entities`, { values: { ...prefillValues(form, requiredAsks(target)), Name: name } });
             await link([made.id]);
             if (view.layout === 'board') { await dockEntity(target, made.id, { step: true }); $('#dock .name-edit')?.focus(); }
             else focusNewRow(made.id, { scope: '.related-block', select: true });
@@ -10692,6 +10989,7 @@ async function showHome() {
   const mine = WeaveStarters.userTables(state.schema);
   const [wsRead, listRead, invRead] = await (bootHomeReads ?? homeReads());
   bootHomeReads = null;
+  if (!navOwns(gen)) return;
   const ws = wsRead.value ?? { name: $('#ws-name').textContent || 'workspace', description: '' };
   const wsRow = listRead.value?.find?.((w) => w.name === ws.name) ?? null;
   const here = { id: ws.id, name: ws.name, default: !WS_PREFIX, ...(wsRow ?? {}), title: ws.title ?? ws.name, invite: invRead.status === 'fulfilled' };
@@ -10718,7 +11016,11 @@ async function showHome() {
     }),
     ...(mine.length ? [] : [emptyWorkspace()]));
   kindContext(main.querySelector('.view-header'), 'workspace', here, wsCtx, { skip: `${OWN_CONTEXT}, .crumb-path a, .ws-logo` });
-  if (mine.length && dockCoversScreen.matches && await lazyScript('/space-launcher-view.js').then(() => true, () => false)) return showWorkspaceLauncher(main, here.title);
+  if (mine.length && dockCoversScreen.matches) {
+    const loaded = await lazyScript('/space-launcher-view.js').then(() => true, () => false);
+    if (!navOwns(gen)) return;
+    if (loaded) return showWorkspaceLauncher(main, here.title);
+  }
   if (mine.length && !dockCoversScreen.matches) {
     const loaded = await lazyScript('/space-home-view.js').then(() => true, () => false);
     if (!navOwns(gen)) return;
@@ -10726,15 +11028,17 @@ async function showHome() {
   }
   if (!mine.length) maybeOnboard();
   if (!mine.length && !state.canManageForms) return;
-  await appendWorkspaceDetails(main, { withMap: mine.length > 0 });
+  await appendWorkspaceDetails(main, { withMap: mine.length > 0, gen });
 }
 
-async function appendWorkspaceDetails(parent, { withMap = true } = {}) {
+async function appendWorkspaceDetails(parent, { withMap = true, gen = navDraw } = {}) {
   parent.append(workspaceSystemCard());
   const pages = await savedPagesCard();
+  if (!navOwns(gen)) return;
   if (pages) parent.append(pages);
   if (withMap) {
     const card = await relationMapCard('Relation map');
+    if (!navOwns(gen)) return;
     if (card) parent.append(card);
   }
   const reg = registryTable('spaces');
@@ -10755,6 +11059,7 @@ async function appendWorkspaceDetails(parent, { withMap = true } = {}) {
     };
     await schemaDisclosure(parent, async (body) => {
       const res = await api('POST', `/tables/${reg.id}/query`, { limit: -1 });
+      if (!navOwns(gen)) return;
       renderTable(body, reg, mineOnly(res.items), onSaved, onAdd);
     });
   }
@@ -10846,9 +11151,9 @@ function linkSearch(f, { linked = [], commit }) {
       return {
         label: targets.length > 1 ? `+ New ${noun} in ${t.qualified}` : `+ New ${noun}`,
         run: (q) => new Promise((resolve) => {
-          tray(`New ${noun}`, [el('input', { name: 'name', placeholder: 'Name', class: 'form-control', value: q || '' })], async (fd) => {
+          tray(`New ${noun}`, [el('input', { name: 'name', placeholder: 'Name', class: 'form-control', value: q || '' }), ...requiredControls(requiredAsks(t))], async (fd, form) => {
             const name = (fd.get('name') ?? '').trim() || q || `New ${t.name}`;
-            const made = await api('POST', `/tables/${t.id}/entities`, { values: { Name: name } });
+            const made = await api('POST', `/tables/${t.id}/entities`, { values: { ...prefillValues(form, requiredAsks(t)), Name: name } });
             resolve({ kind: 'entity', id: made.id, publicId: made.publicId, name: made.name, db: made.db ?? t.qualified, url: `/e/${made.id}` });
           }, 'Create & link');
         }),
@@ -11399,6 +11704,7 @@ const navOwns = (gen) => navDraw === gen;
 
 function dispatchRoute() {
   navDraw += 1;
+  phoneBarAction();
   closeSharePanel?.();
   teardownDocEditors();
   dockClose();
@@ -11475,6 +11781,12 @@ function installPhoneBar() {
   document.body.append(el('div', { class: 'phone-bar' }, search, add));
   syncPhoneBar.parts = { label, search, add };
 }
+function phoneBarAction(node = null) {
+  const add = syncPhoneBar.parts?.add;
+  if (!add) return;
+  add.parentElement.querySelector(':scope > :is(.next-state-fab, .next-state-stack)')?.remove();
+  if (node) add.before(node);
+}
 const NEW_ROW_CHOICES = 3;
 const NEW_ROW_OPTIONS = 6;
 function rowNoun(db) {
@@ -11542,12 +11854,15 @@ function newRowTray(start) {
   const tables = allTables().filter((t) => !t.system);
   const tablePick = start ? null : pickerSelect({
     name: 'table', title: 'Table', value: db.id,
-    options: tables.map((t) => ({ id: t.id, label: t.name, sub: t.space })),
+    options: tablePickOptions(tables),
   });
+  let asks = [];
   const choiceFields = () => {
     const hidden = new Set(db.hiddenFields ?? []);
-    return db.fields.filter((f) => (f.type === 'select' || f.type === 'multiselect') && !hidden.has(f.name) && (f.options ?? []).length && f.options.length <= NEW_ROW_OPTIONS).slice(0, NEW_ROW_CHOICES);
+    return db.fields.filter((f) => (f.type === 'select' || f.type === 'multiselect') && !asks.includes(f) && !hidden.has(f.name) && (f.options ?? []).length && f.options.length <= NEW_ROW_OPTIONS).slice(0, NEW_ROW_CHOICES);
   };
+  const asked = () => prefillValues(fieldsBox.closest('form'), asks);
+  const ready = () => !!name.value.trim() && asks.every((f) => f.name in asked());
   const choiceEl = (f) => {
     const many = f.type === 'multiselect';
     const seg = !many && f.options.length <= 3;
@@ -11578,7 +11893,7 @@ function newRowTray(start) {
     const text = name.value.trim();
     if (!text) return;
     const target = db;
-    const values = { ...filterSeed(target) };
+    const values = { ...filterSeed(target), ...asked() };
     for (const [k, v] of Object.entries(picked)) if (v !== undefined && !(Array.isArray(v) && !v.length)) values[k] = v;
     if (phone) {
       name.value = '';
@@ -11612,10 +11927,11 @@ function newRowTray(start) {
     const term = rowNoun(db);
     title.textContent = `New ${term}`;
     name.placeholder = `Name this ${term}`;
-    fieldsBox.replaceChildren(...choiceFields().map(choiceEl));
+    asks = requiredAsks(db, filterSeed(db));
+    fieldsBox.replaceChildren(...requiredControls(asks), ...choiceFields().map(choiceEl));
   };
   create.disabled = true;
-  name.addEventListener('input', () => { create.disabled = !name.value.trim(); });
+  for (const kind of ['input', 'change']) back.addEventListener(kind, () => { create.disabled = !ready(); });
   tablePick?.input.addEventListener('change', () => {
     db = tables.find((t) => t.id === tablePick.input.value) ?? db;
     picked = {};
@@ -12314,7 +12630,7 @@ healthNow().catch(() => {});
 if (!location.hash || location.hash === '#/') bootHomeReads = homeReads();
 withPageLoader(() => loadSchema().then(renderRoute).catch(paintRouteError)).finally(() => {
   closeBootReads();
-  setTimeout(() => loadVditor().catch(() => {}), 1500);
+  setTimeout(() => preloadDocEditor().catch(() => {}), 1500);
 });
 wireSearchButton();
 buildWsRail();

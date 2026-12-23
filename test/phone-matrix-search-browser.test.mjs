@@ -98,7 +98,7 @@ if (s) {
     });
   });
 
-  test('the phone record page keeps the bottom search bar while the keyboard is closed (Issue #1400)', { todo: 'Issue #1400' }, async (t) => {
+  test('the phone record page keeps the bottom search bar while the keyboard is closed (Issue #1941)', { todo: 'Issue #1941, the dock' }, async (t) => {
     await eachPhone(t, matrix, async (page) => {
       await openRecord(page, base, tasks, t4);
       if (!(await recordCoversScreen(page))) return WIDE;

@@ -77,7 +77,9 @@ const modeledPhone = (width, height, deviceScaleFactor, screen = { width, height
   viewport: { width, height }, screen, deviceScaleFactor, isMobile: true, hasTouch: true,
 });
 const listedPhone = (name, fallback) => {
-  const { defaultBrowserType, ...page } = pw?.devices[name] ?? fallback;
+  const listed = pw?.devices[name] ?? fallback;
+  if (!listed) throw new Error(`playwright has no device named ${name}; install the version .github/test-tools/package.json pins: npm ci --prefix .github/test-tools && ln -s .github/test-tools/node_modules node_modules`);
+  const { defaultBrowserType, ...page } = listed;
   return page;
 };
 export const PHONES = pw ? [
@@ -134,7 +136,7 @@ export async function launch(name, seed = () => {}, options = {}) {
     server?.close();
   });
   const handles = (await seed(weave)) ?? {};
-  ({ server } = await startServer(weave, { port: 0, ...(options.server?.(weave) ?? {}) }));
+  ({ server } = await startServer(weave, { port: 0, ...(handles.workspaces ? { workspaces: handles.workspaces } : {}), ...(options.server?.(weave) ?? {}) }));
   const base = `http://127.0.0.1:${server.address().port}`;
   return { weave, server, base, browser, ...handles };
 }
@@ -181,6 +183,11 @@ export async function engineOf(name) {
   }
   return extraEngines.get(name);
 }
+
+export const journeyCells = (browser, cells) => ({
+  desktop: { browser: async () => browser, options: cells.desktop },
+  phone: { browser: () => engineOf(cells.phone.engine), options: { engine: cells.phone.engine, ...phoneProfile()?.page } },
+});
 
 export async function painted(page, selector, { timeout = 30000, state } = {}) {
   try {
@@ -253,5 +260,14 @@ export async function toggleActivity(page, scope = '#main') {
   await page.click('.table-fields-popover [data-record-activity]');
   await page.keyboard.press('Escape');
   await page.waitForSelector('.table-fields-popover', { state: 'detached' });
+}
+export async function addDocument(page, scope = '', field = 'Description') {
+  const section = `${scope ? `${scope} ` : ''}.doc-section[data-doc-field="${field}"]`;
+  await page.waitForFunction((sel) => {
+    const s = document.querySelector(sel);
+    return !!s && (s.classList.contains('doc-section-empty') || !!s.querySelector('.doc-editor')?.childElementCount);
+  }, section, { timeout: 30000 }).catch(() => {});
+  const add = page.locator(`${section} > .doc-add`).first();
+  if (await add.isVisible()) await add.click();
 }
 export { openBugReport } from './bug-report.mjs';

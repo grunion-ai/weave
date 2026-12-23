@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { launch, eventually, styleOf } from './lib/browser.mjs';
 import { APP } from './lib/source.mjs';
+import { ropeVerdict } from './lib/rope-frames.mjs';
 const LOADER_SHOW_AFTER_MS = Number(APP.match(/const LOADER_SHOW_AFTER_MS = (\d+);/)[1]);
 
 const s = await launch('page loader', (weave) => {
@@ -82,28 +83,29 @@ if (s) {
         cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
       });
       await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 60, maxWidth: 320, maxHeight: 240 });
-      await eventually(() => frames.length > 0, true);
-      const task = await page.evaluate(async () => {
-        for (const a of document.querySelector('#page-loader').getAnimations({ subtree: true })) a.currentTime = 100;
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        return new Promise((resolve) => setTimeout(() => {
-          const t0 = performance.timeOrigin + performance.now();
-          const end = performance.now() + 250;
-          while (performance.now() < end) {}
-          resolve({ t0, t1: performance.timeOrigin + performance.now() });
-        }, 0));
-      });
-      await eventually(() => frames.some((f) => f.t > task.t1), true);
+      await eventually(() => frames.length > 0, true, { timeout: 5000 });
+      const tries = [];
+      for (let i = 0; i < 3; i++) {
+        const task = await page.evaluate(async () => {
+          for (const a of document.querySelector('#page-loader').getAnimations({ subtree: true })) a.currentTime = 100;
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          return new Promise((resolve) => setTimeout(() => {
+            const t0 = performance.timeOrigin + performance.now();
+            const end = performance.now() + 250;
+            while (performance.now() < end) {}
+            resolve({ t0, t1: performance.timeOrigin + performance.now() });
+          }, 0));
+        });
+        await eventually(() => frames.some((f) => f.t > task.t1), true, { timeout: 5000 });
+        const { verdict, seen } = ropeVerdict(frames, task);
+        t.diagnostic(`try ${i + 1}: ${verdict}, ${seen}`);
+        tries.push({ verdict, seen });
+        if (verdict !== 'starved') break;
+      }
       await cdp.send('Page.stopScreencast');
-      const span = task.t1 - task.t0, lateFrom = task.t0 + 0.6 * span;
-      const inside = frames.filter((f) => f.t > task.t0 && f.t < task.t1);
-      const before = [...frames].reverse().find((f) => f.t <= lateFrom);
-      const late = inside.filter((f) => f.t > lateFrom);
-      const moved = late.filter((f, i) => f.hash !== (i ? late[i - 1] : before)?.hash).length;
-      const seen = `${inside.length} frames in a ${Math.round(span)} ms task, ${late.length} in its last 40% (${moved} changed), ` +
-        `last at +${inside.length ? Math.round(inside.at(-1).t - task.t0) : 'none'} ms`;
-      t.diagnostic(seen);
-      assert.ok(moved >= 1, `the rope stopped during the task: ${seen}`);
+      const last = tries.at(-1);
+      assert.notEqual(last.verdict, 'starved', `the screencast starved on all ${tries.length} tries, so nothing was measured: ${last.seen}`);
+      assert.equal(last.verdict, 'moving', `the rope stopped during the task: ${last.seen}`);
       await page.close();
     });
 

@@ -26,7 +26,7 @@ test('rating is a field type: registered, definable, in the vocabulary, star out
   assert.deepEqual(f.config, { max: 5, icon: 'lucide:star' }, 'both keys written down, so a reader sees them');
   const vocab = VOCABULARY.fieldTypes.find((x) => x.type === 'rating');
   assert.ok(vocab, 'weave_vocabulary lists it');
-  assert.deepEqual(vocab.config, ['max', 'icon', 'color', 'default']);
+  assert.deepEqual(vocab.config, ['max', 'icon', 'color', 'default', 'required']);
   const d = described(w, 'Vendor', 'Fit');
   assert.equal(d.max, 5);
   assert.equal(d.icon, 'lucide:star');

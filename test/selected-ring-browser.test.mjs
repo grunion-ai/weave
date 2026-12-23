@@ -7,6 +7,7 @@ let jobs;
 const s = await launch('one selected ring', (weave) => {
   weave.createSpace({ name: 'Ops' });
   jobs = weave.createTable({ space: 'Ops', name: 'Job' });
+  weave.tableView('Job/Standard', { showEmptyFields: true });
   weave.addField(jobs, { name: 'Status', type: 'workflow', config: { states: [
     { name: 'Open', category: 'not-started', default: true },
     { name: 'Done', category: 'done' }] } });

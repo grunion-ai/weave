@@ -90,6 +90,7 @@ if (s) {
 
   test('a to-one relation on the entity page replaces its value on pick and closes', async () => {
     const { page, nameOnly } = await open();
+    await page.hover('.fieldrow[data-field="Owner"]');
     await page.locator('.fieldrow[data-field="Owner"] button', { hasText: 'link' }).click();
     await page.waitForSelector('#cmdk-results .result');
     assert.equal(await rowNamed(page, 'Ada').getAttribute('aria-checked'), 'true', 'the current owner shows checked');

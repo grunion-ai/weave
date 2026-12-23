@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, readFileSync, existsSync, statSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
@@ -57,6 +56,11 @@ async function storedArchive(c, identity = null) {
 const filesUnder = (dir) => readdirSync(dir, { recursive: true }).map((f) => join(dir, f)).filter((f) => statSync(f).isFile());
 
 test('POST /api/workspaces with from backup:<archive> creates the workspace from it, attachments included, and keeps no key', async () => {
+  const neighbour = tmp('neighbour');
+  mkdirSync(join(neighbour, 'data'));
+  const sharedTmp = process.env.TMPDIR;
+  const ownTmp = tmp('own-tmp');
+  process.env.TMPDIR = ownTmp;
   const c = await cloud();
   try {
     const { archive, blob, file } = await storedArchive(c);
@@ -76,13 +80,17 @@ test('POST /api/workspaces with from backup:<archive> creates the workspace from
     assert.ok(readFileSync(join(c.dir, 'files', file.id)).equals(blob), 'the attachment moved with the workspace');
     const needle = Buffer.from(PASS);
     for (const f of filesUnder(c.dir)) assert.ok(!readFileSync(f).includes(needle), `${f} holds the key`);
-    assert.ok(!readdirSync(tmpdir()).some((d) => d.startsWith('weave-migrate-') && existsSync(join(tmpdir(), d, 'data'))), 'the scratch directory is gone');
+    assert.ok(!readdirSync(ownTmp).some((d) => d.startsWith('weave-migrate-') && existsSync(join(ownTmp, d, 'data'))), 'the scratch directory is gone');
 
     const again = await c.post(c.alice.token, { name: 'acme-two', from: `backup:${archive}`, key: PASS });
     assert.equal(again.status, 409);
     assert.match((await again.json()).error, /already here as 'acme'/);
     assert.ok(!(await c.workspaces()).includes('acme-two'));
-  } finally { c.close(); }
+  } finally {
+    c.close();
+    if (sharedTmp === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = sharedTmp;
+  }
 });
 
 test('a wrong key is refused and creates nothing', async () => {

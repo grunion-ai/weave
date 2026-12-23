@@ -22,7 +22,7 @@ export function install(browsers, { run, log, wait, cache, archives, conf }) {
   const cached = debsIn(cache);
   if (cached.length) {
     log(`installing ${cached.length} cached packages from ${cache} with dpkg; the Ubuntu mirror is not contacted`);
-    const dpkg = () => ok('sudo', 'dpkg', '-i', ...cached.map((name) => join(cache, name)));
+    const dpkg = () => ok('sudo', 'dpkg', '-i', '--auto-deconfigure', ...cached.map((name) => join(cache, name)));
     const locked = () => ok('sudo', 'fuser', '/var/lib/dpkg/lock-frontend', '/var/lib/dpkg/lock');
     let installed = dpkg();
     for (let waited = 0; !installed && waited < LOCK_WAIT_SECONDS && locked(); waited += LOCK_POLL_SECONDS) {
@@ -32,6 +32,10 @@ export function install(browsers, { run, log, wait, cache, archives, conf }) {
     }
     if (installed && ready()) return { source: 'cache', installed: cached.length };
     log(installed ? 'the cached packages left a dependency missing; installing from the Ubuntu mirror' : 'dpkg could not install the cached packages (dpkg lock held or a package refused); installing from the Ubuntu mirror');
+    if (!installed) {
+      ok('sudo', 'apt-get', 'update');
+      log(ok('sudo', 'apt-get', '--fix-broken', 'install', '-y') ? 'apt repaired the packages dpkg left half-installed' : 'apt --fix-broken install failed; the mirror install may refuse the half-installed packages');
+    }
   }
 
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {

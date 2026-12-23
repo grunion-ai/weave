@@ -68,7 +68,7 @@ test('shape row: the answer stays under the 62% the Issue budgets for a lean lis
 test('shape: full is the default and anything else is refused (Issue #1270)', () => {
   const { w, cases } = buildWorkspace();
   assert.deepEqual(w.query(cases, { sort: ['Line'] }), w.query(cases, { sort: ['Line'], shape: 'full' }));
-  assert.throws(() => w.query(cases, { shape: 'lean' }), /shape must be 'full' or 'row'/);
+  assert.throws(() => w.query(cases, { shape: 'lean' }), /shape must be 'full', 'row' or 'board'/);
 });
 
 test('shape row: a select projection is already lean, so shape leaves it alone (Issue #1270)', () => {

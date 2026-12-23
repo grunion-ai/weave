@@ -62,3 +62,5 @@ weave key migrate --to file       # back to keystore.json, for moving off the Ma
 ```
 
 A move reads every value back from the new store before it deletes the old one; a value that does not read back stops it with nothing deleted. Afterwards `security find-generic-password -s weave:<workspace id>:<name> -w` prints the value, and so does `weave key reveal <name>`. A move weave would not follow is refused before anything moves: the default path on a Mac follows by itself, and any other path needs `WEAVE_KEYSTORE` set to the new store for the move and for every weave that reads the keys. Only a local operator moves the store: MCP and the HTTP API refuse it.
+
+`required` set to `true` means weave refuses to create a record without a credential name for this field, and refuses any write that would empty it. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.

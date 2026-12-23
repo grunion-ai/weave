@@ -92,6 +92,21 @@ if (s) {
     } finally { await page.close(); }
   });
 
+  test('Fields tags a filtered field, so hiding it does not hide that it still filters', async () => {
+    write({ filters: { Severity: ['Low', 'High'], Area: ['Grid'] }, deleted: false, sort: [], group: [], layout: 'table', rollups: false, subtotals: 'all', hidden: ['Severity'] });
+    const page = await open('light', { height: 900 });
+    try {
+      await page.click('#main .table-view-btn');
+      await page.waitForSelector('#view-pane:not([hidden]) .vp-acc');
+      await page.click('#view-pane .vp-acc[data-section="fields"]');
+      await page.waitForSelector('#view-pane .table-field-row[data-field="Severity"]');
+      assert.equal(await page.locator('#view-pane .table-field-row[data-field="Severity"] input').isChecked(), false, 'Severity is hidden');
+      assert.equal(await page.textContent('#view-pane .table-field-row[data-field="Severity"] .vp-tag'), 'Filter', 'the hidden field still filters, and says so');
+      assert.equal(await page.textContent('#view-pane .table-field-row[data-field="Area"] .vp-tag'), 'Filter', 'a shown filtered field carries it too');
+      assert.equal(await page.locator('#view-pane .table-field-row[data-field="Status"] .vp-tag').count(), 0, 'an unfiltered field carries no tag');
+    } finally { await page.close(); }
+  });
+
   {
     const theme = 'light';
     test(`everything at once (${theme}): 5-level group, 3-level sort, filters and deleted rows; every Σ cell is the API's`, async () => {
@@ -128,6 +143,24 @@ if (s) {
       } finally { await page.close(); }
     });
   }
+
+  test('picking a view in the pane closes the view list (Issue #1931)', async () => {
+    write({ filters: {}, deleted: false, sort: [], group: [], layout: 'table', rollups: false, subtotals: 'all', hidden: [] });
+    weave.tableView(`${issue.id}/Picked 1931`, { fields: STANDARD_FIELDS });
+    const page = await open('light', { height: 900 });
+    try {
+      await page.click('#main .table-view-btn');
+      await page.click('#view-pane .vp-view-pick');
+      await page.waitForSelector('#view-pane .vp-views .view-strip');
+      await page.locator('#view-pane .view-strip .view-row').filter({ has: page.locator('.view-name', { hasText: /^Picked 1931$/ }) }).locator('.view-name').click();
+      await page.waitForFunction(() => document.querySelector('#view-pane .vp-view-name')?.textContent === 'Picked 1931');
+      assert.equal(await page.locator('#view-pane .vp-views').count(), 0, 'the list closed on the pick');
+      assert.equal(await page.getAttribute('#view-pane .vp-view-pick', 'aria-expanded'), 'false');
+    } finally {
+      await page.close();
+      weave.tableView(`${issue.id}/Picked 1931`, { delete: true });
+    }
+  });
 
   test('collapsing keeps the header and its subtotal; Collapse all gives a summary table; new group fields expand again', async () => {
     write({ ...EVERYTHING, group: [{ field: 'Area' }, { field: 'Severity' }], filters: {}, deleted: false, hidden: [] });

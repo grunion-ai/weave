@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, atRest } from './lib/browser.mjs';
+import { launch, atRest, addDocument } from './lib/browser.mjs';
 
 let tableRef;
 
@@ -19,6 +19,7 @@ if (s) {
   async function openEntity(id) {
     const page = await browser.newPage();
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     await page.waitForSelector('.vditor-ir [contenteditable="true"]');
     return page;
   }
@@ -385,7 +386,7 @@ if (s) {
         value: window.__weaveEditors.values().next().value.getValue(),
       }));
       assert.ok(r.rendered >= 1, 'KaTeX output must appear in the editor');
-      assert.ok(r.katexSrc.every((s) => s.includes('/vendor/vditor/')),
+      assert.ok(r.katexSrc.every((s) => /\/vendor\/vditor(@[0-9a-f]{12})?\//.test(s)),
         `katex must load from the vendored tree, got ${r.katexSrc}`);
       assert.match(r.value, /\$\$/, 'the stored markdown keeps the math source');
       const vendorFails = failed.filter((u) => u.includes('/katex/') && u.match(/\.(js|css|woff2)/));

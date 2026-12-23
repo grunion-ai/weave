@@ -152,7 +152,7 @@ if (s) {
           gaps: boxes.slice(1).map((r, n) => Math.round(r.left - boxes[n].right)),
         };
       }));
-      const GAP = 6;
+      const GAP = 8;
       assert.ok(seen.length >= 6);
       for (const r of seen) {
         const rel = r.cells.find((c) => c.ftype === 'relation');

@@ -1,3 +1,4 @@
+import { Weave } from '../../src/engine.js';
 import { createForm } from '../../src/forms.js';
 import { openBugReport } from './bug-report.mjs';
 import { openPane } from './view-pane.mjs';
@@ -127,6 +128,7 @@ function a11y(weave) {
 function touch(weave) {
   weave.createSpace({ name: 'Development' });
   const issues = weave.createTable({ space: 'Development', name: 'Issue', description: Array.from({ length: 9 }, (_, i) => `Line ${i + 1} of a table description long enough that the phone header clamps it and offers Show more.`).join('\n\n') });
+  weave.tableView('Issue/Standard', { showEmptyFields: true });
   weave.addField(issues, { name: 'Status', type: 'workflow', config: { states: [
     { name: 'Open', category: 'not-started', default: true },
     { name: 'In Progress', category: 'in-progress' },
@@ -218,7 +220,16 @@ function sink(weave) {
 
 const withSink = (build) => (weave) => ({ ...build(weave), sink: sink(weave) });
 
-export const SEEDS = Object.fromEntries(Object.entries({ grid, messy, a11y, touch, prose }).map(([name, build]) => [name, withSink(build)]));
+function acme() {
+  const other = new Weave();
+  other.updateWorkspace({ name: 'acme' });
+  other.createSpace({ name: 'Sales' });
+  return other;
+}
+
+const twoWorkspaces = (weave) => ({ ...grid(weave), workspaces: { acme: acme() } });
+
+export const SEEDS = Object.fromEntries(Object.entries({ grid: twoWorkspaces, messy, a11y, touch, prose }).map(([name, build]) => [name, withSink(build)]));
 
 const at = (sel) => () => sel;
 const openFromDots = async (page, scope, label) => {
@@ -308,14 +319,14 @@ const phoneCell = (page) => (page.viewportSize()?.width ?? 1440) < 768;
 
 const JOURNEY_STATES = [
   {
-    name: 'load-home', layout: null, cells: BOTH,
+    name: 'load-home', layout: null, cells: BOTH, path: ['/'],
     async run(page, ctx) {
       await page.goto(`${ctx.base}/#/`, { waitUntil: 'networkidle' });
       await page.waitForSelector('#main');
     },
   },
   {
-    name: 'open-table', layout: 'table', cells: BOTH,
+    name: 'open-table', layout: 'table', cells: BOTH, path: ['/', '/table/:id'],
     async setup(page, ctx) {
       await page.goto(`${ctx.base}/#/`, { waitUntil: 'networkidle' });
       await page.waitForSelector('#main');
@@ -326,7 +337,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'scroll-grid', layout: 'table', cells: BOTH,
+    name: 'scroll-grid', layout: 'table', cells: BOTH, path: ['/table/:id'],
     setup: table,
     async run(page) {
       for (const f of [0.25, 0.5, 0.75, 1]) {
@@ -337,7 +348,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'edit-cell', layout: 'table',
+    name: 'edit-cell', layout: 'table', path: ['/table/:id'],
     setup: table,
     async run(page, ctx) {
       const id = ctx.ids[2];
@@ -349,7 +360,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'open-row', layout: 'table',
+    name: 'open-row', layout: 'table', path: ['/table/:id', '/table/:id?e=:id'],
     setup: table,
     async run(page, ctx) {
       await page.click(`tr[data-eid="${ctx.ids[1]}"] .open-link`);
@@ -361,7 +372,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'switch-view', layout: 'table',
+    name: 'switch-view', layout: 'table', path: ['/table/:id', '/table/:id/view/:id', '/table/:id'],
     setup: table,
     async run(page) {
       for (const name of ['Compact', 'All']) {
@@ -379,7 +390,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'type-doc', layout: null, cells: BOTH,
+    name: 'type-doc', layout: null, cells: BOTH, path: ['/entity/:id'],
     async setup(page, ctx) {
       await page.goto(`${ctx.base}/#/entity/${ctx.doc}`, { waitUntil: 'networkidle' });
       await page.waitForSelector('.vditor-ir [contenteditable="true"]');
@@ -393,7 +404,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'trash-undo', layout: 'table',
+    name: 'trash-undo', layout: 'table', path: ['/table/:id'],
     setup: table,
     async run(page, ctx) {
       const rows = page.locator(ROW);
@@ -416,7 +427,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'theme', layout: 'table',
+    name: 'theme', layout: 'table', path: ['/table/:id'],
     setup: table,
     async run(page) {
       for (let i = 0; i < 2; i++) {
@@ -426,7 +437,29 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'phone-search', layout: 'table', cells: PHONE,
+    name: 'switch-workspace', layout: null, cells: DESKTOP, seeds: ['grid'], path: ['/'],
+    async setup(page, ctx) {
+      await page.goto(`${ctx.base}/#/`, { waitUntil: 'networkidle' });
+      await page.waitForFunction((n) => document.querySelectorAll('#ws-list .ws-icon').length === n, Object.keys(ctx.workspaces).length + 1);
+      await frames(page, 3);
+    },
+    async run(page, ctx) {
+      const [other] = Object.values(ctx.workspaces);
+      const name = other.state.meta.name;
+      await page.goto(`${ctx.base}/w/${other.state.meta.id}/`, { waitUntil: 'commit' });
+      await page.waitForFunction(() => !!window.weaveWsRail);
+      const painted = await page.evaluate(() => window.weaveWsRail.painted);
+      if (painted !== name) {
+        throw new Error(`switch-workspace opened ${name} with a warm rail cache and the first paint drew ${painted ?? 'no chip'}, so the rail and the wordmark sat blank until /api/workspaces answered (Issue #1283)`);
+      }
+      await page.waitForLoadState('networkidle');
+      await page.waitForSelector('#ws-list .ws-icon.active');
+      await page.waitForFunction((n) => document.querySelector('#ws-name')?.textContent === n, name);
+      await page.waitForSelector('#main');
+    },
+  },
+  {
+    name: 'phone-search', layout: 'table', cells: PHONE, path: ['/table/:id'],
     setup: table,
     async run(page) {
       await page.tap('.phone-bar .phone-search');
@@ -438,7 +471,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'phone-menu', layout: 'table', cells: PHONE,
+    name: 'phone-menu', layout: 'table', cells: PHONE, path: ['/table/:id'],
     setup: table,
     async run(page) {
       await page.tap('#main .nav-menu');
@@ -449,7 +482,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'phone-table-sheet', layout: 'table', cells: PHONE,
+    name: 'phone-table-sheet', layout: 'table', cells: PHONE, path: ['/table/:id'],
     setup: table,
     async run(page) {
       const sheet = '#main .head-bar.tools-open > .crumb-actions';
@@ -461,7 +494,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'phone-picker', layout: 'table', cells: PHONE,
+    name: 'phone-picker', layout: 'table', cells: PHONE, path: ['/table/:id?e=:id'],
     async setup(page, ctx) {
       await page.goto(`${ctx.base}/#/table/${ctx.tasks.id}?e=${ctx.ids[7]}`, { waitUntil: 'networkidle' });
       await page.waitForSelector('#dock:not([hidden]) .chip-trigger[title="Status"]');
@@ -480,7 +513,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'html-intro-row', layout: 'table', cells: BOTH,
+    name: 'html-intro-row', layout: 'table', cells: BOTH, path: ['/table/:id?e=:id'],
     async setup(page, ctx) {
       await page.goto(`${ctx.base}/#/table/${ctx.intro.table}?e=${ctx.intro.other}`, { waitUntil: 'networkidle' });
       await page.waitForSelector(ROW);
@@ -495,7 +528,7 @@ const JOURNEY_STATES = [
     },
   },
   {
-    name: 'phone-open-row', layout: 'table', cells: PHONE,
+    name: 'phone-open-row', layout: 'table', cells: PHONE, path: ['/table/:id', '/table/:id?e=:id', '/table/:id'],
     setup: table,
     async run(page, ctx) {
       const row = page.locator(`tr[data-eid="${ctx.ids[1]}"] .list-name`);
@@ -512,10 +545,10 @@ const JOURNEY_STATES = [
       await page.waitForSelector(ROW);
     },
   },
-].map((j) => ({ ...j, open: 'journey', seeds: GRID }));
+].map((j) => ({ ...j, open: 'journey', seeds: j.seeds ?? GRID }));
 
 const ACTIVITY_STATE = {
-  name: 'activity-panel', open: 'journey', layout: null, seeds: MESSY,
+  name: 'activity-panel', open: 'journey', layout: null, seeds: MESSY, path: ['/entity/:id'],
   cells: BOTH,
   root: 'aside.wv-activity, .wv-act-view',
   async setup(page, ctx) {
@@ -656,7 +689,11 @@ const OVERLAY_STATES = [
     if (await page.locator(`${direct} >> visible=true`).count()) return tap(page, direct, cell);
     return menu(page, cell, `${scope(cell)} .view-header .crumb-actions .dots-btn`, 'Share (Beta)');
   }, close: shareClose },
-  { name: 'doc-downloads', route: 'entity', cells: BOTH, root: '.wv-menu', act: (page, ctx, cell) => tap(page, `${scope(cell)} .dots-btn[title="Description downloads"]`, cell) },
+  { name: 'doc-downloads', route: 'entity', cells: BOTH, root: '.wv-menu', act: async (page, ctx, cell) => {
+    const add = `${scope(cell)} .doc-section[data-doc-field="Description"] .doc-add`;
+    if (await page.locator(add).isVisible()) await tap(page, add, cell);
+    return tap(page, `${scope(cell)} .dots-btn[title="Description downloads"]`, cell);
+  } },
   { name: 'entity-status', route: 'entity', cells: BOTH, root: '.picker-pop', act: (page, ctx, cell) => tap(page, `${scope(cell)} .fieldrow[data-field="Status"] .chip-trigger`, cell) },
   { name: 'date-picker', route: 'entity', cells: BOTH, root: '.date-pop', act: (page, ctx, cell) => tap(page, `${scope(cell)} .fieldrow[data-field="Due"] .date-pick-btn`, cell) },
   { name: 'range-picker', route: 'entity', cells: BOTH, root: '.date-pop', act: (page, ctx, cell) => tap(page, `${scope(cell)} .fieldrow[data-field="Window"] .date-pick-btn`, cell) },
@@ -670,7 +707,7 @@ const A11Y_STATES = [
   } },
   { name: 'command palette', route: 'table', open: 'overlay', layout: 'table', root: '#cmdk-back', async act(page) {
     await tap(page, '.search-like');
-    await page.waitForSelector('#cmdk-input');
+    await page.waitForSelector('#cmdk-results[data-query=""] #cmdk-opt-0');
   } },
   { name: 'share pane', route: 'table', open: 'overlay', layout: 'table', root: '#share-pane', async act(page) {
     await tap(page, '#main .table-share-btn');

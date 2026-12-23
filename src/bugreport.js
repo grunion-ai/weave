@@ -41,7 +41,7 @@ export function severityFor(cats) {
   return cats.reduce((worst, c) => (RANK[c.severity] > RANK[worst] ? c.severity : worst), 'Medium');
 }
 
-export function resolveCategories(ids = []) {
+function resolveCategories(ids = []) {
   if (!Array.isArray(ids)) throw new Error('categories must be an array');
   return ids.map((id) => {
     const c = categoryById(id);
@@ -179,7 +179,7 @@ export function renderBugReport({ categories = [], note = '', events = [], clien
   return { title, severity: severityFor(cats), symptoms, markdown: md };
 }
 
-export const FORWARD_TIMEOUT_MS = 10000;
+const FORWARD_TIMEOUT_MS = 10000;
 
 export function bugForwardTarget(env = process.env) {
   if (env.WEAVE_TRACKER_CANONICAL === '1') return null;

@@ -260,7 +260,7 @@ more mature than weave. They differ mainly in what they optimize for:
 | --- | --- |
 | Data model | Spaces → tables → entities. Field types: text, number, rating (icons you click to fill, 0 to a max), date, date range, checkbox, toggle (a switch with two named states), url, email, select, multiselect, workflow states, attachments (files with small previews; one can be the record's cover picture), avatar (a record's face on its chip, card and header), bidirectional relations, lookups, rollups (count, sum, avg, median, min, max, range, stdev, distinct, filled, empty, join, computed over a relation or over a whole table from the space's own record, which is what the grid footer draws), formulas, and any number of markdown document fields per entity. |
 | Statistics | `weave stats <table>` (also `weave_stats` and `GET /api/tables/:ref/stats`): every column summarised (five-number summary, stdev and a histogram for numbers, ranked distributions for chips, earliest/latest/span for dates), grouped with `--by`, narrowed with `--where`, cut to one column and its rollups with `--field`. |
-| Views | Every table view takes a layout: table, list or board. Board draws kanban columns or a picture gallery with small, medium or large covers and adds swimlanes from a second group level; drag a card to another column or lane to change its field, with Undo. Pick two to four cards to Compare them side by side, or drop a picture on a card to set its cover. The View pane beside the table holds filters, sort (three keys), group (five levels, with subtotals) and saved views, and `weave_query` can name a saved view. Entity pages dock beside the table or open full page, and the relation map draws the schema with its automations. Inline editing everywhere. |
+| Views | Every table view takes a layout: table or board. Board draws kanban columns or a picture gallery with small, medium or large covers and adds swimlanes from a second group level; drag a card to another column or lane to change its field, with Undo. Pick two to four cards to Compare them side by side, or drop a picture on a card to set its cover. The View pane beside the table holds filters, sort (three keys), group (five levels, with subtotals) and saved views, and `weave_query` can name a saved view. Entity pages dock beside the table or open full page, and the relation map draws the schema with its automations. Inline editing everywhere. |
 | Documents | Every doc is a native URL: `.md`, `.mmd`, `.html`, `.pdf`. Mermaid diagrams, raw HTML and math render in place; `[[Table#12]]` mentions resolve to links. Whole-entity export paginates one page per document. Math is KaTeX only (`$…$` / `$$…$$`, vendored + offline); the other fence engines Vditor knows (graphviz, echarts, plantuml, mindmap, abc, flowchart) are deliberately not vendored, so those fences stay plain code blocks. |
 | Automations | Record creation, field/state changes, schedules, polled-source changes and inbound webhooks trigger field/document/comment writes, row upserts, HTTP calls and external runs. Outbound retries persist across restarts; failures are inspectable and replayable. See the [automation guide](src/handbook/guides/automations.md). |
 | Search | Universal ⌘K across workspaces with copyable permalinks, matching names, text values, documents and comments. |
@@ -312,8 +312,11 @@ key will accept **and what the choice looks like on screen**, so an agent pickin
 a color or an icon is reading rather than guessing. And the meta-model means the
 schema is data: the records of `System/Spaces`, `System/Tables` and
 `System/Fields` *are* the spaces, tables and fields, so an entity write on a
-registry record runs the same validation as the schema verb: a field's whole shape
-edits through its `Definition`, a table's column order through `Field Order`.
+registry record runs the same validation as the schema verb. A field's
+`Definition` edits the shape of the value types (text, number, select, date and
+the rest); relation, lookup, rollup, formula and view fields change through the
+schema verbs (`weave_update_field`, `weave_add_relation`). A table's column
+order edits through `Field Order`.
 The registry lives once, at the weave root (the default workspace): a
 `Workspaces` table holds one record per workspace the hub serves, every registry
 record carries a `Workspace` relation, and a record edit routes to the workspace that
@@ -430,7 +433,8 @@ listed under [Third-party](#third-party-vendored-pinned).
 
 **Where does my data actually live?**
 In `<workspace>.db`, a plain SQLite file, plus a `files/` directory for
-attachments. Open it with `sqlite3`, back it up with `cp`, commit it if you
+attachments. Open it with `sqlite3` (its tables and columns are in
+[docs/persistence.md](docs/persistence.md#tables)), back it up with `cp`, commit it if you
 like. `node bin/weave.js export` dumps the whole thing as readable JSON.
 
 **Can multiple people use one instance?**
@@ -474,18 +478,22 @@ README screenshots are regenerated with `node scripts/screenshots.mjs`.
 
 <!-- third-party:start (generated from security/vendor.lock.json by scripts/agent-docs.mjs) -->
 - [mermaid](https://github.com/mermaid-js/mermaid) 11.17.2, MIT © Knut Sveidqvist & contributors
-- [DOMPurify](https://github.com/cure53/DOMPurify) 3.4.17 (bundled inside mermaid), Apache-2.0 and MPL-2.0 © Cure53 and other contributors
+- [DOMPurify](https://github.com/cure53/DOMPurify) 3.5.1 (bundled inside mermaid), Apache-2.0 and MPL-2.0 © Cure53 and other contributors
 - [Vditor](https://github.com/Vanessa219/vditor) 3.11.3 (pruned: only the assets weave loads), MIT © B3log (full text in `public/vendor/vditor/LICENSE`)
 - [KaTeX](https://github.com/KaTeX/KaTeX) 0.18.11 (js + css + woff2 fonts + mhchem, inside Vditor), MIT © Khan Academy & contributors
 - [highlight.js](https://github.com/highlightjs/highlight.js) 11.7.0 (inside Vditor), BSD-3-Clause © Ivan Sagalaev & contributors
 - [@tabler/core](https://github.com/tabler/tabler) 1.4.0, MIT © Paweł Kuna & The Tabler Authors
 - [Lucide](https://github.com/lucide-icons/lucide) (no version recorded; icon shapes, with motion CSS from movingicons.dev under MIT), ISC © Lucide Contributors
 - [DejaVu Sans](https://dejavu-fonts.github.io/) 2.37 (`DejaVuSans.ttf`, PDF export Unicode fallback), Bitstream Vera license © Bitstream, Inc.; DejaVu changes public domain; Arev glyphs © Tavmjong Bah (full text in `src/vendor/fonts/DejaVuSans-LICENSE.txt`)
-- [decklet](https://github.com/grunion-ai/decklet) 0.3.3+cf73916 (the slide engine, pinned by commit), MIT
+- [decklet](https://github.com/grunion-ai/decklet) 0.14.0+67f82e9 (the slide engine, pinned by commit), MIT (full text in `src/vendor/decklet/LICENSE`)
 - [Lobe Icons](https://github.com/lobehub/lobe-icons) 1.95.1 (brand marks), MIT © LobeHub
 - [Milkdown Crepe](https://github.com/Milkdown/milkdown) 7.23.0 (the document editor behind the `weave.editor` switch, bundled with its MIT, ISC, BSD and MPL-2.0 OR Apache-2.0 dependencies listed in `public/vendor/crepe/THIRD-PARTY.txt`), MIT © Mirone (full text in `public/vendor/crepe/LICENSE`)
 - [Tiptap](https://github.com/ueberdosis/tiptap) 3.35.0 (the document editor behind `weave.editor` = `tiptap`, bundled with ProseMirror, marked, lowlight and highlight.js; the 54 packages and their MIT and BSD-3-Clause licenses are in `public/vendor/tiptap/THIRD-PARTY.txt`), MIT © Tiptap GmbH (full text in `public/vendor/tiptap/LICENSE`)
 <!-- third-party:end -->
+
+After a Vditor bump, run `npm test -- --targeted test/vditor-overrides-browser.test.mjs`.
+Each case names a group of `public/style.css` rules that restyle Vditor, and the
+file records the Vditor version those rules were last checked against.
 
 ## Security
 

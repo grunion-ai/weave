@@ -103,7 +103,7 @@ if (s) {
   const rowPaint = (page) => page.evaluate(() => [...document.querySelectorAll('#tray-back .opt-list .opt-row')].map((r) => ({
     name: r.querySelector('.opt-name').value,
     swatch: getComputedStyle(r.querySelector('.opt-color')).backgroundColor,
-    chip: window.paintOf(r.querySelector('.opt-preview .k')),
+    chip: r.querySelector('.opt-preview .k') ? window.paintOf(r.querySelector('.opt-preview .k')) : null,
   })));
 
   const AGREEMENT = {
@@ -130,7 +130,8 @@ if (s) {
           const hue = plan.want[i];
           if (r.swatch !== want[i].dot) misses.push(`${type} row ${i} swatch ${r.swatch}, want hue-${hue} dot ${want[i].dot}`);
         });
-        misses.push(...paintMisses(rows.map((r, i) => ({ where: `${type} row ${i} preview chip`, hue: plan.want[i], got: r.chip, want: want[i] }))));
+        assert.equal(rows.every((r) => (r.chip === null) === (type === 'workflow')), true, 'a state row has no preview chip, an option row has one (Issue #2021)');
+        misses.push(...paintMisses(rows.map((r, i) => ({ where: `${type} row ${i} preview chip`, hue: plan.want[i], got: r.chip, want: want[i] })).filter((x) => x.got)));
         const target = plan.picks[0][0];
         await page.click('#tray-back .choice-default');
         await page.waitForSelector('.picker-pop');

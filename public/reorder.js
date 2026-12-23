@@ -25,7 +25,10 @@
     return best;
   }
 
-  const before = (r, x, y, axis) => (axis === 'x' ? x < r.left + r.width / 2 : y < r.top + r.height / 2);
+  const before = (r, x, y, axis, rising = false) => {
+    const [at, mid] = axis === 'x' ? [x, r.left + r.width / 2] : [y, r.top + r.height / 2];
+    return rising ? at <= mid : at < mid;
+  };
 
   function columnShift({ widths, from, to }) {
     const w = widths[from];
@@ -268,7 +271,9 @@
       const i = nearest(rects, p.x, p.y);
       if (i < 0) return;
       const node = list[i];
-      const goesBefore = Boolean(tail?.(node)) || before(rects[i], p.x, p.y, axis);
+      const home = settledRect(source);
+      const rising = axis === 'x' ? p.x < home.left + home.width / 2 : p.y < home.top + home.height / 2;
+      const goesBefore = Boolean(tail?.(node)) || before(rects[i], p.x, p.y, axis, rising);
       placed = { node, before: goesBefore, point: p, start };
       onPlace?.(placed);
       const same = goesBefore ? skipNext(members[members.length - 1]) === node : skipNext(node) === source;

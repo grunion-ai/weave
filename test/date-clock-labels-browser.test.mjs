@@ -5,6 +5,7 @@ let meetings;
 const s = await launch('date clock labels', (weave) => {
   weave.createSpace({ name: 'Ops' });
   meetings = weave.createTable({ space: 'Ops', name: 'Meeting' });
+  weave.tableView('Meeting/Standard', { showEmptyFields: true });
   weave.addField(meetings, { name: 'Starts', type: 'date', config: { format: 'long', time: true } });
 });
 if (s) {

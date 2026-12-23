@@ -31,3 +31,5 @@ In a grid the cell reads as a sentence rather than as JSON: `select · 3 options
 ## Gotchas
 
 A `Definition` cannot change a field's **type** — drop the column and create it anew. Pass the object with a `config` key; a bare `{type, options}` is accepted and silently does nothing.
+
+`required` set to `true` works after the record exists: the record is created without a definition, counts as missing until it has one, and then cannot be emptied. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.

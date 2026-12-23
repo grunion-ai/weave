@@ -10,6 +10,8 @@ Cardinalities: `many-to-one` (the default), `one-to-many`, `many-to-many`, `one-
 
 A target set is **one-way**: no inverse field is minted (it would have to be sprayed across every member table). The reverse direction is a read, not a stored field. Chips from a target set carry their home table, and the picker searches every member.
 
+`required` set to `true` means weave refuses to create a record without a value for this field, and refuses any write that would empty it. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.
+
 ## Usage
 
 ```bash
@@ -18,9 +20,9 @@ weave link Task#5 Project 'Project#1'
 weave unlink Task#5 Project 'Project#1'
 ```
 
-Renders as chips carrying the target's name, each with a `×`, plus a `+ link` control that opens the ⌘K search scoped to the relation's target tables (Issue #703). It matches a record by name, `#id`, any text field or a document, and shows the linked records checked. A to-one relation replaces its value on a pick and closes; a to-many relation toggles records and saves on `Esc` or `Return` in an empty box. The last row, `+ New <term>`, creates a record named from what you typed and links it. **+ Link existing** under a related grid and the selection bar's **Link to…** open the same search.
+Renders as chips carrying the target's name, each with a `×`, plus a `+ link` control that opens the ⌘K search scoped to the relation's target tables. It matches a record by name, `#id`, any text field or a document, and shows the linked records checked. A to-one relation replaces its value on a pick and closes; a to-many relation toggles records and saves on `Esc` or `Return` in an empty box. The last row, `+ New <term>`, creates a record named from what you typed and links it. **+ Link existing** under a related grid and the selection bar's **Link to…** open the same search.
 
-On a record page each to-many relation shows its linked records as a subtable. The eye in the subtable header picks which target fields the subtable shows and filters its records with the same chips as the table filter (Feature #214). Both land on the relation field as `config.subtable`, shaped `{ fields, filter, sort }` with the filter in `where` triples, so every record of the table shares one setting and one edit changes them all. A filtered subtable counts `shown / total` in its header, and the field dialog shows the stored JSON. Reading the record through the API still returns every linked record.
+On a record page each to-many relation shows its linked records as a subtable. The eye in the subtable header picks which target fields the subtable shows and filters its records with the same chips as the table filter. Both land on the relation field as `config.subtable`, shaped `{ fields, filter, sort }` with the filter in `where` triples, so every record of the table shares one setting and one edit changes them all. A filtered subtable counts `shown / total` in its header, and the field dialog shows the stored JSON. Reading the record through the API still returns every linked record.
 
 ## Query
 

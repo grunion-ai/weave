@@ -1,6 +1,6 @@
 # Architecture map
 
-`weave.architecture.html` is an interactive map of weave's runtime: the two host adapters, the shared request core, the engine, both stores, the renderers, sign-in, backup, and the CLI and MCP surfaces agents use. Download it and open it in a browser. It pans, zooms, searches, plays three guided views, and switches between light and dark.
+`weave.architecture.html` is an interactive map of weave's runtime: the two host adapters, the shared request core, the engine, both stores, the renderers, sign-in, backup, and the CLI and MCP surfaces agents use. Download it and open it in a browser. It pans, zooms, searches, and switches between light and dark.
 
 Every node links to the lines of code it stands for, pinned to one commit. The pin is `meta.repository.revision` in `weave.architecture.json`, and each link opens that commit on GitHub, so the map describes weave exactly as of that commit and says which commit that is.
 
@@ -8,7 +8,7 @@ Every node links to the lines of code it stands for, pinned to one commit. The p
 
 | File | Role |
 | --- | --- |
-| `weave.architecture.json` | The source: components, connections, boundaries, cards, guided views, and the cited files and lines. Edit this one. |
+| `weave.architecture.json` | The source: components, connections, boundaries, cards, and the cited files and lines. Edit this one. |
 | `weave.architecture.html` | Rendered by [archify](https://github.com/tt-a1i/archify) (MIT) from the JSON. Never edit it by hand. |
 
 ## Keeping it true

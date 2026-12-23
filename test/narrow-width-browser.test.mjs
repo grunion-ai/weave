@@ -30,6 +30,7 @@ const READ = () => {
 const s = await launch('narrow width sweep', (weave) => {
   weave.createSpace({ name: 'Money' });
   const expense = weave.createTable({ space: 'Money', name: 'Expense' });
+  weave.tableView('Expense/Standard', { showEmptyFields: true });
   weave.addField(expense, { name: 'Status', type: 'workflow', config: { states: [
     { name: 'Open', category: 'not-started', default: true },
     { name: 'Paid', category: 'done' }] } });

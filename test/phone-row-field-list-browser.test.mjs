@@ -8,6 +8,7 @@ const s = await launch('phone row field list', (weave) => {
   weave.createSpace({ name: 'Development' });
   const releases = weave.createTable({ space: 'Development', name: 'Release' });
   const issues = weave.createTable({ space: 'Development', name: 'Issue' });
+  weave.tableView('Issue/Standard', { showEmptyFields: true });
   weave.addField(issues, { name: 'Status', type: 'workflow', config: { states: [
     { name: 'Open', category: 'not-started', default: true },
     { name: 'In Progress', category: 'in-progress' },
@@ -69,7 +70,7 @@ if (s) {
           label: label ? px(label) : null,
           value: value ? px(value) : null,
           chev: seen(chev) ? px(chev) : null,
-          empties: [...n.querySelectorAll('.k-add, .ms-box > .btn')].filter(seen)
+          empties: [...n.querySelectorAll('.k-add, .ms-box > .btn, .wv-empty-add')].filter(seen)
             .map((c) => ({ text: c.textContent.trim(), add: c.classList.contains('k-add'), dashed: getComputedStyle(c).borderTopStyle, ...px(c) })),
         };
       }),
@@ -171,7 +172,7 @@ if (s) {
         } finally { await page.close(); }
       });
 
-      test(`on a phone an empty field is one + chip and a filled relation takes a full-width row (${engine}, ${theme}, Issue #741)`, async () => {
+      test(`on a phone an empty field is one Add marker and a filled relation takes a full-width row (${engine}, ${theme}, Issue #741)`, async () => {
         const page = await open({ ...profile, theme });
         try {
           const r = await read(page);
@@ -179,10 +180,10 @@ if (s) {
           for (const field of ['Tags', 'Fixed in']) {
             const row = r.rows.find((x) => x.field === field);
             assert.ok(row, `${field} has a row`);
-            assert.equal(row.empties.length, 1, `${field} is empty, so it draws one chip and nothing else`);
+            assert.equal(row.empties.length, 1, `${field} is empty, so it draws one Add marker and nothing else`);
             const chip = row.empties[0];
-            assert.ok(chip.add || /^\+/.test(chip.text), `${field} offers one + chip, got ${JSON.stringify(chip.text)}`);
-            assert.equal(chip.dashed, 'dashed', `${field} draws it as the board's dashed chip`);
+            assert.equal(chip.text, `Add ${field.toLowerCase()}`, `${field} offers one Add marker (Feature #393)`);
+            assert.notEqual(chip.dashed, 'dashed', `${field} draws the quiet marker, never the dashed chip`);
             assert.ok(Math.abs(chip.mid - row.label.mid) <= 2, `${field} keeps the chip on the label's line`);
           }
           const filled = r.rows.find((x) => x.field === 'Seen in');

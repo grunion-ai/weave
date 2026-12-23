@@ -14,6 +14,17 @@ const fallback = (value) => value.replace(/var\(--wv-nudge,\s*1px\)/g, 'var(--wv
 export const pixels = (value) => [...fallback(value).matchAll(/(-?\d*\.?\d+)px/g)].map((m) => Math.abs(Number(m[1])));
 export const odd = (px) => Number.isInteger(px) && px % 2 === 1;
 export const offScale = (px) => !SCALE.includes(px);
+export const offGrid = (px) => px !== 2 && px % 4 !== 0;
+const arithmetic = (expr) => {
+  const tokens = expr.replace(/px/g, '').match(/\d*\.?\d+|[-+*/()]/g) ?? [];
+  let i = 0;
+  const atom = () => { const t = tokens[i++]; if (t === '(') { const v = sum(); i++; return v; } if (t === '-') return -atom(); return Number(t); };
+  const product = () => { let v = atom(); while (tokens[i] === '*' || tokens[i] === '/') v = tokens[i++] === '*' ? v * atom() : v / atom(); return v; };
+  const sum = () => { let v = product(); while (tokens[i] === '+' || tokens[i] === '-') v = tokens[i++] === '+' ? v + product() : v - product(); return v; };
+  return sum();
+};
+export const rendered = (value) => value.replace(/calc\(([\d.\spx+*/()-]+)\)/g, (all, expr) => `${arithmetic(expr)}px`);
+const STRICT = ['public/style.css', 'public/chip.css'];
 const decls = (css) => [...css.matchAll(PROP)].map((m) => ({ prop: m[1], value: m[2].trim(), line: css.slice(0, m.index).split('\n').length }));
 
 test('pixels: a token fallback that repeats the token is no raw value (Feature #386)', () => {
@@ -24,6 +35,9 @@ test('pixels: a token fallback that repeats the token is no raw value (Feature #
   assert.deepEqual(pixels('-7px 0 5px'), [7, 5]);
   assert.ok(odd(7) && !odd(6) && !odd(.5));
   assert.ok(offScale(6) && offScale(14) && !offScale(12));
+  assert.ok(offGrid(6) && offGrid(10) && offGrid(14) && offGrid(3) && !offGrid(2) && !offGrid(28) && !offGrid(0));
+  assert.equal(rendered('calc(16px + 22px / 2 - 46px / 2) 0 12px'), '4px 0 12px');
+  assert.equal(rendered('calc(8px + var(--level, 0) * 16px)'), 'calc(8px + var(--level, 0) * 16px)');
 });
 
 test('the spacing scale and the nudge live in one block in public/style.css (Feature #386)', () => {
@@ -52,4 +66,11 @@ test('padding, margin, gap and inset take no odd pixel value, and the raw pixels
     assert.ok(off.length >= held.offScale, `${file} has ${off.length} raw pixels off the scale, under its ${held.offScale}: lower test/space-baseline.json`);
   }
   for (const file of Object.keys(BASELINE)) assert.ok(sheets().some((s) => s.file === file), `${file} in the baseline is no stylesheet`);
+});
+
+test('the app stylesheets keep padding, margin, gap and inset on the 4px grid: no 6, 10 or 14px, only the 2px half step and multiples of 4, a pure-pixel calc() judged by its result (Feature #386)', () => {
+  for (const { file, css } of sheets().filter((s) => STRICT.includes(s.file))) {
+    const off = decls(css).filter((d) => pixels(rendered(d.value)).some(offGrid)).map((d) => `${file}:${d.line} ${d.prop}: ${d.value}`);
+    assert.deepEqual(off, [], `${file} has ${off.length} spacing values off the 4px grid. Snap each to a multiple of 4, or write a --wv-space-* step:\n${off.join('\n')}`);
+  }
 });

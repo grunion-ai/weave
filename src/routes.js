@@ -18,7 +18,7 @@ import { CLIENT_FAULTS } from './oidc.js';
 import { PRIVACY, TERMS, SUPPORT, AGENT_DOCS } from './legal.js';
 import { bugForwardTarget, forwardBugReport } from './bugreport.js';
 import { inviteEmail, trialEmail, ROLES as MAIL_ROLES, longDate } from './mail.js';
-import { BillingUnavailable, PAID_ROLES } from './billing.js';
+import { BillingUnavailable, DAY_MS, PAID_ROLES } from './billing.js';
 import { ANONYMOUS, RANK, viewerFor, spaceRole, workspaceRole, topRole, withViewers, unrestricted } from './access.js';
 const RANKS = new Map(Object.entries(RANK));
 import '../public/starter-core.js';
@@ -30,7 +30,7 @@ export const decodePath = (pathname) => {
   catch { throw new WeaveError('Malformed percent-escape in the path', 'invalid'); }
 };
 
-export const ifMatchRevision = (header) => {
+const ifMatchRevision = (header) => {
   const tag = String(header ?? '').split(',')[0].trim().replace(/^W\//, '').replace(/^"|"$/g, '');
   return tag && tag !== '*' ? tag : null;
 };
@@ -45,6 +45,17 @@ export const clientAddress = ({ forwarded, remote, trustProxy }) => {
 
 
 export const MAX_BODY_BYTES = 10 * 1024 * 1024;
+export const MARKDOWN_MAX_BYTES = 1024 * 1024;
+const markdownTooLarge = () => new WeaveError(`Body too large: POST /api/markdown takes a request body of 1 MiB (${MARKDOWN_MAX_BYTES.toLocaleString('en-US')} bytes) at most. Render a longer document in parts.`, 'too-large');
+const MCP_TOO_LARGE = Symbol('mcp-too-large');
+const mcpTooLarge = () => ({
+  jsonrpc: '2.0', id: null,
+  error: {
+    code: -32600,
+    message: `Request too large: an MCP request takes ${MAX_BODY_BYTES} bytes at most, and nothing was written. Send a long document in parts with weave_set_doc mode "append", or upload a file with weave_attach_file (prepare: true with size answers a one-use upload URL).`,
+    data: { code: 'too-large', limit: MAX_BODY_BYTES },
+  },
+});
 export const MAX_ATTACH_BODY_BYTES = Math.ceil(((FILE_MAX_BYTES + PREVIEW_MAX_BYTES) * 4) / 3) + 64 * 1024;
 export const COMPRESSIBLE = /^(text\/|application\/(json|javascript|xml)|image\/svg\+xml)/i;
 const ATTACH_ROUTE = /^\/api\/entities\/[^/]+\/(?:fields\/[^/]+\/)?files$/;
@@ -146,6 +157,8 @@ const LIMITS = { options: 10, failed: 5, slugs: 60, paint: 6, paintAll: 600, upl
 const START_TTL_MS = 30 * 60 * 1000;
 const RECENT_CAP = 50;
 const RECENT_NAME = /^[a-z0-9_.-]+$/;
+const RAIL_ID = 'wv_rail_id';
+const railIdentity = async (logins) => (await digest(JSON.stringify(['weave-rail', ...logins.map((l) => [l.issuer, l.subject]).sort()]))).slice(0, 16);
 const holdsLink = (w, kind, id) => {
   w.maybeRefresh();
   if (kind === 't') return !!w.findTable(id);
@@ -510,6 +523,13 @@ async function buildStartHelpers(c, fromRequest) {
     }
     return hit;
   };
+  const railLogins = async () => (oidc ? [...(ownSession(weave)?.identities ?? []), ...((await heldStart())?.logins ?? [])] : []);
+  const stampRail = async (hit) => {
+    const id = hit ? await railIdentity(await railLogins()) : null;
+    if (id && cookies[RAIL_ID] !== id) jar.push(`${RAIL_ID}=${id}; SameSite=Lax; Path=/; Max-Age=${Weave.SESSION_TTL_MS / 1000}${secureFlag(rx)}`);
+    return hit;
+  };
+  const clearRailId = () => `${RAIL_ID}=; SameSite=Lax; Path=/; Max-Age=0${secureFlag(rx)}`;
   const startCookies = ({ token, logins }) => [`wv_start=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${START_TTL_MS / 1000}${secureFlag(rx)}`, railCookie(findWorkspaces(logins).names)];
   const withCookies = (res, more) => ({ ...res, headers: { ...res.headers, 'Set-Cookie': [res.headers['Set-Cookie'] ?? []].flat().concat(more) } });
   if (path === '/' && baseDomain && oidc && !hostOrigin && !wsPrefix && ['GET', 'HEAD'].includes(rx.method)) {
@@ -546,7 +566,7 @@ async function buildStartHelpers(c, fromRequest) {
   let upload = null;
   const uploadToken = /^Bearer (wvu_[A-Za-z0-9_-]+)$/i.exec(authz ?? '')?.[1];
   return { next: {
-    startReturn, findWorkspaces, creationAdmission, heldStart, holdLogin, railCookie, clearRail, recent, stampRecent, startCookies, withCookies,
+    startReturn, findWorkspaces, creationAdmission, heldStart, holdLogin, railLogins, railCookie, clearRail, clearRailId, recent, stampRecent, stampRail, startCookies, withCookies,
     ownSession, docsToken, sessionOn, authz, uploadToken, oauth, upload,
   } };
 }
@@ -763,7 +783,7 @@ async function buildAccessHelpers(c, fromRequest) {
 }
 async function entityExportRoutes(c, fromRequest) {
   const { out, resolveMention, rx, serveStatic, share } = c;
-  const { linkPreview, path, shellMarker, stampRecent, weave, wsPrefix } = fromRequest;
+  const { linkPreview, path, shellMarker, stampRail, stampRecent, weave, wsPrefix } = fromRequest;
   const origin = SAME_ORIGIN;
   let m;
   if ((m = path.match(/^\/e\/([^/]+)\/doc(?:\/([^/]+?))?\.(md|mmd|html|pdf)$/))) {
@@ -825,7 +845,7 @@ async function entityExportRoutes(c, fromRequest) {
     const to = `${wsPrefix}/#/table/${m[1]}/new${q ? `?${q}` : ''}`;
     if (!serveStatic) return { status: 302, headers: { Location: to, 'Cache-Control': 'no-store' }, body: '' };
     const hit = serveStatic('/', rx, { head: `${preview.head}${shellMarker()}\n<meta name="weave-route" content="${metaAttr(to)}">\n<script src="/permalink.js"></script>` });
-    if (hit) return stampRecent({ ...hit, headers: { ...hit.headers, 'Cache-Control': 'no-store' } });
+    if (hit) return stampRail(stampRecent({ ...hit, headers: { ...hit.headers, 'Cache-Control': 'no-store' } }));
   }
   if ((m = path.match(/^\/(e|s|t)\/([^/]+)$/)) && !['GET', 'HEAD'].includes(rx.method)) {
     throw new WeaveError(`A permalink answers GET, not ${rx.method}`, 'not-found');
@@ -836,7 +856,7 @@ async function entityExportRoutes(c, fromRequest) {
     if (preview?.route && !serveStatic) return { status: 302, headers: { Location: preview.route }, body: '' };
     const jump = preview?.route ? `\n<meta name="weave-route" content="${metaAttr(preview.route)}">\n<script src="/permalink.js"></script>` : '';
     const hit = preview && serveStatic ? serveStatic('/', rx, { head: preview.head + shellMarker() + jump }) : null;
-    if (hit) return m?.[1] === 's' ? hit : stampRecent(hit);
+    if (hit) return m?.[1] === 's' ? hit : stampRail(stampRecent(hit));
   }
   return NEXT;
 }
@@ -1043,7 +1063,7 @@ async function authRoutes(c, fromRequest) {
     sessionCookie, sessionOn, starts, takeChallenge,
   } = c;
   const {
-    clearRail, cookies, findWorkspaces, heldStart, holdLogin, hostOrigin, hostSlug, ownSession, path, role, startCookies, startRoot, weave, withCookies,
+    clearRail, clearRailId, cookies, findWorkspaces, heldStart, holdLogin, hostOrigin, hostSlug, ownSession, path, role, startCookies, startRoot, weave, withCookies,
     wsPrefix,
   } = fromRequest;
   let m;
@@ -1214,7 +1234,7 @@ async function authRoutes(c, fromRequest) {
       const held = everywhere ? await heldStart() : null;
       if (held) starts.delete(held.key);
       const startEnds = everywhere ? [clearCookie('wv_start', rx), clearRail()] : [];
-      return out(200, { ok: true }, { 'Set-Cookie': [...[...names].map((n) => clearCookie(n, rx)), ...marks, ...startEnds], 'Cache-Control': 'no-store' });
+      return out(200, { ok: true }, { 'Set-Cookie': [...[...names].map((n) => clearCookie(n, rx)), ...marks, ...startEnds, clearRailId()], 'Cache-Control': 'no-store' });
     }
     if (route === 'GET /api/auth/me') {
       const account = who();
@@ -1239,7 +1259,7 @@ async function authRoutes(c, fromRequest) {
 }
 async function startRoutes(c, fromRequest) {
   const {
-    actorForRequest, baseDomain, billing, body, clearCookie, clerkPane, clientIp, cookieName, deny, handOff, hostSuffix, hub, limited, notFound, oidc,
+    actorForRequest, baseDomain, billing, body, clearCookie, clerkPane, clientIp, cookieName, deny, handOff, hostSuffix, hub, limited, mail, notFound, oidc,
     openSignup, originFor, out, outName, posthog, remirror, route, rx, scheme, sessionCookie, starts,
   } = c;
   const { clearRail, cookies, creationAdmission, findWorkspaces, heldStart, hostOrigin, path, railCookie, startDoor, weave, withCookies, wsPrefix } = fromRequest;
@@ -1276,7 +1296,8 @@ async function startRoutes(c, fromRequest) {
           if (!(error instanceof BillingUnavailable)) throw error;
         }
       }
-      return out(200, { signedIn: true, rows, logins: found.logins, canCreate, waiting, openSignup: openSignup.on, accountName, base: baseDomain, docs: hub.entries().filter(([, w]) => isDocsWorkspace(w)).map(([name]) => name), ...(clerkPane ? { clerk: clerkPane } : {}), ...(posthog ? { analytics: { key: posthog.key, user: logins[0].subject } } : {}) }, { 'Set-Cookie': railCookie(found.names), 'Cache-Control': 'no-store' });
+      const trialOffer = billing?.trialDays && canCreate && !waiting ? { days: billing.trialDays, seatPrice: await billing.seatPrice(), reminders: typeof mail === 'function' } : null;
+      return out(200, { signedIn: true, rows, logins: found.logins, canCreate, waiting, trialOffer, openSignup: openSignup.on, ...(openSignup.on ? { signupLimit: openSignup.limit } : {}), accountName, base: baseDomain, docs: hub.entries().filter(([, w]) => isDocsWorkspace(w)).map(([name]) => name), ...(clerkPane ? { clerk: clerkPane } : {}), ...(posthog ? { analytics: { key: posthog.key, user: logins[0].subject } } : {}) }, { 'Set-Cookie': railCookie(found.names), 'Cache-Control': 'no-store' });
     }
     if (route === 'GET /api/start/slug') {
       if (limited('slugs', clientIp(rx))) return out(429, { error: 'Too many checks: wait a minute and try again', code: 'rate-limited' });
@@ -1454,12 +1475,23 @@ async function workspaceRoutes(c, fromRequest) {
   if (path === '/api/billing' || path === '/api/billing/organization') {
     if (!billing) return notFound({ error: 'This deployment bills nobody: WEAVE_CLERK_SECRET_KEY and WEAVE_BILLING_PLAN are not set.', code: 'billing-off' });
     const architect = (unseated ?? role) === 'architect' || mayAdminister(weave, unseated ?? role);
+    const trialOver = (plan, accounts) => {
+      const from = Date.parse(weave.billing().trialFrom ?? '');
+      if (plan != null || !billing.trialDays || Number.isNaN(from) || from + billing.trialDays * DAY_MS > Date.now()) return {};
+      const tables = weave.workspaceHome().spaces.flatMap((sp) => sp.tables);
+      return {
+        trialEnded: new Date(from + billing.trialDays * DAY_MS).toISOString(),
+        workspace: weave.billing().name,
+        usage: { tables: tables.length, records: tables.reduce((n, t) => n + t.rowCount, 0), people: accounts.length },
+      };
+    };
     const standingNow = async () => {
       const accounts = weave.listAccounts();
       const s = await billing.standing({ workspace: weave.billing(), accounts });
       return {
         plan: s.plan, trial: s.trial ?? null, seats: s.seats, orgId: s.orgId, planSlug: billing.plan, publishableKey: billing.publishableKey,
         seatPrice: s.plan === 'comped' ? null : await billing.seatPrice(),
+        ...trialOver(s.plan, accounts),
         me: accountName, architect,
         members: accounts.map((a) => {
           const mail = a.identities?.find((i) => i.verifiedEmail)?.verifiedEmail ?? null;
@@ -1637,7 +1669,7 @@ async function registeredAndSpaceRoutes(c, fromRequest) {
     actorForRequest, apexOrigin, baseDomain, body, byteRange, canOpen, cap, guarded, hostSuffix, hub, mailInvite, oidc, originFor, out, registered,
     remirror, roleOn, rx, scheme, share, useTemplateInto,
   } = c;
-  const { findWorkspaces, heldStart, member, ownSession, path, recent, role, startRoot, updateWorkspace, viewerZone, weave, wsPrefix } = fromRequest;
+  const { findWorkspaces, member, path, railLogins, recent, role, startRoot, updateWorkspace, viewerZone, weave, wsPrefix } = fromRequest;
   let m;
   if (registered?.cmd.http.serve) {
     const serveFile = (id) => {
@@ -1685,9 +1717,9 @@ async function registeredAndSpaceRoutes(c, fromRequest) {
     return registered.cmd.http.serve(registered.params, { serveFile, serveLogo });
   }
   if (registered) {
-    const logins = oidc ? [...(ownSession(weave)?.identities ?? []), ...((await heldStart())?.logins ?? [])] : [];
+    const logins = await railLogins();
     const registryCtx = {
-      viewerZone, workspace: member.state.meta.id, cap, share, useTemplate: useTemplateInto, updateWorkspace, issuer: oidc?.issuer, remirror: () => remirror(weave), mailInvite, start: oidc ? `${startRoot}/start` : undefined,
+      viewerZone, required: rx.header('x-weave-required') || null, workspace: member.state.meta.id, cap, share, useTemplate: useTemplateInto, updateWorkspace, issuer: oidc?.issuer, remirror: () => remirror(weave), mailInvite, start: oidc ? `${startRoot}/start` : undefined,
       workspaces: {
         list: () => {
           const includeDeleted = ['1', 'true'].includes(rx.searchParams.get('deleted') ?? '');
@@ -1962,7 +1994,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
     }, { cookies, hostOrigin, path, weave, wsPrefix });
     if ('hit' in step3) return step3.hit;
     const {
-      startReturn, findWorkspaces, creationAdmission, heldStart, holdLogin, railCookie, clearRail, recent, stampRecent, startCookies, withCookies,
+      startReturn, findWorkspaces, creationAdmission, heldStart, holdLogin, railLogins, railCookie, clearRail, clearRailId, recent, stampRecent, stampRail, startCookies, withCookies,
       ownSession, docsToken, sessionOn, authz, uploadToken,
     } = step3.next;
     let { oauth, upload } = step3.next;
@@ -2070,7 +2102,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
     try {
       let m;
       {
-        const hit = await entityExportRoutes({ out, resolveMention, rx, serveStatic, share }, { linkPreview, path, shellMarker, stampRecent, weave, wsPrefix });
+        const hit = await entityExportRoutes({ out, resolveMention, rx, serveStatic, share }, { linkPreview, path, shellMarker, stampRail, stampRecent, weave, wsPrefix });
         if (hit !== NEXT) return hit;
       }
 
@@ -2108,12 +2140,16 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
         if (attaching && ['POST', 'PUT', 'PATCH'].includes(rx.method)) {
           viewers.releaseUpload = holdUpload(requestAccount ? requestAccount.accountId ?? requestAccount.id : clientIp(rx));
         }
+        const rendering = rx.method === 'POST' && path === '/api/markdown';
         const body = ['POST', 'PUT', 'PATCH'].includes(rx.method)
-          ? await rx.readBody(attaching ? MAX_ATTACH_BODY_BYTES : undefined).catch((err) => {
+          ? await rx.readBody(attaching ? MAX_ATTACH_BODY_BYTES : rendering ? MARKDOWN_MAX_BYTES : undefined).catch((err) => {
+            if (err?.code === 'too-large' && path === '/api/mcp') return MCP_TOO_LARGE;
+            if (err?.code === 'too-large' && rendering) throw markdownTooLarge();
             if (!attaching || err?.code !== 'too-large') throw err;
             throw new WeaveError(`This upload is larger than ${mbText(FILE_MAX_BYTES)}, the most a file can be`, 'too-large');
           })
           : {};
+        if (body === MCP_TOO_LARGE) return out(200, mcpTooLarge(), { 'Cache-Control': 'no-store' });
         weave.actor = actorForRequest;
         const prepareUpload = ({ entity, field, name, mime = 'application/octet-stream', size, contentBase64, preview = null, sameOrigin = false }) => {
           const guard = guarded();
@@ -2155,7 +2191,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
           noteFailure, notFound, oidc, openSignup, originFor, out, outName, posthog, putChallenge, remirror, route, rx, scheme, secureFlag, session,
           sessionCookie, sessionOn, starts, takeChallenge,
         }, {
-          clearRail, cookies, findWorkspaces, heldStart, holdLogin, hostOrigin, hostSlug, ownSession, path, role, startCookies, startRoot, weave, withCookies,
+          clearRail, clearRailId, cookies, findWorkspaces, heldStart, holdLogin, hostOrigin, hostSlug, ownSession, path, role, startCookies, startRoot, weave, withCookies,
           wsPrefix,
         });
           if (hit !== NEXT) return hit;
@@ -2163,7 +2199,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
 
         {
           const hit = await startRoutes({
-          actorForRequest, baseDomain, billing, body, clearCookie, clerkPane, clientIp, cookieName, deny, handOff, hostSuffix, hub, limited, notFound, oidc,
+          actorForRequest, baseDomain, billing, body, clearCookie, clerkPane, clientIp, cookieName, deny, handOff, hostSuffix, hub, limited, mail, notFound, oidc,
           openSignup, originFor, out, outName, posthog, remirror, route, rx, scheme, sessionCookie, starts,
         }, { clearRail, cookies, creationAdmission, findWorkspaces, heldStart, hostOrigin, path, railCookie, startDoor, weave, withCookies, wsPrefix });
           if (hit !== NEXT) return hit;
@@ -2280,7 +2316,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
           const hit = await registeredAndSpaceRoutes({
           actorForRequest, apexOrigin, baseDomain, body, byteRange, canOpen, cap, guarded, hostSuffix, hub, mailInvite, oidc, originFor, out, registered,
           remirror, roleOn, rx, scheme, share, useTemplateInto,
-        }, { findWorkspaces, heldStart, member, ownSession, path, recent, role, startRoot, updateWorkspace, viewerZone, weave, wsPrefix });
+        }, { findWorkspaces, member, path, railLogins, recent, role, startRoot, updateWorkspace, viewerZone, weave, wsPrefix });
           if (hit !== NEXT) return hit;
         }
 
@@ -2291,13 +2327,14 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
 
       if (serveStatic) {
         const hit = serveStatic(path, rx);
-        if (hit) return path === '/' ? stampRecent(hit) : hit;
+        if (hit) return path === '/' ? await stampRail(stampRecent(hit)) : hit;
       }
       return notFound({ error: 'Not found', code: 'not-found' });
     } catch (err) {
       const status = statusFor(err);
       const json = errorBody(err);
       if (json.code === 'too-large' && ATTACH_ROUTE.test(path)) json.limit = FILE_MAX_BYTES;
+      if (json.code === 'too-large' && rx.method === 'POST' && path === '/api/markdown') json.limit = MARKDOWN_MAX_BYTES;
       return status === 404 ? notFound(json) : out(status, json, status === 429 ? { 'Retry-After': '60' } : {});
     }
   };

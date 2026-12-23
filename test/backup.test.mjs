@@ -574,7 +574,7 @@ test('the Handbook guide and AGENTS.md name the verbs, the variables, the nightl
   assert.ok(g.doc.startsWith('# Backup and restore\n'));
   for (const topic of ['weave backup', 'weave restore', 'WEAVE_BACKUP_DEST', 'WEAVE_BACKUP_PASSPHRASE', 'WEAVE_BACKUP_ENDPOINT',
     'WEAVE_BACKUP_KEY_ID', 'WEAVE_BACKUP_SECRET', 'WEAVE_BACKUP_PART_BYTES', 'AWS_ACCESS_KEY_ID', 'r2.cloudflarestorage.com', 'backblazeb2.com', '04:00 UTC',
-    'keystore.key', 'thirty', 'Litestream', 'Railway', 'manifest.json', 'orphan', 'phase 3', '## How you know it worked']) {
+    'keystore.key', 'thirty', 'Litestream', 'Railway', 'manifest.json', 'orphan', '## How you know it worked']) {
     assert.ok(g.doc.includes(topic), `the guide never mentions ${topic}`);
   }
   assert.ok(g.doc.trim().split('## How you know it worked').length === 2 && g.doc.trim().endsWith('.') , 'the check is the last section');

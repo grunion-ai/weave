@@ -6,7 +6,7 @@ const s = await launch('copy link visible at rest', (weave) => {
   weave.createSpace({ name: 'Development' });
   table = weave.createTable({ space: 'Development', name: 'Issue' });
   weave.addField(table, { name: 'Notes', type: 'document' });
-  row = weave.createEntity(table, { name: 'copy link should always show' });
+  row = weave.createEntity(table, { name: 'copy link should always show', doc: 'A short description.' });
   weave.setDoc(row.id, '# Notes\n\nbody\n', 'Notes');
 });
 if (s) {

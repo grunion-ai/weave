@@ -12,11 +12,17 @@ HTML keeps its sandbox and expands to fit its content. Empty inline documents ha
 
 `kind` — `markdown` (the unmarked default), `html`, or `code`.
 
+`fill` — a rule for how the document is written, the same as a text field's: `words`, `parts` and `strict`. A replace through `weave_set_doc`, a create or an update is checked against the whole text; an append is checked too but only ever hints. `{ "fill": { "words": 150, "parts": ["Context", "Ask"] } }`
+
+The table's own description (the text under its name, not this field) has a rule of its own, `describe` on the table. Unless a table sets one, it follows the standard: about 120 words in lines that open `Purpose:`, `Ontology:` and `Relevance:`, plus `States:` naming every workflow state or select option once the table has them. `weave_ontology` lists the tables whose description misses its rule, and `{concept}` shows what each one misses.
+
 ```bash
 weave field add Task Spec document
 weave field add Workflow Script document --config '{"kind":"code"}'
 weave field update Task Description --name Notes   # still the description
 ```
+
+`required` set to `true` means weave refuses to create a record without a value for this field, and refuses any write that would empty it. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.
 
 ## Usage
 
@@ -33,6 +39,8 @@ weave doc export Task#5 --format pdf --out t5.pdf
 Every document is addressable as MD, HTML, MMD and PDF at `/e/<id>/doc/<Field>.<fmt>`.
 
 A write over HTTP carries its text under `doc` or `markdown`: `PUT /api/entities/<id>/doc` replaces, `POST` appends, and `field` in the body picks a named document. A body with neither key is a 400. Clearing stays explicit, `{"doc": ""}` over HTTP and `weave doc set --content ''` from the CLI, so leaving the text out is a mistake rather than a blank document.
+
+`POST /api/markdown` renders the `md` in its body to HTML and stores nothing. Its request body is 1 MiB (1,048,576 bytes) at most. A larger body gets a 413 with code `too-large` and `limit: 1048576`, so render a longer text in parts. Stored documents and the other routes keep their own limits.
 
 A replace can carry `base`, the SHA-256 of the text it started from. If the document has changed since, the answer is a 412 that writes nothing and carries the current text and base. Through MCP, a replace with `weave_set_doc`, or a document value in `weave_update_entity`, lands only on the text that agent last read with `weave_get_doc` or `weave_get_entity`, or on an empty document, and a refusal names the current base. Over HTTP a read counts for one MCP session: `initialize` answers an `Mcp-Session-Id` header, and only requests that send it back share reads, so two sessions on one token never write over each other. A request with no session id counts only the reads made in that request. The server forgets those reads when it restarts, so read again before writing. An append needs no base.
 

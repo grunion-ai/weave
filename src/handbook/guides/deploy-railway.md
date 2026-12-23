@@ -1,6 +1,6 @@
 # Deploy: Railway
 
-One service, one volume, one replica. The repo carries `railway.json` (Dockerfile build, health check on `/api/health`, restart on failure, `numReplicas: 1`, `requiredMountPath: /data`), so the dashboard has little left to set.
+One service, one volume, one replica. The repo carries `railway.json` for the Dockerfile build, and its deploy section lists `/api/health`, restart on failure, `numReplicas: 1` and `requiredMountPath: /data`. Railway has been seen ignoring that deploy section, so step 5 sets the readiness check on the service itself.
 
 ## 1. Project from GitHub
 
@@ -35,7 +35,7 @@ Service → **Settings → Networking → Custom Domain** → `weave.example.com
 
 ## 5. Health check and restarts
 
-`railway.json` carries `healthcheckPath: /api/health` and `healthcheckTimeout: 120`: a deploy is live only once `/api/health` answers `2xx`, and a crash restarts the container up to ten times. Health checks run at deploy time, not continuously; for an alert when the instance is down, point a free uptime monitor at `/api/health`. For the signals a monitor cannot see, set `WEAVE_ALERT_URL` (and `WEAVE_ALERT_TOKEN` if the sink wants a bearer) to a URL that takes a POST: the instance sends one line there for a tripped watch that was not rolled back, a rollback, the death of the serving worker, a release refused on a full volume and a failed nightly backup.
+Set these on the service, not only in the file. `railway.json` lists `healthcheckPath: /api/health`, `healthcheckTimeout: 120` and ten restarts, but the deployment manifests Railway recorded for this repo read `healthcheckPath: null` and `healthcheckTimeout: null`, and one deploy was marked a success while its log said the database would not open. Service → **Settings → Deploy → Healthcheck Path** `/api/health`, **Healthcheck Timeout** `120`, **Restart Policy** on failure with `10` retries. After the next deploy, open it on the **Deployments** tab and confirm the health check step ran and passed. With that set, a deploy is live only once `/api/health` answers `2xx`, and a crash restarts the container up to ten times. Health checks run at deploy time, not continuously; for an alert when the instance is down, point a free uptime monitor at `/api/health`. For the signals a monitor cannot see, set `WEAVE_ALERT_URL` (and `WEAVE_ALERT_TOKEN` if the sink wants a bearer) to a URL that takes a POST: the instance sends one line there for a tripped watch that was not rolled back, a rollback, the death of the serving worker, a release refused on a full volume and a failed nightly backup.
 
 ## 6. The door
 

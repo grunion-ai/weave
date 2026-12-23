@@ -65,8 +65,6 @@ export const GOALS = [
       await h.click('#main .table-view-btn');
       await h.click(acc('display'));
       await h.click('#view-pane label.vp-switch[data-rollups]');
-      await page.waitForSelector('#view-pane .vp-agg[data-col="Name"] .foot-row[data-agg="count"]');
-      await h.click('#view-pane .vp-agg[data-col="Name"] .foot-row[data-agg="count"]');
       await page.waitForSelector('#main .foot-stat');
     },
   },

@@ -36,12 +36,17 @@ if (s) {
       cut: [...td.querySelectorAll('.k-label')].filter((n) => n.getClientRects().length && n.scrollWidth > n.clientWidth + 1).map((n) => n.textContent),
       text: [...td.querySelectorAll('.k-label')].filter((n) => n.getClientRects().length).map((n) => n.textContent),
     })));
-  const showing = async (b, profile, phoneRow) => {
+  const showing = async (b, profile, phoneRow, { lateFrames = 0 } = {}) => {
     const page = await b.newPage(profile);
+    if (lateFrames) await page.addInitScript((ms) => {
+      const frame = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb) => frame((t) => setTimeout(() => cb(t), ms));
+    }, lateFrames);
     await page.goto(`${base}/#/table/${id}`, { waitUntil: 'networkidle' });
     assert.equal(await write(page, phoneRow), 200);
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForSelector('#main .wv-grid tbody tr.entity-row');
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
     return page;
   };
 
@@ -62,6 +67,15 @@ if (s) {
         const seen = await chips(page);
         assert.deepEqual(seen.flatMap((c) => c.cut), [], 'no chip label is cut');
         assert.deepEqual(seen.map((c) => [c.field, c.more, c.text.length]), [['Epic', '+1', 0]], 'the chip keeps only its count');
+      } finally { await write(page, null); await page.close(); }
+    });
+
+    test(`on a phone a frame that comes late still fits the chips before the row is read (${engine}, Issue #1112)`, async () => {
+      const page = await showing(b, profile, { lead: 'Status', chips: ['Epic', 'Severity'] }, { lateFrames: 1500 });
+      try {
+        const seen = await chips(page);
+        assert.deepEqual(seen.flatMap((c) => c.cut), [], 'no chip label is cut');
+        assert.deepEqual(seen.map((c) => [c.field, c.more]), [['Severity', '+1']]);
       } finally { await write(page, null); await page.close(); }
     });
 

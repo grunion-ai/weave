@@ -46,15 +46,19 @@ test('a file is still read after an import replaces every row object (Issue #143
   assert.equal(w.readFile(f.id).bytes.toString(), 'kept', 'the same workspace reads the file after its rows were replaced');
 });
 
-test('200 file reads over 5,000 rows stay inside a small budget instead of scanning every row each time (Issue #1435)', () => {
+test('200 file reads over 5,000 rows visit the rows that hold the files instead of scanning every row each time (Issue #1435)', () => {
   const { w, ids } = stand(5000);
   const files = ids.map((id, i) => w.attachFile(id, { name: `f${i}.txt`, mime: 'text/plain', bytes: bytes('x') }).id);
   w.readFileMeta(files[0]);
   const picks = Array.from({ length: 200 }, (_, i) => files[(i * 37) % files.length]);
-  const t0 = performance.now();
+  const visits = { ids: new Set(), walks: 0 };
+  w.state.entities = new Proxy(w.state.entities, {
+    get(target, key, receiver) { visits.ids.add(key); return Reflect.get(target, key, receiver); },
+    ownKeys(target) { visits.walks++; return Reflect.ownKeys(target); },
+  });
   for (const id of picks) w.readFileMeta(id);
-  const ms = performance.now() - t0;
-  assert.ok(ms < 20, `200 reads took ${ms.toFixed(1)} ms over 5,000 rows`);
+  assert.equal(visits.walks, 0, 'a read after the first enumerated the whole workspace');
+  assert.ok(visits.ids.size <= new Set(picks).size, `200 reads of ${new Set(picks).size} files touched ${visits.ids.size} rows over 5,000`);
 });
 
 test('a reader without access to a private space still gets not-found for its file, before and after a visible read (Issue #1435)', async () => {

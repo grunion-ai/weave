@@ -125,7 +125,7 @@ test('the dash for the section on screen is body-coloured', () => {
 });
 
 test('the document text is indented off the gutter', () => {
-  assert.match(CSS, /\.doc-section\s*\{[^}]*padding-left:\s*18px/);
+  assert.match(CSS, /\.doc-section\s*\{[^}]*padding-left:\s*16px/);
 });
 
 test('clicking a dash scrolls to its section, moving only the box it sits in', () => {

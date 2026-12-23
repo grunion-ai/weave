@@ -51,4 +51,33 @@ if (s) {
       assert.equal(pane.left - side.right, GAP);
     } finally { await page.close(); }
   });
+  const openShare = async (hash) => {
+    const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+    await page.goto(`${base}/${hash}`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('.wv-grid tbody tr.entity-row');
+    await page.click('#main .table-share-btn');
+    await page.waitForSelector('#share-pane:not([hidden]) .share-add');
+    return page;
+  };
+  test('alone with the main panel the share pane keeps the view pane gap (Issue #1223)', async () => {
+    const page = await openShare(`#/table/${jobs.id}`);
+    try {
+      const [main, pane] = await Promise.all([box(page, '#main'), box(page, '#share-pane')]);
+      assert.equal(pane.left - main.right, GAP);
+      assert.equal(await page.evaluate(() => innerWidth - document.querySelector('#share-pane').getBoundingClientRect().right), 8);
+    } finally { await page.close(); }
+  });
+  test('with an entity docked the share pane reads the same gap on both sides (Issue #1223)', async () => {
+    const page = await openShare(`#/table/${jobs.id}?e=${row.id}`);
+    try {
+      await page.waitForSelector('#dock:not([hidden]) textarea.name-edit');
+      const [main, pane, dock] = await Promise.all([box(page, '#main'), box(page, '#share-pane'), box(page, '#dock')]);
+      assert.equal(pane.left - main.right, GAP);
+      assert.equal(dock.left - pane.right, GAP);
+      await page.click('#share-pane [aria-label="Close share panel"]');
+      await page.waitForSelector('#share-pane', { state: 'hidden' });
+      const [main2, dock2] = await Promise.all([box(page, '#main'), box(page, '#dock')]);
+      assert.equal(dock2.left - main2.right, 8);
+    } finally { await page.close(); }
+  });
 }

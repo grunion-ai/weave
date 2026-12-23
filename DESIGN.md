@@ -1,6 +1,6 @@
 ---
-name: Weave status
-description: Existing Weave identity applied to the public service status surface.
+name: Weave
+description: Product-wide text, corner, spacing, button, responsive layout and elevation rules for weave, with the public status page's own palette, type and layout.
 colors:
   brand-blue: "#2563eb"
   canvas-light: "#eceff3"
@@ -37,11 +37,15 @@ rounded:
   day: "2px"
 ---
 
-# Design System: Weave status
+# Design System: Weave
 
 ## Overview
 
-The existing identity in `brand/README.md` remains the visual authority for Weave. `PRODUCT.md` records the product constraints. This document captures the implemented `/status` surface in `public/status.html`, `public/status.css`, and `public/status.js`; its layout choices apply to this surface.
+This is the design record for every weave surface. `brand/README.md` holds the identity: the rope mark, the wordmark, the palette and the Surfaces table every app colour comes from. `PRODUCT.md` records what the product is for.
+
+Six sections hold rules that every surface in the app follows, and a test holds the app to each one: Text, Corners, Spacing, Buttons, Responsive layout and Elevation & Depth. The tokens for text, corners, spacing, buttons and elevation sit in one block at the top of `public/style.css`.
+
+The front matter tokens and the Colors, Typography, Layout, Shapes and Components sections describe the public status page in `public/status.html`, `public/status.css` and `public/status.js`. The status page loads only `status.css`, so it keeps its own palette, type sizes and corners.
 
 The status page follows Kyle's Anthropic reference through a calm, narrow reading layout: current availability first, recorded uptime next, then incident updates. The lowercase weave name and horizontal rope mark retain the existing identity. Native HTML, CSS, and JavaScript keep the page independent of a component framework or build step.
 
@@ -83,25 +87,28 @@ Every corner in the app takes its radius from the element's size class, never fr
 | `--wv-radius-panel` | 12 px | The main, dock, side, View and Share panels, dialogs, the command menu, bottom sheets and icon tiles over 40 px, such as the 46 px weave mark |
 | `--wv-radius-pill` | 999 px | Toggles, number pills and wide pill buttons |
 
+Corners are squircles (Feature #392). `--wv-corner` is `squircle`, and one rule gives it to every element and pseudo-element as `corner-shape`. A squircle reads tighter than a circular corner of the same radius, so where the browser supports `corner-shape` one `@supports` block restates the four sized steps at one and a half times the table: 6, 9, 12 and 18 px. A browser without `corner-shape` keeps the table and circular corners. A pill or a circle writes `corner-shape: round` beside its radius, and `test/corner-shape.test.mjs` fails one that does not.
+
 Round things (avatars, dots, the 44 px phone buttons) take `50%`. Four rules sit on top of the table:
 
-1. Nested corners are concentric: a child's radius is its parent's radius less the inset between them, rounded down to a step. A menu row inside an 8 px popover with 4 px padding is 4 px, not 6.
+1. Nested corners are concentric, and the stylesheet computes them (Feature #392). A rounded container whose edge padding is smaller than its radius is a nest: it names that padding in `--wv-nest-pad`, pads with it, and sets `--wv-radius-inner` to `max(var(--wv-radius-chip), calc(var(--wv-radius-<its step>) - var(--wv-nest-pad)))`. Its rows take `border-radius: var(--wv-radius-inner)`. The nests are the chip menu, the editor's bubble and slash menus, the relation picker box and a View panel level. A container padded by its radius or more is no nest, and its children keep the step for their size.
 2. An edge flush against another surface (table cells, full-bleed rows, a panel's attached header, the bottom of a sheet) is 0 on that edge.
 3. One element has one radius on all its corners, unless rule 2 squares an edge.
 4. A radius token from elsewhere is an alias of a step: `--tblr-border-radius` is the control step, `-sm` the chip step, `-lg` the panel step and `-pill` the pill step, so Tabler's own buttons and inputs follow the table.
 
-The gate refuses a raw `border-radius` value that is not a step, `0`, `inherit` or `50%`. A stylesheet that also ships outside the app, as `public/chip.css` does in applets and exports, writes `var(--wv-radius-chip, 4px)`, with the step's own value as the fallback. `test/radius-baseline.json` counts the raw values left per stylesheet: zero in `style.css` and `chip.css`, and five in the status page's `status.css`, which loads neither and keeps the corners under Shapes below. A count may only fall.
+The gate refuses a raw `border-radius` value that is not a step, `--wv-radius-inner`, `0`, `inherit` or `50%`. A stylesheet that also ships outside the app, as `public/chip.css` does in applets and exports, writes `var(--wv-radius-chip, 4px)`, with the step's own value as the fallback. `test/radius-baseline.json` counts the raw values left per stylesheet: zero in `style.css` and `chip.css`, and five in the status page's `status.css`, which loads neither and keeps the corners under Shapes below. A count may only fall.
 
 ## Spacing
 
-Every padding, margin, gap and inset in the app sits on one scale: 0, 2, 4, 8, 12, 16, 20, 24, 32, 40 and 48 px, written `--wv-space-2` to `--wv-space-48` in the token block at the top of `public/style.css` (Feature #386). `test/space-scale.test.mjs` holds the app to four rules:
+Every padding, margin, gap and inset in the app sits on one scale: 0, 2, 4, 8, 12, 16, 20, 24, 32, 40 and 48 px, written `--wv-space-2` to `--wv-space-48` in the token block at the top of `public/style.css` (Feature #386). `test/space-scale.test.mjs` holds the app to five rules:
 
 1. A spacing value is a step of the scale. The 2 px half step is for the inside of controls 24 px tall or less, and for focus-ring and hairline offsets.
 2. Odd values (1, 3, 5, 7, 9 px and so on) are refused outright. A 1 px offset that keeps a border, a chip or a line box on its line writes `--wv-nudge`, and an inset measured from the inside of a 1 px border writes `calc(var(--wv-space-8) - var(--wv-nudge))`.
 3. Siblings in one row share their horizontal inset. Every grid cell, text, document, link and chip alike, starts its text 12 px in, where its column header's label starts (`--wv-cell-text-x`).
 4. Spacing never changes a row height: the density tokens `--wv-row-h` and `--wv-cell-h` own those, and the Text rules above own line counts.
+5. `style.css` and `chip.css` hold no spacing value off the 4 px grid: nothing like 6, 10 or 14 px, only the 2 px half step and multiples of 4. A `calc()` of plain pixels is judged by its result, so a centreline built from a 22 px line and a 46 px chip passes when it comes out on the grid.
 
-`test/space-baseline.json` counts per stylesheet the odd values (0 in `style.css` and `chip.css`) and the raw pixel values still off the scale, mostly 6, 10 and 14 px, which only fall as later sweeps move them onto steps. `chip.css` writes `var(--wv-nudge, 1px)`, since applets and exports read it without `style.css`; the status page's `status.css` keeps its own spacing under Layout below.
+`test/space-baseline.json` counts per stylesheet the odd values (0 in `style.css` and `chip.css`) and the raw pixel values still off the scale. In `style.css` those are 4 px multiples the scale skips, such as 28 and 44 px, and the two terms of the rail centreline; `chip.css` has none. The counts only fall. `chip.css` writes `var(--wv-nudge, 1px)`, since applets and exports read it without `style.css`; the status page's `status.css` keeps its own spacing under Layout below.
 
 ## Buttons
 
@@ -120,6 +127,57 @@ A step is a class: `.wv-btn-xs` to `.wv-btn-xl`, with `.btn` as `lg` and `.btn-s
 
 `test/button-sizes-browser.test.mjs` walks the workspace home, a table, the View panel, a docked record and a record page at 1440 and 390 px wide and fails on a visible button whose height and horizontal padding match no row. `test/button-held.json` holds today's exceptions under Issue #1880. `test/button-baseline.json` counts the raw padding, height, min-height and width declarations still written on button selectors (32, from 75), and the count may only fall.
 
+## Responsive layout
+
+The app has two formats: phone up to 719 px wide and desktop from 720 px (Feature #379). `test/shell-breakpoints.test.mjs` holds that switch and names each exception, and `test/responsive-doc.test.mjs` fails when a table in this section and the source disagree (Issue #1713). The start page and the status page load neither `style.css` nor `app.js` and keep breakpoints of their own.
+
+### Breakpoints
+
+Give a new rule the 719 or 720 px switch. The other window widths each serve the one surface named here. A width the breakpoint test refuses needs an entry in its `EXCEPTIONS`, with the reason.
+
+| Width query | Measured on | What changes |
+| --- | --- | --- |
+| `max-width: 719px` | Window | Phone format: tables read as lists, menus and pickers open as bottom sheets, the sidebar is a drawer. `dockCoversScreen` in `public/app.js` |
+| `min-width: 720px` | Window | Desktop format |
+| `max-width: 1199px` | Window | The sidebar starts hidden. `tightShell` in `public/app.js` |
+| `max-width: 999.98px` | Window | Toasts span the top of the window. A named exception to the switch until Issue #2041 settles where they sit from 720 px |
+| `max-width: 700px` | Window | A toolbar's search box fills the free width, and its control labels stop at 110 px |
+| `max-width: 480px` | Window | The onboarding dialog tightens its padding and wraps its buttons |
+| `max-width: 359px` | `entity-body` | A record's field names stack above their values, in desktop format |
+| `min-width: 820px` | `entity-body` | A record's fields take two columns |
+| `min-width: 1220px` | `entity-body` | A record's fields take three columns |
+| `max-width: 820px` | `entity-split` | A record's side column drops below its fields |
+
+`entity-body` and `entity-split` are container queries, so a docked record follows its panel's width, not the window's. Input type is a separate question from width: `hover: hover` guards what only a pointer can reveal, and `pointer: coarse` sizes touch targets on a screen of any width.
+
+### Row density
+
+The grid carries its density as `data-density`, written by `public/app.js`, and `style.css` sets the tokens from it.
+
+| Density | Row, `--wv-row-h` | Cell, `--wv-cell-h` | Text lines, `--wv-lines` | Row in the phone list |
+| --- | --- | --- | --- | --- |
+| Compact | 32 px | 24 px | 1 | 68 px |
+| Comfortable | 44 px | 28 px | 1 | 88 px |
+| Spacious | 72 px | 56 px | 3 | 118 px |
+
+### Phone list
+
+In phone format a table page draws each row as a name line with a line of chips under it. The markup is the desktop grid's own cells. `public/phone-row.js` decides which fields show from the view's phone row setting, `public/app.js` writes the marks below, and `style.css` only reads them.
+
+| Mark | On | Meaning |
+| --- | --- | --- |
+| `.list-name` | A span in the ID cell | The record's name; hidden on desktop |
+| `.phone-lead` | A span in the ID cell | The lead field's chip, beside the name |
+| `data-phone-chip` | A field cell | The cell shows as a chip; the value is its place in the line, from 1 |
+| `.phone-only` | A field cell | A chip whose field is not a visible column, so desktop hides it |
+| `data-phone-labels` | The grid | Each chip carries its field's name |
+| `data-phone-wrap` | The grid | Chips wrap onto a second line, and the name keeps to one line except at Spacious |
+| `.list-hide` | A chip cell | The chip did not fit the row |
+| `data-more` | A chip cell | The `+N` count of what did not fit, drawn after the last chip shown |
+| `.phone-count-only` | A chip cell | No chip fitted, so the cell shows its count alone |
+
+`fitPhoneChipLines` measures the row and owns the last three marks: it clears them, then writes them again, on every fit.
+
 ## Layout
 
 The centered shell has an 816px maximum width, including 28px horizontal padding. Sections follow one vertical reading path. The overall summary precedes the services panel; active incidents sit above resolved incident history. Dividers separate service rows and incident entries.
@@ -128,7 +186,19 @@ At 520px and below, shell padding becomes 20px, the page heading becomes 27px, a
 
 ## Elevation & Depth
 
-The page uses flat tonal surfaces and one-pixel borders. It has no shadows or decorative motion. The tinted overall summary and white or charcoal service panel establish hierarchy against the slate canvas.
+A surface that lifts off the canvas takes one of three steps, written `--wv-shadow-1` to `--wv-shadow-3` in the token block at the top of `public/style.css` (Issue #1864). Each step is one ink, `rgba(var(--wv-shade-rgb), a)`, so a theme changes the ink in one place and never the geometry.
+
+| Step | Shadow | Carries |
+| --- | --- | --- |
+| `--wv-shadow-1` | `0 1px 3px`, alpha .08 light and .35 dark | A resting surface against the canvas: panels, the sticky header, the skip link. `--wv-panel-shadow` is this step |
+| `--wv-shadow-2` | `0 8px 24px`, alpha .18 | A surface floating over the page: popovers, menus, the slash menu, the selection bubble. `--wv-pop-shadow` is this step |
+| `--wv-shadow-3` | `0 14px 30px` over `0 4px 10px`, alpha .16 and .12 light, .5 and .4 dark | A surface the pointer carries: a dragged row, column or chip. `--wv-lift-shadow` is this step |
+
+A box-shadow that draws a ring or a rule rather than depth, a focus ring, a selected chip's outline, a table cell's bottom hairline, is not elevation: it has no blur, or it is `inset`, and it keeps its own value. `test/shadow-scale.test.mjs` counts the hand-set drop shadows left per stylesheet in `test/shadow-baseline.json`, fifteen in `style.css` today, and the count may only fall; each one that comes down takes the nearest step.
+
+Stacking reads as one ladder. Every `z-index` in the app names a layer, `--wv-z-behind` through `--wv-z-toast`, declared in order on one line of the same token block, so the stack is read in one place instead of inferred from 36 hand-set numbers. The ladder runs in three bands: the content band (`behind`, `cell`, `raised`, `row-head`, `head`, `head-pin`, `pane-head`, `spill`, `tool`, `hint`) orders a grid's cells, its sticky heads and the popovers that spill out of a cell; the chrome band (`bubble`, `hot-strip`, `rail`, `pane`, `dock`, `fab`, `nav-scrim`, `peek`, `peek-rail`, `peek-phone`, `fullscreen`, `sheet`) orders the shell around the page, including the route loader, which shares the `peek` layer; and the overlay band (`skip`, `puck`, `tray`, `modal`, `share-pane`, `cmdk`, `tray-over-cmdk`, `readout`, `lift`, `tools`, `bug-fab`, `bar-dock`, `pop`, `toast`) orders everything that covers the app, with the slash menu's popover above the record header and the toast above all of it. A new element takes a layer that exists. `test/z-layer-scale.test.mjs` refuses a raw `z-index` and refuses a new stacking token of its own, and `test/z-baseline.json` holds the ladder's depth, which may only fall as later work merges two layers into one.
+
+The status page uses flat tonal surfaces and one-pixel borders. It has no shadows or decorative motion. The tinted overall summary and white or charcoal service panel establish hierarchy against the slate canvas.
 
 ## Shapes
 

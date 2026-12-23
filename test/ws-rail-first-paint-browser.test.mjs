@@ -22,13 +22,17 @@ if (s) {
   async function holdRail(page) {
     const held = [];
     let holding = true;
+    let pass = (route) => route.continue();
+    let arrived;
+    const first = new Promise((resolve) => { arrived = resolve; });
     await page.route(WORKSPACES, (route) => {
-      if (holding && route.request().method() === 'GET') held.push(route);
-      else route.continue();
+      if (holding && route.request().method() === 'GET') { held.push(route); arrived(); }
+      else return pass(route);
     });
     return {
       count: () => held.length,
-      release: async () => { holding = false; for (const r of held.splice(0)) await r.continue(); },
+      arrived: () => first,
+      release: async (through = pass) => { pass = through; holding = false; for (const r of held.splice(0)) await pass(r); },
     };
   }
   const warm = async (page) => {
@@ -75,13 +79,13 @@ if (s) {
     await page.waitForSelector(`${CHIP}.active`, { timeout: 5000 });
     const before = await railOf(page);
     assert.equal(before.length, 2, 'the cache still holds both chips');
-    await page.unroute(WORKSPACES);
-    await page.route(WORKSPACES, async (route) => {
+    await hold.arrived();
+    assert.ok(hold.count() >= 1, 'the read of /api/workspaces is held when the list changes');
+    await hold.release(async (route) => {
       const res = await route.fetch();
       const list = await res.json();
       await route.fulfill({ response: res, json: list.filter((w) => w.name === 'acme') });
     });
-    await hold.release();
     await page.waitForFunction(() => document.querySelectorAll('#ws-list .ws-icon').length === 1);
     const after = await railOf(page);
     assert.deepEqual(after, [before[0]], 'the workspace that went away is gone and the survivor keeps its place');
@@ -101,6 +105,25 @@ if (s) {
     await hold.release();
     await page.waitForFunction(() => document.querySelectorAll('#ws-list .ws-icon').length === 2);
     assert.deepEqual((await railOf(page)).length, 2);
+    await page.close();
+  });
+  test('a cache written under another identity draws no chip, and the answer fills the rail (Issue #1850)', async () => {
+    const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('weave-ws-rail', JSON.stringify({ who: 'someone-else', chips: [{ id: 'theirs', name: 'theirs', href: '/', bare: true, cls: 'ws-icon ws-letter hue-2', fallback: 'ws-letter hue-2', title: 'theirs', logo: null, letter: 'T' }] }));
+      } catch {}
+    });
+    const hold = await holdRail(page);
+    await page.goto(`${base}/`, { waitUntil: 'commit' });
+    await page.waitForFunction(() => !!document.querySelector('#ws-list'));
+    assert.match(await page.evaluate(() => document.cookie), /(?:^|; )wv_rail_id=[0-9a-f]{16}(?:;|$)/, 'the shell stamped an identity the boot script can read');
+    assert.equal(await page.locator(CHIP).count(), 0, 'the other identity\'s chip is never drawn');
+    assert.equal(await page.evaluate(() => window.weaveWsRail.painted), null, 'the boot drew nothing');
+    assert.equal((await wordmark(page))[0], '', 'nor named their workspace');
+    await hold.release();
+    await page.waitForFunction(() => document.querySelectorAll('#ws-list .ws-icon').length === 2);
+    assert.ok((await railOf(page)).every((c) => !c.startsWith('theirs ')), 'the answered rail is this identity\'s own');
     await page.close();
   });
 }

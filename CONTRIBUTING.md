@@ -39,7 +39,7 @@ Every change follows these. This list is their one home; other docs point here.
 
    `npm test` alone runs every suite, and CI runs them all on your pull request
    and again on main. [DEVELOPMENT.md › Running tests](DEVELOPMENT.md#running-tests)
-   has the flags, the browser helpers and the ledgers.
+   has the flags and the browser helpers, and links the ledgers.
 
 2. **Zero runtime dependencies.** Nothing goes in `dependencies`. Storage is
    `node:sqlite`, built into Node. Third-party code is **vendored and pinned**
@@ -84,7 +84,9 @@ Every change follows these. This list is their one home; other docs point here.
 - Say how you verified it: the test output, or the steps you ran in the UI.
 - Screenshots for UI changes, in both themes.
 - README screenshots are generated, not hand-cropped:
-  `node scripts/screenshots.mjs --url http://127.0.0.1:4400`.
+  `node scripts/screenshots.mjs`. It shoots a demo built from committed `HEAD`
+  on its own port (4418, `--port` to move it), never your running instance, so
+  commit a UI change before you regenerate them.
 
 ## Reporting bugs
 

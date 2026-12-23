@@ -6,6 +6,7 @@ let orders, order, other;
 const s = await launch('field autosave', (weave) => {
   weave.createSpace({ name: 'Ops' });
   orders = weave.createTable({ space: 'Ops', name: 'Order' });
+  weave.tableView('Order/Standard', { showEmptyFields: true });
   weave.addField(orders, { name: 'Vendor', type: 'text' });
   weave.addField(orders, { name: 'Qty', type: 'number' });
   weave.addField(orders, { name: 'Note', type: 'text' });

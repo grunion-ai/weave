@@ -168,22 +168,46 @@ if (s) {
     }
   });
 
+  const holdHome = async (page) => {
+    let release = null;
+    let seen = null;
+    const held = new Promise((done) => { release = done; });
+    const caught = new Promise((done) => { seen = done; });
+    await page.route('**/api/spaces/*/home', async (r) => {
+      seen(r.request());
+      await held;
+      await r.continue();
+    }, { times: 1 });
+    return { caught, release: () => release() };
+  };
+  const homeAnswer = (page) => page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/home'));
+  const nextFrame = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done())));
+  const oneHome = async (page, why) => {
+    await page.locator('.space-home-rows .space-home-row').first().waitFor();
+    assert.equal(await page.locator('.space-home').count(), 1, why);
+    assert.equal(await page.locator('.space-home-rows .space-home-row').count(), 1, `${why}, and each recent record once`);
+  };
+
   test('two draws of one space that overlap paint one home and each recent record once', async () => {
     const page = await open('light', 1280, ids.sales, recentsOf());
     try {
       await page.locator('.space-home-rows .space-home-row').waitFor();
       await page.evaluate(() => Promise.all([route(), route()]));
-      await page.locator('.space-home-rows .space-home-row').first().waitFor();
-      assert.equal(await page.locator('.space-home').count(), 1);
-      assert.equal(await page.locator('.space-home-rows .space-home-row').count(), 1);
-      await page.route('**/api/spaces/*/home', async (held) => {
-        await page.evaluate(() => { route(); });
-        await held.continue();
-      }, { times: 1 });
-      await page.evaluate(() => route());
-      await page.locator('.space-home-rows .space-home-row').first().waitFor();
-      assert.equal(await page.locator('.space-home').count(), 1);
-      assert.equal(await page.locator('.space-home-rows .space-home-row').count(), 1);
+      await oneHome(page, 'two routed draws paint one home');
+      await page.evaluate((id) => Promise.all([showSpace(id), showSpace(id)]), ids.sales);
+      await oneHome(page, 'two draws inside one navigation, the shape a rename and a new icon take, paint one home');
+      const hold = await holdHome(page);
+      await page.evaluate(() => { route(); });
+      const stale = await hold.caught;
+      const fresh = homeAnswer(page);
+      await page.evaluate(() => { route(); });
+      await fresh;
+      await oneHome(page, 'a draw that starts while another draw waits for its home paints one home');
+      const late = page.waitForResponse((r) => r.request() === stale);
+      hold.release();
+      await late;
+      await nextFrame(page);
+      await oneHome(page, 'the held home answer, now stale, paints nothing');
     } finally {
       await page.close();
     }

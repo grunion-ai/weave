@@ -33,10 +33,23 @@ test('the README shows the Board layout and the phone layout', () => {
   assert.ok(referenced.includes('phone'), 'README shows docs/screenshots/phone.png');
 });
 
-test('the README Views row names the table, list and board layouts', () => {
+const LAYOUTS = JSON.parse(read('src/engine.js').match(/const LAYOUTS = (\[[^\]]*\]);/)[1].replace(/'/g, '"'));
+
+test('the README Views row names exactly the layouts the engine draws', () => {
   const row = README.split('\n').find((l) => l.startsWith('| Views |'));
   assert.ok(row, 'README has a Views row');
-  for (const layout of [/\btable\b/i, /\blist\b/i, /\bboard\b/i, /\bkanban\b/i]) assert.match(row, layout, row);
+  const named = row.match(/takes a layout: ([^.]+)\./)?.[1];
+  assert.ok(named, row);
+  assert.deepEqual(named.split(/,\s*|\s+or\s+/).map((w) => w.trim()).sort(), [...LAYOUTS].sort(), row);
+  assert.doesNotMatch(row, /\blist\b/i, row);
+  assert.match(row, /\bkanban\b/i, row);
+});
+
+test('the Fibery comparison names only the layouts the engine draws', () => {
+  const row = read('docs/comparison/fibery.md').split('\n').find((l) => l.startsWith('| Planning |'));
+  assert.ok(row, 'Fibery comparison has a Planning row');
+  assert.doesNotMatch(row.split('|')[2], /\blist\b/i, row);
+  for (const layout of LAYOUTS) assert.match(row.split('|')[2], new RegExp(`\\b${layout}\\b`, 'i'), row);
 });
 
 test('the other screenshot indexes list the board and phone shots', () => {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, phoneBrowser, phonePage } from './lib/browser.mjs';
+import { launch, phoneBrowser, phonePage, addDocument } from './lib/browser.mjs';
 
 let notes;
 const s = await launch('doc undo gesture', (weave) => {
@@ -22,6 +22,7 @@ if (s) {
     const page = await phonePage(await phoneBrowser());
     try {
       await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+      await addDocument(page);
       await page.waitForSelector('.vditor-ir [contenteditable="true"]');
       await page.tap('.vditor-ir [contenteditable="true"]');
       await page.keyboard.type('first words');

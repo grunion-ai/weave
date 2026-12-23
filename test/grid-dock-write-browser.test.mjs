@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, eventually } from './lib/browser.mjs';
+import { launch, eventually, addDocument } from './lib/browser.mjs';
 
 let tasks, row, other;
 const s = await launch('dock writes reach the table behind', (weave) => {
@@ -66,6 +66,7 @@ if (s) {
     const page = await dockedTable();
     try {
       assert.equal(await rowCell(page, row.id, 'Description'), 'Add description…');
+      await addDocument(page, '#dock');
       const surface = page.locator('#dock .doc-section[data-doc-field="Description"] .vditor-ir [contenteditable="true"]');
       await surface.waitFor();
       await surface.click();

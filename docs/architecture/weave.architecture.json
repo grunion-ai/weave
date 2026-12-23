@@ -7,34 +7,8 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/grunion-ai/weave",
-      "revision": "fd74f231e434cc972a957a042d11b0276a0e537a"
-    },
-    "views": [
-      {
-        "id": "local-request",
-        "label": "Local request path",
-        "focus": [
-          "browser",
-          "node",
-          "routes",
-          "engine",
-          "sqlite"
-        ],
-        "note": "A browser request on :4400 from the adapter to the workspace file."
-      },
-      {
-        "id": "agents",
-        "label": "Agent surfaces",
-        "focus": [
-          "agents",
-          "cli",
-          "node",
-          "routes",
-          "engine"
-        ],
-        "note": "Agents reach the engine over stdio MCP through the CLI, or over HTTP at /mcp and POST /api/mcp."
-      }
-    ]
+      "revision": "e81269832c7d0e115fe04798786684a457bbf448"
+    }
   },
   "components": [
     {
@@ -166,7 +140,7 @@
       "sublabel": "doc, PDF, deck",
       "pos": [
         690,
-        60
+        170
       ],
       "size": [
         140,

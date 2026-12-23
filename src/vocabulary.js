@@ -3,8 +3,11 @@ import '../public/icon-registry.js';
 import '../public/field-dialog-core.js';
 import '../public/mark-icons.js';
 import { sharedGlobal } from './public-globals.js';
+const FIELD_DIALOG_CORE = sharedGlobal('fieldDialogCore');
+export const REQUIRABLE_TYPES = FIELD_DIALOG_CORE.REQUIRABLE;
+export const REQUIRED_AFTER_CREATE_TYPES = FIELD_DIALOG_CORE.REQUIRED_AFTER_CREATE;
 export const FIELD_TYPE_VOCABULARY = [
-  { type: 'text', renders: 'inline text input', config: ['default'] },
+  { type: 'text', renders: 'inline text input', config: ['default', 'fill'] },
   { type: 'number', renders: 'right-aligned, tabular figures; with a `display` of bar, ring or heat, a small graphic filled to the value\'s share of the `scale` (the column max, or a fixed number) beside the text, drawn in the field\'s `color` (ink, icon or accent)', config: ['format', 'unit', 'currency', 'decimals', 'separator', 'accounting', 'display', 'scale', 'color', 'default'] },
   { type: 'rating', renders: 'a row of `max` icons (a star unless the config names another from the inventory), the first `n` filled; click the nth to set n, click the current one again to clear to 0; in the grid a digit sets it and Backspace clears; the value is a whole number 0..max, which formulas, sort, filter and CSV read as a number; `color` ink draws filled icons in the text colour, icon in the icon\'s own hue, accent in the workspace accent', config: ['max', 'icon', 'color', 'default'] },
   { type: 'date', renders: 'inline date input with a picker button — a calendar, or a month/year, month/day, year or day-of-month picker when the grain stores less', config: ['grain', 'format', 'time', 'clock', 'zone', 'zoneName', 'pad', 'default'] },
@@ -20,14 +23,13 @@ export const FIELD_TYPE_VOCABULARY = [
   { type: 'lookup', renders: 'read-only cell on a tinted background; its header and field label are marked ↳', config: ['relationField', 'targetField'] },
   { type: 'rollup', renders: 'read-only cell on a tinted background; its header and field label are marked Σ; wearing the target column\'s costume; on a System/Spaces record a `via` rollup is the figure the grid footer shows under that column', config: ['relationField', 'via', 'where', 'targetField', 'aggregate', 'separator'] },
   { type: 'formula', renders: 'read-only cell on a tinted background; its header and field label are marked ƒ; a numeric result can wear a bar, ring or heat display like a number; a list result (a lookup, or sortby over lookups) can wear `display: sparkline` in a `style` of line, column or winloss, drawn from the last 60 points, sorted and filtered on its last value; the graphic wears the field\'s `color` like a number', config: ['expression', 'format', 'unit', 'currency', 'decimals', 'separator', 'accounting', 'display', 'scale', 'style', 'color'] },
-  { type: 'document', renders: 'every document field is a column of its own: the description previews its first lines; any other renders as a named chip wearing its kind', config: ['kind', 'displayInline'] },
+  { type: 'document', renders: 'every document field is a column of its own: the description previews its first lines; any other renders as a named chip wearing its kind', config: ['kind', 'displayInline', 'fill'] },
   { type: 'attachments', renders: 'file chips or previews; displayInline renders content without the field heading', config: ['multiple', 'preview', 'size', 'fit', 'displayInline'] },
   { type: 'avatar', renders: 'the record\'s face: an uploaded image, or initials on a colour from the name; it leads the record\'s chip, card, crumb and header. One per table. The value is a file on the record (upload through the field\'s files route); `shape` is round (people, agents) or square (organisations, logos). Never an icon: an icon says what kind of record, an avatar says which record', config: ['shape'] },
   { type: 'field', renders: 'a field definition as a value — what the Fields registry\'s Definition is', config: ['types', 'depth'] },
   { type: 'key', renders: 'a masked chip naming the credential, never the secret', config: ['kind', 'keystore', 'parts'] },
   { type: 'view', renders: 'the record as its chip (inline: name, then the state and a few fields behind a caret) or its card (a tile: the #id link, name, state, description preview, a few fields); every table has one of each, minted and hidden', config: ['shape', 'link', 'state', 'description', 'fields'] },
-];
-
+].map((v) => (REQUIRABLE_TYPES.includes(v.type) ? { ...v, config: [...v.config, 'required'] } : v));
 const RAMP = sharedGlobal('chipCore');
 export const OPTION_COLORS = Object.entries(RAMP.HUE_HEX).map(([name, value]) => {
   const aliases = Object.entries(RAMP.HUE_ALIAS).filter(([, hue]) => hue === name).map(([a]) => a);
@@ -35,8 +37,7 @@ export const OPTION_COLORS = Object.entries(RAMP.HUE_HEX).map(([name, value]) =>
 });
 
 const REGISTRY = sharedGlobal('weaveIconRegistry');
-export const ICON_FORM = 'lucide:<name>';
-const FIELD_DIALOG_CORE = sharedGlobal('fieldDialogCore');
+const ICON_FORM = 'lucide:<name>';
 export const ICONS = FIELD_DIALOG_CORE.ICON_INVENTORY;
 
 const ICON_SYNONYMS = [
@@ -154,6 +155,11 @@ export const VOCABULARY = {
   fieldDescription: {
     key: 'description',
     note: 'config.description on any field type except view: plain text saying what the value represents and how it is written. Emitted by the schema as the field\'s `description`, drawn under the label on the entity page and as the column tooltip. null clears it. On a view field, `description` is the description SIZE (none, small, medium, large) instead.',
+  },
+  fieldRequired: {
+    key: 'required',
+    types: REQUIRABLE_TYPES,
+    note: '`required: true` in a field\'s config means weave refuses to create a record without a value for that field (a default counts) and refuses any write that would empty it. Every type a person fills in takes it: text, number, rating, date, date range, checkbox, toggle, url, email, select, multiselect, workflow, relation, document, attachments, avatar, field and key. Empty means no value, with four cases spelled out: a checkbox or toggle is empty while it is off, because off is what an untouched one holds, so a required one must be on; a rating is empty at 0; a date range needs both ends; and a file field (attachments, avatar) or a field-definition field is filled after the record exists, so the record is created without it, counts as missing until it has one, and then cannot lose its last. Lookup, rollup, formula and view fields are computed, so they ignore the key with a hint. A record that lacked the value before the field became required still saves its other edits. false or null clears it. The schema emits it as the field\'s `required`, with `requiredMissing`, the count of records that still lack the value; the answer to the field change carries the same count, and the ontology outline ends the field in `!`. Automations are held to it. The REST header X-Weave-Required: off waives it for one request; MCP has no waiver.',
   },
   formulaFunctions: FORMULA_FUNCTIONS,
   formulaGroups: FORMULA_GROUPS,

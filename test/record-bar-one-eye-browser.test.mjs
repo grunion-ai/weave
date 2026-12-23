@@ -81,7 +81,7 @@ if (s) {
     try {
       const pop = await eyePopover(page, '#main');
       const outline = await pop.evaluate((n) => [...n.children].map((c) => (c.querySelector('.eye-head')?.textContent ?? [...c.classList].find((k) => /table-control-head|field-visibility-actions|table-field-legend|table-field-list|fields-add/.test(k)) ?? c.tagName.toLowerCase())));
-      assert.deepEqual(outline, ['table-control-head', 'This record', 'field-visibility-actions', 'table-field-legend', 'table-field-list', 'hr', 'fields-add', 'Reference panels'], 'the record section leads, the rest keeps its order');
+      assert.deepEqual(outline, ['table-control-head', 'This record', 'This view', 'field-visibility-actions', 'table-field-legend', 'table-field-list', 'hr', 'fields-add', 'Reference panels'], 'the record section leads, the rest keeps its order');
       const row = page.locator(activityRow);
       assert.equal((await row.textContent()).trim(), 'Activity');
       assert.equal(await row.evaluate((n) => n.matches('label.chip-pop-row.eye-row') && !!n.closest('.table-field-line')), true, 'the row is a check row on a field line, like Reference panels');

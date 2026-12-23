@@ -75,10 +75,11 @@ test('an undo entry recorded before this change, with no after-image, restores a
   w.updateEntity(row.id, { Estimate: 5 });
   w.actor = 'bob';
   w.updateEntity(row.id, { Estimate: 8 });
-  const legacy = w.store.listUndo({ limit: 10, actor: 'ann' })[0];
+  const legacy = w.store.popUndo('ann');
   assert.ok(legacy, 'ann has an entry');
   assert.ok(legacy.data.after, 'the entry carries an after-image');
   delete legacy.data.after;
+  w.store.pushUndo(legacy);
   w.actor = 'ann';
   w.undo({ steps: 1 });
   assert.equal(value(w, row.id, 'Estimate'), 3, 'an entry with no after-image keeps the old behaviour');
@@ -217,9 +218,10 @@ test('a create entry recorded before this change, with no actor set, trashes as 
   const draft = w.createEntity(t.id, { Name: 'draft', Estimate: 1 });
   w.actor = 'bob';
   w.updateEntity(draft.id, { Estimate: 9 });
-  const legacy = w.store.listUndo({ limit: 10, actor: 'ann' })[0];
+  const legacy = w.store.popUndo('ann');
   assert.equal(legacy.kind, 'create');
   legacy.data = {};
+  w.store.pushUndo(legacy);
   w.actor = 'ann';
   w.undo({ steps: 1 });
   assert.equal(trashed(w, draft.id), true);

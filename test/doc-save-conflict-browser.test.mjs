@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, eventually } from './lib/browser.mjs';
+import { launch, eventually, addDocument } from './lib/browser.mjs';
 
 let table;
 const s = await launch('document saves keep the draft and refuse a stale base', (weave) => {
@@ -15,6 +15,7 @@ if (s) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+    await addDocument(page);
     const section = page.locator('.doc-section[data-doc-field="Description"]');
     const surface = section.locator('.vditor-ir [contenteditable="true"]');
     await surface.waitFor();

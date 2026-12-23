@@ -36,7 +36,7 @@ test('every failure maps to its approved reason, message and retry rule', () => 
     [{ kind: 'too-large' }, 'too-large', 'Over 10 MB', false, 'deck.pdf is 25 MB, over the 10 MB limit, so it was not saved.'],
     [{ status: 413 }, 'too-large', 'Over 10 MB', false, 'deck.pdf is 25 MB, over the 10 MB limit, so it was not saved.'],
     [{ status: 500, id: 'ab12cd34' }, 'server', 'Error ab12cd34', true, 'The weave server hit a bug, so deck.pdf was not saved. Include error ab12cd34 when you report it to whoever runs your weave.'],
-    [{ status: 500 }, 'server', 'Error HTTP 500', true, 'The weave server hit a bug, so deck.pdf was not saved. Include error HTTP 500 when you report it to whoever runs your weave.'],
+    [{ status: 500 }, 'server', 'Server error', true, 'The server returned an error, so deck.pdf was not saved. Press Retry to upload it again.'],
     [{ status: 502 }, 'restarting', 'Still restarting', true, 'The weave server is still restarting, so deck.pdf was not saved. Try again in a minute.'],
     [{ status: 503 }, 'restarting', 'Still restarting', true, 'The weave server is still restarting, so deck.pdf was not saved. Try again in a minute.'],
     [{ status: 504 }, 'timeout', 'Timed out', true, 'deck.pdf took too long to upload and was not saved.'],
@@ -47,6 +47,31 @@ test('every failure maps to its approved reason, message and retry rule', () => 
   for (const [err, reason, tile, retry, message] of cases) {
     const f = U.failure(file, err);
     assert.deepEqual({ reason: f.reason, tile: f.tile, retry: f.retry, message: f.message }, { reason, tile, retry, message }, JSON.stringify(err));
+  }
+});
+
+test('a 5xx with no request id asks for no id anywhere (Issue #1417)', () => {
+  for (const err of [{ status: 500 }, { status: 500, id: '' }, { status: 500, id: 500 }, { status: 520 }, { status: 599 }]) {
+    const f = U.failure({ name: 'deck.pdf', size: 10 }, err);
+    assert.equal('id' in f, false, `no id for ${JSON.stringify(err)}`);
+    assert.doesNotMatch(`${f.tile} ${f.message}`, /HTTP|\d{3}|[Ii]nclude|report/);
+    assert.deepEqual(U.summary([{ ok: false, name: 'deck.pdf', size: 10, ...f }]),
+      { kind: 'err', text: 'The server returned an error, so deck.pdf was not saved. Press Retry to upload it again.', action: 'retry' });
+    assert.deepEqual(U.summary([{ ok: true, name: 'a.pdf', size: 10 }, { ok: false, name: 'deck.pdf', size: 10, ...f }]),
+      { kind: 'warn', text: '1 of 2 files uploaded. deck.pdf was not saved: server error.', action: 'retry' });
+  }
+  for (const method of ['POST', 'PATCH', 'PUT', 'DELETE']) {
+    assert.equal(U.statusText(500, method), 'The server returned an error. Refresh the page to see whether your change saved, and make it again if not.');
+  }
+  assert.equal(U.failure({ name: 'deck.pdf', size: 10 }, { status: 500, id: 'ab12cd34' }).id, 'ab12cd34', 'a real id is still carried');
+});
+
+test('a lost connection, a spent grant, a lost answer or any 5xx but a full disk may hide a stored file (Issues #2033, #2035)', () => {
+  for (const err of [{ kind: 'offline' }, { status: 401 }, { kind: 'timeout' }, { status: 504 }, { status: 500 }, { status: 500, id: 'ab12cd34' }, { status: 502 }, { status: 503 }, { status: 520 }]) {
+    assert.equal(U.maybeStored(err), true, JSON.stringify(err));
+  }
+  for (const err of [{ kind: 'too-large' }, { status: 413 }, { status: 507 }, { status: 400, code: 'incomplete-upload' }, { status: 403 }, { status: 429 }, { code: 'offline' }]) {
+    assert.equal(U.maybeStored(err), false, JSON.stringify(err));
   }
 });
 
@@ -130,14 +155,25 @@ test('the page loads upload-core before app.js', () => {
 test('the api() fallback names the cause and the next step (Issue #1413)', () => {
   assert.equal(U.statusText(502, 'GET'), 'The weave server is restarting. Try again in a minute.');
   assert.equal(U.statusText(503, 'PATCH'), 'The weave server is restarting, so nothing was saved. Try again in a minute.');
-  assert.equal(U.statusText(504, 'POST'), 'The weave server is restarting, so nothing was saved. Try again in a minute.');
   assert.equal(U.statusText(507, 'PATCH'), 'The weave server is out of storage, so nothing was saved. Ask whoever runs your weave to add storage.');
   assert.equal(U.statusText(500, 'PATCH', 'ab12cd34'), 'The weave server hit a bug, so nothing was saved. Include error ab12cd34 when you report it to whoever runs your weave.');
-  assert.equal(U.statusText(500, 'GET', 'ab12cd34'), 'The weave server hit a bug, so nothing was saved. Include error ab12cd34 when you report it to whoever runs your weave.');
+  assert.equal(U.statusText(500, 'GET', 'ab12cd34'), 'The weave server hit a bug. Include error ab12cd34 when you report it to whoever runs your weave.');
+  assert.equal(U.statusText(503, 'GET'), 'The weave server is restarting. Try again in a minute.');
+  assert.equal(U.statusText(500, 'GET'), 'The server returned an error. Try again in a minute.');
   assert.equal(U.statusText(404, 'GET'), 'The server refused the request (HTTP 404)');
   assert.equal(U.serverError(500, 'Internal error (request ab12cd34)'), null, 'a 500 body gives way to the approved message');
   assert.equal(U.serverError(507, 'The weave server is out of storage'), null);
   assert.equal(U.serverError(400, 'Name is required'), 'Name is required');
+});
+
+test('a 504 says the server took too long and never says whether the save landed (Issue #1418)', () => {
+  const write = 'The weave server took too long to answer. Refresh the page to see whether your change saved, and make it again if not.';
+  for (const method of ['POST', 'PATCH', 'PUT', 'DELETE']) {
+    const said = U.statusText(504, method);
+    assert.equal(said, write);
+    assert.doesNotMatch(said, /nothing was saved|not saved|restarting/);
+  }
+  assert.equal(U.statusText(504, 'GET'), 'The weave server took too long to answer. Try again in a minute.');
 });
 
 test('a workspace at 80% or more of its file limit gets a quiet line naming what it holds and may hold', () => {

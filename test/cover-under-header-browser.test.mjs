@@ -57,9 +57,24 @@ if (s) {
     await page.waitForFunction((sel) => document.querySelector(`${sel} .entity-cover img`)?.naturalWidth > 0, pane);
   };
   const scrollPane = async (page) => {
+    await page.waitForFunction(() => { const main = document.querySelector('#main'); return main.scrollHeight - main.clientHeight >= 900; });
     await page.evaluate(() => document.querySelector('#main').scrollTo({ top: 900, behavior: 'instant' }));
     await page.waitForFunction(() => document.querySelector('#main').scrollTop > 400);
   };
+
+  test('the pane scrolls once the doc renders, when the doc lands after the cover has settled (Issue #1903)', async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 800 } });
+    try {
+      await page.goto(`${base}/#/entity/${ids.row}`, { waitUntil: 'networkidle' });
+      await settledCover(page, '#main');
+      await page.evaluate(() => {
+        const late = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '#main .doc-editor { display: none }' }));
+        setTimeout(() => late.remove(), 1500);
+      });
+      await scrollPane(page);
+      assert.ok((await measure(page)).scrolled > 400);
+    } finally { await page.close(); }
+  });
 
   const pages = [['record', () => `#/entity/${ids.row}`], ['table landing', () => `#/table/${ids.table}`]];
   for (const [kind, route] of pages) for (const width of [1440, 390]) {

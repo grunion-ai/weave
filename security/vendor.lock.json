@@ -9,17 +9,17 @@
       "files": [
         {
           "path": "public/vendor/mermaid.min.js",
-          "sha256": "c1ebcb8cde33e45e6e271a3b32c2cd5fbaa43b72e4e439f8ca7dabe8dfae985f"
+          "sha256": "591842fbc75c5dc55fb9e3aed95cef0c921132669a81f9a117a3a3915788587f"
         }
       ],
-      "build": "npm pack mermaid@11.17.2 (dist/mermaid.core.mjs, externals left to node_modules), installed fresh on 2026-10-22 with dompurify@3.4.17 pinned beside it (GHSA-c6gr-qvv4-5v3f, GHSA-cg2g-xh64-v4q7, GHSA-mrv2-3pqr-j5jr name 3.4.17 as the first fixed release), then bundled with esbuild 0.25.0: --bundle --minify --keep-names --platform=browser --format=iife --global-name=__esbuild_esm_mermaid_nm.mermaid --banner:js='\"use strict\";' --footer:js='globalThis[\"mermaid\"] = globalThis.__esbuild_esm_mermaid_nm[\"mermaid\"].default;'. The published dist/mermaid.min.js of every mermaid release through 12.2.0 still bundles an older DOMPurify."
+      "build": "npm pack mermaid@11.17.2 (dist/mermaid.core.mjs, externals left to node_modules), installed with npm --before=2026-10-23 (the 2026-10-22 resolution), laid out flat as node_modules/mermaid plus its dependencies so the entry is node_modules/mermaid/dist/mermaid.core.mjs (that layout rebuilds the earlier 3.4.18 bundle byte for byte), and then dompurify@3.5.1 pinned beside it as the one changed package (GHSA-hrxw-jjj6-2g2j names 3.5.0 as the first fixed release), then bundled with esbuild 0.25.0: --bundle --minify --keep-names --platform=browser --format=iife --global-name=__esbuild_esm_mermaid_nm.mermaid --banner:js='\"use strict\";' --footer:js='globalThis[\"mermaid\"] = globalThis.__esbuild_esm_mermaid_nm[\"mermaid\"].default;'. The published dist/mermaid.min.js of every mermaid release through 12.2.0 still bundles an older DOMPurify."
     },
     {
       "name": "dompurify",
       "npm": "dompurify",
-      "version": "3.4.17",
+      "version": "3.5.1",
       "bundledIn": "mermaid",
-      "versionSource": ".version=\"3.4.17\" and the DOMPurify 3.4.17 banner inside mermaid.min.js",
+      "versionSource": ".version=\"3.5.1\" and the DOMPurify 3.5.1 banner inside mermaid.min.js",
       "files": []
     },
     {
@@ -951,25 +951,145 @@
     {
       "name": "decklet",
       "npm": null,
-      "version": "0.3.3+cf73916",
+      "version": "0.14.0+67f82e9",
       "versionSource": "src/vendor/decklet/README.md",
       "note": "grunion-ai/decklet, pinned by commit; not an npm package",
       "files": [
         {
-          "path": "src/vendor/decklet/README.md",
-          "sha256": "7498a1569144ca05762ad40109cf34e848185f61d333a78e77cd83f274520c46"
+          "path": "src/vendor/decklet/LICENSE",
+          "sha256": "fe6e17ab1390102481486d97242027bb8748c6e777b4a3dabdcf2acadcd695ca"
         },
         {
-          "path": "src/vendor/decklet/create.mjs",
-          "sha256": "a31302299e8540f14b5f95677053ad9dd6beca560598d38779f01c463050dff7"
+          "path": "src/vendor/decklet/README.md",
+          "sha256": "f04c6c8a0cfb99a858ce49b64f912ccc681f0c852554fbec45e0206456b959af"
+        },
+        {
+          "path": "src/vendor/decklet/SKILL.md",
+          "sha256": "b5cbd0abdb2b77c78cdb639d4eecef75c150c3023167df032f90fa8b88ba77cb"
+        },
+        {
+          "path": "src/vendor/decklet/bin/create.mjs",
+          "sha256": "ef3b8cf4144be96a4419b3f7e102b77e009a3faacce978698a5a8e21b90d7a34"
+        },
+        {
+          "path": "src/vendor/decklet/bin/validate.mjs",
+          "sha256": "4d7cf13eb0ac54b73c765a56d0187c9f94052e3528b393c858dcae56428b96e8"
+        },
+        {
+          "path": "src/vendor/decklet/lib/assets.mjs",
+          "sha256": "6070d494b562d7e89cda157feeae5f670342ac1691469ccea1023c0054f333d8"
+        },
+        {
+          "path": "src/vendor/decklet/lib/bug.mjs",
+          "sha256": "f65b2c84ee8435a5ff09b509e6277d9fc2fc6bcbd42f13b8a4ccc33e043f55ba"
+        },
+        {
+          "path": "src/vendor/decklet/lib/chart.mjs",
+          "sha256": "38a3d5ae9608b08fa7fd296c61ad9d80d431de2fa1fc0be7012a071501b8c517"
+        },
+        {
+          "path": "src/vendor/decklet/lib/connector.mjs",
+          "sha256": "aeef2790d8acc121b0b7fe70cbf25e202e2a8ed82cf001692eecc05bc042b6f5"
+        },
+        {
+          "path": "src/vendor/decklet/lib/diagram.mjs",
+          "sha256": "9a1f6aaf99e85cd8f06a73f2ee3a64cd2975f5bd6f577695c191154ca6317ffc"
+        },
+        {
+          "path": "src/vendor/decklet/lib/edits.mjs",
+          "sha256": "ce7ce3b9b988ba0c01f416c07ec26708478fc8db721315fdf3e50334b942c234"
+        },
+        {
+          "path": "src/vendor/decklet/lib/icons.mjs",
+          "sha256": "5f37edd46a137302bf51599319d28d1c9525cc2887e708d1abf079b28ec820a1"
+        },
+        {
+          "path": "src/vendor/decklet/lib/is-main.mjs",
+          "sha256": "c20d6f3058a8b66f0ba175b098faf23231541e7bb706c843c1d84792e48f6400"
+        },
+        {
+          "path": "src/vendor/decklet/lib/layouts.mjs",
+          "sha256": "464bda09174b2a1bc45c2c0a4a072e336f4e3c22d39acda629afa5a113c9307b"
+        },
+        {
+          "path": "src/vendor/decklet/lib/logo.mjs",
+          "sha256": "0be6a106ea363142782ad03146862e816d0cd435957825b4dd6711a2ec6c6f46"
+        },
+        {
+          "path": "src/vendor/decklet/lib/spell.mjs",
+          "sha256": "d5b1c901109c870d799b33b8a0d2155c3bdf7281f0ace40214134dbb35af6768"
+        },
+        {
+          "path": "src/vendor/decklet/lib/suggest.mjs",
+          "sha256": "bc099d145a46fb7948525360cd5e6e2204c17323a0293c6a34ca2aee616bfdaa"
+        },
+        {
+          "path": "src/vendor/decklet/lib/templates.mjs",
+          "sha256": "608fdb0a8679b1afdae3b960ddb248ad4b15bf8d70bc929ff59e38657b4314b6"
+        },
+        {
+          "path": "src/vendor/decklet/lib/templates/cat-charts.mjs",
+          "sha256": "7c1e294f32085cc36809eeb1b0bb0830b674eb103050d97d2bccc9b198a4a961"
+        },
+        {
+          "path": "src/vendor/decklet/lib/templates/cat-chrome.mjs",
+          "sha256": "981aa53878f97c6ae99861c48d9f4a4d6ba5d94600a823c668fb2542253600d5"
+        },
+        {
+          "path": "src/vendor/decklet/lib/templates/cat-density.mjs",
+          "sha256": "7908c2f16d05bdd190fd781cbb74a0a918beb243fe5f9dc4db5a56d34fe1e554"
+        },
+        {
+          "path": "src/vendor/decklet/lib/templates/cat-figures.mjs",
+          "sha256": "1c15161c4a68b13a7085aaf336c713df6908accd022780a60a22ba6c26cd59c1"
+        },
+        {
+          "path": "src/vendor/decklet/lib/templates/cat-frameworks.mjs",
+          "sha256": "518184e11fb1bde174a2a2041bccdd033b4ce2b2dddc898f1813908df13f4257"
+        },
+        {
+          "path": "src/vendor/decklet/lib/templates/cat-logo.mjs",
+          "sha256": "398ebd99713616467c7eb4dffa1dfb2edbe234e7bb5b78238846ec618a5dab59"
+        },
+        {
+          "path": "src/vendor/decklet/lib/templates/cat-modern.mjs",
+          "sha256": "b28d047abfe8dc07ef88beb1a80d74a20c87676045f815e98fd82089e598d27a"
+        },
+        {
+          "path": "src/vendor/decklet/lib/templates/cat-narrative.mjs",
+          "sha256": "8aff61812b1cb712065fd82214d7c65bae9b47459bc993faa6f7c9dcb7815d1f"
+        },
+        {
+          "path": "src/vendor/decklet/lib/templates/cat-numbers.mjs",
+          "sha256": "0d932abc56ae2f5f77aa51ad163a38f9b87eca49ba9fa707df412414fd452bc5"
+        },
+        {
+          "path": "src/vendor/decklet/lib/templates/cat-process.mjs",
+          "sha256": "b9f3c9ec98677007f5ea25e4ce88fb17eb31da1f20b97801b5dcfbf8c17da983"
+        },
+        {
+          "path": "src/vendor/decklet/lib/templates/cat-proportion.mjs",
+          "sha256": "07abbfb2a1956a8d79e8b0f69ef4f816d544bb5a8949f36246e820084a683a64"
+        },
+        {
+          "path": "src/vendor/decklet/lib/templates/cat-quad.mjs",
+          "sha256": "40284afd6c13a4cd464315d1502eecb21186504d8f8fbe91a1dd4a820256e681"
+        },
+        {
+          "path": "src/vendor/decklet/lib/templates/cat-status.mjs",
+          "sha256": "96afea743d99d4681e003dc1dc7e27635270bc18f19b8df2f174f12f6bf36df0"
+        },
+        {
+          "path": "src/vendor/decklet/lib/templates/kit.mjs",
+          "sha256": "0f540a1b620a265782aae7ac15dde6a37270c72c115c4bd8788bfeb750665a70"
+        },
+        {
+          "path": "src/vendor/decklet/package.json",
+          "sha256": "2f1e4f238448d819118d8d541a666e1cdec6cb73cb014b3792faca642205ff8b"
         },
         {
           "path": "src/vendor/decklet/template.html",
-          "sha256": "104008a1b8beee41c2087ebdc381e0a3ce6a04240a9c96ee926e1abab599344f"
-        },
-        {
-          "path": "src/vendor/decklet/validate.mjs",
-          "sha256": "1abf435f48cd2b24835d0045e05ad0f85440af19e845c648b0c48e249964b6a3"
+          "sha256": "4c2638a6c7f793874b77ed34b3df9f3d5f93c9ce45ab7cb9355de5b67b792041"
         }
       ]
     },

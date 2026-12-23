@@ -61,7 +61,7 @@ Type `#` anywhere in a line and the entity search opens inline, arrow-navigable,
 [[space:Handbook]]   a space
 ```
 
-The stored form is a permalink keyed on the target's id, so renaming the target renames the chip and never breaks the link. Chips render live in the editor, in the rendered view, and in exported HTML. Each is the same pointer chip a relation cell wears, out of the same renderer and the same stylesheet: an outline, no fill, the state mark leading, the `#id` in mono, the name, then the configured chips and the home badge. It draws at the size of the text around it, so a line holding one is no taller than a line without. A bare `[[Table#n]]` is stored as `[[Table#n|Name]]` once the editor resolves it, which is what keeps the chip from being cut to the width of its source (Issue #679). A reference to a missing or deleted record is never drawn as a chip, and a PDF prints the reference's words.
+The stored form is a permalink keyed on the target's id, so renaming the target renames the chip and never breaks the link. Chips render live in the editor, in the rendered view, and in exported HTML. Each is the same pointer chip a relation cell wears, out of the same renderer and the same stylesheet: an outline, no fill, the state mark leading, the `#id` in mono, the name, then the configured chips and the home badge. It draws at the size of the text around it, so a line holding one is no taller than a line without. A bare `[[Table#n]]` is stored as `[[Table#n|Name]]` once the editor resolves it, which is what keeps the chip from being cut to the width of its source. A reference to a missing or deleted record is never drawn as a chip, and a PDF prints the reference's words.
 
 In the editor a chip shows the target's name. Its outline stops where the name does; hover for the table and number. A bare `[[Task#12]]` leaves room for a few characters only, so a long name ends in an ellipsis. Picked from the `#` search, the reference carries the name and fits.
 
@@ -83,9 +83,35 @@ Graphviz, PlantUML, echarts, mindmap, abc and flowchart fences are deliberately 
 
 ## Math and chemistry
 
-`$…$` inline, `$$…$$` as a block, rendered by KaTeX. mhchem rides along, so `\ce{H2O}` works — and it is load-bearing rather than a bonus: the math render callback lives inside mhchem's load, so dropping it would silently kill all math, not only the chemistry.
+`$…$` inline, `$$…$$` as a block, rendered by KaTeX in the editor and in an export that can reach a weave server for the renderer. A `.pdf` prints the formula as its TeX, because no typesetter runs in the PDF writer. mhchem rides along, so `\ce{H2O}` works — and it is load-bearing rather than a bonus: the math render callback lives inside mhchem's load, so dropping it would silently kill all math, not only the chemistry.
 
 KaTeX is the only optional renderer in the tree.
+
+## What the other surfaces render
+
+The editor is the renderer. Five other surfaces draw the same markdown through weave's own renderer: the `.html` export, a share page, the `.pdf` export, a view or space description, and an applet's document. They agree with the editor on headings, folds, lists and task lists, emphasis, inline code, fences, tables, rules, chips, inline icons, backslash escapes, inline HTML, autolinks, bare URLs, link titles, the start number of an ordered list, a lazy continuation line and math.
+
+Nine constructs still read differently once a document leaves the editor, so a page that leans on one exports as its own source:
+
+| Construct | Off the editor |
+| --- | --- |
+| `__bold__` | an emphasis inside literal underscores |
+| `***both***` | the strong marker closes against the wrong star |
+| `snake_case_name` | the inner word is italicised |
+| `[label][ref]` | the reference and its definition line stay literal |
+| `[^1]` footnotes | the reference and the note stay literal |
+| `<!-- a comment -->` | the comment reaches the page |
+| `&copy;` and other named entities | the entity reaches the page as its own source |
+| `~~~` fences | read as a strikethrough run |
+| four-space indented code | stays a paragraph |
+
+Three more things to know about a surface other than the editor:
+
+- A `.html` file exported without `--origin` links no KaTeX, no mermaid and no highlighter, because those paths would 404 from disk. The file says so at its foot.
+- A line wrapped inside a paragraph joins the line above it, which is what CommonMark asks for. The editor shows a break there instead. End a line with two spaces or a backslash and every surface breaks it.
+- A view description, a space description and an applet's document escape inline HTML rather than pass it through, so `<kbd>K</kbd>` reads as its own source there. The `.html` export and a share page pass it through, minus scripts, frames and event handlers.
+
+`test/markdown-parity.test.mjs` runs every construct and every sample on this page through both renderers and holds the list above. The list only shrinks: closing one means deleting its row here and its entry there.
 
 ## Tables
 
@@ -121,7 +147,7 @@ weave doc export Task#5 --format pdf  --out spec.pdf
 weave doc export Task#5 --format html --origin https://weave.example --out spec.html
 ```
 
-An HTML export carries its own chip stylesheet and favicon, so chips keep their outline in a file emailed to someone outside weave. The diagram and highlighting bundles are 4.6 MB, so they stay on the server: `--origin` points the export at a weave that serves them, and an export without one prints its diagram sources and names the flag in a closing line (Issue #1600).
+An HTML export carries its own chip stylesheet and favicon, so chips keep their outline in a file emailed to someone outside weave. The diagram and highlighting bundles are 4.6 MB, so they stay on the server: `--origin` points the export at a weave that serves them, and an export without one prints its diagram sources and names the flag in a closing line.
 
 Or by URL: `/e/<id>/doc/<Field>.md`, `.html`, `.mmd`, `.pdf`. The whole entity downloads as one file from the entity page.
 

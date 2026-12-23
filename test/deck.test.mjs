@@ -248,3 +248,11 @@ test('a share that selects a deck but not a slide leaves that slide out of deck.
     server.close();
   }
 });
+
+test('a composed deck carries the decklet runtime that prints animated rows fully built (Issue #2026)', () => {
+  const { w, deck } = fresh();
+  const { html } = renderDeck(w, deck.id);
+  assert.match(html, /#print \*,#print \*::before,#print \*::after\{animation:none!important;transition:none!important\}/, 'print pages stop row animations, decklet #232');
+  assert.match(html, /const SETTLED='\*,\*::before,\*::after\{animation:none!important;transition:none!important\}'/, 'the PDF button settles every row before it rasterises, decklet #232');
+  assert.match(html, /\/\*ENGINE\*\/'0\.14\.0'\/\*\/ENGINE\*\//, 'the deck names the engine version that built it');
+});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { APP, rulesFor } from './lib/source.mjs';
+import { APP, rulesFor, zIndex } from './lib/source.mjs';
 
 await import('../public/editor-lib.js');
 const LIB = globalThis.WeaveEditorLib;
@@ -38,7 +38,7 @@ test('the grid dispatches a cell click through that map, and places the caret', 
 test('a clipped cell expands into an overlay, never by re-laying-out the cell', () => {
   const pop = rulesFor('.cell-pop');
   assert.equal(pop.position, 'absolute', 'the expansion is an overlay');
-  assert.ok(Number.parseFloat(pop['z-index']) > 0, 'and paints above the grid');
+  assert.ok(zIndex(pop['z-index']) > 0, 'and paints above the grid');
   const fn = APP.match(/function showCellPop\([^]*?\n\}/)?.[0];
   assert.ok(fn, 'there is a renderer for the expansion');
   assert.match(fn, /cloneNode\(true\)/, 'it shows a COPY — the cell keeps its own content');

@@ -14,6 +14,7 @@ const s = await launch('icon centre', (weave) => {
   weave.addRelation(deals, { name: 'Company', targetDb: companies, cardinality: 'many-to-one', inverseName: 'Deals' });
   weave.createEntity(companies, { name: 'Initech' });
   acme = weave.createEntity(deals, { name: 'Acme Working Capital', values: { Amount: 1200, Stage: 'Lead' } });
+  weave.tableView(`${deals.id}/Open deals`, { from: 'blank' });
   weave.createEntity(deals, { name: 'Globex Renewal', values: { Amount: 800, Stage: 'Won' } });
   weave.setDoc(acme.id, '# Terms\n\nNet 30.\n');
 });
