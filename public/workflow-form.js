@@ -117,13 +117,18 @@ const workflowPage = (() => {
     const hint = (text) => el('p', { class: 'wf-hint' }, text);
     const row = (icon, words, note, attrs) => el('button', { type: 'button', class: 'chip-pop-row wf-pick', disabled: locked || note ? '' : null, ...attrs },
       lucideEl(icon), el('span', {}, words), note ? el('small', {}, note) : null);
-    function choose({ name, options, value, placeholder, multi = false, key, pick }) {
-      const wrap = pickerSelect({ name, options, value, placeholder, title: name, multi });
-      wrap.face.dataset.k = key;
-      wrap.face.setAttribute('aria-label', name);
-      wrap.face.disabled = !!locked;
-      wrap.input.addEventListener('change', () => pick(multi ? wrap.input.values : wrap.input.value));
-      return wrap;
+    function choose({ name, options, value = null, placeholder, multi = false, key, pick }) {
+      const labelOf = (v) => options.find((o) => o.id === v)?.label ?? null;
+      const said = multi ? value.map(labelOf).filter(Boolean).join(', ') : labelOf(value);
+      const face = el('button', { type: 'button', class: 'form-select picker-face', 'aria-label': `${name}: ${said || placeholder}`, disabled: locked ? '' : null, dataset: { k: key } }, said || placeholder);
+      face.addEventListener('click', (e) => {
+        e.stopPropagation();
+        searchPicker({
+          anchor: face, title: name, options, currentId: multi ? null : value, onPick: (o) => pick(o.id),
+          multi: multi ? { selected: value.map((v) => ({ id: v, label: labelOf(v) })), onCommit: pick } : null,
+        });
+      });
+      return el('span', { class: 'picker-wrap' }, face);
     }
     const named = (names) => names.map((n) => ({ id: n, label: n }));
     function chipBox(c, { on, type, group, key, pick }) {
@@ -132,19 +137,18 @@ const workflowPage = (() => {
       return el('label', { class: `k ${c.category ? `k-state cat-${c.category}` : 'k-select'} filter-chip hue-${hue}` }, input, el('span', { class: 'filter-chip-label' }, c.name));
     }
     const group = (head, list, attrs = {}) => el('div', { class: 'filter-group', ...attrs }, el('div', { class: 'filter-label' }, ...[].concat(head)), el('div', { class: 'filter-values' }, ...list));
-    const radios = (head, list, value, key, pick) => group(head, list.map((c) => chipBox(c, { on: c.name === value, type: 'radio', group: `wf-${key}-${id}`, key: `${key}-${c.name}`, pick: () => pick(c.name) })), { role: 'radiogroup', 'aria-label': head });
+    const radios = (head, list, value, key, pick) => group(head, list.map((c) => chipBox(c, { on: c.name === value, type: 'radio', group: `wf-${key}-${id}`, key: `${key}:${c.name}`, pick: () => pick(c.name) })), { role: 'radiogroup', 'aria-label': head });
 
     function whenBody() {
       const t = S.spec.trigger;
       const at = table();
       const home = line(label('Table'), choose({
-        name: 'Table', key: 'table', value: at?.qualified ?? null, placeholder: S.spec.table ?? 'Pick a table',
-        options: tables().map((x) => ({ id: x.qualified, label: x.name, hint: x.space })),
-        pick: (to) => change(W.moveTable({ ...S.spec, trigger: S.spec.trigger ?? null }, tables().find((x) => x.qualified === to))),
+        name: 'Table', key: 'table', value: at?.id ?? null, placeholder: S.spec.table ?? 'Pick a table', options: tablePickOptions(tables()),
+        pick: (to) => change(W.moveTable({ ...S.spec, trigger: S.spec.trigger ?? null }, tables().find((x) => x.id === to))),
       }));
       if (!t?.type || S.picking) {
         return [home, el('div', { class: 'wf-picks' }, ...W.TRIGGERS.map(([type, icon, words]) => row(icon, words, at ? null : 'pick the table first', {
-          'aria-current': type === t?.type ? 'true' : null, dataset: { k: `when-${type}` }, onclick: () => pickTrigger(type),
+          'aria-current': type === t?.type ? 'true' : null, dataset: { k: `when:${type}` }, onclick: () => pickTrigger(type),
         })))];
       }
       const [, icon, words] = W.triggerOf(t.type) ?? [null, 'play', t.type];
@@ -187,7 +191,7 @@ const workflowPage = (() => {
       const time = el('input', { type: 'time', class: 'form-control', value: at.time, 'aria-label': 'Time', disabled: locked ? '' : null, dataset: { k: 'time' }, onchange: () => { if (time.value) set(at.days, time.value); } });
       return [
         el('div', { class: 'wf-days', role: 'group', 'aria-label': 'Days' }, ...W.WEEK.map((d) => el('button', {
-          type: 'button', 'aria-pressed': String(at.days.includes(d)), 'aria-label': W.DAY[d], disabled: locked ? '' : null, dataset: { k: `day-${d}` },
+          type: 'button', 'aria-pressed': String(at.days.includes(d)), 'aria-label': W.DAY[d], disabled: locked ? '' : null, dataset: { k: `day:${d}` },
           onclick: () => set(at.days.includes(d) ? at.days.filter((x) => x !== d) : [...at.days, d], at.time),
         }, W.DAY[d].slice(0, 2)))),
         line(label('At'), time, label(W.zoneSay(t.zone), { title: t.zone })),
@@ -214,11 +218,11 @@ const workflowPage = (() => {
     function listenerMore(t) {
       if (!S.links.length && !t.integration) return [hint('Reads a list from a connected service. Integrations has no connection yet.')];
       const text = (k, words, placeholder) => {
-        const input = el('input', { class: 'form-control', type: 'text', value: t[k] ?? '', placeholder, 'aria-label': words, disabled: locked ? '' : null, dataset: { k: `list-${k}` }, oninput: () => change({ ...S.spec, trigger: { ...S.spec.trigger, [k]: input.value.trim() || undefined } }, { typed: true }) });
+        const input = el('input', { class: 'form-control', type: 'text', value: t[k] ?? '', placeholder, 'aria-label': words, disabled: locked ? '' : null, dataset: { k: `list:${k}` }, oninput: () => change({ ...S.spec, trigger: { ...S.spec.trigger, [k]: input.value.trim() || undefined } }, { typed: true }) });
         return line(label(words), input);
       };
       return [
-        line(label('From'), choose({ name: 'Connection', key: 'list-integration', value: t.integration ?? null, placeholder: 'Pick a connection', options: named(S.links), pick: (integration) => change(trigger({ integration })) })),
+        line(label('From'), choose({ name: 'Connection', key: 'list:integration', value: t.integration ?? null, placeholder: 'Pick a connection', options: named(S.links), pick: (integration) => change(trigger({ integration })) })),
         text('url', 'Address', 'https://api.example.com/v1/tasks'), text('items', 'List at', 'data'), text('key', 'Id at', 'id'),
       ];
     }
@@ -241,14 +245,14 @@ const workflowPage = (() => {
         const strays = values.filter((v) => !list.some((c) => W.same(c.value, v))).map((v) => ({ name: String(v), value: v, hue: 'slate' }));
         return group([lucideEl(W.KINDS[f.type].icon), f.name, el('span', { class: 'filter-type' }, W.KINDS[f.type].label)],
           [...list, ...strays].map((c) => chipBox(c, {
-            on: values.some((v) => W.same(v, c.value)), type: 'checkbox', key: `cond-${f.name}-${c.name}`,
+            on: values.some((v) => W.same(v, c.value)), type: 'checkbox', key: `cond:${f.name}:${c.name}`,
             pick: (on) => { where(W.setChoice(S.spec.trigger.where, f.name, c.value, on)); },
           })), { role: 'group', 'aria-label': f.name });
       });
       const others = terms.filter((c) => !c.field).map((c) => el('div', { class: 'wf-term' }, el('span', {}, c.say),
         el('button', { type: 'button', class: 'btn btn-sm btn-icon btn-ghost-secondary', title: 'Remove this condition', 'aria-label': `Remove the condition ${c.say}`, disabled: locked ? '' : null, onclick: () => where(c.at == null ? undefined : W.dropTerm(S.spec.trigger.where, c.at)) }, lucideEl('x'))));
       const add = S.more
-        ? [el('div', { class: 'wf-group' }, 'Condition on'), ...rest.map((f) => row(W.KINDS[f.type].icon, f.name, null, { dataset: { k: `add-${f.name}` }, onclick: () => { S.open.add(f.name); S.more = false; draw(); } }))]
+        ? [el('div', { class: 'wf-group' }, 'Condition on'), ...rest.map((f) => row(W.KINDS[f.type].icon, f.name, null, { dataset: { k: `add:${f.name}` }, onclick: () => { S.open.add(f.name); S.more = false; draw(); } }))]
         : rest.length && !locked && (t.where == null || Array.isArray(t.where)) ? [el('button', { type: 'button', class: 'vp-add-level', dataset: { k: 'more' }, onclick: () => { S.more = true; draw(); } }, lucideEl('plus'), 'Add a condition')] : [];
       const any = W.perRecord(t) && t.where == null;
       ui.total = el('span', { class: 'filter-total', role: 'status', 'aria-live': 'polite' });
@@ -261,7 +265,7 @@ const workflowPage = (() => {
       const at = table();
       const doc = a.type === 'append-doc';
       const field = doc ? a.field ?? W.docField(at)?.name ?? 'the document' : null;
-      const box = el('textarea', { class: 'form-control', 'aria-label': doc ? `Text for ${field}` : 'Comment', placeholder: doc ? `Added at the end of ${field}` : 'Comment on the record', disabled: locked ? '' : null, dataset: { k: `text-${i}` }, oninput: () => change(step(i, { text: box.value }), { typed: true }) });
+      const box = el('textarea', { class: 'form-control', 'aria-label': doc ? `Text for ${field}` : 'Comment', placeholder: doc ? `Added at the end of ${field}` : 'Comment on the record', disabled: locked ? '' : null, dataset: { k: `text:${i}` }, oninput: () => change(step(i, { text: box.value }), { typed: true }) });
       box.value = a.text ?? '';
       const drop = (name) => {
         const gapBefore = box.selectionStart > 0 && !/\s$/.test(box.value.slice(0, box.selectionStart)) ? ' ' : '';
@@ -270,16 +274,16 @@ const workflowPage = (() => {
         change(step(i, { text: box.value }), { typed: true });
       };
       return [
-        doc && W.docFields(at).length > 1 ? line(label('To'), choose({ name: 'Document', key: `doc-${i}`, value: field, options: named(W.docFields(at).map((f) => f.name)), pick: (to) => change(step(i, { field: to })) })) : null,
+        doc && W.docFields(at).length > 1 ? line(label('To'), choose({ name: 'Document', key: `doc:${i}`, value: field, options: named(W.docFields(at).map((f) => f.name)), pick: (to) => change(step(i, { field: to })) })) : null,
         box,
-        locked ? null : el('div', { class: 'wf-tokens' }, ...W.tokens(at).map((name) => el('button', { type: 'button', class: 'k k-select hue-blue', title: `Insert ${name}`, dataset: { k: `token-${i}-${name}` }, onclick: () => drop(name) }, `+ ${name}`))),
+        locked ? null : el('div', { class: 'wf-tokens' }, ...W.tokens(at).map((name) => el('button', { type: 'button', class: 'k k-select hue-blue', title: `Insert ${name}`, dataset: { k: `token:${i}:${name}` }, onclick: () => drop(name) }, `+ ${name}`))),
       ];
     }
     function fieldStep(a, i) {
       const at = table();
       const f = W.fieldOf(at, a.field);
       const set = (value) => change(step(i, { value }));
-      const field = choose({ name: 'Field', key: `field-${i}`, value: a.field ?? null, placeholder: 'Pick a field', options: named(W.settable(at).map((x) => x.name)), pick: (name) => change(step(i, { field: name, value: W.startValue(W.fieldOf(at, name)) })) });
+      const field = choose({ name: 'Field', key: `field:${i}`, value: a.field ?? null, placeholder: 'Pick a field', options: named(W.settable(at).map((x) => x.name)), pick: (name) => change(step(i, { field: name, value: W.startValue(W.fieldOf(at, name)) })) });
       let value;
       if (f && W.KINDS[f.type]) {
         const many = f.type === 'multiselect';
@@ -290,14 +294,14 @@ const workflowPage = (() => {
         const all = [...list, ...strays, ...(many || fixed ? [] : [{ name: 'Empty', value: null }])];
         const at2 = (v) => String(all.findIndex((c) => (v == null || v === '' ? c.value === null : W.same(c.value, v))));
         value = choose({
-          name: 'Value', key: `value-${i}`, multi: many, placeholder: 'Empty', value: many ? held.map(at2) : at2(a.value),
+          name: 'Value', key: `value:${i}`, multi: many, placeholder: 'Empty', value: many ? held.map(at2) : at2(a.value),
           options: all.map((c, n) => ({ id: String(n), label: c.name })), pick: (got) => set(many ? got.map((n) => all[n].value) : all[got].value),
         });
       } else {
         const number = f?.type === 'number';
         value = el('input', {
           class: 'form-control', type: 'text', inputmode: number ? 'decimal' : null, value: a.value == null ? '' : typeof a.value === 'object' ? JSON.stringify(a.value) : a.value, 'aria-label': 'Value',
-          placeholder: f?.type === 'relation' ? `Name in ${String(f.targetDb ?? 'the other table').split('/').pop()}` : 'Empty', disabled: locked ? '' : null, dataset: { k: `value-${i}` },
+          placeholder: f?.type === 'relation' ? `Name in ${String(f.targetDb ?? 'the other table').split('/').pop()}` : 'Empty', disabled: locked ? '' : null, dataset: { k: `value:${i}` },
           oninput: () => {
             const text = value.value;
             change(step(i, { value: number && text.trim() && Number.isFinite(Number(text)) ? Number(text) : text || null }), { typed: true });
@@ -313,21 +317,21 @@ const workflowPage = (() => {
       const from = /^(?:row|record)\.(.+)$/.exec(path)?.[1] ?? null;
       const also = Object.keys(a.fields ?? {}).filter((k) => k !== a.key);
       const fill = (to) => step(i, { fields: { ...a.fields, [a.key]: to } });
-      const sent = el('input', { class: 'form-control', type: 'text', value: path, placeholder: 'trigger.body.id', 'aria-label': 'From', disabled: locked ? '' : null, dataset: { k: `from-${i}` }, oninput: () => change(fill(sent.value.trim()), { typed: true }) });
-      const source = W.outside(S.spec.trigger) ? sent : choose({ name: 'From', key: `from-${i}`, value: from, placeholder: path || 'Pick a field', options: named(W.settable(at).map((x) => x.name)), pick: (name) => change(fill(`row.${name}`)) });
+      const sent = el('input', { class: 'form-control', type: 'text', value: path, placeholder: 'trigger.body.id', 'aria-label': 'From', disabled: locked ? '' : null, dataset: { k: `from:${i}` }, oninput: () => change(fill(sent.value.trim()), { typed: true }) });
+      const source = W.outside(S.spec.trigger) ? sent : choose({ name: 'From', key: `from:${i}`, value: from, placeholder: path || 'Pick a field', options: named(W.settable(at).map((x) => x.name)), pick: (name) => change(fill(`row.${name}`)) });
       return [
-        line(label('In'), choose({ name: 'Table', key: `into-${i}`, value: a.table ?? null, placeholder: 'Pick a table', options: tables().map((x) => ({ id: x.qualified, label: x.name, hint: x.space })), pick: (to) => change(step(i, W.upsertInto(tables().find((x) => x.qualified === to), at, S.spec.trigger))) })),
-        target ? line(label('Match on'), choose({ name: 'Match on', key: `key-${i}`, value: a.key ?? null, placeholder: 'Pick a field', options: named(W.keyFields(target).map((x) => x.name)), pick: (key) => change(step(i, W.upsertInto(target, at, S.spec.trigger, key))) }), label('from'), source) : null,
+        line(label('In'), choose({ name: 'Table', key: `into:${i}`, value: target?.id ?? null, placeholder: a.table ?? 'Pick a table', options: tablePickOptions(tables()), pick: (to) => change(step(i, W.upsertInto(tables().find((x) => x.id === to), at, S.spec.trigger))) })),
+        target ? line(label('Match on'), choose({ name: 'Match on', key: `key:${i}`, value: a.key ?? null, placeholder: 'Pick a field', options: named(W.keyFields(target).map((x) => x.name)), pick: (key) => change(step(i, W.upsertInto(target, at, S.spec.trigger, key))) }), label('from'), source) : null,
         also.length ? hint(`Also fills ${also.join(', ')}, as the Script says.`) : null,
       ];
     }
     function webStep(a, i) {
-      const input = el('input', { class: 'form-control', type: 'url', value: a.url ?? '', 'aria-label': 'Address', disabled: locked ? '' : null, dataset: { k: `url-${i}` }, oninput: () => change(step(i, { url: input.value.trim() }), { typed: true }) });
+      const input = el('input', { class: 'form-control', type: 'url', value: a.url ?? '', 'aria-label': 'Address', disabled: locked ? '' : null, dataset: { k: `url:${i}` }, oninput: () => change(step(i, { url: input.value.trim() }), { typed: true }) });
       const api = a.type === 'http-request';
       const kept = ['headers', 'body', 'response', 'signWith'].filter((k) => a[k] != null);
       return [
         line(label(api ? a.method ?? 'POST' : 'POST'), input),
-        api && (S.links.length || a.integration) ? line(label('Key from'), choose({ name: 'Integration', key: `link-${i}`, value: a.integration ?? '', options: [{ id: '', label: 'No key' }, ...named(S.links)], pick: (name) => change(step(i, { integration: name || undefined })) })) : null,
+        api && (S.links.length || a.integration) ? line(label('Key from'), choose({ name: 'Integration', key: `link:${i}`, value: a.integration ?? '', options: [{ id: '', label: 'No key' }, ...named(S.links)], pick: (name) => change(step(i, { integration: name || undefined })) })) : null,
         api ? hint('The key comes from Integrations, by name.') : null,
         kept.length ? hint(`Also sends ${kept.join(', ')}, as the Script says.`) : null,
       ];
@@ -344,7 +348,7 @@ const workflowPage = (() => {
         el('div', { class: 'vp-level-bot' }, ...(BODY[a.type]?.(a, i) ?? [hint('Written in the Script.')]))));
       const add = locked ? [] : S.adding
         ? W.STEPS.flatMap(([head, steps]) => [el('div', { class: 'wf-group' }, head), ...steps.map(([type, icon, words]) => row(icon, words, W.needsRecord(t, type) ? 'needs a record' : null, {
-          dataset: { k: `step-${type}` }, onclick: () => { S.adding = false; change({ ...S.spec, actions: [...actions, W.newStep(type, table(), tables(), t)] }); },
+          dataset: { k: `step:${type}` }, onclick: () => { S.adding = false; change({ ...S.spec, actions: [...actions, W.newStep(type, table(), tables(), t)] }); },
         }))])
         : [el('button', { type: 'button', class: 'vp-add-level', dataset: { k: 'adding' }, disabled: table() ? null : '', onclick: () => { S.adding = true; draw(); } }, lucideEl('plus'), 'Add a step')];
       return [...list, ...add, !actions.length && !S.adding && mails() ? hint('A reminder needs no step. The email below is enough.') : null];
@@ -365,7 +369,7 @@ const workflowPage = (() => {
       return [
         line(label('To'), people),
         ...W.MAILS.map(([key, words, more]) => {
-          const box = el('input', { type: 'checkbox', class: 'form-check-input', checked: S.spec.email?.on.includes(key) ? '' : null, disabled: locked ? '' : null, dataset: { k: `mail-${key}` }, onchange: () => change(W.setMail(S.spec, key, box.checked, to)) });
+          const box = el('input', { type: 'checkbox', class: 'form-check-input', checked: S.spec.email?.on.includes(key) ? '' : null, disabled: locked ? '' : null, dataset: { k: `mail:${key}` }, onchange: () => change(W.setMail(S.spec, key, box.checked, to)) });
           return el('label', { class: 'wf-check' }, box, el('span', {}, words, more ? el('small', {}, more) : null));
         }),
         ui.mail,
