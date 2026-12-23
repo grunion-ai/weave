@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eventually } from './lib/browser.mjs';
+import { launch, eventually } from './lib/browser.mjs';
 import { BAR, draftBench } from './lib/doc-draft.mjs';
 
-const bench = await draftBench();
+const bench = await draftBench(launch);
 
 if (bench) {
   const { browser, weave, table, open } = bench;

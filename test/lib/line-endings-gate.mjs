@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, engineOf, phoneProfile } from './browser.mjs';
+import { engineOf, phoneProfile } from './browser.mjs';
 import { CELLS, GATE_CELLS, endingPrint, proseSeed, sweepEndings } from './cutoff.mjs';
 
-export async function endingsBench(cells = GATE_CELLS) {
+export async function endingsBench(launch, cells = GATE_CELLS) {
   const s = await launch('line endings', proseSeed);
   if (!s) return null;
   const handset = cells.includes('phone') ? await engineOf(CELLS.phone.engine) : null;

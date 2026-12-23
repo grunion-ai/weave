@@ -1,10 +1,10 @@
-import { launch, addDocument } from './browser.mjs';
+import { addDocument } from './browser.mjs';
 
 const SECTION = '.doc-section[data-doc-field="Description"]';
 export const SURFACE = `${SECTION} .vditor-ir [contenteditable="true"]`;
 export const BAR = `${SECTION} .doc-draft-bar`;
 
-export async function draftBench() {
+export async function draftBench(launch) {
   let table;
   const s = await launch('a pending document draft outlives the page', (weave) => {
     weave.createSpace({ name: 'Work' });

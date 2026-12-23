@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { launch } from './lib/browser.mjs';
 import { CELLS, GATE_CELLS } from './lib/cutoff.mjs';
 import { endingsBench } from './lib/line-endings-gate.mjs';
 
-const bench = await endingsBench();
+const bench = await endingsBench(launch);
 
 if (bench) {
   const { s, matrix } = bench;
