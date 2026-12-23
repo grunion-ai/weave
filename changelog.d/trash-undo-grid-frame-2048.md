@@ -1,1 +1,0 @@
-- Undo after a trash from the selection bar no longer flashes the table page-long for one frame: the redrawn grid keeps its scroll box and its + New row from its first frame (Issue #2048).

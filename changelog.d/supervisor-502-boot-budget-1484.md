@@ -1,1 +1,0 @@
-- The supervisor test for a candidate whose health check answers 502 gives the serving worker and the candidate 10 s to boot instead of 2 s, so a slow cold boot on a loaded CI shard no longer fails it with "the worker never listened" (Issue #1484).
