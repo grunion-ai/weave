@@ -40,6 +40,8 @@ Every document is addressable as MD, HTML, MMD and PDF at `/e/<id>/doc/<Field>.<
 
 A write over HTTP carries its text under `doc` or `markdown`: `PUT /api/entities/<id>/doc` replaces, `POST` appends, and `field` in the body picks a named document. A body with neither key is a 400. Clearing stays explicit, `{"doc": ""}` over HTTP and `weave doc set --content ''` from the CLI, so leaving the text out is a mistake rather than a blank document.
 
+`POST /api/markdown` renders the `md` in its body to HTML and stores nothing. Its request body is 1 MiB (1,048,576 bytes) at most. A larger body gets a 413 with code `too-large` and `limit: 1048576`, so render a longer text in parts. Stored documents and the other routes keep their own limits.
+
 A replace can carry `base`, the SHA-256 of the text it started from. If the document has changed since, the answer is a 412 that writes nothing and carries the current text and base. Through MCP, a replace with `weave_set_doc`, or a document value in `weave_update_entity`, lands only on the text that agent last read with `weave_get_doc` or `weave_get_entity`, or on an empty document, and a refusal names the current base. Over HTTP a read counts for one MCP session: `initialize` answers an `Mcp-Session-Id` header, and only requests that send it back share reads, so two sessions on one token never write over each other. A request with no session id counts only the reads made in that request. The server forgets those reads when it restarts, so read again before writing. An append needs no base.
 
 ## History
