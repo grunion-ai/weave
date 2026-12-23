@@ -182,9 +182,22 @@
     return levels.map((l) => fieldOf(l.field)?.name ?? l.field).join(SEP);
   }
 
+  async function readAll(api, path, body = {}) {
+    const first = await api('POST', path, { ...body, limit: -1 });
+    const items = [...first.items];
+    for (let offset = first.nextOffset; offset != null;) {
+      const page = await api('POST', path, { ...body, limit: -1, offset });
+      items.push(...page.items);
+      offset = page.nextOffset;
+    }
+    const whole = { ...first, items };
+    delete whole.nextOffset;
+    return whole;
+  }
+
   root.weaveListCore = {
     GROUP_CAP, BOARD_CAP, GROUP_TYPES, HEADINGS, ORDERS, DIRS, GRAINS, COMPLETED, SEP, NO_VALUE, countRows,
     groupable, levelDefaults, normalizeLevel, compactLevel, parseGroup, dateBucket,
-    applyManual, arrange, drawnKeys, isCollapsed, toggleCollapsed, moveInOrder, changedLevels, footerText, moreLabel, groupLabel, groupSig,
+    applyManual, arrange, drawnKeys, isCollapsed, toggleCollapsed, moveInOrder, changedLevels, footerText, moreLabel, groupLabel, groupSig, readAll,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

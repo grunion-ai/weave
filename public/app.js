@@ -7841,7 +7841,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     const rows = fresh.id ? [fresh] : [];
     if (stale.length) {
       const ask = fresh.id ? [fresh.id, ...stale] : stale;
-      const read = await api('POST', `/tables/${db.id}/query`, { where: [['id', 'in', ask]], limit: -1 });
+      const read = await listCore.readAll(api, `/tables/${db.id}/query`, { where: [['id', 'in', ask]] });
       const back = new Set(read.items.map((r) => r.id));
       if (stale.some((x) => !back.has(x))) return false;
       rows.push(...read.items.filter((r) => r.id !== fresh.id));
@@ -9277,7 +9277,7 @@ async function appendSpaceDetails(parent, space, { withTables = true } = {}) {
     };
     const onAdd = () => tableTray({ spaceId, after: () => showSpace(spaceId) });
     await schemaDisclosure(parent, async (body) => {
-      const res = await api('POST', `/tables/${reg.id}/query`, { limit: -1 });
+      const res = await listCore.readAll(api, `/tables/${reg.id}/query`);
       const items = res.items.filter((i) => space.tables.some((t) => t.id === i.sysId));
       renderTable(body, reg, items, onSaved, onAdd);
     });
@@ -10594,7 +10594,7 @@ function tableTray({ spaceId = null, after = null } = {}) {
     await loadSchema();
     if (!after) { location.hash = `#/table/${made.id}`; return; }
     const reg = registryTable('tables');
-    const rows = reg ? (await api('POST', `/tables/${reg.id}/query`, { limit: -1 })).items : [];
+    const rows = reg ? (await listCore.readAll(api, `/tables/${reg.id}/query`)).items : [];
     const row = rows.find((i) => i.sysId === made.id);
     await after();
     if (row) focusNewRow(row.id, { field: 'Name' });
@@ -11090,7 +11090,7 @@ async function appendWorkspaceDetails(parent, { withMap = true, gen = navDraw } 
       } catch (err) { toast(err.message, true); }
     };
     await schemaDisclosure(parent, async (body) => {
-      const res = await api('POST', `/tables/${reg.id}/query`, { limit: -1 });
+      const res = await listCore.readAll(api, `/tables/${reg.id}/query`);
       if (!navOwns(gen)) return;
       renderTable(body, reg, mineOnly(res.items), onSaved, onAdd);
     });
