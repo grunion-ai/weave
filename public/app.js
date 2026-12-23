@@ -8304,10 +8304,9 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     else openEntity(row.dataset.eid);
   }, true);
   main.append(wrap);
-  settle();
+  refit();
   document.fonts?.ready?.then(() => { if (wrap.isConnected) settle(); });
   requestAnimationFrame(() => { if (wrap.isConnected) settle(); });
-  rewindow();
   const destroy = () => { stop.abort(); fitWatch.disconnect(); };
   wrap.wvDestroy = destroy;
   return destroy;
