@@ -313,8 +313,8 @@
       "br": 1034
     },
     "/workflows-cells.js": {
-      "gzip": 807,
-      "br": 673
+      "gzip": 856,
+      "br": 722
     },
     "/ws-boot.js": {
       "gzip": 1159,
@@ -359,7 +359,7 @@
     "/view-pane-core.js": "Feature #348 (PR #542) added crumbs, crumbText, breakdownField and breakdown for group headers: served gzip 2,950 over 2,727, br 2,677 over 2,469. Budget set 5% above",
     "/space-home-view.js": "Feature #378: the Open home serves the workspace home as well as the space home, so it gained spaceHomePage and mountWorkspaceHome: gzip 2,613 budget to 2,844 served, br 2,306 to 2,519, budget set 5% above",
     "/space-launcher-view.js": "Feature #355: the launcher serves the workspace home as well as the space home, so it gained mountLauncher and showWorkspaceLauncher: gzip 2,770 budget to 2,897 served, br 2,431 to 2,558, budget set 5% above",
-    "/workflows-cells.js": "Feature #249: Health reads as a coloured, read-only state with its reason on hover, click and phone tap",
+    "/workflows-cells.js": "Issue #991 passes the record id to the shared switch, so a Workflows row keeps its slide across the redraw",
     "/save-queue.js": "One update button in the account row (Feature #408)",
     "/doc-editor.js": "Issue #1896: mountTiptapEditor with its slash menu, selection toolbar, raw HTML node and LCS source keeper sits beside the Crepe and Vditor mounts while the three run side by side behind weave.editor: gzip 17,610 budget to 20,898 served, br 15,670 to 18,535, budget set 5% above. Removing the editors that lose takes it back down. Issue #1893: attachListMove (Ctrl+Cmd+Up/Down moves a list item) served gzip 22,029 and br 19,539, budget set about 2% above. Issue #1873: attachInlineListPaste (one copied list line pasted into a bullet joins it) served gzip 22,575 and br 19,985, budget set about 2% above. Issue #2017: attachPasteCleanup (Google Docs paste unwrapped before Vditor reads it, span bold kept) served gzip 23,139 and br 20,485, budget set about 2% above.",
     "/board-view.js": "Issue #1930: fieldsEl draws a Compact board card as the name and three field chips and wvSetDensity redraws the card lists in place, so a density switch needs no refetch: gzip 6,584 to 6,642 served. Budget set 5% above",

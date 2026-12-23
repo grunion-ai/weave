@@ -3229,10 +3229,9 @@ function menuBounds(node) {
 let openMenu = null;
 
 function menuRow(it, done) {
-  const checkable = typeof it.checked === 'boolean' || typeof it.switch === 'boolean';
-  const on = typeof it.switch === 'boolean' ? it.switch : it.checked;
+  const checkable = typeof it.checked === 'boolean';
   const cls = ['chip-pop-row', 'wv-menu-row', it.danger || it.hold ? 'wv-menu-danger' : '', it.checked ? 'is-current' : '', it.className ?? ''].filter(Boolean).join(' ');
-  const attrs = { role: checkable ? 'menuitemcheckbox' : 'menuitem', tabindex: '-1', ...(checkable ? { 'aria-checked': String(on) } : {}), ...(it.choices ? { 'aria-haspopup': 'menu' } : {}) };
+  const attrs = { role: checkable ? 'menuitemcheckbox' : 'menuitem', tabindex: '-1', ...(checkable ? { 'aria-checked': String(it.checked) } : {}), ...(it.choices ? { 'aria-haspopup': 'menu' } : {}) };
   if (it.hold) {
     const btn = holdToConfirm(it.label, async () => { done(); await it.run(); },
       { holdingLabel: it.holdingLabel ?? 'Hold to confirm…', rowClass: cls, icon: it.icon ?? null, hint: it.hint ?? null });
@@ -3243,7 +3242,6 @@ function menuRow(it, done) {
     it.icon ? iconEl(it.icon, 'wv-icon wv-menu-icon') : null,
     el('span', { class: 'wv-menu-label' }, it.label),
     it.hint ? el('span', { class: 'wv-menu-hint' }, it.hint) : null,
-    it.switch != null ? el('span', { class: `switch${it.switch ? ' on' : ''}`, 'aria-hidden': 'true' }, el('span', { class: 'switch-knob' })) : null,
     it.checked ? el('span', { class: 'chip-pop-check' }, iconEl('✓', 'wv-icon')) : null,
   ];
   if (it.href) {
@@ -3988,19 +3986,47 @@ async function editChipSegment(trigger, eid, seg, fieldName) {
   } catch (err) { toast(err.message, true); }
 }
 
-function toggleSwitch(f, val, patch) {
-  const input = el('input', { type: 'checkbox', role: 'switch', class: 'wv-toggle-input', 'aria-label': f.name });
-  const word = el('span', { class: 'wv-toggle-word' });
-  const wrap = el('label', { class: 'wv-toggle', title: f.name }, input,
-    el('span', { class: 'wv-toggle-track', 'aria-hidden': 'true' }, el('span', { class: 'wv-toggle-knob' })), word);
-  const paint = (on) => {
-    input.checked = !!on;
-    wrap.classList.toggle('on', !!on);
-    word.textContent = on ? (f.on ?? 'On') : (f.off ?? 'Off');
+const SWITCH_MS = 180;
+let switchFlip = { key: null, at: -Infinity };
+function switchControl({ key, label, on, onFlip, ...attrs }, ...kids) {
+  const input = el('input', { type: 'checkbox', role: 'switch', class: 'wv-toggle-input', 'aria-label': label });
+  const knob = el('span', { class: 'wv-toggle-knob' });
+  const track = el('span', { class: 'wv-toggle-track', 'aria-hidden': 'true' }, knob);
+  const wrap = el('label', { ...attrs, class: ['wv-toggle', attrs.class].filter(Boolean).join(' ') }, ...kids, input, track);
+  const glide = (spent) => {
+    if (spent >= SWITCH_MS || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const { transform, backgroundColor } = switchFlip;
+    for (const [node, from] of [[knob, { transform }], [track, { backgroundColor }]]) {
+      node.animate([from], { duration: SWITCH_MS, easing: 'cubic-bezier(.2, 0, 0, 1)' }).currentTime = spent;
+    }
   };
-  input.addEventListener('change', () => patch(input.checked, paint));
+  const set = (next) => {
+    input.checked = next;
+    if (wrap.classList.contains('on') === next) return;
+    const { transform } = getComputedStyle(knob);
+    const { backgroundColor } = getComputedStyle(track);
+    wrap.classList.toggle('on', next);
+    if (!wrap.isConnected) return;
+    switchFlip = { key, at: performance.now(), transform, backgroundColor };
+    glide(0);
+  };
+  input.checked = on;
+  wrap.classList.toggle('on', on);
+  if (switchFlip.key === key) glide(performance.now() - switchFlip.at);
+  input.addEventListener('change', () => { set(input.checked); onFlip(input.checked); });
+  return { wrap, input, set };
+}
+
+function toggleSwitch(f, val, patch, id = null) {
+  const word = el('span', { class: 'wv-toggle-word' });
+  const say = (on) => { word.textContent = on ? (f.on ?? 'On') : (f.off ?? 'Off'); };
+  const { wrap, input, set } = switchControl({
+    key: `${id}:${f.name}`, label: f.name, title: f.name, on: !!val,
+    onFlip: (on) => patch(on, (next) => { set(!!next); say(next); }),
+  });
+  wrap.append(word);
   input.addEventListener('focus', () => { const td = input.closest('td.wv-cell, td'); if (td) td.focus(); });
-  paint(val);
+  say(val);
   return wrap;
 }
 
@@ -4488,7 +4514,7 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
     cb.checked = !!val;
     return cb;
   }
-  if (f.type === 'toggle') return toggleSwitch(f, val, patch);
+  if (f.type === 'toggle') return toggleSwitch(f, val, patch, id);
   if (f.type === 'relation') {
     const box = el('span', { class: 'ms-box' });
     const all = val == null ? [] : Array.isArray(val) ? val : [val];
@@ -5716,11 +5742,9 @@ function sortWords(db, name) {
   return [w.asc, w.desc];
 }
 function paneSwitch({ label, hint = null, on, data = {}, onChange }) {
-  const input = el('input', { type: 'checkbox', role: 'switch', class: 'wv-toggle-input', 'aria-label': label, dataset: { vpKey: `switch:${Object.keys(data)[0] ?? label}` }, ...(on ? { checked: '' } : {}) });
-  const wrap = el('label', { class: 'wv-toggle vp-switch' + (on ? ' on' : ''), dataset: data },
-    el('span', { class: 'vp-switch-text' }, label, hint ? el('small', {}, hint) : null),
-    input, el('span', { class: 'wv-toggle-track', 'aria-hidden': 'true' }, el('span', { class: 'wv-toggle-knob' })));
-  input.addEventListener('change', () => { wrap.classList.toggle('on', input.checked); onChange(input.checked); });
+  const { wrap, input } = switchControl({ key: `pane:${label}`, label, class: 'vp-switch', on: !!on, dataset: data, onFlip: onChange },
+    el('span', { class: 'vp-switch-text' }, label, hint ? el('small', {}, hint) : null));
+  input.dataset.vpKey = `switch:${Object.keys(data)[0] ?? label}`;
   return wrap;
 }
 async function paneWrite(db, patch) {
