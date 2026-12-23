@@ -159,7 +159,10 @@ if (s) {
           const seen = await page.evaluate(() => {
             const pop = document.querySelector('.chip-pop.wv-menu-sheet');
             const r = pop.getBoundingClientRect();
+            const lum = (c) => c.match(/[\d.]+/g).slice(0, 3).map(Number).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0) / 255;
             return {
+              bg: lum(getComputedStyle(pop).backgroundColor),
+              ink: lum(getComputedStyle(pop.querySelector('a.wv-menu-row .wv-menu-label')).color),
               heading: pop.querySelector('.wv-menu-section').textContent.trim(),
               rows: [...pop.querySelectorAll(':scope > a.wv-menu-row')].map((n) => [n.querySelector('.wv-menu-label').textContent.trim(), new URL(n.href).pathname.replace(/^.*\/e\/[^/]+\//, ''), n.getAttribute('download'), Math.round(n.getBoundingClientRect().height)]),
               bottom: r.bottom, vh: innerHeight, theme: document.documentElement.dataset.bsTheme,
@@ -167,6 +170,8 @@ if (s) {
           });
           assert.equal(seen.theme, theme);
           assert.equal(seen.heading, 'Export');
+          assert.ok(theme === 'light' ? seen.bg > 0.5 : seen.bg < 0.5, `${theme}: the format sheet paints its theme (${seen.bg.toFixed(3)})`);
+          assert.ok(Math.abs(seen.bg - seen.ink) > 0.4, `${theme}: the format names stand off the sheet (${seen.ink.toFixed(3)} on ${seen.bg.toFixed(3)})`);
           assert.deepEqual(seen.rows.map((r) => r.slice(0, 3)), [
             ['Markdown', 'entity.md', 'Ship the sheet.md'], ['HTML', 'entity.html', 'Ship the sheet.html'], ['PDF', 'entity.pdf', 'Ship the sheet.pdf'],
           ]);

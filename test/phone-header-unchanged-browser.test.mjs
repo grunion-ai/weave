@@ -81,7 +81,7 @@ const WANT = {
     gaps: [], edge: 0, scroll: 0,
     bar: { row: 44, controls: ['table-share-btn 44x44 icon 16 border fill', 'dots-btn 44x44 icon 16 border fill'], gaps: [12], edge: 8, scroll: 0 },
   },
-  recordMenu: ['Activity 44', 'Show / hide fields 44', 'Collapse beside the table 44', 'Duplicate 44', 'Report a problem 44', 'Markdown 44', 'HTML 44', 'PDF 44', 'Move to trash 44'],
+  recordMenu: ['Activity 44', 'Show / hide fields 44', 'Collapse beside the table 44', 'Duplicate 44', 'Report a problem 44', 'Export 44', 'Move to trash 44'],
   recordEye: ['table-control-head', 'This view', 'field-visibility-actions', 'table-field-legend', 'table-field-list', 'hr', 'fields-add', 'Reference panels'],
   dock: {
     row: 44,
@@ -89,7 +89,7 @@ const WANT = {
     gaps: [], edge: 0, scroll: 0,
     bar: { row: 44, controls: ['table-share-btn 44x44 icon 16 border fill', 'dots-btn 44x44 icon 16 border fill'], gaps: [4], edge: 0, scroll: 0 },
   },
-  dockMenu: ['Activity 44', 'Show / hide fields 44', 'Duplicate 44', 'Report a problem 44', 'Markdown 44', 'HTML 44', 'PDF 44', 'Move to trash 44'],
+  dockMenu: ['Activity 44', 'Show / hide fields 44', 'Duplicate 44', 'Report a problem 44', 'Export 44', 'Move to trash 44'],
 };
 
 if (s) {
