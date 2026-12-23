@@ -303,6 +303,7 @@ test('the automation family answers the same on CLI, MCP and HTTP, and a miss na
     const steps = [
       [['automation', 'describe', 'Task'], ['describe', {}, 'rules'], ['GET', '/api/automations?db=Task']],
       [['automation', 'list', 'Task'], ['list', {}, 'automations'], ['GET', '/api/automations/list?db=Task']],
+      [['automation', 'get', ':id'], ['get', {}], ['GET', '/api/automations/:id']],
       [['automation', 'update', ':id', '--patch', '{"enabled":false}'], ['update', { patch: { enabled: false } }], ['PATCH', '/api/automations/:id', { enabled: false }]],
       [['automation', 'delete', ':id'], ['delete', {}], ['DELETE', '/api/automations/:id']],
     ];
@@ -317,10 +318,10 @@ test('the automation family answers the same on CLI, MCP and HTTP, and a miss na
     assert.equal(again.status, 404, 'deleting a deleted automation over HTTP is a 404');
     assert.deepEqual(await again.json(), { error: `No automation '${made.http.id}'`, code: 'not-found' });
     assert.deepEqual(d.mcp('weave_automations', { action: 'delete', automation: made.mcp.id }), { id: made.mcp.id, deleted: false }, 'MCP answers deleted: false');
-    assert.equal(d.call('weave_automations', { action: 'run' }).content[0].text, "Error: Unknown automations action 'run' (list, describe, update, delete, replay)");
+    assert.equal(d.call('weave_automations', { action: 'run' }).content[0].text, "Error: Unknown automations action 'run' (list, describe, get, update, delete, replay)");
     const miss = d.run(['automation', 'run']);
     assert.notEqual(miss.status, 0);
-    assert.match(miss.stderr, /Unknown automation subcommand 'run'\. Try: create, list, describe, update, delete/);
+    assert.match(miss.stderr, /Unknown automation subcommand 'run'\. Try: create, list, describe, get, update, delete/);
   } finally { d.close(); }
 });
 

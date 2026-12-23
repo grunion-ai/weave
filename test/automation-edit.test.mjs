@@ -1,0 +1,306 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { withViewers } from '../src/access.js';
+import { Weave } from '../src/engine.js';
+import { dispatchTool } from '../src/mcp.js';
+import { startServer } from '../src/server.js';
+import { tempDir } from './lib/temp.mjs';
+
+const BIN = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'weave.js');
+const LONG = 'Still open. '.repeat(40).trim();
+
+function demo(options = {}) {
+  const w = new Weave(options);
+  w.createSpace({ name: 'Ops' });
+  const t = w.createTable({ space: 'Ops', name: 'Request' });
+  w.addField(t.id, { name: 'Status', type: 'workflow', config: { states: [{ name: 'New', default: true }, { name: 'Done', category: 'done' }] } });
+  w.addField(t.id, { name: 'Resolved', type: 'checkbox' });
+  w.addField(t.id, { name: 'Notes', type: 'text' });
+  const bill = w.createTable({ space: 'Ops', name: 'Bill' });
+  w.addField(bill.id, { name: 'Paid', type: 'checkbox' });
+  return { w, t, bill };
+}
+const stamp = {
+  name: 'Close out',
+  trigger: { type: 'state-changed', field: 'Status', toState: 'Done' },
+  actions: [{ type: 'set-field', field: 'Resolved', value: true }, { type: 'append-doc', text: LONG }],
+};
+const blank = (w, name = 'By hand') => w.createEntity(w.getTable('System/Workflows').id, { Name: name });
+const scriptOf = (w, id) => w.readEntity(id).docs.Script;
+
+test('a workflow reads back whole: the rule by name, every text uncut, its words, state and Script (Feature #409)', () => {
+  const { w, t } = demo();
+  const auto = w.createAutomation(t.id, stamp);
+  const got = w.readAutomation(auto.id);
+  assert.equal(got.id, auto.id);
+  assert.equal(got.seq, auto.seq);
+  assert.equal(got.name, 'Close out');
+  assert.equal(got.enabled, true);
+  assert.equal(got.state, 'Ready');
+  assert.equal(got.table, 'Ops/Request');
+  assert.deepEqual(got.trigger, { type: 'state-changed', field: 'Status', toState: 'Done' }, 'names, never ids');
+  assert.deepEqual(got.actions, [{ type: 'set-field', field: 'Resolved', value: true }, { type: 'append-doc', text: LONG }]);
+  assert.equal(got.when, 'Status moves to Done in Ops/Request');
+  assert.equal(got.then, 'Set Resolved to true, then Append to the document');
+  assert.equal(got.health, 'No runs');
+  assert.equal(got.lastRun, null);
+  assert.equal(got.script, scriptOf(w, auto.id));
+  assert.equal(got.base, w.docBase(auto.id, 'Script'));
+  assert.ok(w.describeAutomations(t.id)[0].actions[1].text.length < LONG.length, 'describe stays the short read');
+});
+
+test('a workflow with no finished rule still reads: its problem, whatever parts it has, and its text (Feature #409)', () => {
+  const { w } = demo();
+  const row = blank(w);
+  const empty = w.readAutomation(row.id);
+  assert.equal(empty.state, 'Setup incomplete');
+  assert.match(empty.problem, /Script is empty/);
+  assert.deepEqual([empty.table, empty.trigger, empty.actions, empty.script], [null, null, [], '']);
+  w.setDoc(row.id, '{"table": "Ops/Request", "trigger": {"type": "state-changed"}}', 'Script');
+  const half = w.readAutomation(row.id);
+  assert.equal(half.state, 'Setup incomplete');
+  assert.deepEqual([half.table, half.trigger, half.actions], ['Ops/Request', { type: 'state-changed' }, []]);
+  w.setDoc(row.id, 'not json', 'Script');
+  assert.equal(w.readAutomation(row.id).script, 'not json');
+  assert.equal(w.readAutomation(row.id).trigger, null);
+});
+
+test('a workflow is found by id, number, Table#number or Name, and anything else is not found (Feature #409)', () => {
+  const { w, t } = demo();
+  const auto = w.createAutomation(t.id, stamp);
+  const request = w.createEntity(t.id, { Name: 'R1' });
+  for (const ref of [auto.id, String(auto.seq), `#${auto.seq}`, `Workflows#${auto.seq}`, 'Close out', 'close out']) {
+    assert.equal(w.readAutomation(ref).id, auto.id, ref);
+    assert.equal(w.updateAutomation(ref, { name: 'Close out' }).id, auto.id, ref);
+  }
+  for (const ref of [request.id, 'Request#1', 'Nobody', '', null, undefined, '__proto__']) {
+    assert.throws(() => w.readAutomation(ref), { code: 'not-found' }, String(ref));
+    assert.throws(() => w.updateAutomation(ref, { name: 'x' }), { code: 'not-found' }, String(ref));
+  }
+  assert.equal(w.deleteAutomation('Close out').deleted, true);
+  assert.throws(() => w.readAutomation(auto.id), { code: 'not-found' }, 'a workflow in the trash is gone');
+});
+
+test('two workflows of one Name are told apart by number, never picked between (Feature #409)', () => {
+  const { w, t } = demo();
+  const a = w.createAutomation(t.id, stamp);
+  const b = w.createAutomation(t.id, { ...stamp, name: 'CLOSE OUT' });
+  assert.equal(w.readAutomation('CLOSE OUT').id, b.id, 'the exact spelling wins');
+  w.updateAutomation(b.id, { name: 'Close out' });
+  assert.throws(() => w.deleteAutomation('Close out'), (e) => e.code === 'ambiguous' && e.message.includes(`#${a.seq} or #${b.seq}`));
+  assert.equal(w.listAutomations().length, 2);
+});
+
+test('a workflow on a private space is not found by an account outside it (Feature #409)', () => {
+  const { w, t } = demo();
+  const auto = w.createAutomation(t.id, stamp);
+  w.updateSpace('Ops', { access: 'private' });
+  const as = (role, fn) => withViewers({ of: () => ({ accountId: 'someone', role }) }, fn);
+  for (const ref of [auto.id, `#${auto.seq}`, 'Close out']) assert.throws(() => as('editor', () => w.readAutomation(ref)), { code: 'not-found' }, ref);
+  assert.equal(as('architect', () => w.readAutomation('Close out')).id, auto.id);
+});
+
+test('one part of a rule changes and the rest holds: trigger, actions, then the table with both (Feature #409)', () => {
+  const { w, t, bill } = demo();
+  const auto = w.createAutomation(t.id, stamp);
+  const triggered = w.updateAutomation(auto.id, { trigger: { type: 'entity-created' } });
+  assert.deepEqual(triggered.trigger, { type: 'entity-created' });
+  assert.deepEqual(triggered.actions, stamp.actions, 'the actions hold');
+  assert.equal(triggered.when, 'A record is created in Ops/Request');
+  const made = w.createEntity(t.id, { Name: 'R1' });
+  assert.equal(w.readEntity(made.id).fields.Resolved, true, 'the new trigger fires');
+
+  const acted = w.updateAutomation(auto.id, { actions: [{ type: 'set-field', field: 'Notes', value: 'Seen' }] });
+  assert.deepEqual(acted.trigger, { type: 'entity-created' });
+  const second = w.createEntity(t.id, { Name: 'R2' });
+  assert.deepEqual([w.readEntity(second.id).fields.Notes, w.readEntity(second.id).fields.Resolved], ['Seen', false], 'only the new step runs');
+
+  const moved = w.updateAutomation(auto.id, { table: 'Ops/Bill', actions: [{ type: 'set-field', field: 'Paid', value: true }] });
+  assert.equal(moved.table, 'Ops/Bill');
+  assert.deepEqual(w.readEntity(auto.id).fields.Tables.map((x) => x.name), ['Bill'], 'the row follows its rule');
+  assert.equal(w.readEntity(w.createEntity(bill.id, { Name: 'B1' }).id).fields.Paid, true);
+  assert.equal(w.readEntity(w.createEntity(t.id, { Name: 'R3' }).id).fields.Notes, null, 'the old table is let go');
+});
+
+test('the whole Script is written as text or as an object, never beside a part of it (Feature #409)', () => {
+  const { w, t } = demo();
+  const auto = w.createAutomation(t.id, stamp);
+  const rule = { table: 'Ops/Request', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'Filed' }] };
+  assert.equal(w.updateAutomation(auto.id, { script: rule }).when, 'A record is created in Ops/Request');
+  assert.deepEqual(JSON.parse(scriptOf(w, auto.id)), rule);
+  const text = JSON.stringify({ ...rule, actions: [{ type: 'add-comment', text: 'Logged' }] });
+  const got = w.updateAutomation(auto.id, { script: text });
+  assert.equal(got.actions[0].text, 'Logged');
+  assert.deepEqual(Object.keys(JSON.parse(w.updateAutomation(auto.id, { trigger: null, enabled: false, draft: true }).script)), ['table', 'actions'], 'null takes a part out');
+  w.updateAutomation(auto.id, { script: text });
+  assert.throws(() => w.updateAutomation(auto.id, { script: rule, actions: [] }), (e) => e.code === 'invalid' && /script/.test(e.message) && /actions/.test(e.message));
+  assert.equal(w.readAutomation(auto.id).actions[0].text, 'Logged');
+});
+
+test('an unfinished rule is refused with its reason and nothing is saved, unless it is a draft on a workflow that is Off (Feature #409)', () => {
+  const { w, t } = demo();
+  const auto = w.createAutomation(t.id, { ...stamp, enabled: false });
+  const before = scriptOf(w, auto.id);
+  assert.throws(() => w.updateAutomation(auto.id, { trigger: { type: 'state-changed', field: 'Nope' }, name: 'Renamed' }), (e) => e.code === 'invalid' && /Nope/.test(e.message) && /draft/.test(e.message));
+  assert.equal(scriptOf(w, auto.id), before);
+  assert.equal(w.readAutomation(auto.id).name, 'Close out', 'the rename in the same patch did not land either');
+
+  const draft = w.updateAutomation(auto.id, { trigger: { type: 'state-changed', field: 'Nope' }, draft: true });
+  assert.equal(draft.state, 'Setup incomplete');
+  assert.match(draft.problem, /Nope/);
+  assert.deepEqual(draft.trigger, { type: 'state-changed', field: 'Nope' });
+  assert.throws(() => w.updateAutomation(auto.id, { enabled: true }), /Nope/);
+
+  w.updateAutomation(auto.id, { trigger: stamp.trigger, enabled: true });
+  assert.throws(() => w.updateAutomation(auto.id, { actions: [], draft: true }), (e) => e.code === 'invalid' && /On/.test(e.message), 'a running rule is never swapped for a broken one');
+  assert.equal(w.readAutomation(auto.id).state, 'Ready');
+  assert.deepEqual(w.readAutomation(auto.id).actions, stamp.actions);
+});
+
+test('a blank workflow takes its rule and its switch in one patch (Feature #409)', () => {
+  const { w, t } = demo();
+  const row = blank(w);
+  const got = w.updateAutomation(row.id, { name: 'File it', table: 'Request', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'Filed' }], enabled: true });
+  assert.deepEqual([got.name, got.enabled, got.state, got.table], ['File it', true, 'Ready', 'Ops/Request']);
+  const made = w.createEntity(t.id, { Name: 'R1' });
+  assert.equal(w.readEntity(made.id).comments[0].text, 'Filed');
+});
+
+test('a patch key weave does not know is refused by name, never dropped (Feature #409)', () => {
+  const { w, t } = demo();
+  const auto = w.createAutomation(t.id, stamp);
+  assert.throws(() => w.updateAutomation(auto.id, { cron: '0 9 * * *', enabled: false }), (e) => e.code === 'invalid' && /'cron'/.test(e.message) && /trigger/.test(e.message));
+  assert.equal(w.readAutomation(auto.id).enabled, true);
+});
+
+test('a write against an older read is refused as stale; the base a read answers is current (Feature #409)', () => {
+  const { w, t } = demo();
+  const auto = w.createAutomation(t.id, stamp);
+  const { base } = w.readAutomation(auto.id);
+  const next = w.updateAutomation(auto.id, { trigger: { type: 'entity-created' }, base });
+  assert.notEqual(next.base, base);
+  assert.throws(() => w.updateAutomation(auto.id, { actions: [{ type: 'add-comment', text: 'x' }], base }), { code: 'stale' });
+  assert.deepEqual(w.readAutomation(auto.id).actions, stamp.actions);
+  assert.equal(w.updateAutomation(auto.id, { actions: [{ type: 'add-comment', text: 'x' }], base: next.base }).actions[0].text, 'x');
+});
+
+test('what a read answers writes back as the same rule, for every trigger and step (Feature #409)', () => {
+  process.env.WEAVE_WEBHOOK_ALLOW_PRIVATE = '1';
+  const { w, t } = demo();
+  const triggers = [
+    { type: 'entity-created' },
+    { type: 'field-updated', field: 'Notes' },
+    { type: 'state-changed', field: 'Status' },
+    { type: 'schedule', cron: '0 9 * * 1-5', zone: 'America/Los_Angeles', where: [['Status', '!=', 'Done']] },
+  ];
+  const actions = [
+    { type: 'set-field', field: 'Notes', value: '{{Today}}' },
+    { type: 'append-doc', text: 'More' },
+    { type: 'add-comment', text: 'Hello' },
+    { type: 'webhook', url: 'https://hooks.example.com/a' },
+    { type: 'upsert-row', table: 'Ops/Bill', key: 'Name', fields: { Name: 'row.Name' } },
+    { type: 'http-request', method: 'POST', url: 'https://api.example.com/v1', body: { name: '{{Name}}' } },
+    { type: 'start-run', name: 'Review {{Name}}' },
+  ];
+  for (const trigger of triggers) {
+    const auto = w.createAutomation(t.id, { name: trigger.type, trigger, actions, enabled: false });
+    const got = w.readAutomation(auto.id);
+    const back = w.updateAutomation(auto.id, { table: got.table, trigger: got.trigger, actions: got.actions });
+    assert.equal(back.script, got.script, trigger.type);
+    assert.equal(back.state, 'Ready');
+  }
+  const hook = w.createAutomation(t.id, { name: 'hook', trigger: { type: 'webhook-inbound', record: 'id' }, actions: [{ type: 'add-comment', text: 'Hi' }], enabled: false });
+  const got = w.readAutomation(hook.id);
+  assert.match(got.hook.path, /\/api\/hooks\//);
+  assert.equal(w.updateAutomation(hook.id, { trigger: got.trigger }).hook.path, got.hook.path, 'the address holds');
+});
+
+test('an edited rule is audited by the parts that changed, and the edit has a revision to go back to (Feature #409)', () => {
+  const { w, t } = demo({ actor: 'kyle' });
+  const auto = w.createAutomation(t.id, stamp);
+  w.actor = 'agent';
+  w.updateAutomation(auto.id, { trigger: { type: 'entity-created' }, name: 'Filed' });
+  const entry = w.listAudit({ limit: 20 }).find((x) => x.action === 'automation-updated');
+  assert.deepEqual(entry.detail, { table: 'Request', name: 'Filed', patch: ['name', 'trigger'] });
+  assert.equal(entry.actor, 'agent');
+  const { revisions } = w.listDocRevisions(auto.id, 'Script');
+  assert.deepEqual(revisions.map((r) => r.actor), ['agent', 'kyle']);
+  w.restoreDocRevision(auto.id, 'Script', revisions.at(-1).seq);
+  assert.deepEqual(w.readAutomation(auto.id).trigger, stamp.trigger, 'restoring the first version brings the old rule back');
+});
+
+test('the hub reads and edits a workflow whose table lives in a member; one member never reaches another (Feature #409)', () => {
+  const root = new Weave();
+  root.updateWorkspace({ name: 'root' });
+  const { w: one, t } = demo();
+  one.updateWorkspace({ name: 'one' });
+  const { w: two } = demo();
+  two.updateWorkspace({ name: 'two' });
+  one.joinRegistry(root);
+  two.joinRegistry(root);
+  const auto = one.createAutomation(t.id, stamp);
+  assert.deepEqual(root.readAutomation(auto.id).trigger, stamp.trigger);
+  assert.equal(root.updateAutomation(auto.id, { trigger: { type: 'entity-created' } }).when, 'A record is created in Ops/Request');
+  const made = one.createEntity(t.id, { Name: 'R1' });
+  assert.equal(one.readEntity(made.id).fields.Resolved, true);
+  assert.throws(() => two.readAutomation(auto.id), { code: 'not-found' });
+  assert.throws(() => two.updateAutomation(auto.id, { enabled: false }), { code: 'not-found' });
+  assert.equal(two.deleteAutomation(auto.id).deleted, false);
+  assert.equal(root.deleteAutomation(auto.id).deleted, true);
+});
+
+test('MCP, REST and the CLI read and edit a whole rule with the same answer (Feature #409)', async () => {
+  const dir = tempDir('weave-rule-edit-');
+  const data = join(dir, 'ws.db');
+  const { w, t } = demo({ path: data, actor: 'agent' });
+  const auto = w.createAutomation(t.id, stamp);
+  const patch = { trigger: { type: 'field-updated', field: 'Notes' }, actions: [{ type: 'add-comment', text: LONG }] };
+  const want = w.readAutomation(auto.id);
+
+  const mcp = (args) => dispatchTool(w, 'weave_automations', args);
+  assert.deepEqual(mcp({ action: 'get', automation: auto.id }), want);
+  const { server } = await startServer(w, { port: 0 });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const http = async (method, path, body) => {
+    const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, json: await res.json() };
+  };
+  try {
+    assert.deepEqual((await http('GET', `/api/automations/${auto.id}`)).json, want);
+    assert.ok(Array.isArray((await http('GET', '/api/automations/list')).json), 'list keeps its own route');
+    assert.equal((await http('GET', '/api/automations/nobody')).status, 404);
+    const viaHttp = await http('PATCH', `/api/automations/${auto.id}`, patch);
+    assert.equal(viaHttp.status, 200);
+    assert.deepEqual(viaHttp.json.trigger, patch.trigger);
+    assert.deepEqual(viaHttp.json.actions, patch.actions);
+    const stale = await http('PATCH', `/api/automations/${auto.id}`, { ...patch, base: want.base });
+    assert.equal(stale.status, 412);
+    assert.equal(stale.json.code, 'stale');
+    assert.deepEqual(stale.json.automation, w.readAutomation(auto.id), 'the refusal carries the workflow as it stands');
+    const refused = await http('PATCH', `/api/automations/${auto.id}`, { actions: [] });
+    assert.equal(refused.status, 400);
+    assert.match(refused.json.error, /at least one action/);
+  } finally { server.close(); }
+  const viaMcp = mcp({ action: 'update', automation: 'Close out', patch: { script: JSON.stringify({ table: 'Ops/Request', ...patch, trigger: { type: 'entity-created' } }) } });
+  assert.deepEqual(viaMcp.trigger, { type: 'entity-created' });
+  w.save();
+  w.store.close();
+
+  const env = { ...process.env, WEAVE_KEYSTORE: join(dir, 'keystore.json'), WEAVE_ACTOR: 'agent' };
+  const cli = (...args) => spawnSync(process.execPath, ['--no-warnings', BIN, 'automation', ...args, '--data', data], { encoding: 'utf8', env, timeout: 120_000 });
+  const read = cli('get', 'Close out');
+  assert.equal(read.status, 0, read.stderr);
+  assert.deepEqual(JSON.parse(read.stdout), { ...want, ...viaMcp });
+  const viaCli = cli('update', 'Close out', '--patch', JSON.stringify(patch));
+  assert.equal(viaCli.status, 0, viaCli.stderr);
+  assert.deepEqual(JSON.parse(viaCli.stdout).trigger, patch.trigger);
+  const file = join(dir, 'rule.json');
+  writeFileSync(file, JSON.stringify({ table: 'Ops/Request', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'From a file' }] }));
+  const viaFile = cli('update', 'Close out', '--file', file);
+  assert.equal(viaFile.status, 0, viaFile.stderr);
+  assert.equal(JSON.parse(viaFile.stdout).actions[0].text, 'From a file');
+});
