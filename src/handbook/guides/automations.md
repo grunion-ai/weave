@@ -21,7 +21,7 @@ Every rule is a row of `System/Workflows`, and the row is the whole interface to
 | `Script` | the rule itself, as JSON: `{"table", "trigger", "actions"}` |
 | `State` | `Setup incomplete` while the Script does not compile, `Ready` once it does. weave works it out, so a write to it is refused |
 | `Health` | `Healthy`, `Warning` while a delivery waits to be sent again, `Failed`, or `No runs` before the first fire |
-| `Health Reason` | why the last run failed or what it waits on, in the engine's words. The grid and the record page show it when you hover the Health chip, click it, or tap it on a phone |
+| `Health Reason` | why the last run failed or what it waits on, in the engine's words. The grid shows it when you hover the Health chip, click it, or tap it on a phone, and the workflow's own page shows it under the switch |
 | `Last Run` | when it last fired, to the minute |
 | `Tables`, `Spaces` | what the rule touches, filled in by the engine |
 | `Diagram` | the rule drawn as mermaid |
