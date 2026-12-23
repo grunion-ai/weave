@@ -61,8 +61,15 @@ if (s) {
   test('a key typed in the frame a list item mounts stays where it was typed (Issue #2046 probe)', async () => {
     const { page, id } = await open('Mount frame');
     try {
-      await page.keyboard.type('- ', { delay: 30 });
-      await page.keyboard.type('alpha');
+      await page.keyboard.type('-', { delay: 30 });
+      await page.evaluate(async () => {
+        await new Promise((r) => requestAnimationFrame(() => r()));
+        document.execCommand('insertText', false, ' ');
+        await new Promise((r) => setTimeout(r, 0));
+        document.execCommand('insertText', false, 'a');
+      });
+      await page.waitForTimeout(200);
+      await page.keyboard.type('lpha', { delay: 30 });
       assert.match(await saved(page, id, /a/), /^- alpha$/m, 'the caret holds its place through the mount frame');
     } finally { await page.close(); }
   });
