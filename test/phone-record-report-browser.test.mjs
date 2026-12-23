@@ -37,6 +37,18 @@ if (s) {
           const row = page.locator('.wv-menu-row.record-bug-row');
           await row.waitFor();
           assert.equal((await row.innerText()).trim(), 'Report a problem');
+          const frames = await page.$eval('.wv-menu-sheet', (sheet) => {
+            const r = sheet.querySelector('.record-bug-row');
+            const anims = sheet.getAnimations();
+            const out = [];
+            for (let t = 0; t <= 180; t += 1) {
+              for (const a of anims) { a.pause(); a.currentTime = t; }
+              out.push(r.getBoundingClientRect().height);
+            }
+            for (const a of anims) a.play();
+            return { n: anims.length, short: out.filter((h) => h < 44) };
+          });
+          assert.deepEqual(frames.short, [], `mid-entrance the row measures under 44px (${frames.n} animations)`);
           const box = await row.boundingBox();
           assert.ok(box.height >= 44, `the row is a 44px target (${box.height})`);
 
