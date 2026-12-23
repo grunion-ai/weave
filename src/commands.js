@@ -25,6 +25,10 @@ export const boundedLimit = (value, fallback = null) => {
   if (!Number.isFinite(n)) throw new WeaveError(`limit must be a number, not '${value}'`, 'invalid');
   return Math.min(n, rowCap());
 };
+export const pagedLimit = (value, fallback = null, { lean = false } = {}) => {
+  const n = boundedLimit(value, fallback);
+  return n != null && n < 0 && !lean ? rowCap() : n;
+};
 const cliNumber = (name, raw, fallback = null) => {
   if (raw == null || raw === true || raw === '') return fallback;
   const value = Number(raw);
@@ -1377,7 +1381,7 @@ export const COMMANDS = [
         },
       }),
     },
-    http: { method: 'POST', path: '/api/tables/:db/query', args: (a, body) => ({ db: a.db, options: { ...body, limit: body?.limit == null ? QUERY_PAGE : boundedLimit(body.limit) } }) },
+    http: { method: 'POST', path: '/api/tables/:db/query', args: (a, body) => ({ db: a.db, options: { ...body, limit: body?.limit == null ? QUERY_PAGE : pagedLimit(body.limit, null, { lean: Array.isArray(body.fields) }) } }) },
     run: (w, a, ctx) => (a.options ? w.query(a.db, { ...sorted(a.options), viewerZone: ctx?.viewerZone, workspace: ctx?.workspace }) : toolQuery(w, a, ctx)),
   },
   {
