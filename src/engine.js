@@ -526,7 +526,7 @@ function compileHook(trigger) {
   return t;
 }
 const hookOut = (t) => Object.fromEntries(Object.keys(HOOK_PARTS).filter((k) => t[k] != null).map((k) => [k, t[k]]));
-const triggerOut = (t) => (t.type === 'schedule' ? scheduleOut(t) : t.type === 'listener-changed' ? listenerOut(t) : t.type === 'webhook-inbound' ? hookOut(t) : {});
+const triggerOut = (t) => (t.type === 'schedule' ? scheduleOut(t) : t.type === 'listener-changed' ? listenerOut(t) : t.type === 'webhook-inbound' ? hookOut(t) : t.where != null ? { where: t.where } : {});
 const LISTENER_ACTIONS = ['upsert-row', 'http-request', 'start-run', 'update-run'];
 const HOOK_RECORD_ACTIONS = ['set-field', 'add-comment'];
 const ACTION_TEXT_MAX = 200;
@@ -545,9 +545,10 @@ const WORKFLOW_PANEL = ['On', 'Name', 'When', 'Then', 'Health', 'Last Run'];
 const WORKFLOW_STAMPED = ['When', 'Then', 'Last Run'];
 function whenWords({ table, trigger: t }, hookPath = null) {
   if (t.type === 'webhook-inbound') return `A POST arrives at ${hookPath}`;
-  if (t.type === 'entity-created') return `A record is created in ${table}`;
-  if (t.type === 'field-updated') return `${t.field} changes in ${table}`;
-  if (t.type === 'state-changed') return `${t.field} moves${t.toState ? ` to ${t.toState}` : ''} in ${table}`;
+  const only = t.where != null ? ', matching records only' : '';
+  if (t.type === 'entity-created') return `A record is created in ${table}${only}`;
+  if (t.type === 'field-updated') return `${t.field} changes in ${table}${only}`;
+  if (t.type === 'state-changed') return `${t.field} moves${t.toState ? ` to ${t.toState}` : ''} in ${table}${only}`;
   if (t.type === 'listener-changed') {
     const u = new URL(t.url);
     return `An item changes at ${u.host}${u.pathname} through ${t.integration}`;
@@ -10255,16 +10256,19 @@ export class Weave {
       const zone = trigger.zone ?? 'UTC';
       if (!DG.isZone(zone)) throw new WeaveError(`'${zone}' is not a time zone`, 'invalid');
       t.zone = zone;
-      if (trigger.where != null) {
-        if (typeof trigger.where !== 'object') throw new WeaveError('A schedule where clause is a query filter: a list of [field, op, value] terms, or {and}/{or}', 'invalid');
-        this.query(db.id, { where: trigger.where, limit: 1, relations: 'chip' });
-        t.where = trigger.where;
-      }
-    } else if (trigger.type === 'listener-changed') {
+    } else if (trigger.where != null && (trigger.type === 'listener-changed' || trigger.type === 'webhook-inbound')) {
+      throw new WeaveError(`A ${trigger.type} trigger has no where clause: it fires on an item from outside, not on a record of the table`, 'invalid');
+    }
+    if (trigger.where != null) {
+      if (typeof trigger.where !== 'object') throw new WeaveError(`A ${trigger.type === 'schedule' ? 'schedule' : 'trigger'} where clause is a query filter: a list of [field, op, value] terms, or {and}/{or}`, 'invalid');
+      this.query(db.id, { where: trigger.where, limit: 1, relations: 'chip' });
+      t.where = trigger.where;
+    }
+    if (trigger.type === 'listener-changed') {
       Object.assign(t, this.#compileListener(trigger));
     } else if (trigger.type === 'webhook-inbound') {
       Object.assign(t, compileHook(trigger));
-    } else if (trigger.type !== 'entity-created') {
+    } else if (trigger.type === 'field-updated' || trigger.type === 'state-changed') {
       const f = this.getField(db.id, trigger.field);
       t.fieldId = f.id;
       if (trigger.type === 'state-changed' && trigger.toState) {
@@ -10443,13 +10447,13 @@ export class Weave {
     };
     try {
       const trigger = { type: c.trigger.type };
-      Object.assign(trigger, triggerOut(c.trigger));
       if (c.trigger.fieldId) trigger.field = fname(c.trigger.fieldId);
       if (c.trigger.toStateId) {
         const st = db.fields[c.trigger.fieldId].config.states?.find((s) => s.id === c.trigger.toStateId);
         if (!st) return null;
         trigger.toState = st.name;
       }
+      Object.assign(trigger, triggerOut(c.trigger));
       const actions = c.actions.map((a) => {
         if (a.type === 'start-run' || a.type === 'update-run') return { ...a };
         if (a.type === 'set-field') return { type: a.type, field: fname(a.fieldId), value: a.value };
@@ -11069,6 +11073,7 @@ export class Weave {
       if (t.type !== event.type) continue;
       if (t.fieldId && t.fieldId !== event.fieldId) continue;
       if (t.toStateId && t.toStateId !== event.toStateId) continue;
+      if (t.where != null && !this.#framed(() => this.#matchNode(this.#liveRow(e), db, Array.isArray(t.where) ? { and: t.where } : t.where))) continue;
       this.#fireRule(rule, db, [e], event, depth);
     }
   }

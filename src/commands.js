@@ -883,7 +883,7 @@ export const COMMANDS = [
       name: 'weave_create_automation',
       description: [
         'Create an automation rule as a System/Workflows record; its Script holds the rule as JSON. enabled (default true) is the record\'s On: pass false to create it Off.',
-        'trigger: {type: entity-created | field-updated | state-changed, field?, toState?} or {type: schedule, cron: "0 9 * * 1-5", zone?: IANA zone (UTC by default), where?: a query filter}: a schedule fires on its cron minute in its zone,',
+        'trigger: {type: entity-created | field-updated | state-changed, field?, toState?, where?: a query filter the firing record must match} or {type: schedule, cron: "0 9 * * 1-5", zone?: IANA zone (UTC by default), where?: a query filter}: a schedule fires on its cron minute in its zone,',
         'once for every live record of the table the where clause admits, and a box that slept catches up with one run or {type: listener-changed, integration, url: an https list endpoint on its Host, items?: path to the list in the answer, key: path to the id in each item, cursor?: {param,',
         'path}, maxInterval?: minutes, 60 by default}: each tick reads the list with the integration key, the first poll is the baseline, then the rule fires once per new or changed item with it as trigger.item;',
         'an unchanged source is polled less often, the integration Poll Budget caps polls an hour, and a 429 backs off;',
