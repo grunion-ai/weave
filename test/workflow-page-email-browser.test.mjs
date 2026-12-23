@@ -33,13 +33,13 @@ if (s) {
   test('a reminder is an email on every run with no step: the card names who gets it and shows the email itself (Feature #409)', async () => {
     const { id } = row('Deadline reminder');
     const { page, close } = await visit(id);
-    await key(page, 'when-schedule').click();
-    assert.equal(await key(page, 'mail-failed').isChecked(), true, 'a new workflow says when it fails, unless told otherwise');
+    await key(page, 'when:schedule').click();
+    assert.equal(await key(page, 'mail:failed').isChecked(), true, 'a new workflow says when it fails, unless told otherwise');
     assert.equal(await page.locator('.wf-people').textContent(), 'Kyle');
-    await key(page, 'cond-Due-Before today').click();
-    await key(page, 'cond-Due-Today').click();
+    await key(page, 'cond:Due:Before today').click();
+    await key(page, 'cond:Due:Today').click();
     assert.equal(await say(page), 'Off. Add a step, or an email on every run.');
-    await key(page, 'mail-every-run').click();
+    await key(page, 'mail:every-run').click();
     assert.equal(await eventually(() => say(page), 'Off. Ready to turn on.'), 'Off. Ready to turn on.');
     const card = page.locator('.wf-mail');
     await card.waitFor();
@@ -60,11 +60,11 @@ if (s) {
   test('only people weave can email are offered, and clearing every box takes the email off the rule (Feature #409)', async () => {
     const { id } = row('Quiet one');
     const { page, close } = await visit(id);
-    await key(page, 'when-entity-created').click();
+    await key(page, 'when:entity-created').click();
     await key(page, 'people').click();
     assert.deepEqual((await page.locator('.picker-pop .picker-row').allTextContents()).map((x) => x.trim()).filter((x) => /Bot/.test(x)), []);
     await page.keyboard.press('Escape');
-    await key(page, 'mail-failed').click();
+    await key(page, 'mail:failed').click();
     assert.equal(await eventually(() => weave.readAutomation(id).email, null), null);
     assert.equal(await page.locator('.wf-card[data-part="email"] .wf-value').textContent(), 'Off');
     await close();
