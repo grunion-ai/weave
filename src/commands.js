@@ -19,7 +19,7 @@ export const QUERY_PAGE = 200;
 export const QUERY_CAP = 2000;
 const MAX_ROWS = 500;
 const rowCap = () => Math.max(1, Number(process.env.WEAVE_MAX_ROWS) || MAX_ROWS);
-export const boundedLimit = (value, fallback = null) => {
+const boundedLimit = (value, fallback = null) => {
   if (value == null) return fallback;
   const n = Number(value);
   if (!Number.isFinite(n)) throw new WeaveError(`limit must be a number, not '${value}'`, 'invalid');
