@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { ROOT } from './lib/source.mjs';
 import { tempDir } from './lib/temp.mjs';
 import { childEnv, run } from '../scripts/test.mjs';
-import { UNIT_TEST_TIMEOUT, shardArgs } from '../scripts/ci-test.mjs';
+import { UNIT_TEST_TIMEOUT, shardArgs, shardConcurrency } from '../scripts/ci-test.mjs';
 
 test('a CI unit shard runs with a per-test timeout that ends a stalled test well inside the job cap (Issue #1817)', () => {
   const unit = shardArgs({ id: 'unit-1', lane: 'unit', files: ['test/a.test.mjs'] });
@@ -15,6 +15,17 @@ test('a CI unit shard runs with a per-test timeout that ends a stalled test well
   assert.deepEqual(unit.slice(-1), ['test/a.test.mjs']);
   const browser = shardArgs({ id: 'browser-1', lane: 'browser', files: ['test/b-browser.test.mjs'] });
   assert.ok(!browser.some((a) => a.startsWith('--test-timeout')), browser.join(' '));
+});
+
+test('a CI shard runs one test file per runner core at once, and never fewer than two (Net Tasks #413)', () => {
+  for (const lane of ['unit', 'browser']) {
+    const shard = { id: `${lane}-1`, lane, files: ['test/a.test.mjs'] };
+    assert.deepEqual(shardArgs(shard, 4).filter((a) => a.startsWith('--test-concurrency')), ['--test-concurrency=4'], lane);
+    assert.deepEqual(shardArgs(shard, 3).filter((a) => a.startsWith('--test-concurrency')), ['--test-concurrency=3'], lane);
+    assert.deepEqual(shardArgs(shard, 1).filter((a) => a.startsWith('--test-concurrency')), ['--test-concurrency=2'], lane);
+  }
+  assert.equal(shardConcurrency(8), 8);
+  assert.ok(shardConcurrency() >= 2);
 });
 
 test('a keychain store opened with no keychain inside a lane reaches the security on PATH, aimed at the lane sandbox keychain (Issue #1817)', () => {
