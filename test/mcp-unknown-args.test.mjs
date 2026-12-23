@@ -23,7 +23,7 @@ const takes = (name) => Object.keys(TOOLS.find((t) => t.name === name).inputSche
 
 function deals() {
   const w = new Weave();
-  ok(call(w, 'weave_build', { workspace: 'sales', spaces: [{ name: 'Sales', tables: [
+  ok(call(w, 'weave_build', { spaces: [{ name: 'Sales', tables: [
     { name: 'Company', records: [{ Name: 'Initech' }] },
     { name: 'Person', records: [{ Name: 'Peter' }] },
     { name: 'Deal', fields: [{ name: 'Stage', type: 'select', options: ['Won', 'Lost'] }, { name: 'Value', type: 'number' }],
@@ -128,7 +128,7 @@ test('weave_query takes a sort in the build\'s spelling: "Field desc", a list of
 
 test('weave_build still takes a bare spec, and refuses a stray key beside it or beside an explicit spec (Issue #1559)', () => {
   const w = new Weave();
-  const bare = ok(call(w, 'weave_build', { workspace: 'ops', spaces: [{ name: 'Ops', tables: [{ name: 'Task' }] }], dryRun: true }));
+  const bare = ok(call(w, 'weave_build', { spaces: [{ name: 'Ops', tables: [{ name: 'Task' }] }], dryRun: true }));
   assert.equal(bare.ok, true);
   assert.equal(bare.dryRun, true);
   refused(call(w, 'weave_build', { spaces: [{ name: 'Ops', tables: [{ name: 'Task' }] }], dryrun: true }), /weave_build takes spec, dryRun, skipExistingRows; unknown 'dryrun'/);
@@ -155,14 +155,14 @@ test('a call that leaves out a required argument is refused, naming the tool, th
 
 test('a required argument a tool fills from its alias is not refused (Issue #2011)', () => {
   const w = deals();
-  ok(call(w, 'weave_build', { workspace: 'sales', spaces: [{ name: 'Ops', tables: [{ name: 'Task' }] }] }));
+  ok(call(w, 'weave_build', { spaces: [{ name: 'Ops', tables: [{ name: 'Task' }] }] }));
   assert.ok(w.findTable('Task'));
   ok(call(w, 'weave_add_relation', { db: 'Deal', name: 'Buyer', to: 'Company' }));
 });
 
 test('a required argument sent as null is passed on, so weave_set_state state null still clears (Issue #2011)', () => {
   const w = new Weave();
-  ok(call(w, 'weave_build', { spec: { workspace: 'ops', spaces: [{ name: 'Ops', tables: [{ name: 'Task', records: [{ Name: 'Ship' }] }] }] } }));
+  ok(call(w, 'weave_build', { spec: { spaces: [{ name: 'Ops', tables: [{ name: 'Task', records: [{ Name: 'Ship' }] }] }] } }));
   ok(call(w, 'weave_add_field', { db: 'Task', name: 'Flow', type: 'workflow', config: { states: [{ name: 'Open' }, { name: 'Done' }] } }));
   ok(call(w, 'weave_set_state', { entity: 'Task#1', field: 'Flow', state: 'Done' }));
   ok(call(w, 'weave_set_state', { entity: 'Task#1', field: 'Flow', state: null }));

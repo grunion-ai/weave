@@ -85,7 +85,7 @@ export function fieldHints(field, { sent = {}, tables = [] } = {}) {
 export function containerHints(kind, made, { workspace = '' } = {}) {
   const hints = [];
   if (workspace && slug(made.name) === slug(workspace)) {
-    hints.push(`'${made.name}' repeats the workspace name: name the workspace for the domain (personal-finance) and make the request a space in it.`);
+    hints.push(`'${made.name}' repeats the workspace name: a workspace holds a whole domain (personal-finance) and a request is a space in it. Rename the workspace with weave_workspace update; a build never renames it.`);
   }
   if (!made.icon) hints.push('No icon: icon:"lucide:<name>".');
   return hints;
