@@ -29,8 +29,8 @@ if (s) {
       assert.equal(await page.evaluate(() => innerWidth - document.querySelector('#view-pane').getBoundingClientRect().right), 8);
     } finally { await page.close(); }
   });
-  test('with an entity docked the view pane stays right of the compact split (Feature #340)', async () => {
-    const page = await open(`#/table/${jobs.id}?e=${row.id}`);
+  test('with an entity docked and room for all three, the view pane stays right of the compact split (Feature #340)', async () => {
+    const page = await open(`#/table/${jobs.id}?e=${row.id}`, 2000);
     try {
       await page.waitForSelector('#dock:not([hidden]) textarea.name-edit');
       const [main, dock, pane] = await Promise.all([box(page, '#main'), box(page, '#dock'), box(page, '#view-pane')]);
@@ -39,8 +39,8 @@ if (s) {
       assert.equal(pane.left - dock.right, GAP);
     } finally { await page.close(); }
   });
-  test('with the context pane open too the view pane is still last (Feature #340)', async () => {
-    const page = await open(`#/table/${jobs.id}?e=${row.id}`, 1800);
+  test('with the context pane open too, and room for all four, the view pane is still last (Feature #340)', async () => {
+    const page = await open(`#/table/${jobs.id}?e=${row.id}`, 2400);
     try {
       await page.waitForSelector('#dock:not([hidden]) textarea.name-edit');
       await toggleActivity(page, '#dock');
@@ -51,8 +51,8 @@ if (s) {
       assert.equal(pane.left - side.right, GAP);
     } finally { await page.close(); }
   });
-  const openShare = async (hash) => {
-    const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  const openShare = async (hash, width = 1600) => {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
     await page.goto(`${base}/${hash}`, { waitUntil: 'networkidle' });
     await page.waitForSelector('.wv-grid tbody tr.entity-row');
     await page.click('#main .table-share-btn');
@@ -67,8 +67,8 @@ if (s) {
       assert.equal(await page.evaluate(() => innerWidth - document.querySelector('#share-pane').getBoundingClientRect().right), 8);
     } finally { await page.close(); }
   });
-  test('with an entity docked the share pane reads the same gap on both sides (Issue #1223)', async () => {
-    const page = await openShare(`#/table/${jobs.id}?e=${row.id}`);
+  test('with an entity docked and room for all three, the share pane reads the same gap on both sides (Issue #1223)', async () => {
+    const page = await openShare(`#/table/${jobs.id}?e=${row.id}`, 2000);
     try {
       await page.waitForSelector('#dock:not([hidden]) textarea.name-edit');
       const [main, pane, dock] = await Promise.all([box(page, '#main'), box(page, '#share-pane'), box(page, '#dock')]);

@@ -25,6 +25,15 @@ if (s) {
   };
   const chip = (page, id) => page.locator(`tr[data-eid="${id}"] td[data-field="Health"] .wf-health`);
 
+  test('the bar for ticked automations offers no Set state, because the engine works that state out (Feature #411)', async () => {
+    const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+    try {
+      await open(page);
+      await page.locator(`tr[data-eid="${failed.id}"] .sel-box`).check();
+      assert.equal(await page.locator('.sel-puck .sel-act').first().getAttribute('aria-label'), 'Set a field…');
+    } finally { await page.close(); }
+  });
+
   for (const colorScheme of ['light', 'dark']) {
     test(`Health reads as a coloured state, and a Failed row says why on hover and on click (${colorScheme})`, async () => {
       const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, colorScheme });

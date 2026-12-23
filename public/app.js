@@ -773,6 +773,8 @@ function markDockedRow() {
   if (id) for (const n of document.querySelectorAll(`tr[data-eid="${id}"], .wv-board .tile[data-eid="${id}"]`)) n.classList.add('row-docked');
 }
 
+const dockShows = (ids) => !!dock && ids.includes(weaveEntitySurface.selectionId(dock.state));
+
 function releaseDockPanel() {
   const panel = $('#dock');
   if (!panel) return;
@@ -872,6 +874,7 @@ function anchorTable(db) {
 async function dockEntity(db, id, { drill = false, step = false, held = null } = {}) {
   commitActiveEdit();
   compare = null;
+  if (!dock) paneCameLast = false;
   const S = weaveEntitySurface;
   const frame = { kind: 'entity', id, tableId: db.id, tableName: db.name };
   const anchor = anchorTable(db);
@@ -997,6 +1000,7 @@ async function drawDock() {
   panel.dataset.eid = top.id;
   wirePaneGutter(panel, DOCK_PANE);
   applyPaneWidth(panel, DOCK_PANE);
+  fitPanes();
   const host = el('div', { class: 'dock-entity' });
   panel.replaceChildren(host);
   if (swapped) panel.scrollTop = 0;
@@ -1031,14 +1035,19 @@ function applyPaneWidth(panel, pane) {
 }
 const GRID_FLOOR = 480;
 const gridUnderFloor = () => $('#main').getBoundingClientRect().width < GRID_FLOOR;
+let paneCameLast = false;
 function fitPanes() {
   const app = $('#app');
   app.classList.remove('pane-over', 'table-yield');
   const floats = !($('#view-pane').hidden && $('#share-pane').hidden);
   if (!$('#dock').hidden && !dockCoversScreen.matches) {
     const tight = () => app.scrollWidth > app.clientWidth;
-    if (tight()) app.classList.add('table-yield');
-    if (tight() && floats) app.classList.add('pane-over');
+    if (floats && paneCameLast && (tight() || gridUnderFloor())) app.classList.add('pane-over');
+    if (tight()) {
+      app.classList.remove('pane-over');
+      app.classList.add('table-yield');
+      if (floats && tight()) app.classList.add('pane-over');
+    }
   } else if (floats && !dockCoversScreen.matches && gridUnderFloor()) app.classList.add('pane-over');
   const home = saveMarkHome();
   if (home && saveMark.parentNode !== home) {
@@ -1100,11 +1109,13 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+const inFloatingPane = (node) => $('#app').classList.contains('pane-over') && !!node.closest?.('#view-pane, #share-pane');
 const DOCK_ESC_OWNERS = '.chip-pop, .cell-pop, .date-pop, .doc-rail.peek, #tray-back, #modal-back, #cmdk-back, #fsv-back, #app.nav-held';
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !dock) return;
   if (document.querySelector(DOCK_ESC_OWNERS)) return;
   if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  if (inFloatingPane(e.target)) return closeSharePanel ? closeSharePanel() : setPaneOpen(false);
   if (!weaveBreadcrumbs.navCanBack(crumbNav)) return dockDismiss();
   dockGo(weaveBreadcrumbs.navBack(crumbNav));
 });
@@ -1123,7 +1134,7 @@ function registryWorkflows(dbId) {
 
 async function loadSchema() {
   const idRead = state.wsId ? null : bootRead('/workspace').then((w) => w.id, () => null);
-  const formPermission = state.canManageForms === undefined ? Promise.all([accountNow().catch(() => null), bootRead('/workspace')]).then(([me, workspace]) => { state.accountRole = me?.role; state.inviter = me?.inviter ?? null; return state.canManageForms = me ? ['architect', 'admin'].includes(me.role) : !workspace.requireAuth; }).catch(() => state.canManageForms = false) : null;
+  const formPermission = state.canManageForms === undefined ? Promise.all([accountNow().catch(() => null), bootRead('/workspace'), healthNow().catch(() => null)]).then(([me, workspace, health]) => { state.accountRole = me?.role; state.visitor = !me && !!health && health.account !== false; state.inviter = me?.inviter ?? null; return state.canManageForms = me ? ['architect', 'admin'].includes(me.role) : !workspace.requireAuth; }).catch(() => state.canManageForms = false) : null;
   schemaLoading = true;
   try {
     state.schema = await api('GET', '/schema');
@@ -2424,9 +2435,22 @@ function searchPicker({ anchor = null, title = '', placeholder: given = null, op
 }
 const PHONE_SHORT_LIST = 8;
 
+const PICKER_LIST_LEAST = 240;
+const BAR_GAP = 12;
 function anchorPop(pop, anchor) {
   if (anchor?.getBoundingClientRect) {
-    placeNear(pop, anchor);
+    const gap = anchor.closest?.('.sel-puck') ? BAR_GAP : 4;
+    const list = pop.querySelector('.picker-list');
+    if (list && !dockCoversScreen.matches && list.scrollHeight > list.clientHeight) {
+      const r = anchor.getBoundingClientRect();
+      const room = Math.max(r.top, innerHeight - r.bottom) - gap - 8 - (pop.offsetHeight - list.offsetHeight);
+      if (room < list.clientHeight) list.style.maxHeight = `${Math.max(PICKER_LIST_LEAST, room)}px`;
+    }
+    placeNear(pop, anchor, { gap });
+    if (gap === BAR_GAP && !dockCoversScreen.matches && parseFloat(pop.style.top) > 8) {
+      pop.style.bottom = `${innerHeight - anchor.getBoundingClientRect().top + gap}px`;
+      pop.style.top = 'auto';
+    }
   } else {
     pop.classList.add('picker-centered');
   }
@@ -2864,7 +2888,11 @@ function showCellPop(td, wrap) {
     pop.style.height = `${r.height}px`;
     pop.style.maxWidth = `${Math.max(r.width, gridRightEdge(td) - r.left)}px`;
     layer.replaceChildren(pop);
-    pop.classList.toggle('cell-pop-cut', overflowsX(pop));
+    const cut = overflowsX(pop);
+    pop.classList.toggle('cell-pop-cut', cut);
+    const text = td.querySelector('.text-dressed');
+    if (text && cut) text.title = text.textContent;
+    else text?.removeAttribute('title');
     return;
   }
   layer.replaceChildren(pop);
@@ -3630,12 +3658,13 @@ function swapToEdit(display, input) {
   input.addEventListener('blur', () => { if (input.isConnected) input.replaceWith(display); });
   return display;
 }
-function dressedText(md, input, { literal = false } = {}) {
+function dressedText(md, input, { literal = false, preview = false } = {}) {
   const dressed = el('span', { class: 'text-dressed', tabindex: 0 });
   let shown = null;
   const show = (text) => {
     const tokens = literal ? [{ text }] : globalThis.WeaveEditorLib.inlineTokens(text, inlineIconAccept);
-    dressed.title = tokens.map((t) => t.text).join('');
+    if (preview) dressed.removeAttribute('title');
+    else dressed.title = tokens.map((t) => t.text).join('');
     dressTokens(dressed, tokens);
     shown = text;
   };
@@ -4331,7 +4360,8 @@ function optionIcon(field, name) {
   const ico = (field.optionsFull ?? []).find((x) => x.name === name)?.icon;
   return ico ? iconEl(ico, 'ico wv-icon') : null;
 }
-const addLabel = (name) => `Add ${String(name).replace(/^\p{Lu}(?!\p{Lu})/u, (c) => c.toLowerCase())}`;
+const midSentence = (name) => String(name).replace(/^\p{Lu}(?!\p{Lu})/u, (c) => c.toLowerCase());
+const addLabel = (name) => `Add ${midSentence(name)}`;
 const emptyAdd = (text, attrs = {}) => el('button', { type: 'button', ...attrs, class: `wv-empty-add ${attrs.class ?? ''}`.trim() }, text);
 function optionChipEl(f, name, emptyLabel = null) {
   const unset = name == null ? ' is-empty' : '';
@@ -4709,8 +4739,9 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
   input.addEventListener('change', () => patch(input.value === '' ? null
     : f.type === 'number' ? (isPercent ? Math.round(Number(input.value) * 1e8) / 1e10 : Number(input.value))
     : input.value));
+  const preview = fit && canHover.matches;
   if (f.type === 'text' && !f.literal && typeof rawVal === 'string' && hasInlineMarkup(rawVal)) {
-    return dressedText(rawVal, input);
+    return dressedText(rawVal, input, { preview });
   }
   if (f.type === 'url' && globalThis.WeaveEditorLib.urlParts(rawVal)) {
     return dressedUrl(rawVal, input);
@@ -4728,7 +4759,7 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
     }
     return swapToEdit(dressed, input);
   }
-  if (typeof rawVal === 'string' && rawVal !== '') return dressedText(rawVal, input, { literal: true });
+  if (typeof rawVal === 'string' && rawVal !== '') return dressedText(rawVal, input, { literal: true, preview });
   return input;
 }
 
@@ -6059,10 +6090,12 @@ const paneWanted = () => viewPane.open && !dockCoversScreen.matches && state.rou
 function setPaneOpen(on, { focus = true } = {}) {
   if (on) closeSharePanel?.();
   viewPane.open = on;
+  if (on) paneCameLast = !!dock;
   writePref(PANE_KEY, on ? 'open' : '');
   const drawn = $('#main')?.wvDraw;
   paneSync(drawn?.db ?? null);
-  if (on && tightShell.matches && !$('#app').classList.contains('nav-collapsed') && gridUnderFloor()) showNavCollapsed(true);
+  if (on && !dock && tightShell.matches && !$('#app').classList.contains('nav-collapsed') && gridUnderFloor()) showNavCollapsed(true);
+  fitPanes();
   const btn = document.querySelector('#main .table-view-btn');
   btn?.label?.();
   if (!focus) return;
@@ -6170,6 +6203,8 @@ function sharePanelButton(context) {
     });
     closeSharePanel = close;
     sharePanelOwner = button;
+    paneCameLast = !!dock;
+    fitPanes();
   });
   return button;
 }
@@ -6964,9 +6999,9 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     setChosen(next);
   };
 
-  const BUILT = ['fields', 'link', 'dup', 'more', 'trash'];
+  const BUILT = ['state', 'fields', 'link', 'dup', 'more', 'trash'];
   const MORE_BUILT = ['move', 'rollup', 'copy'];
-  const CMD_ICON = { fields: 'lucide:pencil', link: 'lucide:arrow-left-right', dup: '⧉', more: 'lucide:ellipsis', trash: 'lucide:trash-2' };
+  const CMD_ICON = { state: '◔', fields: 'lucide:pencil', link: 'lucide:arrow-left-right', dup: '⧉', more: 'lucide:ellipsis', trash: 'lucide:trash-2' };
   const MORE_ICON = { move: 'send', rollup: 'sigma', copy: 'link' };
   const puck = el('div', { class: 'sel-puck-wrap' });
 
@@ -7026,14 +7061,19 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     return gesture.settled;
   };
 
-  const runBulk = async (verb, op, params) => {
+  const runBulk = async (verb, op, params, said = null) => {
     const ids = [...chosen()];
+    const gesture = newGesture('update');
     let result;
-    try { result = await api('POST', '/bulk', { ids, op, ...params }); } catch (err) { toast(err.message, true); return; }
-    const t = SEL().bulkToast({ verb, count: ids.length, term: db.term, result });
-    toast(t.msg, t.err);
+    try { result = await api('POST', '/bulk', { ids, op, ...params }, { gesture }); } catch (err) { toast(err.message, true); return; }
+    const t = SEL().bulkToast({ verb, count: ids.length, term: db.term, result, said });
+    const undoable = op === 'set' && gesture.ids.length > 0 && gesture.ids.length <= UNDO_WINDOW;
+    toast(t.msg, t.err, undoable ? { label: 'Undo', run: () => undoGesture(gesture) } : null);
     clearChosen();
-    await onSaved?.(bulkPatch(op, [result]));
+    const redrawn = Promise.resolve(onSaved?.(bulkPatch(op, [result])));
+    gesture.settled = redrawn.catch(() => {});
+    await redrawn;
+    if (dockShows(gesture.ids)) await drawDock();
   };
   const relations = () => db.fields.filter((f) => f.type === 'relation');
   const otherTables = () => allTables().filter((t) => !t.system && t.id !== db.id);
@@ -7045,13 +7085,12 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     options: SEL().settableFields(db.fields).map((f) => ({ id: f.name, label: f.name, hint: f.type })),
     onPick: (o) => setValue(anchor, db.fields.find((f) => f.name === o.id)),
   });
-  const setValue = (anchor, f) => {
-    const write = (v) => runBulk('Set', 'set', { values: { [f.name]: v } });
+  const setValue = (anchor, f, said = null) => {
+    const write = (v) => runBulk('Set', 'set', { values: { [f.name]: v } }, said?.(v));
     const title = `${f.name} on ${nRows()}`;
     if (f.type === 'workflow') {
       return picker(anchor, { title, placeholder: globalThis.pickerCore.hint(f.name),
-        options: f.states.map((st) => ({ id: st.name, label: stateLabel(f, st.name), cls: stateChipClass(f, st.name), chip: true })),
-        onPick: (o) => write(o.id) });
+        options: stateOptions(f), onPick: (o) => write(o.id) });
     }
     if (f.type === 'select') {
       return picker(anchor, { title, placeholder: globalThis.pickerCore.hint(f.name),
@@ -7108,7 +7147,13 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
   });
   const moreCmds = () => SEL().moreCommands({ built: MORE_BUILT, term: db.term, relations: relations().map((f) => f.name), otherTables: otherTables().length });
 
+  const barState = () => {
+    const closed = state.visitor || db.system || ordered().some((it) => it?.readOnly);
+    const field = closed ? null : SEL().stateField(db.fields, cols);
+    return field && { field, label: `Set ${midSentence(field.name)}` };
+  };
   const COMMANDS = {
+    state: (anchor, { field }) => setValue(anchor, field, (to) => `moved to ${to}`),
     fields: setField,
     link: linkTo,
     more,
@@ -7132,19 +7177,22 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     const cmds = L.barCommands({
       relations: relations().map((f) => f.name),
       writableFields: L.settableFields(db.fields).map((f) => f.name),
+      state: barState(),
       built: BUILT,
       more: moreCmds(),
     });
     puck.replaceChildren(el('div', { class: 'sel-puck glass' },
-      el('span', { class: 'sel-count' }, L.countLabel(sel.size, db.term)),
+      el('span', { class: 'sel-count' }, String(sel.size), el('span', { class: 'sel-noun' }, L.countLabel(sel.size, db.term).slice(String(sel.size).length))),
       ...cmds.map((c) => [
         c.danger ? el('span', { class: 'sel-sep' }) : null,
         c.danger ? holdAct(c) : el('button', {
-          class: 'sel-act', type: 'button',
-          title: c.label, 'aria-label': c.label,
-          onclick: (ev) => COMMANDS[c.id]?.(ev.currentTarget),
-        }, iconEl(CMD_ICON[c.id], 'wv-icon'), el('span', { class: 'sel-tip' }, c.label)),
+          class: 'sel-act' + (c.named ? ' sel-named' : ''), type: 'button',
+          title: c.named ? null : c.label, 'aria-label': c.label,
+          onclick: (ev) => COMMANDS[c.id]?.(ev.currentTarget, c),
+        }, iconEl(CMD_ICON[c.id], 'wv-icon'), el('span', { class: c.named ? 'sel-word' : 'sel-tip' }, c.label)),
       ]).flat()));
+    const word = puck.querySelector('.sel-word');
+    if (word && overflowsX(word)) word.parentElement.title = word.textContent;
   };
 
   whileConnected(wrap, 'keydown', (e) => {
@@ -7347,7 +7395,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
       out.push(`${cell(k)}{position:sticky;left:${left}px}`,
         `${cell(k, 'tbody')}{z-index:1;background:var(--tblr-bg-surface)}`,
         `${scope} > tbody > tr.row-selected > :nth-child(${k}):not([colspan]){background:color-mix(in srgb,var(--tblr-primary) 9%,var(--tblr-bg-surface))}`,
-        `${scope} > tbody > tr.row-docked > :nth-child(${k}):not([colspan]){background:linear-gradient(var(--tblr-active-bg),var(--tblr-active-bg)) var(--tblr-bg-surface)}`,
+        `${scope} > tbody > tr.row-docked > :nth-child(${k}):not([colspan]){background:var(--wv-open-row)}`,
         `${scope} > thead > tr > th:nth-child(${k}){z-index:5}`,
         `${scope} > thead > tr.wv-foot > td:nth-child(${k}){z-index:3}`);
       left += widthOf(cols[i]);
@@ -7473,6 +7521,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
       const probe = cellFitProbe(pidCell);
       const link = probe.querySelector('a') ?? probe;
       link.textContent = `#${'0'.repeat(String(top).length)} \u2197`;
+      link.style.fontWeight = '600';
       const measure = el('div', { class: 'wv-measure' }, probe);
       document.body.append(measure);
       const cs = getComputedStyle(pidCell);
@@ -11389,6 +11438,7 @@ async function undoGesture(g) {
     } else if (!r?.undone) return toast(UNDO_REFUSED, true);
     g.keys.clear();
     await refreshView(undoPatch(r));
+    if (g.kind === 'update' && dockShows(g.ids)) await drawDock();
     focusGridRow(g.ids[0]);
     toast('Restored');
   } catch (err) { toast(err.message, true); }
@@ -11418,6 +11468,7 @@ document.addEventListener('keydown', async (e) => {
     const r = await undoOwn();
     if (!r?.undone?.length) return r?.blocked ? toast(UNDO_REFUSED, true) : toast('Nothing to undo');
     await refreshView(undoPatch(r));
+    if (dockShows((r.popped ?? []).filter((u) => u.kind === 'update').map((u) => u.entityId))) await drawDock();
     undoToast(r.undone);
   } catch (err) { toast(err.message, true); }
 });

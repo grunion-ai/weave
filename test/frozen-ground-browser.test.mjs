@@ -116,6 +116,7 @@ if (s) {
             await page.waitForTimeout(250);
             const hover = await sample(page, 0);
             assert.deepEqual(hover.foreign.slice(0, 6), [], `and under the pointer too (${hover.ground})`);
+            assert.equal(hover.ground, rest.ground, 'the pointer leaves the open row its own tint (Feature #411)');
           } finally { await page.close(); }
         });
       }
@@ -132,12 +133,13 @@ if (s) {
         const bg = await page.evaluate(() => {
           const row = document.querySelector('.wv-grid tbody tr.row-docked');
           const name = row.querySelector('td[data-field="Name"]');
-          return { name: getComputedStyle(name).backgroundImage, position: getComputedStyle(name).position,
-            color: getComputedStyle(name).backgroundColor };
+          return { position: getComputedStyle(name).position, color: getComputedStyle(name).backgroundColor,
+            pid: getComputedStyle(row.querySelector('td.pid-cell')).backgroundColor,
+            plain: getComputedStyle(row.querySelector('td[data-field="Requirements"]')).backgroundColor };
         });
         assert.equal(bg.position, 'sticky', 'Name is frozen for this case');
-        assert.match(bg.name, /gradient/, `the light is a layer over the ground, got ${bg.name}`);
-        assert.doesNotMatch(bg.color, /rgba\(.*, 0(\.\d+)?\)$/, `over an opaque ground, got ${bg.color}`);
+        assert.deepEqual([bg.pid, bg.plain], [bg.color, bg.color], 'the frozen field, the number and a plain cell are one tint');
+        assert.doesNotMatch(bg.color, /rgba\(.*, 0(\.\d+)?\)$|\/ 0?\.\d+\)$/, `and the tint is opaque, got ${bg.color}`);
       } finally {
         await page.close();
         await patch({ frozen: 0, widths: { Name: null } });
@@ -154,6 +156,50 @@ if (s) {
         await page.waitForTimeout(250);
         const { ground, foreign } = await sample(page, 0);
         assert.deepEqual(foreign.slice(0, 6), [], `every frozen pixel is the chosen tint ${ground}`);
+      } finally { await page.close(); }
+    });
+  }
+
+  const light = ([r, g, b]) => [r, g, b].map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = (a, b) => { const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+
+  for (const theme of ['light', 'dark']) {
+    test(`${theme}: the open row stands out more than a hovered or a ticked one, ticked itself or not, and has no edge stripe (Feature #411)`, async () => {
+      const page = await open(browser, { theme, viewport: { width: 1280, height: 600 }, docked: true });
+      try {
+        const ground = async (i) => (await sample(page, i)).ground.split(',').map(Number);
+        const number = () => page.evaluate(() => {
+          const link = document.querySelector('.wv-grid tr.row-docked .open-link');
+          const c = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+          c.fillStyle = getComputedStyle(link).color;
+          c.fillRect(0, 0, 1, 1);
+          return { ink: [...c.getImageData(0, 0, 1, 1).data].slice(0, 3), weight: getComputedStyle(link).fontWeight, clipped: link.getBoundingClientRect().right > link.closest('.wv-cb').getBoundingClientRect().right + 0.5 };
+        });
+        await page.mouse.move(1278, 598);
+        await page.waitForTimeout(200);
+        const [open_, rest] = [await ground(0), await ground(2)];
+        await page.locator('.wv-grid tbody tr.entity-row').nth(1).hover({ position: { x: 300, y: 4 } });
+        await page.waitForTimeout(200);
+        const hovered = await ground(1);
+        await page.locator('.wv-grid tbody tr.entity-row .sel-box').nth(2).check();
+        await page.locator('.wv-grid tbody tr.entity-row .sel-box').nth(0).check();
+        await page.evaluate(() => document.activeElement?.blur());
+        await page.waitForTimeout(200);
+        const bothHovered = await sample(page, 0);
+        await page.mouse.move(1278, 598);
+        await page.waitForTimeout(200);
+        const [both, ticked] = [await sample(page, 0), await ground(2)];
+        assert.ok(contrast(open_, rest) > contrast(hovered, rest) && contrast(open_, rest) > contrast(ticked, rest),
+          `open ${open_}, hovered ${hovered}, ticked ${ticked} on ${rest}`);
+        assert.ok(contrast(open_, rest) >= 1.15, `the open row is ${contrast(open_, rest).toFixed(2)} to 1 on the page`);
+        for (const [name, seen] of [['ticked', both], ['ticked and hovered', bothHovered]]) {
+          assert.equal(seen.ground, open_.join(','), `the open row keeps its tint when it is ${name}`);
+          assert.deepEqual(seen.foreign.slice(0, 6), [], `on every frozen pixel when it is ${name}`);
+        }
+        const n = await number();
+        assert.equal(n.weight, '600', 'its number is heavier');
+        assert.equal(n.clipped, false, 'and still fits its column');
+        assert.ok(contrast(n.ink, open_) >= 4.5, `the number reads at ${contrast(n.ink, open_).toFixed(2)} to 1`);
       } finally { await page.close(); }
     });
   }

@@ -167,6 +167,36 @@ if (s) {
     } finally { await page.close(); }
   });
 
+  const titleOf = (cell) => cell.locator('.text-dressed').first().getAttribute('title');
+
+  test('a cut-off name has one preview: no browser title beside one that shows it whole (Feature #411)', async () => {
+    const page = await grid();
+    try {
+      const cell = await tag(page, 5);
+      assert.equal(await titleOf(cell), null, 'nothing waits to open over the preview');
+      const got = await hoverAndRead(page, cell);
+      assert.equal(got.cut, false, 'the preview shows the whole name');
+      assert.equal(await titleOf(cell), null, 'and no second copy follows it');
+    } finally { await page.close(); }
+  });
+
+  test('a preview the grid edge cuts, and a screen with no hover, keep the full value in the title (Feature #411)', async () => {
+    const page = await grid({ width: WIDTH.narrowestDesktop });
+    try {
+      const cell = await tag(page, 2, 'Tail');
+      const got = await hoverAndRead(page, cell);
+      assert.equal(got.cut, true, 'the preview runs out of room');
+      assert.match(await titleOf(cell), /^Row \d+: .* before the end$/, 'so the title still holds the whole value');
+    } finally { await page.close(); }
+    const context = await browser.newContext({ viewport: { width: 1024, height: 900 }, hasTouch: true, isMobile: true });
+    try {
+      const touch = await context.newPage();
+      await touch.goto(`${base}/#/table/${tasks.id}`, { waitUntil: 'networkidle' });
+      await touch.waitForSelector('.wv-grid tbody td.name-cell .text-dressed');
+      assert.ok(await titleOf(touch.locator('.wv-grid tbody td.name-cell').first()), 'a touch screen has no preview, so its title stays');
+    } finally { await context.close(); }
+  });
+
   test('focus moving into the grid takes the spill down', async () => {
     const page = await grid();
     try {
