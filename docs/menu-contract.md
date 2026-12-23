@@ -24,11 +24,12 @@ One builder draws every action menu, and each object kind has exactly one menu d
 
 Sections run in a fixed order with a thin separator between them. Only Export shows a label.
 
-1. **Settings**: one row, `<Kind> settings…`, only for a kind whose settings live in a dialog with no inline surface. Today that is the field (column header), whose row is **Field settings…**. The table's Settings rows fill a blank instead: **Add description…** while the table has no description, and **Add icon…** on a phone while it has no icon.
-2. **Organize**: Move, Duplicate, Insert.
-3. **Share**: links, share pages and workspace link settings.
-4. **Export**: formats from the registry.
-5. **Delete**: last, one row.
+1. **About**: What's new and Check for updates, in the account menu alone (Feature #408).
+2. **Settings**: one row, `<Kind> settings…`, only for a kind whose settings live in a dialog with no inline surface. Today that is the field (column header), whose row is **Field settings…**. The table's Settings rows fill a blank instead: **Add description…** while the table has no description, and **Add icon…** on a phone while it has no icon.
+3. **Organize**: Move, Duplicate, Insert.
+4. **Share**: links, share pages and workspace link settings.
+5. **Export**: formats from the registry.
+6. **Delete**: last, one row.
 
 ## The kinds
 

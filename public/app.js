@@ -1699,27 +1699,13 @@ function renderNav() {
     status.hidden = true;
     healthNow().then((h) => {
       state.health = h;
-      const warn = (cls, text, title) => {
-        status.classList.add(cls);
-        status.textContent = `v${h.version} · ${text}`;
-        status.title = title;
-        status.hidden = false;
-      };
-      if (h.stale) {
-        warn('is-stale', `${h.sha} ≠ ${h.diskSha}`, `This server booted at ${h.sha}; the checkout it serves is at ${h.diskSha} — restart weave`);
-        toast(`This page was served by ${h.diskSha} but the server is still running ${h.sha} — restart weave; until then saving can fail silently`, true);
-      } else if (h.releaseBehind) {
-        warn('is-behind', `v${h.latestRelease} available`, `weave v${h.latestRelease} is out; this instance runs v${h.version}. Checked ${h.releaseCheckedAt}.`);
-        let seen = null;
-        try { seen = localStorage.getItem('wv-release-seen'); } catch {}
-        if (seen !== h.latestRelease) {
-          toast(`weave v${h.latestRelease} is available. This instance runs v${h.version}.`);
-          try { localStorage.setItem('wv-release-seen', h.latestRelease); } catch {}
-        }
-      } else if (h.behind) {
-        warn('is-behind', `${h.sha} ≠ ${h.latestSha}`, `This instance runs ${h.sha}; main is at ${h.latestSha}. Run git pull, then restart weave.`);
-        toast(`This instance is behind main (${h.sha} → ${h.latestSha}). Run git pull, then restart weave.`, true);
-      }
+      if (h.version) updateAssets().then(() => startUpdates(h), () => {});
+      if (!h.stale) return;
+      status.classList.add('is-stale');
+      status.textContent = `v${h.version} · ${h.sha} ≠ ${h.diskSha}`;
+      status.title = `This server booted at ${h.sha}; the checkout it serves is at ${h.diskSha} — restart weave`;
+      status.hidden = false;
+      toast(`This page was served by ${h.diskSha} but the server is still running ${h.sha} — restart weave; until then saving can fail silently`, true);
     }).catch(() => {});
   }
   if (!state.trialChip) {
@@ -1734,7 +1720,7 @@ function renderNav() {
       chip.hidden = false;
     }).catch(() => {});
   }
-  const identity = el('div', { class: 'nav-identity' }, accountSlot(), personalMenuButton());
+  const identity = el('div', { class: 'nav-identity' }, accountSlot(), updateSlot(), personalMenuButton());
   document.querySelector('#sidebar .nav-pinned')?.remove();
   $('#sidebar').append(el('div', { class: 'nav-pinned' }, foot, system, state.healthChip, state.trialChip, identity));
   state.accountFace?.();
@@ -1748,6 +1734,21 @@ const ACCOUNT_ROLE_LABELS = { architect: 'Architect', editor: 'Editor', observer
 function accountSlot() {
   return state.accountSlot ??= el('div', { class: 'nav-account' });
 }
+
+function updateSlot() {
+  return state.updateSlot ??= el('span', { class: 'update-slot' });
+}
+
+const updateAssets = () => state.updateAssets ??= Promise.all([
+  ...[...$('#update-assets').content.children].map((n) => new Promise((resolve, reject) => {
+    const made = document.createElement(n.localName);
+    for (const a of n.attributes) made.setAttribute(a.name, a.value);
+    made.onload = resolve;
+    made.onerror = reject;
+    document.head.append(made);
+  })),
+  lazyScript('/update.js'),
+]);
 
 function accountDisplayName(name) {
   const s = String(name ?? '').trim();
@@ -1831,10 +1832,17 @@ function closeAccountMenu() {
 function personalMenuButton() {
   if (state.personalBtn) return state.personalBtn;
   const btn = state.personalBtn = el('button', {
-    type: 'button', class: 'btn btn-sm btn-icon btn-ghost-secondary nav-identity-more',
+    type: 'button', class: 'btn btn-sm btn-icon btn-ghost-secondary wv-btn-square nav-identity-more',
     title: 'Your menu', 'aria-label': 'Your menu', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
     onclick: (e) => { e.stopPropagation(); personalMenu(btn); },
-  }, iconEl('lucide:ellipsis-vertical', 'wv-icon'));
+  });
+  for (const mark of document.querySelectorAll('#rail-weave svg')) {
+    const twin = mark.cloneNode(true);
+    for (const name of ['role', 'aria-label']) twin.removeAttribute(name);
+    twin.setAttribute('aria-hidden', 'true');
+    twin.innerHTML = twin.innerHTML.replace(/\b(h[LD][AB])\b/g, '$1c');
+    btn.append(twin);
+  }
   return btn;
 }
 
@@ -1845,19 +1853,23 @@ async function personalMenu(btn) {
   const ws = accountWorkspaceName();
   const everywhere = [WS_PREFIX, ...(state.wsList ?? []).filter((w) => w.name !== state.wsCurrent).map((w) => `/w/${encodeURIComponent(w.name)}`)];
   const pref = themePref();
+  const off = h?.updates === false;
+  const fresh = version && WeavePrefs.read('wv-news') === version;
+  const out = h?.releaseBehind && !h.installs ? `v${h.latestRelease}` : null;
   menu([
+    ...(version ? [{ label: 'What’s new', hint: fresh ? 'New' : off ? version : null, icon: 'lucide:sparkles', section: 'about', title: `Release notes for ${out ?? version}`, run: () => { WeavePrefs.drop('wv-news'); window.open(`https://github.com/grunion-ai/weave/releases/tag/${out ?? version}`, '_blank', 'noopener'); } }] : []),
+    ...(version && !off ? [{ label: 'Check for updates', hint: out ? `${out} is out` : version, icon: 'lucide:refresh-cw', section: 'about', run: () => state.updates?.ask() }] : []),
     { label: 'Theme', hint: THEME_LABELS[pref], icon: THEME_ICONS[pref], section: 'settings', className: 'nav-theme-row', title: `Theme: ${pref}, choose to switch`, run: cycleTheme },
     { label: 'Keyboard shortcuts', hint: '?', icon: 'lucide:circle-question-mark', section: 'settings', run: openKeySheet },
     { label: 'Settings', icon: 'lucide:sliders-horizontal', section: 'settings', className: 'nav-settings-row', run: () => { location.hash = '#/settings'; } },
     ...(globalThis.WeaveConsent ? [{ label: 'Cookies', icon: 'lucide:shield-check', section: 'settings', className: 'nav-cookies-row', run: () => globalThis.WeaveConsent.ask() }] : []),
     ...(dockCoversScreen.matches || (bugRecorder && !document.querySelector('.bug-fab')?.getClientRects().length) ? [{ label: 'Report a problem', icon: 'lucide:bug', section: 'settings', className: 'nav-bug-row', run: () => { $('#app').classList.remove('nav-peek'); openBugPanel(btn); } }] : []),
     ...(signedIn ? [
-      { label: 'Sign out', hint: version, icon: 'lucide:log-out', section: 'organize', title: `Sign out of ${ws}`, run: () => signOutOf([WS_PREFIX]) },
+      { label: 'Sign out', icon: 'lucide:log-out', section: 'organize', title: `Sign out of ${ws}`, run: () => signOutOf([WS_PREFIX]) },
       { label: 'Sign out everywhere', icon: 'lucide:log-out', section: 'organize', run: () => signOutEverywhere(everywhere) },
     ] : []),
   ], {
     anchor: btn, className: 'nav-personal-menu', label: 'Your menu',
-    head: signedIn || !version ? null : { title: 'weave', kind: version },
   });
 }
 
@@ -12354,7 +12366,7 @@ function wireNavHold() {
 }
 
 function labelNavMenu(btn) {
-  const label = dockCoversScreen.matches ? 'Open navigation' : 'Show sidebar';
+  const label = `${dockCoversScreen.matches ? 'Open navigation' : 'Show sidebar'}${document.body.classList.contains('update-waits') ? ', update ready' : ''}`;
   btn.title = label;
   btn.setAttribute('aria-label', label);
 }

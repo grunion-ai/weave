@@ -225,14 +225,15 @@ async function main() {
     if (origin) console.log(`Public origin: ${origin}${process.env.WEAVE_TRUST_PROXY ? ' (trusting X-Forwarded-For)' : ''}`);
     let nightly = null;
     const dest = process.env.WEAVE_BACKUP_DEST || null;
-    const { server, port: actual } = await startServer(w, { port, host, build: buildInfo, backup: () => nightly?.status() ?? null, authProbeEvery: 15 * 60_000, warmAssets: true });
+    const { createReleaseCheck, updateCheckFromEnv } = await import('../src/update-check.js');
+    const installer = { ready: false, failed: null, start: () => process.send({ weave: 'update' }) };
+    const { server, port: actual } = await startServer(w, { port, host, build: buildInfo, backup: () => nightly?.status() ?? null, installer, updates: updateCheckFromEnv(), authProbeEvery: 15 * 60_000, warmAssets: true });
     let stopped = null;
     const stop = (why) => stopped ??= server.shutdown()
       .then(({ workspaces, cut }) => console.log(`Weave stopped (${why}): ${workspaces} workspace${workspaces === 1 ? '' : 's'} closed${cut ? `, ${cut} unfinished request${cut === 1 ? '' : 's'} cut off` : ''}`))
       .finally(() => process.exit(0));
     for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, () => stop(sig));
     {
-      const { createReleaseCheck, updateCheckFromEnv } = await import('../src/update-check.js');
       const { armReleaseCheck, VERSION } = await import('../src/server.js');
       const release = createReleaseCheck({ version: VERSION, enabled: updateCheckFromEnv(), cacheFile: join(dirname(dataPath), 'update-check.json') });
       armReleaseCheck(release);
@@ -259,6 +260,10 @@ async function main() {
     console.log(`Docs workspace: http://${shown}:${actual}/w/weave/`);
     if (process.send) {
       process.on('disconnect', () => stop('IPC channel closed'));
+      process.on('message', (m) => {
+        if (m?.weave === 'installs') installer.ready = true;
+        if (m?.weave === 'update-failed') installer.failed = { version: m.version, reason: m.reason };
+      });
       if (deferred) {
         process.on('message', async (m) => {
           if (m?.weave !== 'migrate') return;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer as createSocketServer } from 'node:net';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, existsSync, statSync, copyFileSync, writeFileSync, chmodSync, openSync, writeSync, closeSync, createReadStream, createWriteStream } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { gzipSync, createGzip } from 'node:zlib';
 import { createHash, randomBytes } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
@@ -15,39 +15,17 @@ import { bootAndStop } from './lib/serve-fixture.mjs';
 import { packTar } from './lib/tar.mjs';
 import { Weave, deferMigrations, runDeferredMigrations } from '../src/engine.js';
 import { startSupervisor, autoUpdateFromEnv, trackFromEnv, unpackRelease, pruneReleases, shaFromRefs, rateLimitReset, alertRequest, alertLine, alertPoster, REPO_API, REPO_GIT, REPO_CODELOAD } from '../src/supervisor.js';
-import { RELEASES_URL } from '../src/update-check.js';
 import { tempDir } from './lib/temp.mjs';
+import { NEXT, SHA, fakeGitHub, releaseTarball } from './lib/releases.mjs';
 
 const BIN = join(ROOT, 'bin', 'weave.js');
 const IMAGE_VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
-const NEXT = '9.9.9';
-const SHA = 'a'.repeat(40);
 const DEPLOY_TOKEN = 'k'.repeat(32);
 const ENV = { ...process.env, WEAVE_UPDATE_CHECK: 'off', WEAVE_DEPLOY_TOKEN: DEPLOY_TOKEN };
 delete ENV.WEAVE_AUTO_UPDATE;
 delete ENV.WEAVE_DEFER_MIGRATIONS;
 const scratch = tempDir('weave-supervise-');
 test.after(() => rmSync(scratch, { recursive: true, force: true }));
-
-const walk = (dir) => readdirSync(dir).flatMap((n) => {
-  const p = join(dir, n);
-  return statSync(p).isDirectory() ? walk(p) : [p];
-});
-
-function releaseTarball(version, { bin = null } = {}) {
-  const top = `grunion-ai-weave-${SHA.slice(0, 7)}/`;
-  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-  const entries = [{ name: top + 'package.json', data: Buffer.from(JSON.stringify({ ...pkg, version })) }];
-  for (const dir of ['bin', 'src', 'public']) {
-    for (const p of walk(join(ROOT, dir))) {
-      const name = top + relative(ROOT, p);
-      entries.push(bin && name.endsWith('bin/weave.js') ? { name, data: Buffer.from(bin) } : { name, path: p });
-    }
-  }
-  const file = join(mkdtempSync(join(scratch, 'tar-')), 'r.tar');
-  packTar(file, entries);
-  return gzipSync(readFileSync(file));
-}
 
 const REFS_URL = `${REPO_GIT}/info/refs?service=git-upload-pack`;
 
@@ -63,20 +41,6 @@ function advertisement(heads) {
 }
 
 const limited = (reset) => new Response('rate limited', { status: 403, headers: { 'x-ratelimit-remaining': '0', ...(reset ? { 'x-ratelimit-reset': String(reset) } : {}) } });
-
-function fakeGitHub({ version = NEXT, compare = 'ahead', tarball = () => releaseTarball(version) } = {}) {
-  const calls = [];
-  let tgz = null;
-  const fetch = async (url) => {
-    url = String(url);
-    calls.push(url);
-    if (url === RELEASES_URL) return Response.json({ tag_name: `v${version}` });
-    if (url === `${REPO_API}/compare/v${version}...main`) return Response.json({ status: compare, base_commit: { sha: SHA } });
-    if (url === `${REPO_CODELOAD}/tar.gz/${SHA}`) return new Response((tgz ??= tarball()));
-    return new Response('not found', { status: 404 });
-  };
-  return { fetch, calls };
-}
 
 const FIXTURE = join(scratch, 'fixture');
 test.before(() => {
@@ -594,6 +558,50 @@ const TRACK = { ...ENV, WEAVE_TRACK: 'main' };
 const MAIN_A = 'b'.repeat(40);
 const MAIN_B = 'c'.repeat(40);
 const MAIN_C = 'd'.repeat(40);
+
+const until = async (read, want, ms = 60_000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const got = await read().catch(() => undefined);
+    if (got === want) return;
+    assert.ok(Date.now() < end, `waited for ${want}, last read ${got}`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+};
+const askUpdate = (base) => fetch(`${base}/api/update`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+
+test('a page can ask the supervisor to install the newest release now, and to try a failed one again (Feature #408)', async () => {
+  const dataPath = dataDir('ask');
+  let bin = 'process.exit(3);\n';
+  const gh = fakeGitHub();
+  const inner = gh.fetch;
+  gh.fetch = async (url) => (String(url).startsWith(REPO_CODELOAD) ? new Response(releaseTarball(NEXT, { bin })) : inner(url));
+  const { sup, base } = await supervise(dataPath, gh);
+  try {
+    assert.equal((await health(base)).installs, true, 'a worker under a release supervisor offers the install');
+    assert.equal((await askUpdate(base)).status, 202);
+    await until(async () => (await health(base)).updateFailed?.version, NEXT);
+    const failed = await health(base);
+    assert.equal(failed.version, IMAGE_VERSION);
+    assert.match(failed.updateFailed.reason, /exited/);
+    bin = null;
+    assert.equal((await askUpdate(base)).status, 202);
+    await until(async () => (await health(base)).version, NEXT);
+    assert.equal((await health(base)).updateFailed, undefined);
+  } finally {
+    await sup.close();
+  }
+});
+
+test('a server that follows a branch offers no install: its version is the branch, not the release (Feature #408)', async () => {
+  const { sup, base } = await supervise(dataDir('ask-track'), fakeMain({ heads: { main: MAIN_A } }), { env: TRACK });
+  try {
+    assert.equal((await health(base)).installs, undefined);
+    assert.equal((await askUpdate(base)).status, 409);
+  } finally {
+    await sup.close();
+  }
+});
 
 test('tracking main swaps to each new main commit, keyed by commit, without a release', async () => {
   const dataPath = dataDir('track-main');

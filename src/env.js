@@ -172,7 +172,7 @@ export const ENV = [
   },
   {
     name: 'WEAVE_UPDATE_CHECK', section: 'deploy', readBy: '`weave serve`', default: 'on',
-    doc: 'Set to `off` and the server makes no request to GitHub. On, it asks `api.github.com/repos/grunion-ai/weave/releases/latest` at most once a day (no token, nothing about the install), keeps the answer in `update-check.json` beside `WEAVE_DATA` (a new version asks again at boot, and never reports a latest release older than itself), and `/api/health` carries `latestRelease`, `releaseCheckedAt` and `releaseBehind`; the sidebar instance chip turns amber when a newer release exists. Offline, rate-limited or blocked, the check stays silent and nothing else changes.',
+    doc: 'Set to `off` and the server makes no request to GitHub. On, it asks `api.github.com/repos/grunion-ai/weave/releases/latest` at most once a day (no token, nothing about the install), keeps the answer in `update-check.json` beside `WEAVE_DATA` (a new version asks again at boot, and never reports a latest release older than itself), and `/api/health` carries `latestRelease`, `releaseCheckedAt` and `releaseBehind`; the account menu names a newer release beside **Check for updates**, and the **Update** button never shows while the check is off. Offline, rate-limited or blocked, the check stays silent and nothing else changes.',
   },
   {
     name: 'WEAVE_AUTO_UPDATE', section: 'deploy', readBy: '`weave supervise`', default: 'unset',

@@ -242,10 +242,11 @@ test('weave serve arms the check from WEAVE_UPDATE_CHECK, after the server is li
   assert.match(serve, /armReleaseCheck\(/);
 });
 
-test('the instance chip says a newer release exists, in the place behind already uses', () => {
-  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-  const chip = app.slice(app.indexOf('state.healthChip = el('), app.indexOf("stats.append(status);"));
-  assert.match(chip, /h\.releaseBehind/, 'the chip reads the release verdict');
-  assert.match(chip, /is-behind/, 'with the existing behind style, no new banner');
-  assert.match(chip, /latestRelease/);
+test('the release check is the one decklet carries, so the two products cannot drift apart (Feature #408)', () => {
+  const src = readFileSync(new URL('../src/update-check.js', import.meta.url), 'utf8');
+  assert.match(src, /from '\.\/vendor\/decklet\/lib\/update\/check\.mjs'/);
+  for (const file of ['rules.js', 'button.js', 'button.css']) {
+    const read = (dir) => readFileSync(new URL(`../${dir}/${file}`, import.meta.url), 'utf8');
+    assert.equal(read('public/vendor/update'), read('src/vendor/decklet/lib/update'), `${file}: the page's copy is the pinned one`);
+  }
 });

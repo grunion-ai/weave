@@ -965,15 +965,15 @@
         },
         {
           "path": "src/vendor/decklet/SKILL.md",
-          "sha256": "b5cbd0abdb2b77c78cdb639d4eecef75c150c3023167df032f90fa8b88ba77cb"
+          "sha256": "ee28d9e86a85bc76f1b16570ec21bc510228fa31b08656136e619263aef75b2c"
         },
         {
           "path": "src/vendor/decklet/bin/create.mjs",
-          "sha256": "ef3b8cf4144be96a4419b3f7e102b77e009a3faacce978698a5a8e21b90d7a34"
+          "sha256": "5728bfed23ffb1a3fd59573fa3c0012e3c3f5b132d3700a0a9324406c011ec17"
         },
         {
           "path": "src/vendor/decklet/bin/validate.mjs",
-          "sha256": "4d7cf13eb0ac54b73c765a56d0187c9f94052e3528b393c858dcae56428b96e8"
+          "sha256": "e85ff6225b175fc7732f7e739efbd05d0d58907b969e4f054a75cd2e54f06fb1"
         },
         {
           "path": "src/vendor/decklet/lib/assets.mjs",
@@ -1089,7 +1089,39 @@
         },
         {
           "path": "src/vendor/decklet/template.html",
-          "sha256": "4c2638a6c7f793874b77ed34b3df9f3d5f93c9ce45ab7cb9355de5b67b792041"
+          "sha256": "e2bc6f9aa5048cf09c658a58566ccbdf9ea88e77f25176245cdd38a1e4ab86fa"
+        },
+        {
+          "path": "public/vendor/update/button.css",
+          "sha256": "a7a91bf093db7235532c3f431191572345e91fb3d29e9679dc07056899135de6"
+        },
+        {
+          "path": "public/vendor/update/button.js",
+          "sha256": "4e2e2765d2c5822a1ef8e8cf69dd4683f6dd27816453a27ad14aba4a1304ae3d"
+        },
+        {
+          "path": "public/vendor/update/rules.js",
+          "sha256": "314ca21e90378ccb4a051ae00d2dd1c8df151c18b31cd47cf229fb267ac75571"
+        },
+        {
+          "path": "src/vendor/decklet/lib/update/button.css",
+          "sha256": "a7a91bf093db7235532c3f431191572345e91fb3d29e9679dc07056899135de6"
+        },
+        {
+          "path": "src/vendor/decklet/lib/update/button.js",
+          "sha256": "4e2e2765d2c5822a1ef8e8cf69dd4683f6dd27816453a27ad14aba4a1304ae3d"
+        },
+        {
+          "path": "src/vendor/decklet/lib/update/check.mjs",
+          "sha256": "4d31e00bd369625c6262a65ac54c9e45d8dd168f56ea422544dbc8f1baba99ac"
+        },
+        {
+          "path": "src/vendor/decklet/lib/update/engine.mjs",
+          "sha256": "8f61eafa6f53eb7c7b30aa25f441d386ab59ca15851f8842e11c31959acc00d2"
+        },
+        {
+          "path": "src/vendor/decklet/lib/update/rules.js",
+          "sha256": "314ca21e90378ccb4a051ae00d2dd1c8df151c18b31cd47cf229fb267ac75571"
         }
       ]
     },

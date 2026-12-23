@@ -91,7 +91,7 @@ node bin/validate.mjs model.json --style style.json [--strict]   # 0 errors requ
 
 ### Step 4 — create
 ```
-node bin/create.mjs --model model.json [--style style.json] --out deck.html --format slides [--space 1600x900] [--title "…"] [--from prev.html]
+node bin/create.mjs --model model.json [--style style.json] --out deck.html --format slides [--space 1600x900] [--title "…"] [--from prev.html] [--view-only]
 ```
 Refuses an invalid model (`--force` to override while iterating). Stamps `deck.id`, `deck.rev`, and a deterministic `slide.id`/row `id` (`s1… / r1…`) wherever one is missing, so the same model builds byte-identically.
 
