@@ -1359,8 +1359,9 @@ node scripts/line-endings.mjs --cell phone --density spacious  # reproduce one
 overlays of the `prose` seed: the messy seed, plus a description whose paragraph
 gaps fall inside the fold and a long guide. A state with a grid, list or board
 runs at `compact`, `comfortable` and `spacious`; one without runs once.
-`test/line-endings-gate-browser.test.mjs` runs each of the six cells on its own
-and fails on any finding.
+`test/lib/line-endings-gate.mjs` holds the sweep, and each of the six cells has
+its own file, `test/line-endings-gate-sweep-<cell>-<density>-browser.test.mjs`,
+so a shard never waits on all six in a row. Each fails on any finding.
 
 ### Mandatory onboarding verification
 

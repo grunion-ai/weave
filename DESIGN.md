@@ -63,7 +63,7 @@ The page heading is 30px, section headings 17px, and incident titles 16px. Secon
 
 ## Text
 
-Every text in weave, on every surface and at every view density, has one role. The role decides how a line wraps and what happens when it runs out of room. `public/style.css` holds each rule and `test/line-endings-gate-browser.test.mjs` holds the app to it (Issue #1306).
+Every text in weave, on every surface and at every view density, has one role. The role decides how a line wraps and what happens when it runs out of room. `public/style.css` holds each rule and the `test/line-endings-gate-*-browser.test.mjs` files, built on `test/lib/line-endings-gate.mjs`, hold the app to it (Issue #1306).
 
 | Role | Wrap | Overflow |
 | --- | --- | --- |
