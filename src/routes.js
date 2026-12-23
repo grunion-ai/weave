@@ -1572,7 +1572,8 @@ async function mailKeyAndIntegrationRoutes(c, fromRequest) {
     const sent = String(rx.header('mcp-session-id') ?? '');
     const session = !opened && /^[\x21-\x7e]{1,128}$/.test(sent) ? sent : randomUUID();
     const caller = { session, role, signedIn: !!requestAccount, tier: unseated ?? (role ? topRole(weave, viewer) : role), workspaceTier: unseated ?? role, workspaceOrder: () => hub.list({ workspace: weave }).filter(x => canOpen(hub.get(x.name))), moveWorkspace: (ref, position) => hub.move(ref, position, { workspace: weave, visible: canOpen }).filter(x => canOpen(hub.get(x.name))), updateWorkspace, useTemplate: useTemplateInto, seat, prepareUpload };
-    const replies = msgs.map((msg) => handleMcpMessage(weave, msg, { version, caller })).filter(Boolean);
+    const zone = rx.header('x-weave-zone') || null;
+    const replies = msgs.map((msg) => weave.inZone(zone, () => handleMcpMessage(weave, msg, { version, caller }))).filter(Boolean);
     if (viewers.tokenWrite) {
       for (const msg of msgs) {
         const hatch = msg?.params?.name === 'weave_call';
@@ -1788,7 +1789,7 @@ async function registeredAndSpaceRoutes(c, fromRequest) {
     const made = newSlideVersion(weave, m[1], { promote });
     return out(201, weave.readEntity(made.id));
   }
-  if ((m = path.match(/^\/api\/entities\/([^/]+)\/conditional$/)) && rx.method === 'POST') return out(200, weave.conditionalWrite(m[1], body));
+  if ((m = path.match(/^\/api\/entities\/([^/]+)\/conditional$/)) && rx.method === 'POST') return out(200, weave.inZone(viewerZone, () => weave.conditionalWrite(m[1], body)));
 
   if ((m = path.match(/^\/api\/files\/([^/]+)\/storage$/))) {
     if (rx.method === 'GET') return out(200, weave.readFileStorage(m[1]));

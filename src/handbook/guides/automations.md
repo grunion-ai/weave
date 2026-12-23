@@ -16,7 +16,7 @@ Every rule is a row of `System/Workflows`, and the row is the whole interface to
 | --- | --- |
 | `Name` | what you call the rule |
 | `On` | the switch. Off means the trigger is ignored |
-| `When` | the table and the trigger in words, such as `Status moves to Approved in Ops/Request`, written by the engine |
+| `When` | the table and the trigger in words, such as `Status moves to Approved in Ops/Request`, written by the engine. A filtered rule adds `matching records only` |
 | `Then` | the actions in words, in order, such as `Set Notes to "approved", then Add a comment`, written by the engine |
 | `Script` | the rule itself, as JSON: `{"table", "trigger", "actions"}` |
 | `State` | `Setup incomplete` while the Script does not compile, `Ready` once it does. weave works it out, so a write to it is refused |
@@ -28,7 +28,7 @@ Every rule is a row of `System/Workflows`, and the row is the whole interface to
 
 Editing the Script runs the same validation the create verb runs, because it is the create verb: a Script weave cannot compile leaves the row `Setup incomplete` and names what is wrong. The engine computes `State` and stamps `Health`, `Health Reason` and `Last Run` on every run, and `weave automation list` and `describe`, `weave_automations` and `GET /api/automations` return them as `health`, `healthReason` and `lastRun`, so an agent reads whether a rule works without querying `System/Workflows`. `When`, `Then` and `Last Run` are the engine's to write on a rule: a write to one of them through the API, MCP or the CLI is refused by name, so a caller never gets a success for a value the next settle would replace. A row whose Script is not a rule yet is ordinary data and takes those values by hand. While a row is `Setup incomplete` and Off, its On toggle is greyed and cannot be switched on, in the grid and on the record page alike; hover it, click it or tap it on a phone and it names what is missing, the same text the `Health Reason` holds. A row whose setup breaks while it is On keeps a live toggle, so you can always switch it off. The row number is the firing order: when several rules answer the same trigger, they run top to bottom.
 
-Renaming a field rewrites every rule that names it: the trigger and action fields, a schedule `where` filter (through a relation path too), `{{Field}}` placeholders in action text and `row.Field` source paths of an `upsert-row` action. The Script shows the new name at once, and rolling the rename back puts the old one back. A new name a rule could not read is refused with the rule named: a `.` while a filter or source path names the field, a `}` while a placeholder does.
+Renaming a field rewrites every rule that names it: the trigger and action fields, the `where` filter (through a relation path too), `{{Field}}` placeholders in action text and `row.Field` source paths of an `upsert-row` action. The Script shows the new name at once, and rolling the rename back puts the old one back. A new name a rule could not read is refused with the rule named: a `.` while a filter or source path names the field, a `}` while a placeholder does.
 
 A rule's own writes can fire other rules, three deep at most, so a pair of rules that write to each other stops rather than looping.
 
@@ -51,13 +51,41 @@ Six trigger types, and a rule has one:
 { "type": "state-changed", "field": "Status", "toState": "Done" }
 ```
 
-Any of the three record triggers takes a `where` clause in the query filter syntax. The rule then runs only when the firing record matches it, read as the record stands when the rule fires:
+## Which records a rule runs on
+
+A `where` clause narrows a rule to the records that match it. `entity-created`, `field-updated`, `state-changed` and `schedule` take one, written in the query filter syntax: a list of `[field, operator, value]` conditions that must all hold, or an `{"and": []}` or `{"or": []}` group. This rule runs when a task moves to Review and carries the `agent` tag:
 
 ```json
 { "type": "state-changed", "field": "Status", "toState": "Review", "where": [["Tags", "contains", "agent"]] }
 ```
 
-A `listener-changed` or `webhook-inbound` trigger fires on an item from outside, so it refuses a `where` with that reason and the rule reads Setup incomplete.
+On the three record triggers the filter reads the record as the write left it, with every value of that write in place. A record that matched before the write and no longer does is left alone. A record added blank in the grid is still blank when an `entity-created` rule looks at it, so filter on a value filled in later with `field-updated`.
+
+On a date or range field, `=`, `!=` and `in` also take six words:
+
+| Word | The date is |
+| --- | --- |
+| `before today` | any day before today |
+| `today` | today |
+| `next 7 days` | tomorrow through seven days from today |
+| `later` | more than seven days from today |
+| `over 30 days ago` | more than thirty days before today |
+| `no date` | empty |
+
+One `in` list can mix words with ISO dates, and letter case does not matter. Each weekday at eight, this rule runs on what is due and still open:
+
+```json
+{ "table": "Backlog/Tasks",
+  "trigger": { "type": "schedule", "cron": "0 8 * * 1-5", "zone": "America/Los_Angeles",
+    "where": [["Due", "in", ["before today", "today"]], ["State", "in", ["Open", "In Progress"]]] },
+  "actions": [{ "type": "add-comment", "text": "Due {{Due}} and still open." }] }
+```
+
+`{{Today}}` and `{{Today:iso}}` work inside a filter too, for an operator the words do not take: `[["Due", "<=", "{{Today:iso}}"]]`. weave fills them when the rule runs, and the Script keeps the placeholder.
+
+A schedule reads the day in its own `zone`. A record trigger reads it in the zone of the person or agent whose write fired it, the `X-Weave-Zone` header on the request. With neither, the day is UTC.
+
+A filter weave cannot read leaves the rule `Setup incomplete` with the reason: a field the table does not have, an operator that does not exist, or text on a date field that is neither a date nor one of the words. `listener-changed` and `webhook-inbound` rules run on what another tool sends, not on a record of the table, so they refuse a `where`. A filter can also fail on one record as the rule runs, when its path follows a relation to a table without that field. The rule then reads `Failed` with the reason, and the write that fired it still lands.
 
 ## On a schedule
 
@@ -67,7 +95,7 @@ A `schedule` trigger fires on a timer instead of a row change:
 { "type": "schedule", "cron": "0 9 * * 1-5", "zone": "America/Los_Angeles", "where": [["Status", "!=", "Done"]] }
 ```
 
-`cron` is the five-field expression: minute, hour, day, month, weekday, with `*`, lists, ranges and `*/n` steps. It is read on the wall clock of `zone`, an IANA name, UTC when you leave it out. At each due minute the rule runs its actions on every live row of its table, or on the rows its `where` clause admits, written in the query filter syntax. `{{Today}}` reads the clock of the run and `event.type` is `schedule`.
+`cron` is the five-field expression: minute, hour, day, month, weekday, with `*`, lists, ranges and `*/n` steps. It is read on the wall clock of `zone`, an IANA name, UTC when you leave it out. At each due minute the rule runs its actions on every live row of its table, or on the rows its `where` clause admits, as in [Which records a rule runs on](#which-records-a-rule-runs-on). `{{Today}}` reads the clock of the run and `event.type` is `schedule`.
 
 The server checks every minute, and a due minute fires once. A box that slept through several due minutes does one catch-up pass when it wakes, reaching back seven days at most. A new rule starts at the moment it is saved, so a rule saved a few seconds before its minute fires on that minute. A rule switched On after its minute waits for the next one, and a never-run rule the server first sees after a restart starts at that tick.
 
@@ -453,7 +481,7 @@ weave automation runs 'Weekday nudge' --limit 5
 | `by` | what started the run: `schedule`, `record`, `delivery` for a posted event, `listener` for a polled change, or `manual` for `run` |
 | `outcome` | `succeeded`, `failed`, or `waiting` while a request is out or waits to be sent again |
 | `records` | the count of records the run reached and up to ten of them. The last record of a failed run is the one it stopped on. A run on a posted or polled item lists the records its `upsert-row` steps wrote |
-| `failed` | the step that stopped the run, its type and the reason |
+| `failed` | the step that stopped the run, its type and the reason. `step` is `null` when the `where` filter itself failed |
 
 A schedule that matched nothing is a run of 0 records. A delivery that weave sends again, or that you replay, stays one run, and its `outcome` changes when the retry lands. A run cut off by a server restart reads `failed` once the server is back. `sample` names only the records the reader may open, and a purged record leaves it.
 

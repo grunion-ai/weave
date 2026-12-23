@@ -899,6 +899,7 @@ export const COMMANDS = [
         'its actions are upsert-row, http-request, start-run or update-run, or {type: webhook-inbound, key?: path to the delivery id in the body, items?: path to a list, record?: path naming the record to change, from?: integration or host whose echo is dropped,',
         'secret?: a keystore credential name}: saving mints POST /w/<ws>/api/hooks/<id>; a POST signed as webhook signs, or carrying X-Weave-Secret, runs the rule with trigger.body (trigger.item per item); a redelivered key answers 200 and runs nothing, an Off rule answers 202;',
         'actions are upsert-row, http-request, start-run or update-run, plus set-field and add-comment with record; the secret is shown once by weave automation secret.',
+        'where is the filter of weave_query, date words such as before today included, read in the zone of a schedule or of the caller, and {{Today}} or {{Today:iso}} in it is the day of the run; listener-changed and webhook-inbound take none.',
         'actions: [{type: start-run, name, recipient?, timeoutMinutes?} | {type: update-run, run: a run id or {{steps.N.id}}, status?, summary?, error?, sessionUrl?} | {type: set-field, field, value} | {type: append-doc, text} | {type: add-comment, text} | {type: webhook, url,',
         'signWith?: the name of a keystore credential, never its value; weave then signs the delivery with an X-Weave-Signature header holding the HMAC-SHA256 of <X-Weave-Timestamp>.<body>, beside an X-Weave-Delivery uuid} | {type: upsert-row, table, key,',
         'fields: {targetField: sourcePath}} | {type: http-request, method?: POST by default, url: https://host/path, headers?, body?: text or JSON with templates, integration?: the Name of a System/Integrations record whose key weave adds and never reveals, its Host must be the url host,',
@@ -1390,14 +1391,14 @@ export const COMMANDS = [
     tool: {
       name: 'weave_query',
       description: [
-        'Query a table. 200 rows a page, at most 2000: `total` counts every match, and `nextOffset` is the next page\'s `offset` while more remain. Filters support dotted relation paths (e.g. ["Project.Name", "=", "Apollo"]). Operators: =, !=, <, <=, >, >=, contains, in, is-empty, not-empty.',
-        'Combine with {and:[...]} / {or:[...]}.',
+        'Query a table. 200 rows a page, at most 2000: `total` counts every match, `nextOffset` is the next `offset` while more remain. A path may cross relations (Project.Name). Operators: =, !=, <, <=, >, >=, contains, in, is-empty, not-empty.',
+        'On a date, =, != and in also take before today, today, next 7 days, later, over 30 days ago, no date.',
       ].join(' '),
       inputSchema: {
         type: 'object',
         properties: {
           db: { type: 'string', description: 'Table name, Space/Name, or id' },
-          where: { description: 'Array of [path, op, value] conditions (AND) or {and/or} tree' },
+          where: { description: 'Array of [path, op, value] conditions (AND), or {and:[]} or {or:[]}' },
           sort: { description: 'Array of field names or {field, dir} objects' },
           limit: { type: 'number' },
           offset: { type: 'number' },
@@ -1407,7 +1408,7 @@ export const COMMANDS = [
           includeDeleted: { type: 'boolean', description: 'Also return soft-deleted (trashed) entities' },
           trashCount: { type: 'boolean', description: 'Also return trashCount: how many of the table\'s records are in the trash' },
           countAll: { type: 'boolean', description: 'Also return all: the table\'s undeleted records before where and search' },
-          search: { type: 'string', description: 'Only the records weave_search finds here: name, publicId, text fields, documents, comments. Composes with where and sort; total counts them.' },
+          search: { type: 'string', description: 'Only the records weave_search finds here: name, publicId, text fields, documents, comments. Composes with where and sort.' },
           view: { type: 'string', description: 'A saved view (id or name): its filters AND where; its sort and search apply unless you pass yours; grouped adds groups and groupTotal.' },
           groupBy: { type: 'string', description: 'Like view, groups only: no filters or search.' },
           shape: { type: 'string', enum: ['lean', 'row', 'full'], description: 'Default lean (about 0.3 KB a row): id, publicId, name, revision and the value fields, without documents or the Chip and Card views. row: id, publicId, name, every field and the raw values that differ from their display value. full: the whole entity envelope, 2 to 25 KB a row.' },
@@ -2542,7 +2543,7 @@ export function httpReply(w, hit, body, searchParams, ctx = {}) {
   let a;
   try {
     a = httpArgs(hit, body, searchParams, ctx);
-    const run = () => hit.cmd.run(w, a, ctx);
+    const run = () => w.inZone(ctx.viewerZone, () => hit.cmd.run(w, a, ctx));
     const result = ctx.required === 'off' ? w.waivingRequired(run) : run();
     return { status: statusOf(hit.cmd.http.status, result, a), data: hit.cmd.http.result ? hit.cmd.http.result(result, a, ctx, w) : result, headers };
   } catch (err) {

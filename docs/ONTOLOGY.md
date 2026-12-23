@@ -261,10 +261,11 @@ layout, optionally published read-only through a share token. Not the entity
 view.
 
 ### Automation
-A rule bound to one table: a trigger — entity-created, field-updated,
-state-changed, or schedule (a cron expression, a zone and an optional where
-clause, fired by the server's minute tick) — and the actions it fires: set-field, append-doc, add-comment,
-webhook. Since Feature #249 every rule is a record of `System/Workflows`: the
+A rule bound to one table: a trigger (entity-created, field-updated,
+state-changed, or schedule: a cron expression and a zone, fired by the server's
+minute tick), an optional where clause that names the records any of the four
+runs on, and the actions it fires: set-field, append-doc, add-comment, webhook.
+Since Feature #249 every rule is a record of `System/Workflows`: the
 record's Script document holds it as JSON, `{table, trigger, actions}` with
 names, and `createAutomation`, `listAutomations`, `updateAutomation` and
 `deleteAutomation` (REST, MCP and the CLI alike) read and write that record.

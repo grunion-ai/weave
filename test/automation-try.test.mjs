@@ -189,6 +189,56 @@ test('the where clause of a record trigger picks the record tried, read as the t
   assert.throws(() => trySpec(w, spec({ type: 'entity-created', where: [['Size', '=', 'Large']] }, note), { record: small.id }), (e) => e.code === 'invalid' && /outside the where clause/.test(e.message));
 });
 
+test('a schedule filtered by date words tries, runs by hand and runs on its cron on the same records (Feature #409)', () => {
+  const { w, t } = demo();
+  const time = { now: new Date('2026-12-24T01:59:30Z') };
+  w.now = () => time.now;
+  const due = (Name, day) => w.createEntity(t.id, { Name, 'Done on': day });
+  const [late, today] = [due('Late', '2026-12-01'), due('Today', '2026-12-23')];
+  due('Tomorrow', '2026-12-24');
+  due('Undated', null);
+  const trigger = { type: 'schedule', cron: '0 18 * * *', zone: 'America/Los_Angeles', where: [['Done on', 'in', ['before today', 'today']]] };
+  const actions = [{ type: 'add-comment', text: 'Due {{Today:iso}}' }];
+  const auto = w.createAutomation(t.id, { name: 'Chase', trigger, actions });
+  w.runSchedules();
+  time.now = new Date('2026-12-24T02:00:10Z');
+  const tried = w.tryAutomation(auto.id);
+  assert.deepEqual(tried.records, { total: 4, matched: 2, sample: [seen(w, late), seen(w, today)] }, 'it is still the 23rd where the schedule lives');
+  assert.deepEqual(trySpec(w, spec(trigger, ...actions)).records, tried.records);
+  assert.deepEqual(w.runAutomation(auto.id).records.sample, tried.records.sample);
+  time.now = new Date('2026-12-25T02:00:10Z');
+  const eve = w.tryAutomation(auto.id).records;
+  assert.equal(eve.matched, 3, 'a day later the next one is due');
+  assert.equal(w.runSchedules(), 1);
+  const [cron, hand] = w.automationRuns(auto.id);
+  assert.deepEqual([cron.by, hand.by], ['schedule', 'manual']);
+  assert.deepEqual(cron.records.sample, eve.sample);
+  const placeholder = { ...trigger, where: [['Done on', '=', '{{Today}}']] };
+  assert.deepEqual(trySpec(w, spec(placeholder, ...actions)).records.sample.map((x) => x.name), ['Tomorrow'], 'a placeholder reads the same day');
+});
+
+test('a filter that fails on a record is the problem of a dry run and a failed run in the log (Feature #409)', () => {
+  const { w, t, person, bill } = demo();
+  w.addField(person.id, { name: 'Seen', type: 'date' });
+  w.addRelation(t.id, { name: 'About', targetDbs: [person.id, bill.id] });
+  const acme = w.createEntity(bill.id, { Name: 'Acme' });
+  const row = w.createEntity(t.id, { Name: 'A', About: acme.id });
+  const where = [['About.Seen', '=', 'today']];
+  const auto = w.createAutomation(t.id, { name: 'Broken', trigger: { type: 'schedule', cron: '40 18 * * *', where }, actions: [STAMP] });
+  const tried = w.tryAutomation(auto.id);
+  assert.match(tried.problem, /Field 'Seen' not found/);
+  assert.deepEqual(tried, { automation: auto.id, state: 'Setup incomplete', problem: tried.problem, trigger: tried.trigger, records: { total: 1, matched: null, sample: null }, steps: [], email: null });
+  assert.match(trySpec(w, spec({ type: 'entity-created', where }, STAMP), { record: row.id }).problem, /Field 'Seen' not found/);
+  assert.equal(w.readEntity(auto.id).fields.Health, 'No runs', 'only a real run stamps it');
+  w.now = () => new Date('2026-12-23T18:39:30Z');
+  w.runSchedules();
+  w.now = () => new Date('2026-12-23T18:40:10Z');
+  w.runSchedules();
+  const [run] = w.automationRuns(auto.id);
+  assert.deepEqual({ ...run, id: 0 }, { id: 0, at: '2026-12-23T18:40:10.000Z', by: 'schedule', outcome: 'failed', records: { count: 0, sample: [] }, failed: { step: null, type: null, error: tried.problem }, email: null });
+  assert.throws(() => w.runAutomation(auto.id), /Field 'Seen' not found/);
+});
+
 test('a record is named only where a rule runs on one, and only from its own table (Feature #409)', () => {
   const { w, t, bill } = demo();
   const a = w.createEntity(t.id, { Name: 'A' });

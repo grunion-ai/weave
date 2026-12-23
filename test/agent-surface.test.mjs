@@ -83,6 +83,7 @@ const INTERNAL = {
   termOf: 'read helper — what one row is called; describeSchema ships it as term on every table, and updateTable {noun} / the Name field\'s config.term set it',
   waivingRequired: 'write plumbing (Feature #390): the REST door wraps one request in it when the caller sends X-Weave-Required: off, and MCP never calls it',
   requiredMissing: 'read plumbing (Feature #390): the count of records without a value for a required field, which weave_update_field answers with and weave_schema carries on the field',
+  inZone: 'request plumbing (Issue #2052): the REST and MCP doors run one call in it when the caller sends X-Weave-Zone, so the day in a filter and in {{Today}} is the caller\'s',
   touching: 'write plumbing (Issue #257) — collects the ids one write marked, so a caller can say what went stale; the PATCH route\'s `affected` is the door',
   onboardedAt: 'first-run state (Feature #248) — a person\'s welcome mark; GET /api/onboarding is the door, and an agent never onboards',
   markOnboarded: 'first-run state (Feature #248) — POST /api/onboarding sets it as the welcome finishes; nothing for an agent to do',
