@@ -2,6 +2,32 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.252 (2026-12-22)
+
+- **The Showcase description names every table the space holds** (Issue #1251): each table in the Showcase space now gets one line in the space description saying what it shows, so a reader can tell Docs from Documents and see what the polymorphic sample tables are for. An unedited earlier description updates on the next boot; an edited one is kept.
+
+## v0.4.251 (2026-12-22)
+
+- **A long space name stays on one line in the left nav** (Issue #2043): the space name was a bare text node in its link, so a long name wrapped to three or four lines and pushed the caret, `+` and menu down the row. It now sits in its own `.nav-space-name` label that clips with an ellipsis and carries the full name as its title, matching how table names already render.
+
+## v0.4.250 (2026-12-21)
+
+- **The budgets and dev soak workflows install their browser packages from the cache again** (Issue #2042): since the runner image of 29 November, dpkg refused the cached set because one package in it breaks the installed version of another, and every run downloaded from the Ubuntu mirror instead. dpkg may now deconfigure the older package while its replacement installs. The dev soak workflow also keeps its packages under a cache key of its own, because its saved set held 3 packages and none of the fonts Chromium needs.
+- **A read cache in a joined registry keys on every engine of that registry** (Issue #2030): `#derivedKey` carried only this engine's hidden spaces and role, so a sorted registry page cached for one viewer was handed to a viewer with different access in another workspace of the registry, and a `Created By` sort kept a renamed account's old name because a schema fingerprint reads one engine's own state. The new `#joinedKey` part carries the hidden spaces, the withheld fields and the schema of every other engine of the registry, and stays empty on an engine that stands alone.
+
+## v0.4.249 (2026-12-21)
+
+- A frozen field shown as a chip in the phone list keeps its label in windows 601 to 719 px wide. The last frozen column's edge line now starts at the 720 px desktop switch, and the breakpoint test reads decimal widths and the queries inside `public/app.js` (Issue #2038).
+
+## v0.4.248 (2026-12-21)
+
+- **The editor preload no longer writes to a page with no document on it** (Issue #2037): 1.5 seconds after boot weave loads the document editor in the background, and since Issue #2032 that also drew the editor's icon sprite into the page, one extra render in the middle of whatever you were doing in a table. The icon file is still fetched ahead of time. The sprite is drawn when the first document opens.
+- Opening a record in Safari while the editor styles are still loading no longer raises a "ResizeObserver loop completed with undelivered notifications" error (Issue #2040).
+
+## v0.4.247 (2026-12-21)
+
+- The weekly compatibility jobs run the shard plan one shard after another, so Node 22.16 returns a pass or a fail instead of being cancelled at 60 minutes (Issue #2039).
+
 ## v0.4.246 (2026-12-20)
 
 - **The design record covers breakpoints, row density and the phone list** (Issue #1713): `DESIGN.md` has a Responsive layout section that lists each width where the app changes shape, the row heights of each density, and the attributes and classes `public/app.js` writes for the phone list. `test/responsive-doc.test.mjs` fails when a table there and the source disagree.

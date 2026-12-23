@@ -5,7 +5,7 @@
   function check(it) {
     if (typeof it.label !== 'string' || !it.label.trim()) throw new Error('a menu row needs a label');
     if (!SECTIONS.includes(it.section)) throw new Error(`unknown menu section "${it.section}" on "${it.label}"`);
-    if (typeof it.run !== 'function' && typeof it.href !== 'string') throw new Error(`menu row "${it.label}" has nothing to run`);
+    if (typeof it.run !== 'function' && typeof it.href !== 'string' && !it.choices?.length) throw new Error(`menu row "${it.label}" has nothing to run`);
   }
 
   function plan(items, { sheet = false } = {}) {
@@ -17,7 +17,8 @@
       const mine = shown.filter((it) => it.section === section);
       if (!mine.length) continue;
       if (section === 'delete' && mine.length > 1) throw new Error(`a menu holds one delete row, got ${mine.map((i) => `"${i.label}"`).join(', ')}`);
-      out.push({ section, label: LABELS[section] ?? null, items: mine });
+      const lone = mine.length === 1 && mine[0].label === LABELS[section];
+      out.push({ section, label: lone ? null : LABELS[section] ?? null, items: mine });
     }
     return out;
   }
@@ -60,7 +61,7 @@
 
   const KINDS = {
     table: { settings: ['icon', 'description'], organize: ['move', 'duplicate', 'trash'], share: ['share-page', 'forms', 'create-link'], export: ['csv'], delete: ['delete'] },
-    record: { organize: ['activity', 'eye', 'share', 'pose', 'duplicate', 'report'], export: ['md', 'html', 'pdf'], delete: ['delete'] },
+    record: { organize: ['activity', 'eye', 'share', 'pose', 'duplicate', 'report'], export: ['md', 'html', 'pdf'], delete: ['delete'], fold: true },
     doc: { export: ['md', 'mmd', 'html', 'pdf'] },
     space: { organize: ['trash'], delete: ['delete'] },
     'share-page': { delete: ['delete'] },
@@ -89,10 +90,9 @@
     const out = [];
     for (const section of SECTIONS) {
       if (section === 'export') {
-        for (const key of formats) {
-          const r = (rows.export ?? []).find((x) => x.key === key);
-          if (r) out.push({ ...r, section, id: key });
-        }
+        const mine = formats.map((key) => (rows.export ?? []).find((x) => x.key === key)).filter(Boolean).map((r) => ({ ...r, section, id: r.key }));
+        if (def.fold && mine.length > 1) out.push({ id: 'export', label: LABELS.export, section, choices: mine });
+        else out.push(...mine);
         continue;
       }
       for (const id of def[section] ?? []) {

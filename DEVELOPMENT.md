@@ -458,13 +458,18 @@ boot-time `apt-get`, Issues #1230, #1141, #1107), installs the browsers from the
 `~/.cache/ms-playwright` cache, and then asks Playwright's own
 `install-deps --dry-run` whether every system package is present. When one is
 missing it installs the `.deb` files kept in `~/.cache/weave-apt` with one
-`dpkg -i`, which never reaches an Ubuntu mirror and waits up to 300 seconds
-for a dpkg lock the runner's own `apt-get` holds (Issue #1438). `apt-get install
+`dpkg -i --auto-deconfigure`, which never reaches an Ubuntu mirror and waits up
+to 300 seconds for a dpkg lock the runner's own `apt-get` holds (Issue #1438).
+The flag lets dpkg upgrade a package that breaks the installed version of
+another package in the same set (Issue #2042). `apt-get install
 --no-download` of the same files is the wrong tool: it re-resolves them against
 the image's package lists and asks to fetch. That
 cache is keyed on the runner image (`ImageOS` and `ImageVersion`), the pinned
 `PLAYWRIGHT_VERSION` and the browser set, so a new runner image never installs
-another image's packages. Only when the cache is empty, or leaves a dependency
+another image's packages. The dev soak key starts with `apt-soak-` because
+`actions/cache` falls back to any key the asked key is a prefix of, and the soak
+once restored the budgets set and saved only the packages that set lacked
+(Issue #2042). Only when the cache is empty, or leaves a dependency
 missing, does the script run `playwright install --with-deps` against the
 mirror: three attempts with `dpkg --configure -a` between them, reading its
 result, after which it copies the downloaded packages into the cache for the
@@ -510,6 +515,13 @@ durations tolerates their absence in the shell rather than through
 `continue-on-error`, which a killed step never reaches. The final `CI gate`
 succeeds only after every required job succeeds, and a release can only publish
 a main commit whose `CI gate` succeeded.
+
+The `compatibility` jobs of the scheduled `tests` run take the same shards and
+run them one after another on one bare runner per Node version and system. The
+test manager ends any one run after 60 minutes, and the whole suite in one run
+needs longer than that, so a single `npm test` there never returned a result
+(Issue #2039). A red shard is named in an annotation and leaves the later shards
+running. The trend suites stay out, as they do in every other shard plan.
 
 Only the browser lanes start from the browser image, in both workflows, since a
 unit shard opens no browser (Issue #967). The container expression yields no

@@ -62,7 +62,7 @@ if (s) {
           assert.equal(h.scrollWidth, 0, 'no sideways scroll');
           await page.click('#dock .head-bar .dots-btn');
           const items = await page.locator('.wv-menu .wv-menu-label, .wv-menu .hold-label').evaluateAll((ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.textContent.trim()));
-          assert.deepEqual(items, ['Activity', 'Show / hide fields', ...(shed ? ['Share (Beta)'] : []), 'Duplicate', 'Report a problem', 'Markdown', 'HTML', 'PDF', 'Move to trash'],
+          assert.deepEqual(items, ['Activity', 'Show / hide fields', ...(shed ? ['Share (Beta)'] : []), 'Duplicate', 'Report a problem', 'Export', 'Move to trash'],
             'the record definition, the actions a phone header sheds, and the report row a phone has no other route to (Issue #1023, Issue #1382)');
           await page.locator('.wv-menu .wv-menu-label', { hasText: 'Show / hide fields' }).click();
           await page.waitForSelector('.chip-pop .eye-row, .chip-pop input[type="checkbox"]');
@@ -80,7 +80,7 @@ if (s) {
       assert.equal(h.copy, true);
       await page.click('#dock .head-bar .dots-btn');
       const items = await page.locator('.wv-menu .wv-menu-label, .wv-menu .hold-label').evaluateAll((ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.textContent.trim()));
-      assert.deepEqual(items, ['Duplicate', 'Markdown', 'HTML', 'PDF', 'Move to trash'], 'the same record definition as on a phone');
+      assert.deepEqual(items, ['Duplicate', 'Export', 'Move to trash'], 'the same record definition as on a phone');
     } finally { await page.close(); }
   });
 }

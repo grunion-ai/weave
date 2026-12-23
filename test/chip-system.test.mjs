@@ -318,14 +318,14 @@ test('a select option can wear a glyph, not just a workflow state', () => {
   assert.match(fnBodyOf('choiceListEditor'), /iconButton\(/, 'which offers the icon button');
 });
 
-test('every option row previews the chip it produces', () => {
+test('a select option row previews the chip it produces, and a state row does not', () => {
   assert.match(fnBodyOf('optionListEditor'), /optionPreview\(/, 'an option row shows its chip');
-  assert.match(fnBodyOf('stateListEditor'), /preview: statePreview\b/, 'a state row shows its chip');
-  assert.match(fnBodyOf('choiceListEditor'), /chip\.rename\(x\.name\)/, 'and the shared row renames it as the name is typed');
+  assert.doesNotMatch(fnBodyOf('stateListEditor'), /preview:/, 'a state row shows no chip, so its columns line up (Issue #2021)');
+  assert.match(fnBodyOf('choiceListEditor'), /chip\?\.rename\(x\.name\)/, 'and the shared row renames it as the name is typed');
   assert.match(fnBodyOf('previewChip'), /opt-preview/, 'previewChip builds the preview cell');
   assert.match(fnBodyOf('previewChip'), /rename/,
     'and hands back a rename, so a row follows the name as it is typed (Issue #553)');
-  for (const fn of ['optionPreview', 'statePreview']) {
+  for (const fn of ['optionPreview']) {
     assert.match(fnBodyOf(fn), /previewChip\(/, `${fn} goes through the one preview builder`);
     assert.match(fnBodyOf(fn), /`k k-/, `${fn} builds a real chip, not a swatch`);
   }

@@ -122,7 +122,7 @@ function toForm(reg, row) {
     const ref = typeof entry === 'string' ? entry : entry?.id ?? entry?.field;
     const field = ref == null ? null : owner.findField(table, String(ref));
     if (!field && kind === 'Row') throw new WeaveError(`The form '${name}' shows '${ref}', which ${owner.qualifiedName(table)} does not have`, 'invalid');
-    const out = { id: field?.id ?? String(ref), key: String(entry?.key ?? field?.id ?? ref), aliases: entry?.aliases ?? [], required: entry?.required === true, field: field?.name ?? String(ref), label: String(entry?.label ?? field?.name ?? ref), type: field?.type ?? 'text' };
+    const out = { id: field?.id ?? String(ref), key: String(entry?.key ?? field?.id ?? ref), aliases: entry?.aliases ?? [], required: entry?.required === true || field?.config?.required === true, field: field?.name ?? String(ref), label: String(entry?.label ?? field?.name ?? ref), type: field?.type ?? 'text' };
     if (entry?.input) out.input = String(entry.input);
     if (entry?.default !== undefined) out.default = entry.default;
     if (field && ['select', 'multiselect', 'workflow'].includes(field.type)) out.options = optionNames(field);

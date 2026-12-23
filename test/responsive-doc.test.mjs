@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { widthQueries } from './lib/width-queries.mjs';
 
 const ROOT = new URL('..', import.meta.url);
 const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');
@@ -17,11 +18,6 @@ const DESIGN = read('DESIGN.md');
 const tableOf = (heading) => part(DESIGN, heading, '###').split('\n').filter((l) => l.startsWith('| ')).slice(2)
   .map((l) => l.split('|').slice(1, -1).map((c) => c.trim()));
 const ticked = (cell) => cell.match(/`([^`]+)`/)?.[1];
-
-const widthQueries = (source) => [...source.matchAll(/@(media|container)([^{;]*)\{|matchMedia\('([^']*)'\)/g)].flatMap(([, kind, query, js]) => {
-  const on = kind === 'container' ? query.trim().split(/[\s(]/)[0] : 'window';
-  return [...(query ?? js).matchAll(/\((min|max)-width:\s*([\d.]+px)\)/g)].map(([, edge, px]) => `${on} ${edge}-width: ${px}`);
-});
 
 test('widthQueries reads media, container and script queries, decimals included (Issue #1713)', () => {
   assert.deepEqual(widthQueries('@media (max-width: 999.98px) {'), ['window max-width: 999.98px']);

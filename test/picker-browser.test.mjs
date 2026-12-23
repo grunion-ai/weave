@@ -56,7 +56,7 @@ if (s) {
       const chips = await dressed(page);
       assert.deepEqual(chips.map((c) => c.text), ['Done', 'Open', 'In Progress', 'Done'], 'the staged chip, then every real state as a row (Issue #797 dropped the clear row)');
       assert.ok(chips.every((c) => c.k), 'each one carries the k base');
-      assert.ok(chips.every((c) => c.pad === '8px' && c.radius === '4px'), 'so each one has a chip’s padding and corners');
+      assert.ok(chips.every((c) => c.pad === '8px' && c.radius === '6px'), 'so each one has a chip’s padding and corners');
       assert.deepEqual(chips.map((c) => c.hue), ['hue-green', 'hue-slate', 'hue-blue', 'hue-green'], 'and the hue its category wears in the cell');
     } finally { await page.close(); }
     page = await openPicker(freshTask({ Priority: 'P1' }), 'Priority');

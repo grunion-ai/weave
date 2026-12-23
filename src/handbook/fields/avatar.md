@@ -30,3 +30,5 @@ A compact to-many relation cell whose records all have faces draws them as a pil
 ## Gotchas
 
 The avatar is never a chip segment or a card field: it is the face, drawn once. Formulas, filters and footers skip it, as they skip attachments.
+
+`required` set to `true` works after the record exists, because an image is uploaded to a record that is already there: the record is created without one, counts as missing until it has a face, and then cannot lose it. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.

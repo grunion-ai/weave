@@ -272,6 +272,23 @@ weave field add Order "Due" date --description "When the invoice falls due; ISO 
 
 `{description: null}` clears it. The two view fields are the exception: on Chip and Card, `description` is the description **size** (none, small, medium, large), not a note.
 
+## Required fields
+
+weave refuses to create a record without a value for each **required** field. A field default counts as a value, and one refusal names every missing field. An edit that would empty a required field is refused too, though a record that already lacked the value still saves its other edits. weave checks the rule once, in the engine, so the browser, REST API, CLI, forms, CSV import (which skips and reports the row), MCP and automations are all held to it. An automation that would break the rule fails that run, and the run names the field; the save that triggered it stands.
+
+Marking a field required never blocks the records that already lack a value. `weave_update_field` answers with `requiredMissing`, the count of those records, and `weave_schema` carries the same count on the field until each has a value. To list them, filter the table on the field with *is empty*. In the `weave_ontology` outline a required field ends in `!`.
+
+A red asterisk marks each required field in the grid header, on the record page and in the new-record tray, where Create stays disabled until each is filled. Tick **Required** in the field tray, or use the CLI:
+
+```bash
+weave field update Task Description --config '{"required":true}'
+weave field update Task Description --config '{"required":false}'
+```
+
+`required: null` also clears it; `weave_schema` shows `required: true`. Every type a person fills in takes it: text, number, rating, date, date range, checkbox, toggle, url, email, select, multiselect, workflow, relation, document, attachments, avatar, field and key. Empty means no value, with four cases spelled out: a checkbox or toggle is empty while it is off, because off is what an untouched one holds, so a required one must be on; a rating is empty at 0; a date range needs both ends; and a file field (attachments, avatar) or a field-definition field is filled after the record exists, so the record is created without it, counts as missing until it has one, and then cannot lose its last. Lookup, rollup, formula and view fields are computed, so they ignore the key with a hint.
+
+Each person can switch enforcement off for their own browser in Settings; the fields stay marked. The REST header `X-Weave-Required: off` waives it per request. MCP has no waiver.
+
 ## Taking a field change back
 
 Saving a field in its tray shows a toast, `Qty updated`, with **Undo**. Undo puts the field's definition back the way it was before that save: its name, options and their colours, states, formula, format, default and description.

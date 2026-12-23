@@ -163,6 +163,13 @@ async function showSettings() {
         },
       })));
   }
+  main.append(el('div', { class: 'card settings-required' },
+    el('div', { class: 'card-header' }, el('h3', { class: 'card-title' }, 'Required fields')),
+    el('p', { class: 'settings-note' }, 'weave refuses a new record that leaves a required field blank, and an edit that would empty one. Switch this off to save your own records with required fields empty, in this browser only. The fields stay marked. Agents writing over MCP are always held to required fields.'),
+    paneSwitch({
+      label: 'Required-field checks in this browser', on: !requiredOff(),
+      onChange: (on) => { if (on) WeavePrefs.drop(REQUIRED_PREF); else WeavePrefs.write(REQUIRED_PREF, 'off'); },
+    })));
   const gone = [
     ...trash.items.filter((i) => allTables().find((d) => d.id === i.dbId)?.system !== 'views')
       .map((i) => ({ name: i.name || `#${i.publicId}`, where: trashKind(i), deletedAt: i.deletedAt, path: `/entities/${i.id}` })),
