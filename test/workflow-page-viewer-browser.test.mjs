@@ -36,7 +36,7 @@ if (s) {
   test('an architect finds the same page live (Feature #409)', async () => {
     const { page, close } = await visit(people.architect);
     assert.equal(await page.locator('[data-k="powerbtn"]').isEnabled(), true);
-    assert.equal(await page.locator('[data-k="to-Done"]').isEnabled(), true);
+    assert.equal(await page.locator('[data-k="to:Done"]').isEnabled(), true);
     await close();
   });
 }
