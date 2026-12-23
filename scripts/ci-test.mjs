@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, mkdtempSync, rmSync } from 'node:fs';
-import { availableParallelism, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { basename, join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { testFiles, lanes } from './lanes.mjs';
@@ -276,9 +276,7 @@ function currentPrPlan() {
 
 export const UNIT_TEST_TIMEOUT = 240_000;
 
-export const shardConcurrency = (cores = availableParallelism()) => Math.max(2, cores);
-
-export const shardArgs = (shard, cores) => ['--targeted', '--timeout=1200000', `--test-concurrency=${shardConcurrency(cores)}`,
+export const shardArgs = (shard) => ['--targeted', '--timeout=1200000', '--test-concurrency=2',
   ...(shard.lane === 'unit' ? [`--test-timeout=${UNIT_TEST_TIMEOUT}`] : []),
   `--test-reporter=${pathToFileURL(join(ROOT, 'scripts/ci-test-reporter.mjs'))}`, '--test-reporter-destination=stdout', ...shard.files];
 
