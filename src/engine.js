@@ -10660,7 +10660,7 @@ export class Weave {
     if (!owner) return null;
     try {
       const src = String(text).trim();
-      if (!src) throw new WeaveError('The Script is empty: write the rule as JSON {"table", "trigger", "actions"}', 'invalid');
+      if (!src) throw new WeaveError('The Script is empty: open the workflow and pick what starts it, or write the rule as JSON {"table", "trigger", "actions"}', 'invalid');
       let spec;
       try { spec = JSON.parse(src); } catch (err) { throw new WeaveError(`The Script is not JSON: ${err.message}`, 'invalid'); }
       let w = owner;
@@ -10841,7 +10841,8 @@ export class Weave {
       lastRun: r.row.values[this.#wfField('Last Run').id] ?? null,
     };
     if (r.problem) out.problem = r.problem;
-    if (r.trigger?.type === 'webhook-inbound') {
+    const { type } = r.trigger ?? specOf(r.row.docs?.[this.#wfField('Script').id]).trigger ?? {};
+    if (type === 'webhook-inbound') {
       const hook = r.owner.#hookOf(r.row.id);
       out.hook = { path: hook.path, revealed: !!hook.entry.revealedAt, ...(hook.entry.log?.[0] ? { last: hook.entry.log[0] } : {}) };
     }

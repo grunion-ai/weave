@@ -1,6 +1,6 @@
 'use strict';
 const WORKFLOW_KEPT = ['When', 'Then', 'Last Run'];
-const WORKFLOW_SETUP_FALLBACK = 'Setup incomplete: write the Script as a rule before switching it On';
+const WORKFLOW_SETUP_FALLBACK = 'Setup incomplete: open the workflow and pick what starts it before switching it On';
 
 function workflowReason(anchor, text) {
   showPopover(anchor, [el('div', { class: 'wf-reason', role: 'note' }, text)]);

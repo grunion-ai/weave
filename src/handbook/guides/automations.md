@@ -32,6 +32,22 @@ Renaming a field rewrites every rule that names it: the trigger and action field
 
 A rule's own writes can fire other rules, three deep at most, so a pair of rules that write to each other stops rather than looping.
 
+## Setting one up on its page
+
+Open a workflow and its page is a form. You pick in words, and weave writes the Script.
+
+- **When** names the table and what starts the rule: a record is created, a field changes, a status moves, a schedule, a post from another tool, or a list elsewhere that changes. A schedule takes days and a time, and shows its next run.
+- **Records** narrows it. Tick the values of a date, status, select, toggle or checkbox field, and the footer counts the records that match now.
+- **Then** lists the steps in order: set a field, add a comment, append to a document, create or update a record in another table, call an API, or post to a webhook. A step the trigger cannot run is greyed out with the reason.
+
+Each pick is saved at once. While the workflow is Off, weave keeps an unfinished rule, and the line beside the switch says what is missing. While it is On, weave goes on running the last complete rule until the new one is complete.
+
+**Try it** is a dry run: each part says what it would do, and nothing is saved or sent. **Runs** lists the latest runs with the records they touched, the step that failed and why, and a button to run it again. **Script** shows the rule as JSON, and the button beside its name edits it as text.
+
+A rule an agent wrote can hold more than the form draws, such as a cron that fires every fifteen minutes, request headers or a nested filter. The page shows those parts in words and leaves them as they are.
+
+The page has nothing an agent lacks. It reads and saves through `weave_automations` `get` and `update`, and Try it, Runs and Run again are its `try`, `runs` and `run`, with the same verbs on the CLI and the REST API.
+
 ## Triggers
 
 Six trigger types, and a rule has one:
@@ -422,7 +438,7 @@ weave automation update 'Weekday nudge' --patch '{"trigger":{"type":"schedule","
 weave automation update 'Weekday nudge' --file rule.json
 ```
 
-A rule that does not compile is refused with the reason, and nothing in that patch is saved. With `draft: true` an Off workflow keeps it as `Setup incomplete`. A workflow that is On always holds a complete rule, so a draft is refused there too: switch it Off first, or send the finished rule. A patch key weave does not know is refused by name.
+To start one unfinished, create a record in `System/Workflows` with a Name, then send its first parts with `draft: true`. A rule that does not compile is refused with the reason, and nothing in that patch is saved. With `draft: true` an Off workflow keeps it as `Setup incomplete`. A workflow that is On always holds a complete rule, so a draft is refused there too: switch it Off first, or send the finished rule. A patch key weave does not know is refused by name.
 
 Edits to the Script keep a version history. `weave_doc_revisions` and `weave doc-revisions` list the versions of the `Script` field, and `weave_doc_restore` or `weave doc-restore` brings one back.
 
