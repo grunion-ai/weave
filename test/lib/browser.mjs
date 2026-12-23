@@ -77,7 +77,9 @@ const modeledPhone = (width, height, deviceScaleFactor, screen = { width, height
   viewport: { width, height }, screen, deviceScaleFactor, isMobile: true, hasTouch: true,
 });
 const listedPhone = (name, fallback) => {
-  const { defaultBrowserType, ...page } = pw?.devices[name] ?? fallback;
+  const listed = pw?.devices[name] ?? fallback;
+  if (!listed) throw new Error(`playwright has no device named ${name}; install the version .github/test-tools/package.json pins: npm ci --prefix .github/test-tools && ln -s .github/test-tools/node_modules node_modules`);
+  const { defaultBrowserType, ...page } = listed;
   return page;
 };
 export const PHONES = pw ? [
