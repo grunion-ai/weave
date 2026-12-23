@@ -44,7 +44,7 @@
 
   const c = (key, mod = {}) => ({ key, ...mod });
   const BINDINGS = [
-    { mode: 'rest', keys: '← → ↑ ↓', does: 'move the cursor', press: [c('ArrowLeft'), c('ArrowRight'), c('ArrowUp'), c('ArrowDown')] },
+    { mode: 'rest', keys: '← → ↑ ↓', does: 'move the cursor; ↑ and ↓ also move the open record', press: [c('ArrowLeft'), c('ArrowRight'), c('ArrowUp'), c('ArrowDown')] },
     { mode: 'rest', keys: 'Tab / ⇧Tab', does: 'along the row, wrapping into the next or previous row', press: [c('Tab'), c('Tab', { shift: true })] },
     { mode: 'rest', keys: 'Return', does: 'open the cell', press: [c('Enter')] },
     { mode: 'rest', keys: 'any character', does: 'open the cell and type over the value', press: [c('x'), c('X', { shift: true })] },
