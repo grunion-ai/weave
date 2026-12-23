@@ -19,11 +19,15 @@ export const QUERY_PAGE = 200;
 export const QUERY_CAP = 2000;
 const MAX_ROWS = 500;
 const rowCap = () => Math.max(1, Number(process.env.WEAVE_MAX_ROWS) || MAX_ROWS);
-export const boundedLimit = (value, fallback = null) => {
+const boundedLimit = (value, fallback = null) => {
   if (value == null) return fallback;
   const n = Number(value);
   if (!Number.isFinite(n)) throw new WeaveError(`limit must be a number, not '${value}'`, 'invalid');
   return Math.min(n, rowCap());
+};
+export const pagedLimit = (value, fallback = null, { lean = false } = {}) => {
+  const n = boundedLimit(value, fallback);
+  return n != null && n < 0 && !lean ? rowCap() : n;
 };
 const cliNumber = (name, raw, fallback = null) => {
   if (raw == null || raw === true || raw === '') return fallback;
@@ -1378,7 +1382,7 @@ export const COMMANDS = [
         },
       }),
     },
-    http: { method: 'POST', path: '/api/tables/:db/query', args: (a, body) => ({ db: a.db, options: { ...body, limit: body?.limit == null ? QUERY_PAGE : boundedLimit(body.limit) } }) },
+    http: { method: 'POST', path: '/api/tables/:db/query', args: (a, body) => ({ db: a.db, options: { ...body, limit: body?.limit == null ? QUERY_PAGE : pagedLimit(body.limit, null, { lean: Array.isArray(body.fields) }) } }) },
     run: (w, a, ctx) => (a.options ? w.query(a.db, { ...sorted(a.options), viewerZone: ctx?.viewerZone, workspace: ctx?.workspace }) : toolQuery(w, a, ctx)),
   },
   {
