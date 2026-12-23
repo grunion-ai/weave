@@ -4,6 +4,12 @@ export const RUN_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'timed-
 export const RUN_TERMINAL = new Set(['succeeded', 'failed', 'timed-out']);
 export const RUN_MAIL_WINDOW_MS = 23 * 60 * 60 * 1000;
 export const RUN_MAIL_ATTEMPTS = 8;
+export const RULE_RUNS_KEPT = 50;
+export const RULE_RUN_SAMPLE = 10;
+export const TRY_SAMPLE = 50;
+export const LOST_RUN = 'weave stopped before this step finished, and the run was cut off';
+export const DROPPED_RUN = 'The workflow, or the external run this request belonged to, changed while the request waited, so it was dropped';
+export const RULE_RUN_BY = { schedule: 'schedule', 'listener-changed': 'listener', 'webhook-inbound': 'delivery' };
 export const RUN_COLUMNS = [
   ['Status', 'select', { options: RUN_STATUSES.map((name) => ({ name, hue: name === 'succeeded' ? 'green' : name === 'failed' || name === 'timed-out' ? 'red' : 'slate' })) }],
   ['Recipient', 'email'], ['Started', 'date', { time: true }], ['Finished', 'date', { time: true }], ['Deadline', 'date', { time: true }],

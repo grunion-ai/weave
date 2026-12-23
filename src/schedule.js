@@ -1,6 +1,9 @@
 const FIELDS = [['minute', 0, 59], ['hour', 0, 23], ['day', 1, 31], ['month', 1, 12], ['weekday', 0, 7]];
 const MINUTE = 60_000;
-const CATCH_UP_MS = 7 * 24 * 60 * MINUTE;
+const HOUR = 60 * MINUTE;
+const CATCH_UP_MS = 7 * 24 * HOUR;
+const LOOK_AHEAD_MS = 1500 * 24 * HOUR;
+const LATE_HOUR = 21;
 
 function parseField(name, src, lo, hi) {
   if (src === '*') return null;
@@ -55,6 +58,20 @@ export function dueBetween(cron, zone, since, until) {
   for (let t = last; t > from; t -= MINUTE) {
     const d = new Date(t);
     if (cronMatches(cron, zonedParts(d, zone))) return d;
+  }
+  return null;
+}
+
+export function nextDue(cron, zone, after) {
+  const onDay = { ...cron, minute: null, hour: null };
+  const onHour = { ...cron, minute: null };
+  let t = (Math.floor(after.getTime() / MINUTE) + 1) * MINUTE;
+  for (const end = t + LOOK_AHEAD_MS; t < end;) {
+    const at = zonedParts(new Date(t), zone);
+    if (cronMatches(cron, at)) return new Date(t);
+    if (cronMatches(onHour, at)) { t += MINUTE; continue; }
+    t += (60 - at.minute) * MINUTE;
+    if (!cronMatches(onDay, at) && at.hour < LATE_HOUR) t += (LATE_HOUR - 1 - at.hour) * HOUR;
   }
   return null;
 }
