@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Weave, WeaveError, FILE_MAX_BYTES, PREVIEW_MAX_BYTES, mbText, fileHeaders, isHtmlFile, viewHtml, frameLinkBase, frameStorageScript, FRAME_HEIGHT_SCRIPT, sandboxedHtmlHeaders, HTML_PAGE_POLICY, logoType, inviteUrl, accountActor } from './engine.js';
 import { handleApplet, appletOn } from './applet.js';
 import { storageFull, statusFor, errorBody, nonNegativeInteger } from './errors.js';
-import { matchRoute, httpReply, boundedLimit, previewInput } from './commands.js';
+import { matchRoute, httpReply, pagedLimit, previewInput } from './commands.js';
 import { HOOK_BODY_MAX } from './delivery.js';
 export { storageFull, statusFor, errorBody };
 import { shareDoor, shareGate, sharePage, scopedMention, sharedRead, withinScope } from './shares.js';
@@ -1759,7 +1759,7 @@ async function registeredAndSpaceRoutes(c, fromRequest) {
 
   if ((m = path.match(/^\/api\/tables\/([^/]+)\/entities$/))) {
     if (rx.method === 'GET') {
-      const limit = boundedLimit(rx.searchParams.get('limit'), QUERY_PAGE);
+      const limit = pagedLimit(rx.searchParams.get('limit'), QUERY_PAGE);
       const offset = nonNegativeInteger('offset', rx.searchParams.get('offset'));
       return out(200, weave.query(m[1], { limit, offset, viewerZone, workspace: member.state.meta.id }));
     }
@@ -2366,7 +2366,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
       viewers.releaseUpload?.();
     }
     const wrote = viewers.tokenWrite;
-    const reads = rx.method === 'POST' && (/^\/(api\/)?mcp$/.test(rx.path) || /\/query$/.test(rx.path) || rx.path === '/api/markdown');
+    const reads = rx.method === 'POST' && (/^\/(api\/)?mcp$/.test(rx.path) || /\/query$|\/automations\/(?:[^/]+\/)?try$/.test(rx.path) || rx.path === '/api/markdown');
     if (wrote && !reads && !['GET', 'HEAD', 'OPTIONS'].includes(rx.method) && res.status < 400) wrote.engine.noteTokenWrite(wrote.accountId, { method: rx.method, path: rx.path, status: res.status });
     return withCookies(res, jar);
   };

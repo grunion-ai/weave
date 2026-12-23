@@ -295,7 +295,7 @@ test('every query option reaches every door', () => {
   assert.match(String(cmd.http.args), /options: \{ \.\.\.body, limit:/, 'POST /api/tables/:ref/query passes its body through');
   assert.match(String(cmd.run), /viewerZone: ctx\?\.viewerZone, workspace: ctx\?\.workspace/, 'the query runs in the caller\'s zone, scoped to the asking workspace (Issue #875)');
   assert.match(ROUTES, /workspace: member\.state\.meta\.id/, 'the HTTP door names the asking workspace (Issue #875)');
-  assert.match(String(cmd.http.args), /body\?\.limit == null \? QUERY_PAGE : boundedLimit\(body\.limit\)/, 'a query body that names no limit gets the default page, not the whole table (Issue #1267)');
+  assert.match(String(cmd.http.args), /body\?\.limit == null \? QUERY_PAGE : pagedLimit\(body\.limit, null, \{ lean: Array\.isArray\(body\.fields\) \}\)/, 'a query body that names no limit gets the default page, and -1 with no fields list pages at the row cap (Issue #1267, Issue #1995)');
 });
 
 test('every door emits the one permalink a row has, and no door builds its own (Feature #203)', async () => {

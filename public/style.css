@@ -327,7 +327,6 @@ button.chip-trigger { cursor: pointer; font-family: inherit; font-weight: inheri
 .wv-menu-section { padding: 4px 8px 2px; font-size: var(--fs-meta); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--tblr-secondary); }
 .wv-menu-hint { margin-left: auto; padding-left: 12px; font-size: var(--fs-meta); color: var(--tblr-secondary); }
 a.wv-menu-row, a.wv-menu-row:hover { text-decoration: none; color: var(--tblr-body-color); }
-.wv-menu-row .switch { margin-left: auto; }
 .chip-pop-row.wv-menu-row { gap: 8px; width: 100%; padding: 4px 8px; font: inherit; font-size: var(--fs-body); line-height: 20px; }
 .wv-menu-icon { flex: 0 0 var(--wv-icon-md); color: var(--tblr-secondary); }
 .wv-menu-row:hover .wv-menu-icon, .wv-menu-row:focus .wv-menu-icon { color: inherit; }
@@ -1978,10 +1977,6 @@ body:has(#cmdk-back) #tray-back { z-index: var(--wv-z-tray-over-cmdk); }
 .eye-head { font-size: var(--fs-meta); text-transform: uppercase; letter-spacing: .07em; color: var(--tblr-secondary); padding: 8px 8px 2px; font-weight: 600; }
 .eye-row { display: flex; align-items: center; gap: 12px; min-width: 220px; }
 .eye-label { flex: 1; text-align: left; }
-.switch { position: relative; width: 30px; height: 18px; border-radius: var(--wv-radius-pill); corner-shape: round; background: var(--tblr-border-color); transition: background .12s; flex-shrink: 0; }
-.switch .switch-knob { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; corner-shape: round; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .12s; }
-.switch.on { background: var(--tblr-primary); }
-.switch.on .switch-knob { left: 14px; }
 .eye-btn svg { display: block; }
 .table-search { display: inline-flex; align-items: center; gap: 4px; }
 .table-search-btn .wv-icon, .table-search-btn svg { display: block; width: 16px; height: 16px; }
@@ -2148,7 +2143,10 @@ input[type="checkbox"].form-check-input:disabled { opacity: .5; cursor: default;
 .wv-toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; margin: 0; max-width: 100%; user-select: none; font: inherit; color: inherit; line-height: var(--wv-chip-line); }
 .wv-toggle-input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
 .wv-toggle-track { position: relative; flex: none; width: 28px; height: 16px; border-radius: var(--wv-radius-pill); corner-shape: round; background: var(--tblr-border-color); border: 1px solid transparent; transition: background .12s; box-sizing: border-box; }
-.wv-toggle-knob { position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; corner-shape: round; background: var(--tblr-bg-surface); box-shadow: 0 1px 2px rgba(var(--wv-shade-rgb), .25); transition: transform .12s; }
+.wv-toggle-knob { position: absolute; top: 1px; left: 1px; width: 12px; height: 12px; border-radius: 50%; corner-shape: round; background: var(--tblr-bg-surface); box-shadow: 0 1px 2px rgba(var(--wv-shade-rgb), .25); transition: width .12s, margin .12s; }
+.wv-toggle:not(.is-locked):active .wv-toggle-knob { width: 14px; }
+.wv-toggle.on:not(.is-locked):active .wv-toggle-knob { margin-left: -2px; }
+@media (prefers-reduced-motion: reduce) { .wv-toggle-track, .wv-toggle-knob { transition: none; } }
 .wv-toggle:hover .wv-toggle-track { background: var(--tblr-secondary); }
 .wv-toggle.on .wv-toggle-track { background: var(--tblr-primary); }
 .wv-toggle.on .wv-toggle-knob { transform: translateX(12px); }

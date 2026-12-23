@@ -16,7 +16,7 @@ const DESTRUCTIVE = new Set([
   'weave_views', 'weave_shares', 'weave_workspace', 'weave_call',
 ]);
 const OPEN_WORLD = new Set(['weave_runs', 'weave_create_automation', 'weave_automations', 'weave_call']);
-const NOT_IDEMPOTENT = new Set(['weave_runs',
+const NOT_IDEMPOTENT = new Set(['weave_runs', 'weave_automations',
   'weave_create_entity', 'weave_undo', 'weave_bulk', 'weave_set_doc', 'weave_add_comment', 'weave_create_space',
   'weave_create_table', 'weave_add_field', 'weave_add_relation', 'weave_create_automation', 'weave_import_csv',
   'weave_attach_file', 'weave_template_use', 'weave_duplicate_table', 'weave_build', 'weave_views', 'weave_shares',

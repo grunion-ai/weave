@@ -214,7 +214,8 @@ test('the HTTP role gate reads writes from the registry: an editor is refused ev
   const base = `http://127.0.0.1:${server.address().port}`;
   const seen = w.createView({ name: 'Seen', blocks: [{ table: 'Task' }] }).id;
   const filed = w.attachFile(alpha, { name: 'gate.txt', mime: 'text/plain', bytes: Buffer.from('gate').toString('base64') }).id;
-  const sample = { db: 'Task', field: 'Points', space: 'Ops', entity: alpha, seq: 1, comment: said.id, view: seen, file: filed, run: w.startRun({ name: 'Gate run' }).id };
+  const rule = w.createAutomation('Task', { name: 'Gate rule', trigger: { type: 'schedule', cron: '0 9 * * *' }, actions: [{ type: 'add-comment', text: 'hi' }] }).id;
+  const sample = { db: 'Task', field: 'Points', space: 'Ops', entity: alpha, seq: 1, comment: said.id, view: seen, file: filed, automation: rule, run: w.startRun({ name: 'Gate run' }).id };
   const bodies = {
     'run.start': { name: 'Gate start' },
     'run.update': { status: 'succeeded' },
@@ -286,7 +287,7 @@ async function threeDoors(prefix, { env: extra = {}, seeded = seed, local = fals
   return { run, cli, call, mcp, raw, http, httpWeave, mcpWeave, close: () => server.close() };
 }
 
-const bare = (v) => JSON.parse(JSON.stringify(strip(v), (k, x) => (k.endsWith('Id') ? undefined : x)));
+const bare = (v) => JSON.parse(JSON.stringify(strip(v), (k, x) => (k.endsWith('Id') || k === 'automation' ? undefined : x)));
 
 test('the automation family answers the same on CLI, MCP and HTTP, and a miss names what there is (Feature #179)', async () => {
   const d = await threeDoors('weave-registry-automation-');
@@ -304,7 +305,10 @@ test('the automation family answers the same on CLI, MCP and HTTP, and a miss na
       [['automation', 'describe', 'Task'], ['describe', {}, 'rules'], ['GET', '/api/automations?db=Task']],
       [['automation', 'list', 'Task'], ['list', {}, 'automations'], ['GET', '/api/automations/list?db=Task']],
       [['automation', 'get', ':id'], ['get', {}], ['GET', '/api/automations/:id']],
+      [['automation', 'try', ':id'], ['try', {}], ['POST', '/api/automations/:id/try']],
       [['automation', 'update', ':id', '--patch', '{"enabled":false}'], ['update', { patch: { enabled: false } }], ['PATCH', '/api/automations/:id', { enabled: false }]],
+      [['automation', 'run', ':id', '--record', 'Task#1'], ['run', { record: 'Task#1' }], ['POST', '/api/automations/:id/run', { record: 'Task#1' }]],
+      [['automation', 'runs', ':id'], ['runs', {}, 'runs'], ['GET', '/api/automations/:id/runs']],
       [['automation', 'delete', ':id'], ['delete', {}], ['DELETE', '/api/automations/:id']],
     ];
     for (const [c, [action, args, wrap], [method, path, body]] of steps) {
@@ -318,10 +322,10 @@ test('the automation family answers the same on CLI, MCP and HTTP, and a miss na
     assert.equal(again.status, 404, 'deleting a deleted automation over HTTP is a 404');
     assert.deepEqual(await again.json(), { error: `No automation '${made.http.id}'`, code: 'not-found' });
     assert.deepEqual(d.mcp('weave_automations', { action: 'delete', automation: made.mcp.id }), { id: made.mcp.id, deleted: false }, 'MCP answers deleted: false');
-    assert.equal(d.call('weave_automations', { action: 'run' }).content[0].text, "Error: Unknown automations action 'run' (list, describe, get, update, delete, replay)");
-    const miss = d.run(['automation', 'run']);
+    assert.equal(d.call('weave_automations', { action: 'sing' }).content[0].text, "Error: Unknown automations action 'sing' (list, describe, get, update, delete, try, run, runs, replay)");
+    const miss = d.run(['automation', 'sing']);
     assert.notEqual(miss.status, 0);
-    assert.match(miss.stderr, /Unknown automation subcommand 'run'\. Try: create, list, describe, get, update, delete/);
+    assert.match(miss.stderr, /Unknown automation subcommand 'sing'\. Try: create, list, describe, get, update, delete, try, run, runs/);
   } finally { d.close(); }
 });
 

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Weave, SCHEDULE_ROW_BUDGET } from '../src/engine.js';
 import { dispatchTool } from '../src/mcp.js';
-import { parseCron, cronMatches, zonedParts, dueBetween, armSchedules } from '../src/schedule.js';
+import { parseCron, cronMatches, zonedParts, dueBetween, nextDue, armSchedules } from '../src/schedule.js';
 import { startServer } from '../src/server.js';
 
 const read = (w, id) => w.readEntity(id);
@@ -70,6 +70,33 @@ test('zonedParts reads the wall clock of a zone, and dueBetween finds a due minu
   assert.equal(dueBetween(cron, LA, T('2027-03-01T17:00:10Z'), T('2027-03-10T18:00:00Z'))?.toISOString(), '2027-03-10T17:00:00.000Z', 'a long window answers the newest due minute');
   assert.equal(dueBetween(cron, LA, T('2026-01-01T00:00:00Z'), T('2027-03-10T18:00:00Z'))?.toISOString(), '2027-03-10T17:00:00.000Z', 'a window older than seven days is cut to seven');
   assert.equal(dueBetween(parseCron('30 2 * * *'), LA, T('2027-03-14T09:00:00Z'), T('2027-03-14T11:00:00Z')), null, 'a wall-clock minute DST skips never comes due');
+});
+
+test('nextDue names the first due minute after an instant: tonight, a weekday, a leap day, or never (Feature #409)', () => {
+  const next = (cron, zone, after) => nextDue(parseCron(cron), zone, T(after))?.toISOString() ?? null;
+  assert.equal(next('0 9 * * *', LA, '2027-03-10T16:59:30Z'), '2027-03-10T17:00:00.000Z');
+  assert.equal(next('0 9 * * *', LA, '2027-03-10T17:00:00Z'), '2027-03-11T17:00:00.000Z', 'the minute it is asked in has started already');
+  assert.equal(next('*/15 * * * *', 'UTC', '2027-03-10T17:07:12Z'), '2027-03-10T17:15:00.000Z');
+  assert.equal(next('30 8 * * 1-5', 'UTC', '2027-03-12T09:00:00Z'), '2027-03-15T08:30:00.000Z', 'Friday morning waits for Monday');
+  assert.equal(next('0 0 1 * *', 'Asia/Tokyo', '2027-03-10T00:00:00Z'), '2027-03-31T15:00:00.000Z');
+  assert.equal(next('0 6 13 * 5', 'UTC', '2027-03-01T00:00:00Z'), '2027-03-05T06:00:00.000Z', 'a day and a weekday are OR, as when it fires');
+  assert.equal(next('0 12 29 2 *', 'UTC', '2027-03-01T00:00:00Z'), '2028-02-29T12:00:00.000Z');
+  assert.equal(next('0 12 30 2 *', 'UTC', '2027-03-01T00:00:00Z'), null, 'a date no year has');
+  assert.equal(next('30 2 * * *', LA, '2027-03-14T00:00:00Z'), '2027-03-15T09:30:00.000Z', 'daylight saving skips 02:30 that night');
+});
+
+test('nextDue agrees with a scan of every minute, across both clock changes and half-hour zones (Feature #409)', () => {
+  const zones = [LA, 'UTC', 'Asia/Kolkata', 'Australia/Lord_Howe', 'Africa/Casablanca'];
+  const crons = ['0 9 * * *', '30 1 * * *', '30 2 * * *', '15 0 * * *', '59 23 * * *', '*/20 3 * * 0', '45 */6 1,14,15 * *'];
+  for (const from of ['2027-03-13T12:00:00Z', '2027-04-03T02:10:00Z', '2027-10-02T09:00:00Z', '2027-11-06T20:00:00Z']) {
+    for (const zone of zones) for (const text of crons) {
+      const cron = parseCron(text);
+      const got = nextDue(cron, zone, T(from));
+      let scan = null;
+      for (let t = Date.parse(from) + 60_000; t <= got.getTime() && !scan; t += 60_000) if (cronMatches(cron, zonedParts(new Date(t), zone))) scan = new Date(t);
+      assert.equal(got.toISOString(), scan?.toISOString(), `${text} in ${zone} after ${from}`);
+    }
+  }
 });
 
 test('a schedule rule compiles: the Script round-trips cron, zone and where, State is Ready and describe names them', () => {

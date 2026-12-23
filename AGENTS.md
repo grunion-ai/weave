@@ -558,7 +558,7 @@ registry gives each tool its commands, grouped here by the
 | Figures | `weave stats` |
 | Import and export | `weave csv export`, `weave export`, `weave import` |
 | Files | `weave file attach`, `weave file read`, `weave file delete` |
-| Automations | `weave automation create`, `weave automation list`, `weave automation describe`, `weave automation get`, `weave automation update`, `weave automation delete`, `weave automation replay`, `weave automation secret`, `weave run start`, `weave run update`, `weave run list` |
+| Automations | `weave automation create`, `weave automation list`, `weave automation describe`, `weave automation get`, `weave automation update`, `weave automation delete`, `weave automation try`, `weave automation run`, `weave automation runs`, `weave automation replay`, `weave automation secret`, `weave run start`, `weave run update`, `weave run list` |
 | Share pages and forms | `weave view list`, `weave view get`, `weave view create`, `weave view delete`, `weave view restore`, `weave view share`, `weave view unshare`, `weave share list`, `weave share mint`, `weave share renew`, `weave share revoke`, `weave share update`, `weave share regenerate` |
 | History | `weave activity`, `weave audit` |
 | Accounts and secrets | `weave account list`, `weave account create`, `weave account set`, `weave account delete`, `weave workspace require-auth`, `weave account sessions`, `weave account revoke-session`, `weave account link`, `weave account unlink`, `weave invite`, `weave invite list`, `weave invite revoke`, `weave key list`, `weave key set`, `weave key reveal`, `weave key share`, `weave key unshare`, `weave key delete`, `weave key migrate` |

@@ -480,13 +480,13 @@ test('a hold outside a menu keeps its old row, and the menu row declares one met
   assert.ok(rowCss.padding && rowCss.gap, 'one metric declared once, for all of them');
 });
 
-test('a checked or switched row is the popover check, not a character prefixed to the label', () => {
+test('a checked row is the popover check, not a character prefixed to the label', () => {
   const menu = fnBody('fieldMenuButton') + fnBody('menuRow');
   assert.ok(!menu.includes("'✓ '"), 'no check pasted onto the front of a label');
   assert.match(menu, /chip-pop-check/, 'the popover already has a current-value cue');
-  assert.match(fnBody('menuRow'), /typeof it\.checked === 'boolean' \|\| typeof it\.switch === 'boolean'/, 'a check row and a switch row are both checkable');
+  assert.match(fnBody('menuRow'), /const checkable = typeof it\.checked === 'boolean'/, 'a check row is checkable');
   assert.match(fnBody('menuRow'), /'menuitemcheckbox'/, 'a checkable row is a menuitemcheckbox');
-  assert.match(fnBody('menuRow'), /'aria-checked': String\(on\)/, 'and says whether it is on');
+  assert.match(fnBody('menuRow'), /'aria-checked': String\(it\.checked\)/, 'and says whether it is on');
   assert.match(fnBody('showPopover'), /findIndex\(\(o\) => o\.querySelector\('\.chip-pop-check'\)\)/);
 });
 
@@ -1318,7 +1318,6 @@ test('the view controls sit on row 2 under the crumb line; Fields has a bundled 
   assert.match(fnBody('tableChrome'), /tableControlButton\('eye-btn', 'Fields', 'eye'\)/, 'the Fields label carries the bundled eye icon');
   assert.match(fnBody('tableControlButton'), /lucideEl\(icon\)/, 'toolbar controls use the bundled icon renderer');
   assert.doesNotMatch(fnBody('fieldVisibilityPopover'), /field-visible-check/, 'and no hand-drawn box');
-  assert.ok(rulesFor('.switch.on').background?.includes('--tblr-primary'));
 });
 
 test('one builder draws the Fields menu for the table and the record, in checkbox rows (Issues #910, #915)', () => {
@@ -1332,8 +1331,8 @@ test('one builder draws the Fields menu for the table and the record, in checkbo
 
 test('show/hide lists in popovers use the checkbox; settings keep the switch (Issue #915)', () => {
   assert.doesNotMatch(APP, /function showSwitch\(/, 'the switch painter for show/hide rows is gone');
-  assert.match(fnBody('menuRow'), /it\.switch != null \? el\('span', \{ class: `switch/, 'a settings row keeps its switch');
-  assert.match(fnBody('toggleSwitch'), /role: 'switch'/, 'a boolean field value keeps its switch');
+  for (const user of ['toggleSwitch', 'paneSwitch']) assert.match(fnBody(user), /= switchControl\(\{/, `${user} draws through it`);
+  assert.doesNotMatch(CSS, /\.switch-knob|(^|[\s,])\.switch[\s.{]/m, 'the second switch style is gone');
 });
 
 test('one thin scroll bar spec overrides Tabler in every engine (Issues #956, #1310)', () => {
@@ -1819,7 +1818,7 @@ test('a record page save applies the entity it returned, and the grid repaints f
   assert.match(fnBody('renderEntityView'), /frame\(fresh\) !== frame\(entity\)\) return refresh\(\);/, 'a save that changes the name, face, cover or files still redraws the page');
 });
 
-const SOURCE_GREP_CEILING = { greps: 542, bodies: 171, renderTable: 8 };
+const SOURCE_GREP_CEILING = { greps: 542, bodies: 170, renderTable: 8 };
 
 test('the source greps only come down: a behaviour a browser suite proves loses its regex here', () => {
   const self = read('test/ui-contract.test.mjs');

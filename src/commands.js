@@ -19,11 +19,15 @@ export const QUERY_PAGE = 200;
 export const QUERY_CAP = 2000;
 const MAX_ROWS = 500;
 const rowCap = () => Math.max(1, Number(process.env.WEAVE_MAX_ROWS) || MAX_ROWS);
-export const boundedLimit = (value, fallback = null) => {
+const boundedLimit = (value, fallback = null) => {
   if (value == null) return fallback;
   const n = Number(value);
   if (!Number.isFinite(n)) throw new WeaveError(`limit must be a number, not '${value}'`, 'invalid');
   return Math.min(n, rowCap());
+};
+export const pagedLimit = (value, fallback = null, { lean = false } = {}) => {
+  const n = boundedLimit(value, fallback);
+  return n != null && n < 0 && !lean ? rowCap() : n;
 };
 const cliNumber = (name, raw, fallback = null) => {
   if (raw == null || raw === true || raw === '') return fallback;
@@ -351,12 +355,17 @@ const AUTOMATIONS_TOOL = {
   description: [
     'Workflows already on a table, read from their System/Workflows records: action list | describe (rules in prose, long text cut) | get (one whole workflow: its table, trigger and actions by name with every text uncut, its Script, state, problem and base)',
     '| update (patch: any of name, enabled = the record\'s On, table, trigger, actions, each shaped as get answers it and replacing that part alone, or script for the whole rule; a rule that does not compile is refused with the reason and nothing is saved,',
-    'draft: true keeps an unfinished one while the workflow is Off, base from get refuses a write over a newer edit) | delete (to the trash) | replay (delivery: a System/Failed Deliveries record;',
+    'draft: true keeps an unfinished one while the workflow is Off, base from get refuses a write over a newer edit) | delete (to the trash)',
+    '| try (a dry run of a saved workflow, or of spec {table, trigger, actions} before it is saved: the problem if it is unfinished, when a schedule runs next, the records it matches and what each step would write; it writes, sends and logs nothing)',
+    '| run (runs a saved workflow now, On or Off, as a real run with undo: a schedule on the records it matches, a record trigger on the record you name; answers the run)',
+    '| runs (the newest 50 runs: when, by schedule, record, manual, delivery or listener, outcome succeeded, failed or waiting, the records and the step that failed) | replay (delivery: a System/Failed Deliveries record;',
     'sends its stored request again and runs the steps after it) | secret (a webhook-inbound hook secret, shown once: CLI or app only). Create one with weave_create_automation.',
   ].join(' '),
   inputSchema: {
     type: 'object',
-    properties: { action: { type: 'string' }, db: { type: 'string' }, automation: { type: 'string', description: 'The workflow: its id, its number as #3, or its Name.' }, patch: { type: 'object' }, delivery: { type: 'string', description: 'For replay: the id, public id or Name of a System/Failed Deliveries record.' } },
+    properties: { action: { type: 'string' }, db: { type: 'string' }, automation: { type: 'string', description: 'The workflow: its id, its number as #3, or its Name.' }, patch: { type: 'object' }, delivery: { type: 'string', description: 'For replay: the id, public id or Name of a System/Failed Deliveries record.' },
+      spec: { type: 'object', description: 'For try: a rule that is not saved, as {table, trigger, actions}.' }, record: { type: 'string', description: 'For try and run: the record a rule that a record fires runs on, as its id, Table#3 or its Name.' }, limit: { type: 'number', description: 'For runs: how many, 50 at most.' },
+    },
     required: ['action'],
   },
 };
@@ -973,6 +982,36 @@ export const COMMANDS = [
     run: (w, a) => w.deleteAutomation(a.automation),
   },
   {
+    name: 'automation.try',
+    engine: ['tryAutomation'],
+    writes: 'none', minRole: 'observer', annotations: READ,
+    tool: AUTOMATIONS_TOOL,
+    action: 'try',
+    cli: { command: 'automation', sub: 'try', positional: ['automation'], helpFlags: ['spec', 'record'], args: (a, flags, { json }) => ({ automation: a.automation, spec: json('spec'), record: flags.record }) },
+    http: { method: 'POST', path: '/api/automations/:automation/try', also: ['/api/automations/try'] },
+    run: (w, a, ctx) => w.tryAutomation(a.automation, { spec: a.spec, record: a.record, viewerZone: ctx?.viewerZone }),
+  },
+  {
+    name: 'automation.run',
+    engine: ['runAutomation'],
+    writes: 'entity', minRole: 'editor', annotations: outward(ADD), bound: true,
+    tool: AUTOMATIONS_TOOL,
+    action: 'run',
+    cli: { command: 'automation', sub: 'run', positional: ['automation'], helpFlags: ['record'], args: (a, flags) => ({ automation: a.automation, record: flags.record }) },
+    http: { method: 'POST', path: '/api/automations/:automation/run' },
+    run: (w, a, ctx) => w.runAutomation(a.automation, { record: a.record, viewerZone: ctx?.viewerZone }),
+  },
+  {
+    name: 'automation.runs',
+    engine: ['automationRuns'],
+    writes: 'none', minRole: 'observer', annotations: READ,
+    tool: AUTOMATIONS_TOOL,
+    action: 'runs',
+    cli: { command: 'automation', sub: 'runs', positional: ['automation'], helpFlags: ['limit'], args: (a, flags) => ({ automation: a.automation, limit: cliNumber('limit', flags.limit, undefined) }), result: (r) => r.runs },
+    http: { method: 'GET', path: '/api/automations/:automation/runs', query: ['limit'], result: (r) => r.runs },
+    run: (w, a) => ({ runs: w.automationRuns(a.automation, { limit: a.limit == null ? undefined : Number(a.limit) }) }),
+  },
+  {
     name: 'automation.replay',
     engine: ['replayDelivery'],
     writes: 'entity', minRole: 'editor', annotations: outward(EDIT),
@@ -1397,7 +1436,7 @@ export const COMMANDS = [
         },
       }),
     },
-    http: { method: 'POST', path: '/api/tables/:db/query', args: (a, body) => ({ db: a.db, options: { ...body, limit: body?.limit == null ? QUERY_PAGE : boundedLimit(body.limit) } }) },
+    http: { method: 'POST', path: '/api/tables/:db/query', args: (a, body) => ({ db: a.db, options: { ...body, limit: body?.limit == null ? QUERY_PAGE : pagedLimit(body.limit, null, { lean: Array.isArray(body.fields) }) } }) },
     run: (w, a, ctx) => (a.options ? w.query(a.db, { ...sorted(a.options), viewerZone: ctx?.viewerZone, workspace: ctx?.workspace }) : toolQuery(w, a, ctx)),
   },
   {
