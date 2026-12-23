@@ -1,1 +1,0 @@
-- The phone record report test measures the Report a problem row once the menu sheet's entrance has finished, so WebKit's mid-animation rounding no longer reads it as 43.99997 px (Issue #2047).
