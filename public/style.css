@@ -2229,7 +2229,7 @@ input[type="checkbox"].form-check-input:disabled { opacity: .5; cursor: default;
 .wf-tokens, .wf-recs { display: flex; flex-wrap: wrap; gap: var(--wv-space-4); }
 .wf-tokens .k { border: 0; }
 .wf-recs { margin-top: var(--wv-space-4); }
-.wf-people { display: flex; flex-wrap: wrap; gap: var(--wv-space-4); padding: 0; background: none; border: 0; border-radius: var(--wv-radius-chip); }
+.wf-people { display: flex; flex-wrap: wrap; align-items: center; gap: var(--wv-space-4); padding: 0; background: none; border: 0; border-radius: var(--wv-radius-chip); }
 .wf-check { display: flex; align-items: flex-start; gap: var(--wv-space-8); padding: var(--wv-space-8) 0; font-size: var(--fs-grid); cursor: pointer; }
 .wf-check .form-check-input { flex: none; margin: var(--wv-space-2) 0 0; }
 .wf-check small { display: block; font-size: var(--fs-secondary); color: var(--tblr-secondary); }
