@@ -22,8 +22,9 @@ if (s) {
         try {
           await page.addInitScript((t) => localStorage.setItem('weave-theme', t), theme);
           await page.goto(s.base);
-          const link = page.locator('a.nav-space').filter({ hasText: 'Quarterly' });
+          const link = page.locator('button.nav-space').filter({ hasText: 'Quarterly' });
           await link.waitFor({ state: 'attached' });
+          await page.evaluate(() => { let b; while ((b = document.querySelector('#nav button.nav-space[aria-expanded="false"]'))) b.click(); });
           if (width < 600) await page.evaluate(() => document.querySelector('#app').classList.add('nav-peek'));
           await settled(link);
           const read = await page.evaluate(({ space, table }) => {
@@ -33,12 +34,12 @@ if (s) {
               return { height: r.height, lh, clipped: n.scrollWidth > n.clientWidth, ellipsis: getComputedStyle(n).textOverflow, title: n.getAttribute('title'), text: n.textContent.trim() };
             };
             const nav = document.getElementById('nav');
-            const spaceName = [...nav.querySelectorAll('a.nav-space .nav-space-name')].find((n) => n.textContent.trim() === space);
-            const shortSpace = [...nav.querySelectorAll('a.nav-space .nav-space-name')].find((n) => n.textContent.trim() === 'Ops');
+            const spaceName = [...nav.querySelectorAll('button.nav-space .nav-space-name')].find((n) => n.textContent.trim() === space);
+            const shortSpace = [...nav.querySelectorAll('button.nav-space .nav-space-name')].find((n) => n.textContent.trim() === 'Ops');
             const tableName = [...nav.querySelectorAll('.nav-db .nav-db-name')].find((n) => n.textContent.trim() === table);
             const longRow = spaceName?.closest('.nav-space-row');
             const shortRow = shortSpace?.closest('.nav-space-row');
-            const caret = longRow?.querySelector('.nav-caret')?.getBoundingClientRect();
+            const caret = longRow?.querySelector('.nav-chev')?.getBoundingClientRect();
             return {
               space: spaceName && line(spaceName),
               table: tableName && line(tableName),

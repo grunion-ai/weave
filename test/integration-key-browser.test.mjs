@@ -32,6 +32,7 @@ if (s) {
 
   test('the System nav lists Integrations between Users and Activity, and the Credential cell offers no Show or Copy', async () => {
     const { ctx, page } = await open('light');
+    await page.locator('#sidebar .nav-system-head button.nav-space[aria-expanded="false"]').click();
     const rows = await page.locator('#sidebar .nav-system a.nav-db').evaluateAll((as) => as.map((a) => a.textContent.trim()));
     assert.deepEqual(rows.slice(rows.indexOf('Users'), rows.indexOf('Users') + 3), ['Users', 'Integrations', 'Activity']);
     const actions = await page.locator('.cred-cell button').evaluateAll((bs) => bs.map((b) => b.textContent.trim()));

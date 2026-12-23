@@ -117,7 +117,7 @@ test('the definitions match the target menu table', () => {
   assert.deepEqual(shape('table'), { settings: ['icon', 'description'], organize: ['move', 'duplicate', 'trash'], share: ['share-page', 'forms', 'create-link'], export: ['csv'], delete: ['delete'] });
   assert.deepEqual(shape('record'), { organize: ['activity', 'eye', 'share', 'pose', 'duplicate', 'report'], export: ['md', 'html', 'pdf'], delete: ['delete'] });
   assert.deepEqual(shape('doc'), { export: ['md', 'mmd', 'html', 'pdf'] });
-  assert.deepEqual(shape('space'), { organize: ['trash'], delete: ['delete'] });
+  assert.deepEqual(shape('space'), { organize: ['table', 'open', 'trash'], delete: ['delete'] });
   assert.deepEqual(shape('share-page'), { delete: ['delete'] });
   assert.deepEqual(shape('workspace'), { delete: ['delete'] });
   assert.deepEqual(shape('field'), { settings: ['settings'], organize: ['insert', 'hide'], delete: ['delete'] });

@@ -49,8 +49,10 @@ if (s) {
 
   test('browser: six fixed rows under the spaces; Trash opens the workspace trash', async () => {
     const page = await browser.newPage();
+    await page.addInitScript(() => localStorage.setItem('weave-open-spaces', '[\"system\"]'));
     await page.goto(`${base}/#/`, { waitUntil: 'networkidle' });
     await page.waitForSelector('#sidebar .nav-system a');
+      await page.evaluate(() => { let b; while ((b = document.querySelector('#nav button.nav-space[aria-expanded="false"]'))) b.click(); });
     const rows = await page.locator('#sidebar .nav-system a').evaluateAll((as) => as.map((a) => [a.textContent.trim(), a.getAttribute('href'), !!a.querySelector('.nav-db-menu')]));
     assert.deepEqual(rows, [['Workflows', `#/table/${wfId}`, false], ['Runs', `#/table/${runsId}`, false], ['Users', `#/table/${usersId}`, false], ['Integrations', `#/table/${linksId}`, false], ['Activity', '#/activity', false], ['Trash', '#/trash', false]]);
     const inList = await page.$$eval('#nav .nav-db', (as) => as.map((a) => a.textContent.trim()));
@@ -73,15 +75,17 @@ if (s) {
 
   {
     const theme = 'light';
-    test(`browser: the name and search hold the top, New space and the system tables hold the bottom, however far the nav scrolls (${theme}, Issue #854)`, async () => {
+    test(`browser: the name and search hold the top, the system tables hold the bottom, however far the nav scrolls (${theme}, Issue #854)`, async () => {
       const page = await browser.newPage({ viewport: { width: 1400, height: 760 } });
       await page.addInitScript((t) => localStorage.setItem('weave-theme', t), theme);
+      await page.addInitScript(() => localStorage.setItem('weave-open-spaces', '[\"system\"]'));
       await page.goto(`${base}/#/`, { waitUntil: 'networkidle' });
       await page.waitForSelector('#sidebar .nav-system a');
+      await page.evaluate(() => { let b; while ((b = document.querySelector('#nav button.nav-space[aria-expanded="false"]'))) b.click(); });
       const spare = await page.evaluate(() => { const n = document.querySelector('#nav'); return n.scrollHeight - n.clientHeight; });
       assert.ok(spare > 200, `the nav has more spaces than room, so anything unpinned would scroll away: ${spare}`);
 
-      const SEEN = ['#ws-name', '#search-btn', '#sidebar .nav-foot button', '#sidebar .nav-system a[href="#/trash"]', '#sidebar .nav-identity .nav-identity-more'];
+      const SEEN = ['#ws-name', '#search-btn', '#sidebar .nav-system a[href="#/trash"]', '#sidebar .nav-identity .nav-identity-more'];
       const look = () => page.evaluate((sels) => {
         const box = document.querySelector('#sidebar').getBoundingClientRect();
         const out = {};
@@ -108,13 +112,11 @@ if (s) {
         return {
           order: [...document.querySelectorAll('#sidebar > :not(#nav-resize)')].map((n) => n.id || n.className.split(' ')[0]),
           strip: [...document.querySelectorAll('#sidebar .nav-pinned > *')].filter((n) => !n.hidden).map((n) => n.className.split(' ')[0]),
-          newSpaceAboveSystem: y('#sidebar .nav-foot') < y('#sidebar .nav-system'),
           systemBelowNav: y('#sidebar .nav-system') > y('#nav'),
         };
       });
       assert.deepEqual(stack.order, ['nav-head', 'nav', 'nav-pinned'], 'head, scrolling list, pinned strip');
-      assert.deepEqual(stack.strip, ['nav-foot', 'nav-system', 'nav-identity'], 'New space, then the System space, then the identity panel (Feature #333)');
-      assert.ok(stack.newSpaceAboveSystem, 'New space sits above the system tables');
+      assert.deepEqual(stack.strip, ['nav-system', 'nav-identity'], 'the System space, then the identity panel (Feature #333)');
       assert.ok(stack.systemBelowNav, 'the system tables sit below the spaces');
       await page.close();
     });
@@ -123,6 +125,7 @@ if (s) {
   test('browser: the root workspace keeps its System registry off the sidebar and lists it on the workspace page (Issue #874)', async () => {
     const page = await browser.newPage();
     await page.addInitScript(() => localStorage.setItem('weave-space-overview-open', '1'));
+    await page.addInitScript(() => localStorage.setItem('weave-open-spaces', '[\"system\"]'));
     await page.goto(`${base}/#/`, { waitUntil: 'networkidle' });
     await page.waitForSelector('#nav .nav-space');
     const spaces = await page.locator('#nav .nav-space').evaluateAll((as) => as.map((a) => a.textContent.trim()));
@@ -148,6 +151,7 @@ if (s) {
     const page = await browser.newPage();
     await page.goto(`${base}/w/${member.state.meta.id}/#/`, { waitUntil: 'networkidle' });
     await page.waitForSelector('#sidebar .nav-system a');
+      await page.evaluate(() => { let b; while ((b = document.querySelector('#nav button.nav-space[aria-expanded="false"]'))) b.click(); });
     const rows = await page.locator('#sidebar .nav-system a').evaluateAll((as) => as.map((a) => [a.textContent.trim(), a.getAttribute('href')]));
     assert.deepEqual(rows, [['Workflows', `#/table/${member.getTable('System/Workflows').id}`], ['Runs', `#/table/${member.getTable('System/Runs').id}`], ['Users', `#/table/${member.getTable('System/Users').id}`], ['Integrations', `#/table/${member.getTable('System/Integrations').id}`], ['Activity', '#/activity'], ['Trash', '#/trash']]);
     await page.close();

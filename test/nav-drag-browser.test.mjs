@@ -17,17 +17,19 @@ if (s) {
   const tableNames = (space) => weave.listTables(weave.getSpace(space).id).map((t) => t.name);
   const open = async (p) => {
     await p.goto(`${base}/#/`, { waitUntil: 'networkidle' });
+    await p.waitForSelector('#nav button.nav-space');
+    await p.evaluate(() => { let b; while ((b = document.querySelector('#nav button.nav-space[aria-expanded="false"]'))) b.click(); });
     await p.waitForSelector('#nav a.nav-db');
     await quiet(p);
   };
-  const group = (p, name) => p.locator('#nav .nav-group:not(.wv-reorder-lift)', { has: p.locator(`a.nav-space .nav-space-name:text-is("${name}")`) });
+  const group = (p, name) => p.locator('#nav .nav-group:not(.wv-reorder-lift)', { has: p.locator(`button.nav-space .nav-space-name:text-is("${name}")`) });
   const tableRow = (p, name) => p.locator(`#nav a.nav-db:not(.wv-reorder-lift):has(.nav-db-name:text-is("${name}"))`);
   const spaceKeys = (p) => p.$$eval('#nav .nav-group:not(.wv-reorder-lift)', (gs) => gs.map((g) => {
-    const name = g.querySelector('a.nav-space').textContent.trim();
+    const name = g.querySelector('button.nav-space').textContent.trim();
     return g.classList.contains('wv-reorder-slot') ? `[${name}]` : name;
   }));
   const tableKeys = (space) => (p) => p.$$eval('#nav .nav-group:not(.wv-reorder-lift)', (gs, sp) => {
-    const g = gs.find((x) => x.querySelector('a.nav-space').textContent.trim() === sp);
+    const g = gs.find((x) => x.querySelector('button.nav-space').textContent.trim() === sp);
     return [...g.querySelectorAll('a.nav-db:not(.wv-reorder-lift)')].map((a) => {
       const name = a.querySelector('.nav-db-name').textContent.trim();
       return a.classList.contains('wv-reorder-slot') ? `[${name}]` : name;
@@ -139,14 +141,16 @@ if (s) {
     } finally { await p.close(); }
   });
 
-  test('a plain click on a space or table still opens it (Feature #350)', async () => {
+  test('a plain click still opens a table, and opens or closes a space (Feature #350)', async () => {
     const p = await page();
     try {
       await open(p);
       await tableRow(p, 'Solo').click();
       await p.waitForFunction(() => /#\/table\//.test(location.hash), null, { timeout: 5000 });
-      await group(p, 'Charlie').locator('a.nav-space').click();
-      await p.waitForFunction(() => /#\/space\//.test(location.hash), null, { timeout: 5000 });
+      const row = group(p, 'Charlie').locator('button.nav-space');
+      const was = await row.getAttribute('aria-expanded');
+      await row.click();
+      assert.notEqual(await group(p, 'Charlie').locator('button.nav-space').getAttribute('aria-expanded'), was);
     } finally { await p.close(); }
   });
 

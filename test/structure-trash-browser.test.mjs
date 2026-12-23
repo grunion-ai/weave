@@ -64,7 +64,7 @@ if (s) {
         assert.equal((await row.locator('.trash-table').textContent()).trim(), 'Space');
         await row.locator('button', { hasText: 'Restore' }).click();
         assert.equal(await eventually(() => weave.state.spaces[sp.id]?.deletedAt ?? null, null), null, 'the space is live again');
-        await navHas(page, '#nav a.nav-space', name);
+        await navHas(page, '#nav button.nav-space', name);
         await row.waitFor({ state: 'detached' });
       } finally { await page.close(); }
     });
@@ -102,7 +102,7 @@ if (s) {
   for (const [what, hash, trigger] of [
     ['the table header menu', () => `#/table/${weave.getTable('Task').id}`, '#main .head-bar .dots-btn[title="Table actions"]'],
     ['the space header menu', () => `#/space/${weave.getSpace('Product').id}`, '#main .view-header .head-bar .dots-btn'],
-    ['the sidebar space menu', () => '#/', () => `#nav .nav-space-row:has(a.nav-space[href="#/space/${weave.getSpace('Product').id}"]) .nav-space-menu .dots-btn`],
+    ['the sidebar space menu', () => '#/', () => `#nav .nav-space-row:has(button.nav-space[data-nav-row="${weave.getSpace('Product').id}"]) .nav-space-menu .dots-btn`],
   ]) {
     test(`${what} opens Trash (Feature #160)`, async () => {
       const page = await open(hash());

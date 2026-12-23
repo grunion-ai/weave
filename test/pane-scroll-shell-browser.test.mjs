@@ -129,36 +129,6 @@ if (s) {
     await page.close();
   });
 
-  {
-    const theme = 'light';
-    test(`${theme}: + New space holds the sidebar's bottom edge however far the nav scrolls (Issue #452)`, async () => {
-      const page = await open(`#/table/${big.id}`, { theme, width: 1470, height: 794 });
-      const spare = await page.evaluate(() => { const n = document.querySelector('#nav'); return n.scrollHeight - n.clientHeight; });
-      assert.ok(spare > 300, `the nav has more content than room, so an unpinned foot would scroll away: ${spare}`);
-      const seen = (q) => page.evaluate((sel) => {
-        const box = document.querySelector('#sidebar').getBoundingClientRect();
-        const r = document.querySelector(sel)?.getBoundingClientRect();
-        return r && { top: r.top, bottom: r.bottom, within: r.top >= box.top - 1 && r.bottom <= box.bottom + 1, scroll: document.querySelector('#nav').scrollTop };
-      }, q);
-      const btn = '#sidebar .nav-foot button';
-      const atTop = await seen(btn);
-      assert.ok(atTop?.within, `+ New space is in the sidebar's window with the nav unscrolled: ${JSON.stringify(atTop)}`);
-      await page.evaluate(() => { const n = document.querySelector('#nav'); n.scrollTo({ top: n.scrollHeight, behavior: 'instant' }); });
-      await page.waitForTimeout(150);
-      const atEnd = await seen(btn);
-      assert.ok(atEnd.scroll >= spare - 1, `the nav is at its end: ${atEnd.scroll} of ${spare}`);
-      assert.ok(atEnd.within, `+ New space is still in the sidebar's window at the nav's end: ${JSON.stringify(atEnd)}`);
-      assert.ok(Math.abs(atEnd.top - atTop.top) <= 20, `the button held its place while the nav ran ${spare}px: ${atTop.top} -> ${atEnd.top}`);
-      const order = await page.evaluate(() => [...document.querySelectorAll('#sidebar .nav-pinned > *')].filter((n) => !n.hidden).map((n) => n.className.split(' ')[0]));
-      assert.deepEqual(order, ['nav-foot', 'nav-system', 'nav-identity'], `the button leads the strip, the System space follows, the identity panel last (Issue #854, Feature #333): ${order}`);
-      await page.click(btn);
-      await page.waitForTimeout(150);
-      const input = await seen('.nav-inline-add');
-      assert.ok(input?.within, `the new-space name input is in the sidebar's window: ${JSON.stringify(input)}`);
-      assert.ok(await page.evaluate(() => !!document.querySelector('.nav-inline-add')?.closest('.nav-pinned')), 'the name input opens inside the pinned strip');
-      await page.close();
-    });
-  }
 
   for (const theme of ['light', 'dark']) {
     test(`${theme}: WebKit reserves at most 8px for the nav, main panel and dock bars, never Tabler's 16px (Issue #956)`, async () => {
@@ -356,7 +326,7 @@ if (s) {
       const nav = document.querySelector('#nav');
       const side = document.querySelector('#sidebar');
       const head = document.querySelector('#sidebar .nav-head');
-      const foot = document.querySelector('#sidebar .nav-foot');
+      const foot = document.querySelector('#sidebar .nav-system');
       const n = nav.getBoundingClientRect();
       const s = side.getBoundingClientRect();
       return {

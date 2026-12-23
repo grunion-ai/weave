@@ -101,8 +101,8 @@ if (s) {
       triggers: {
         'header ⋮': via('#main .view-header .head-bar .dots-btn'),
         'header right-click': via('#main .view-header .view-desc', 'right'),
-        'nav row ⋮': via(`#nav .nav-space-row:has(a.nav-space[href="#/space/${spaceId}"]) .nav-space-menu .dots-btn`),
-        'nav row right-click': via(`#nav .nav-space-row a.nav-space[href="#/space/${spaceId}"]`, 'right'),
+        'nav row ⋮': via(`#nav .nav-space-row:has(button.nav-space[data-nav-row="${spaceId}"]) .nav-space-menu .dots-btn`),
+        'nav row right-click': via(`#nav .nav-space-row button.nav-space[data-nav-row="${spaceId}"]`, 'right'),
       },
     },
     {

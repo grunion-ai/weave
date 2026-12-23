@@ -25,7 +25,7 @@ if (s) {
         await page.waitForSelector('#main .nav-menu');
         await page.click('#main .nav-menu');
         await page.waitForFunction(() => document.querySelector('#app').classList.contains('nav-held'));
-        const rows = await page.$$eval('#sidebar a.nav-db, #sidebar a.nav-space', (els) => els.map((r) => {
+        const rows = await page.$$eval('#sidebar a.nav-db, #sidebar button.nav-space', (els) => els.map((r) => {
           const icon = r.querySelector(':scope > .nav-icon');
           const box = icon?.getBoundingClientRect();
           return {

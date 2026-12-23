@@ -32,6 +32,7 @@ if (s) {
         { name: `wv_session_${uno.state.meta.id}`, value: uno.createSession(unoAda.id).token, url: base },
       ]);
     }
+    await ctx.addInitScript(() => { try { if (localStorage.getItem('weave-open-spaces') === null) localStorage.setItem('weave-open-spaces', '["system"]'); } catch {} });
     if (theme) await ctx.addInitScript((t) => { try { localStorage.setItem('weave-theme', t); } catch {} }, theme);
     const page = await ctx.newPage();
     await page.goto(base + path, { waitUntil: 'load' });
@@ -66,10 +67,10 @@ if (s) {
 
   test('System folds like a space and its fold survives a reload', async () => {
     const { ctx, page } = await open();
-    const caret = page.locator('#sidebar .nav-system .nav-system-head .nav-caret');
+    const caret = page.locator('#sidebar .nav-system .nav-system-head .nav-space');
     await caret.click();
     await page.waitForFunction(() => !document.querySelector('#sidebar .nav-system a.nav-db'));
-    assert.ok((await page.evaluate(() => JSON.parse(localStorage.getItem('weave-folded-spaces') ?? '[]'))).includes('system'));
+    assert.ok(!(await page.evaluate(() => JSON.parse(localStorage.getItem('weave-open-spaces') ?? '[]'))).includes('system'));
     await page.reload({ waitUntil: 'load' });
     await page.waitForSelector('#sidebar .nav-system .nav-system-head');
     assert.equal(await page.locator('#sidebar .nav-system a.nav-db').count(), 0, 'still folded after the reload');

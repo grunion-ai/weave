@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launch } from './lib/browser.mjs';
 
-const KEY = 'weave-folded-spaces';
+const KEY = 'weave-open-spaces';
 
 let sales, ops;
 const s = await launch('nav preferences', (weave) => {
@@ -16,7 +16,7 @@ const s = await launch('nav preferences', (weave) => {
 
 if (s) {
   const { base, browser } = s;
-  const spaces = (page) => page.$$eval('#nav .nav-space .nav-space-name, #nav .nav-space', (ns) => ns.map((n) => n.textContent.trim()).filter(Boolean));
+  const spaces = (page) => page.$$eval('#nav .nav-space .nav-space-name', (ns) => ns.map((n) => n.textContent.trim()).filter(Boolean));
   const open = async (init) => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const errors = [];

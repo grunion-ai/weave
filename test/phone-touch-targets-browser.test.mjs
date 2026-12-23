@@ -256,7 +256,7 @@ if (s) {
       return out;
     };
     const label = (n) => (n.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 32);
-    const links = [...document.querySelectorAll('#nav a.nav-space, #nav .nav-db')].filter((n) => n.getClientRects().length);
+    const links = [...document.querySelectorAll('#nav button.nav-space, #nav .nav-db')].filter((n) => n.getClientRects().length);
     const hidden = [];
     for (const n of links) {
       const r = n.getBoundingClientRect();
@@ -267,7 +267,7 @@ if (s) {
       else if (!hit || !(hit === n || n.contains(hit))) hidden.push(`${label(n)} answers a tap with ${hit ? hit.className || hit.tagName : 'nothing'}`);
     }
     const list = links[0] && clips(links[0]).find((p) => p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY));
-    return { list: list ? Math.round(list.clientHeight) : Math.round(menu.height), spaces: links.filter((n) => n.matches('a.nav-space')).length, links: links.length, menu: Math.round(menu.height), hidden };
+    return { list: list ? Math.round(list.clientHeight) : Math.round(menu.height), spaces: links.filter((n) => n.matches('button.nav-space')).length, links: links.length, menu: Math.round(menu.height), hidden };
   };
   const phoneMenu = {
     name: 'phone menu',
