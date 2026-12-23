@@ -8930,6 +8930,9 @@ const lazyScripts = new Map();
 const workflowCells = (db) => (db?.system === 'workflows'
   ? lazyScript('/workflows-cells.js').catch(() => toast('The Workflows panel did not load. Check the connection and try again.', true))
   : null);
+const workflowForm = (db) => (db?.system === 'workflows'
+  ? Promise.all([lazyScript('/workflow-form-core.js'), lazyScript('/workflow-form.js')]).then(() => workflowPage, () => { toast('The workflow page did not load. Check the connection and try again.', true); return null; })
+  : null);
 
 function lazyScript(src) {
   if (!lazyScripts.has(src)) lazyScripts.set(src, new Promise((resolve, reject) => {
@@ -9919,6 +9922,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   const id = entity.id;
   const db = allTables().find((d) => d.id === entity.dbId);
   await workflowCells(db);
+  const flow = await workflowForm(db);
   let [refsOut, refsIn] = refs;
   const fills = [];
   const repaints = [];
@@ -10256,7 +10260,8 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   const fields = el('div', { class: 'entity-fields' });
   const values = el('div', { class: 'entity-values' });
   const hidden = new Set(db.hiddenFields ?? []);
-  const shown = db.fields.filter((f) => f.role !== 'name' && f.type !== 'view' && !hidden.has(f.name));
+  const drawn = (f) => !flow || !(flow.COVERED.includes(f.name) || (f.type === 'document' && !(entity.docs?.[f.name] ?? '').trim()));
+  const shown = db.fields.filter((f) => f.role !== 'name' && f.type !== 'view' && !hidden.has(f.name) && drawn(f));
   const coverF = boardCore.coverField(db);
   const coverFile = boardCore.coverOf(db, entity);
   const coverEl = (file) => entityCoverEl(file, { size: coverF.size ?? 'medium', fit: coverF.fit ?? 'trim' });
@@ -10465,6 +10470,12 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     if (!node.isConnected) left.append(node);
   }
   placed = true;
+  if (flow) {
+    const form = flow.mount({ entity, later, nameOf: () => nameInput.value, changed: docSaved });
+    grid.classList.add('wf-grid');
+    left.prepend(form.page);
+    right.prepend(form.side);
+  }
   let appears = appearsAsPanel(db, entity, refresh);
   if (appears) left.prepend(appears);
   repaint(() => {
