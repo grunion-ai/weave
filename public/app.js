@@ -11681,7 +11681,7 @@ function syncDocTitle(pageName) {
   const top = dock?.state.chain[dock.state.chain.length - 1];
   const row = top ?? (state.route?.page === 'entity' && state.route.entity ? { ...state.route.entity, name: state.pageName } : null);
   const name = row ? weaveBreadcrumbs.rowTitle(row) : state.pageName;
-  document.title = weaveBreadcrumbs.docTitle(name || state.pageName, $('#ws-name')?.textContent);
+  document.title = weaveBreadcrumbs.docTitle(state.pageName, $('#ws-name')?.textContent);
 }
 
 function renderRoute() {

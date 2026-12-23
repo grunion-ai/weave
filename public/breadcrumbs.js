@@ -108,6 +108,7 @@
     return name ? `${ref} · ${name}` : ref;
   }
   function docTitle(name, wsName) {
+    if (name && name === wsName) return name + ' · ' + wsName;
     const n = String(name ?? '').trim();
     const w = String(wsName ?? '').trim();
     if (n && n === w) return w;
