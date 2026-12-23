@@ -14,7 +14,7 @@ The header has two rows. Row 1 is the breadcrumb and **Copy permalink**. Row 2 s
 
 ## The View pane
 
-The pane holds the view picker and **Layout** (Table or Board) at the top, then five sections. One section is open at a time. Each header shows its current value. When a section differs from the system default its header turns blue and gains an **×**, which puts that section back to the default without opening it. **Reset view** sits at the foot and puts every section back. Both offer **Undo**. Every change saves into the current view at once.
+The pane holds the view picker and the **Layout** control (Table or Board layout) at the top, then five sections. One section is open at a time. Each header shows its current value. When a section differs from the system default its header turns blue and gains an **×**, which puts that section back to the default without opening it. **Reset view** sits at the foot and puts every section back. Both offer **Undo**. Every change saves into the current view at once.
 
 | Section | What it does |
 | --- | --- |
