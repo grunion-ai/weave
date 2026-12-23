@@ -72,6 +72,7 @@ once. It ends with the call, so no write has to clear it.
 | `parts` | The question: the sort path, the filter, the sort list with the trash setting, or the field id |
 | `viewerZone` | Dates display in the viewer's time zone |
 | `day` | Relative dates such as "yesterday" change at midnight on the server's clock |
+| `#today` | Date words in a filter, such as `before today`, turn over at midnight in the reader's zone |
 | `#hiddenKey` | The spaces this viewer cannot see, whose records a relation must not reveal |
 | `#belowArchitect` | Private user fields read as empty for anyone below architect |
 | `#joinedKey` | The other engines of a joined registry: the spaces they hide, the fields they withhold and their schema |

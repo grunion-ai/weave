@@ -276,6 +276,49 @@ export const { STATE_CATEGORIES, DEFAULT_WORKFLOW_STATES } = FieldDialogCore;
 export const SYSTEM_SORT_KEYS = Object.fromEntries(Object.values(FieldDialogCore.SYSTEM_SORT).map((s) => [s.name, s.key]));
 const TEXT_OPS = new Set(['contains', 'is-empty', 'not-empty']);
 const WHERE_OPS = ['=', '!=', '<', '<=', '>', '>=', 'contains', 'in', 'is-empty', 'not-empty'];
+const DAY_OPS = new Set(['=', '!=', 'in']);
+const ORDER_OPS = new Set(['<', '<=', '>', '>=']);
+const DATE_WORDS = {
+  'before today': (d, on) => d.last < on.today,
+  today: (d, on) => d.first <= on.today && d.last >= on.today,
+  'next 7 days': (d, on) => d.first > on.today && d.first <= on.week,
+  later: (d, on) => d.first > on.week,
+  'over 30 days ago': (d, on) => d.last < on.month,
+  'no date': () => false,
+};
+function dateWord(value) {
+  const text = typeof value === 'string' ? value.trim().toLowerCase().replace(/\s+/g, ' ') : '';
+  return Object.hasOwn(DATE_WORDS, text) ? text : null;
+}
+const inDateWord = (word, days, on) => (days === null ? word === 'no date' : days !== undefined && DATE_WORDS[word](days, on));
+const dayAfter = (day, n) => new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
+const RECORD_STAMP = { type: 'date', config: { time: true, zone: 'instant' } };
+const STAMP_KEYS = new Set(['createdAt', 'updatedAt']);
+function daysOf(value, costume, zone) {
+  if (value == null || value === '') return null;
+  if (typeof value === 'object') {
+    const ends = [value.start, value.end].map((end) => daysOf(end, costume, zone)).filter(Boolean);
+    return ends.length ? { first: ends[0].first, last: ends.at(-1).last } : null;
+  }
+  let p = DG.partsOf(value);
+  if (p?.t && p.y != null && costume.time && costume.zone === 'instant') p = DG.partsOf(DG.fromInstant(p.z ? value : `${value}Z`, zone));
+  if (!p && typeof value === 'string') {
+    const d = new Date(value);
+    if (!Number.isNaN(d.getTime())) p = { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate() };
+  }
+  if (p?.y == null) return undefined;
+  const day = (m, d) => DG.storeOf(DG.PARTS, { y: p.y, m: p.m ?? m, d: p.d ?? d });
+  return { first: day(1, 1), last: day(12, 31) };
+}
+const isCondition = (node) => Array.isArray(node) && (node.length === 2 || node.length === 3) && typeof node[0] === 'string';
+function mapWhere(node, fn) {
+  if (isCondition(node)) return fn(node);
+  if (Array.isArray(node)) return node.map((n) => mapWhere(n, fn));
+  if (!node || typeof node !== 'object' || !(node.and || node.or)) return node;
+  return node.and ? { ...node, and: node.and.map((n) => mapWhere(n, fn)) } : { ...node, or: node.or.map((n) => mapWhere(n, fn)) };
+}
+const narrows = (where) => where != null && !(Array.isArray(where) && !where.length);
+const TODAY_PLACEHOLDER = /\{\{\s*Today(:iso)?\s*\}\}/g;
 const WHERE_OP_ALIASES = { gt: '>', gte: '>=', ge: '>=', lt: '<', lte: '<=', le: '<=', eq: '=', '==': '=', ne: '!=', neq: '!=', '<>': '!=' };
 function unknownOperator(op) {
   const near = WHERE_OP_ALIASES[String(op).toLowerCase()] ?? nearestNames(op, WHERE_OPS, 1)[0];
@@ -502,7 +545,8 @@ const actorWorkflow = (actor) => (String(actor ?? '').startsWith('workflow:') ? 
 const HOME_RUNS = 20;
 const HOME_RUN_ROWS = 50;
 const templated = (v) => typeof v === 'string' && v.includes('{{');
-const scheduleOut = (t) => ({ cron: t.cron, zone: t.zone, ...(t.where != null ? { where: t.where } : {}) });
+const whereOut = (t) => (t.where != null ? { where: t.where } : {});
+const scheduleOut = (t) => ({ cron: t.cron, zone: t.zone, ...whereOut(t) });
 const listenerOut = (t) => ({
   integration: t.integration, url: t.url, method: t.method,
   ...(t.headers ? { headers: t.headers } : {}), ...(t.cursor ? { cursor: t.cursor } : {}),
@@ -526,7 +570,7 @@ function compileHook(trigger) {
   return t;
 }
 const hookOut = (t) => Object.fromEntries(Object.keys(HOOK_PARTS).filter((k) => t[k] != null).map((k) => [k, t[k]]));
-const triggerOut = (t) => (t.type === 'schedule' ? scheduleOut(t) : t.type === 'listener-changed' ? listenerOut(t) : t.type === 'webhook-inbound' ? hookOut(t) : t.where != null ? { where: t.where } : {});
+const triggerOut = (t) => (t.type === 'schedule' ? scheduleOut(t) : t.type === 'listener-changed' ? listenerOut(t) : t.type === 'webhook-inbound' ? hookOut(t) : whereOut(t));
 const LISTENER_ACTIONS = ['upsert-row', 'http-request', 'start-run', 'update-run'];
 const HOOK_RECORD_ACTIONS = ['set-field', 'add-comment'];
 const ACTION_TEXT_MAX = 200;
@@ -545,7 +589,7 @@ const WORKFLOW_PANEL = ['On', 'Name', 'When', 'Then', 'Health', 'Last Run'];
 const WORKFLOW_STAMPED = ['When', 'Then', 'Last Run'];
 function whenWords({ table, trigger: t }, hookPath = null) {
   if (t.type === 'webhook-inbound') return `A POST arrives at ${hookPath}`;
-  const only = t.where != null ? ', matching records only' : '';
+  const only = narrows(t.where) ? ', matching records only' : '';
   if (t.type === 'entity-created') return `A record is created in ${table}${only}`;
   if (t.type === 'field-updated') return `${t.field} changes in ${table}${only}`;
   if (t.type === 'state-changed') return `${t.field} moves${t.toState ? ` to ${t.toState}` : ''} in ${table}${only}`;
@@ -553,7 +597,7 @@ function whenWords({ table, trigger: t }, hookPath = null) {
     const u = new URL(t.url);
     return `An item changes at ${u.host}${u.pathname} through ${t.integration}`;
   }
-  return `Schedule ${t.cron} ${t.zone}, ${t.where != null ? 'matching records' : 'every record'} in ${table}`;
+  return `Schedule ${t.cron} ${t.zone}, ${only ? 'matching records' : 'every record'} in ${table}`;
 }
 function actionWords(a) {
   if (a.type === 'set-field') return a.value == null || a.value === '' ? `Clear ${a.field}` : `Set ${a.field} to ${JSON.stringify(a.value)}`;
@@ -752,7 +796,7 @@ export const ONTOLOGY = {
   records: [
     {
       key: 'automation', name: 'Automation', isEntity: true, registry: 'System/Workflows', storedIn: 'state.entities',
-      definition: 'A rule bound to one table, held as a record of System/Workflows (Feature #249): its Script is the rule as JSON — the table, a trigger (entity-created, field-updated, state-changed, or schedule: a cron expression, a zone and an optional where clause, Feature #312) and the actions it fires (set-field, append-doc, add-comment, webhook, upsert-row, http-request) — and its On toggle is the user\'s switch. The engine computes State (Setup incomplete, Ready) and stamps Health and Last Run on every fire. seq is the record number: the rules on one trigger fire in that order.',
+      definition: 'A rule bound to one table, held as a record of System/Workflows (Feature #249): its Script is the rule as JSON — the table, a trigger (entity-created, field-updated, state-changed, or schedule: a cron expression and a zone, Feature #312) with an optional where clause naming the records it runs on, and the actions it fires (set-field, append-doc, add-comment, webhook, upsert-row, http-request) — and its On toggle is the user\'s switch. The engine computes State (Setup incomplete, Ready) and stamps Health and Last Run on every fire. seq is the record number: the rules on one trigger fire in that order.',
       identity: 'uuid',
       api: ['createAutomation', 'listAutomations', 'describeAutomations', 'updateAutomation', 'deleteAutomation'],
     },
@@ -7009,24 +7053,18 @@ export class Weave {
 
   #wherePaths(db, node, field, to) {
     let hit = false;
-    const walk = (n) => {
-      if (Array.isArray(n) && n.length === 3 && typeof n[0] === 'string') {
-        const parts = n[0].split('.');
-        let at = db;
-        for (let i = 0; i < parts.length && at; i++) {
-          const f = this.findField(at, parts[i]);
-          if (!f) break;
-          if (f === field) { hit = true; if (to != null) parts[i] = to; }
-          at = f.type === 'relation' && i < parts.length - 1 ? this.state.tables[f.config.targetDb] : null;
-        }
-        return [parts.join('.'), n[1], n[2]];
+    const next = mapWhere(node, ([path, ...test]) => {
+      const parts = path.split('.');
+      let at = db;
+      for (let i = 0; i < parts.length && at; i++) {
+        const f = this.findField(at, parts[i]);
+        if (!f) break;
+        if (f === field) { hit = true; if (to != null) parts[i] = to; }
+        at = f.type === 'relation' && i < parts.length - 1 ? this.state.tables[f.config.targetDb] : null;
       }
-      if (Array.isArray(n)) return n.map(walk);
-      if (n && typeof n === 'object' && (n.and || n.or)) return n.and ? { ...n, and: n.and.map(walk) } : { ...n, or: n.or.map(walk) };
-      return n;
-    };
-    const node2 = walk(node);
-    return { hit, node: node2 };
+      return [parts.join('.'), ...test];
+    });
+    return { hit, node: next };
   }
 
   #ruleRenames(db, field, to) {
@@ -7923,7 +7961,7 @@ export class Weave {
   #derivedKey(db, ...parts) {
     const d = this.now();
     const day = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
-    return [db.id, ...parts, this.viewerZone ?? '', day, this.#hiddenKey(), this.#belowArchitect() ? 'withheld' : '', this.#joinedKey()].join('\n');
+    return [db.id, ...parts, this.viewerZone ?? '', day, this.#today(), this.#hiddenKey(), this.#belowArchitect() ? 'withheld' : '', this.#joinedKey()].join('\n');
   }
 
   #joinedKey() {
@@ -9193,7 +9231,7 @@ export class Weave {
 
   #rollupFilter(db, where, rows) {
     if (!where) return rows;
-    const node = Array.isArray(where) ? { and: where } : where;
+    const node = this.#datedWhere(Array.isArray(where) ? { and: where } : where);
     try { return rows.filter((r) => this.#matchNode(r, db, node)); } catch { return null; }
   }
 
@@ -9213,24 +9251,60 @@ export class Weave {
     return { targetDb: targetDb ?? null, targetField, owner };
   }
 
+  #stampKey(db, name) {
+    const key = STAMP_KEYS.has(name) || this.findField(db, name) ? name : SYSTEM_SORT_KEYS[name];
+    return STAMP_KEYS.has(key) ? key : null;
+  }
+
   #checkPath(db, path) {
     const parts = String(path).split('.');
     let cdb = db;
     for (let i = 0; i < parts.length; i++) {
-      if (PATH_SYSTEM_KEYS.has(parts[i])) return;
+      if (this.#stampKey(cdb, parts[i])) return { db: cdb, f: RECORD_STAMP };
+      if (PATH_SYSTEM_KEYS.has(parts[i])) return null;
       const f = this.findField(cdb, parts[i]);
-      if (!f && Object.hasOwn(SYSTEM_SORT_KEYS, parts[i])) return;
+      if (!f && Object.hasOwn(SYSTEM_SORT_KEYS, parts[i])) return null;
       if (!f) throw fieldNotFound(parts[i], cdb);
-      if (i === parts.length - 1) return;
+      if (i === parts.length - 1) return { db: cdb, f };
       if (f.type !== 'relation') throw new WeaveError(`'${parts[i]}' is not a relation; cannot traverse`, 'invalid');
       cdb = f.config.targetDb ? this.state.tables[f.config.targetDb] : null;
-      if (!cdb) return;
+      if (!cdb) return null;
+    }
+    return null;
+  }
+
+  #dateCostume(db, f) {
+    const far = f.type === 'lookup' || (f.type === 'rollup' && ['min', 'max'].includes(f.config.aggregate));
+    const at = far ? this.#rollupTarget(db, f).targetField : f;
+    return at?.type === 'date' || at?.type === 'daterange' || (at?.type === 'formula' && at.config.grain) ? at.config : null;
+  }
+
+  #isDateText(f, text) {
+    const one = (s) => {
+      if (DG.partsOf(s)) return true;
+      try { this.#coerceDate(f.config, s); return true; } catch { return false; }
+    };
+    const ends = text.split('/');
+    return one(text) || (f.type === 'daterange' && ends.length === 2 && ends.every(one));
+  }
+
+  #checkCondition(db, [path, op, value]) {
+    const end = this.#checkPath(db, path);
+    const costume = end && (DAY_OPS.has(op) || ORDER_OPS.has(op)) ? this.#dateCostume(end.db, end.f) : null;
+    if (!costume) return;
+    const words = Object.keys(DATE_WORDS).join(', ');
+    for (const v of [].concat(value)) {
+      if (typeof v !== 'string') continue;
+      const word = dateWord(v);
+      if (!word && ['date', 'daterange'].includes(end.f.type) && !this.#isDateText(end.f, v)) throw new WeaveError(`${path}: ${shownValue(v)} is not a date or a date word; send a date, e.g. 2026-12-14, or one of ${words}`, 'invalid');
+      if (word && !DAY_OPS.has(op)) throw new WeaveError(`${path}: the date word '${word}' goes with in, = and !=, not ${op}; ${op} takes a date, e.g. 2026-12-14`, 'invalid');
+      if (word && word !== 'no date' && !DG.grainOf(costume).includes('year')) throw new WeaveError(`${path} stores no year, so '${word}' has no meaning there; 'no date' is the one date word it takes`, 'invalid');
     }
   }
 
   #checkWhere(db, node, depth = -1) {
     if (Array.isArray(node)) {
-      if ((node.length === 2 || node.length === 3) && typeof node[0] === 'string') return this.#checkPath(db, node[0]);
+      if (isCondition(node)) return this.#checkCondition(db, node);
       const next = depth < 0 ? 0 : depth + 1;
       if (next > WHERE_MAX_DEPTH) throw whereTooDeep();
       for (const n of node) this.#checkWhere(db, n, next);
@@ -9276,7 +9350,8 @@ export class Weave {
     let narrowed = false;
     if (where && (Array.isArray(where) ? where.length : true)) {
       this.#checkWhere(db, where);
-      rows = rows.filter((r) => this.#matchNode(r, db, Array.isArray(where) ? { and: where } : where));
+      const node = this.#datedWhere(Array.isArray(where) ? { and: where } : where);
+      rows = rows.filter((r) => this.#matchNode(r, db, node));
       narrowed = true;
     }
     if (String(search ?? '').trim()) {
@@ -9425,6 +9500,8 @@ export class Weave {
     this.viewerZone = DG.isZone(viewerZone) ? viewerZone : null;
     try { return fn(); } finally { this.viewerZone = prev; }
   }
+
+  inZone(viewerZone, fn) { return this.#inViewerZone(viewerZone, fn); }
 
   readEntity(id, { viewerZone = null } = {}) {
     return this.#inViewerZone(viewerZone, () => this.#framed(() => this.#readEntityIn(id)));
@@ -9584,7 +9661,7 @@ export class Weave {
     return this.#framed(() => this.#queryIn(dbRef, opts, workspace));
   }
 
-  #queryIn(dbRef, { where = [], sort = [], limit = null, offset = 0, select = null, fields = null, relations = 'full', includeDeleted = null, trashCount = false, countAll = false, search = '', view = null, groupBy = null, shape = 'full' } = {}, workspace = null) {
+  #queryIn(dbRef, { where = [], sort = [], limit = null, offset = 0, select = null, fields = null, relations = 'full', includeDeleted = null, trashCount = false, countAll = false, search = '', view = null, groupBy = null, shape = 'full' } = {}, workspace = null, now = this.now()) {
     checkQueryDocs(where, sort);
     sort = sort ?? [];
     limit = limit == null ? null : pageNumber('limit', limit, { negative: true });
@@ -9631,6 +9708,7 @@ export class Weave {
     const filtered = where && (Array.isArray(where) ? where.length : true);
     if (filtered) {
       const index = this.#derived();
+      where = this.#datedWhere(where, now);
       const whereKey = this.#derivedKey(db, JSON.stringify(where));
       const hits = index.whereHits.get(whereKey);
       if (hits) rows = rows.filter((e) => hits.has(e.id));
@@ -9769,7 +9847,42 @@ export class Weave {
     throw new WeaveError(INVALID_WHERE_NODE, 'invalid');
   }
 
-  #matchCondition(e, db, [path, op, value]) {
+  #today(now = this.now(), zone = this.viewerZone ?? 'UTC') {
+    return (DG.fromInstant(now.toISOString(), zone) ?? now.toISOString()).slice(0, 10);
+  }
+
+  #datedWhere(where, now = this.now()) {
+    return mapWhere(where, (cond) => {
+      const [path, op, value] = cond;
+      const words = DAY_OPS.has(op) ? [].concat(value).map(dateWord).filter(Boolean) : [];
+      if (!words.length) return cond;
+      const today = this.#today(now);
+      return [path, op, value, { words, zone: this.viewerZone ?? 'UTC', today, week: dayAfter(today, 7), month: dayAfter(today, -30) }];
+    });
+  }
+
+  #filledWhere(db, where, now = this.now()) {
+    const iso = this.#today(now);
+    const dated = (path) => { const end = this.#checkPath(db, path); return !!end && !!this.#dateCostume(end.db, end.f); };
+    return mapWhere(where, ([path, op, ...value]) => [path, op, ...fillJson(value, (text) => text.replace(TODAY_PLACEHOLDER, (_, form) => (form || dated(path) ? iso : dressDate({}, iso))))]);
+  }
+
+  #daysIn(db, f, resolved, zone) {
+    const costume = this.#dateCostume(db, f);
+    if (!costume) return undefined;
+    return Array.isArray(resolved) ? resolved.map((v) => daysOf(v, costume, zone)) : daysOf(resolved, costume, zone);
+  }
+
+  #inDateWords(e, db, path, value, on) {
+    const list = (v) => (Array.isArray(v) ? v : [v]);
+    const wanted = list(value);
+    if (list(this.#pathValue(e, db, path, { numbers: true })).some((x) => wanted.some((y) => this.#looseEq(x, y)))) return true;
+    const days = this.#pathValue(e, db, path, { days: on.zone });
+    return (Array.isArray(days) && !days.length ? [null] : list(days)).some((d) => on.words.some((word) => inDateWord(word, d, on)));
+  }
+
+  #matchCondition(e, db, [path, op, value, on]) {
+    if (on) return this.#inDateWords(e, db, path, value, on) === (op !== '!=');
     const v = this.#pathValue(e, db, path, { numbers: !TEXT_OPS.has(op) });
     const list = Array.isArray(v) ? v : [v];
     switch (op) {
@@ -9813,7 +9926,7 @@ export class Weave {
     const agg = f.config.aggregate;
     return (agg === 'min' || agg === 'max') && this.#rollupTarget(db, f).targetField?.type === 'date';
   }
-  #pathValue(e, db, path, { undressed = false, numbers = false } = {}) {
+  #pathValue(e, db, path, { undressed = false, numbers = false, days = null } = {}) {
     const parts = String(path).split('.');
     let current = [{ e, db }];
     for (let i = 0; i < parts.length; i++) {
@@ -9821,6 +9934,8 @@ export class Weave {
       const next = [];
       const results = [];
       for (const { e: ce, db: cdb } of current) {
+        const stamp = days && this.#stampKey(cdb, parts[i]);
+        if (stamp) { results.push(daysOf(ce[stamp], RECORD_STAMP.config, days)); continue; }
         if (parts[i] === 'id') { results.push(ce.id); continue; }
         if (parts[i] === 'publicId' || parts[i] === 'Public Id') { results.push(ce.publicId); continue; }
         if (parts[i] === 'createdAt') { results.push(ce.createdAt); continue; }
@@ -9829,6 +9944,7 @@ export class Weave {
         if (!f && Object.hasOwn(SYSTEM_SORT_KEYS, parts[i])) { results.push(this.actorName(ce[SYSTEM_SORT_KEYS[parts[i]]] ?? null)); continue; }
         if (!f) throw fieldNotFound(parts[i], cdb);
         let resolved = this.#resolve(ce, cdb, f, 0);
+        if (isLast && days) { results.push(this.#daysIn(cdb, f, resolved, days)); continue; }
         if (isLast && f.type === 'formula' && f.config.display === 'sparkline' && Array.isArray(resolved)) resolved = lastNumber(resolved);
         if (isLast) {
           const bare = undressed || numbers;
@@ -10249,6 +10365,7 @@ export class Weave {
     if (!trigger?.type || !['entity-created', 'field-updated', 'state-changed', 'schedule', 'listener-changed', 'webhook-inbound'].includes(trigger.type)) {
       throw new WeaveError(`Invalid automation trigger`, 'invalid');
     }
+    const filter = this.#ruleWhere(db, trigger);
     const t = { type: trigger.type };
     if (trigger.type === 'schedule') {
       if (trigger.cron == null || trigger.cron === '') throw new WeaveError('A schedule trigger needs a cron expression: minute hour day month weekday, as in "0 9 * * 1-5"', 'invalid');
@@ -10256,15 +10373,7 @@ export class Weave {
       const zone = trigger.zone ?? 'UTC';
       if (!DG.isZone(zone)) throw new WeaveError(`'${zone}' is not a time zone`, 'invalid');
       t.zone = zone;
-    } else if (trigger.where != null && (trigger.type === 'listener-changed' || trigger.type === 'webhook-inbound')) {
-      throw new WeaveError(`A ${trigger.type} trigger has no where clause: it fires on an item from outside, not on a record of the table`, 'invalid');
-    }
-    if (trigger.where != null) {
-      if (typeof trigger.where !== 'object') throw new WeaveError(`A ${trigger.type === 'schedule' ? 'schedule' : 'trigger'} where clause is a query filter: a list of [field, op, value] terms, or {and}/{or}`, 'invalid');
-      this.query(db.id, { where: trigger.where, limit: 1, relations: 'chip' });
-      t.where = trigger.where;
-    }
-    if (trigger.type === 'listener-changed') {
+    } else if (trigger.type === 'listener-changed') {
       Object.assign(t, this.#compileListener(trigger));
     } else if (trigger.type === 'webhook-inbound') {
       Object.assign(t, compileHook(trigger));
@@ -10277,6 +10386,7 @@ export class Weave {
         t.toStateId = st.id;
       }
     }
+    Object.assign(t, filter);
     if (!Array.isArray(actions ?? [])) throw new WeaveError('The Script\'s actions are a list', 'invalid');
     const acts = (actions ?? []).map((a) => {
       if (a?.type === 'start-run') {
@@ -10321,6 +10431,16 @@ export class Weave {
       if (acts.some((a) => a.response)) throw new WeaveError('A webhook-inbound rule\'s http-request takes no response map: its answer has no record to write to', 'invalid');
     }
     return { dbId: db.id, trigger: t, actions: acts };
+  }
+
+  #ruleWhere(db, { type, where }) {
+    if (where == null) return {};
+    if (type === 'listener-changed' || type === 'webhook-inbound') throw new WeaveError(`A ${type} trigger has no where clause: it fires on an item from outside, not on a record of the table`, 'invalid');
+    if (typeof where !== 'object') throw new WeaveError(`A ${type === 'schedule' ? 'schedule' : 'trigger'} where clause is a query filter: a list of [field, op, value] terms, or {and}/{or}`, 'invalid');
+    checkQueryDocs(where);
+    mapWhere(where, (cond) => { if (!WHERE_OPS.includes(cond[1])) throw unknownOperator(cond[1]); return cond; });
+    this.#checkWhere(db, this.#filledWhere(db, where));
+    return { where };
   }
 
   #compileListener(trigger) {
@@ -10717,12 +10837,12 @@ export class Weave {
       const db = auto.dbId ? this.state.tables[auto.dbId] : null;
       const fieldName = (fid) => db?.fields[fid]?.name ?? null;
       const trigger = auto.trigger ? { type: auto.trigger.type } : null;
-      if (auto.trigger) Object.assign(trigger, triggerOut(auto.trigger));
       if (auto.trigger?.fieldId) trigger.field = fieldName(auto.trigger.fieldId);
       if (auto.trigger?.toStateId && auto.trigger.fieldId) {
         trigger.toState = db.fields[auto.trigger.fieldId]?.config.states
           ?.find((s) => s.id === auto.trigger.toStateId)?.name ?? null;
       }
+      if (auto.trigger) Object.assign(trigger, triggerOut(auto.trigger));
       return {
         id: auto.id,
         seq: auto.seq,
@@ -11073,8 +11193,36 @@ export class Weave {
       if (t.type !== event.type) continue;
       if (t.fieldId && t.fieldId !== event.fieldId) continue;
       if (t.toStateId && t.toStateId !== event.toStateId) continue;
-      if (t.where != null && !this.#framed(() => this.#matchNode(this.#liveRow(e), db, Array.isArray(t.where) ? { and: t.where } : t.where))) continue;
-      this.#fireRule(rule, db, [e], event, depth);
+      if (this.#admits(rule, db, e)) this.#fireRule(rule, db, [e], event, depth);
+    }
+  }
+
+  #admits(rule, db, e) {
+    const { where } = rule.trigger;
+    if (where == null) return true;
+    try {
+      const node = this.#datedWhere(this.#filledWhere(db, where));
+      return this.#framed(() => this.#matchNode(this.#liveRow(e), db, Array.isArray(node) ? { and: node } : node));
+    } catch (err) {
+      this.#filterFailed(rule, err);
+      return false;
+    }
+  }
+
+  #filterFailed(rule, err, at = nowISO()) {
+    const reg = this.#reg;
+    reg.#stampRun(rule.row, err.message, at);
+    if (reg !== this) reg.save();
+  }
+
+  #dueRows(rule, db, now) {
+    const { where, zone } = rule.trigger;
+    const read = () => this.#queryIn(db.id, { where: this.#filledWhere(db, where ?? [], now), relations: 'chip' }, null, now);
+    try {
+      return this.#inViewerZone(zone, () => this.#framed(read)).items.map((item) => own(this.state.entities, item.id)).filter(Boolean);
+    } catch (err) {
+      this.#filterFailed(rule, err, now.toISOString());
+      return null;
     }
   }
 
@@ -11525,9 +11673,8 @@ export class Weave {
       if (this.#chunkedRules.has(row.id)) continue;
       if (!dueBetween(parseCron(rule.trigger.cron), rule.trigger.zone, since, now)) continue;
       const db = this.state.tables[rule.dbId];
-      const rows = this.query(db.id, { where: rule.trigger.where ?? [], relations: 'chip' }).items
-        .map((item) => own(this.state.entities, item.id)).filter(Boolean);
-      this.#fireRule(rule, db, rows, { type: 'schedule' }, 0, now.toISOString());
+      const rows = this.#dueRows(rule, db, now);
+      if (rows) this.#fireRule(rule, db, rows, { type: 'schedule' }, 0, now.toISOString());
       fired++;
     }
     if (fired) this.save();
@@ -11854,9 +12001,8 @@ export class Weave {
       }
       if (key === 'PublicId') return String(e.publicId);
       if (key === 'Today' || key === 'Today:iso') {
-        const read = zone ?? this.viewerZone ?? 'UTC';
-        const iso = (DG.fromInstant(this.now().toISOString(), read) ?? this.now().toISOString()).slice(0, 10);
-        return key === 'Today' ? dressDate({ now: this.now(), viewerZone: read }, iso) : iso;
+        const iso = this.#today(undefined, zone ?? undefined);
+        return key === 'Today' ? dressDate({}, iso) : iso;
       }
       const f = this.findField(db, key);
       if (!f) return '';
