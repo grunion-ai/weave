@@ -1,0 +1,1 @@
+- The record menu lists one Export row that opens Markdown, HTML and PDF, so the phone sheet is two rows shorter (Issue #1385)
