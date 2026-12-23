@@ -13,8 +13,9 @@ const CASES = [
   { what: 'Expand all', section: 'group', target: '#view-pane .vp-expand-all', key: 'Enter' },
   { what: 'a Fields checkbox', section: 'fields', target: '#view-pane .table-field-row[data-field="Due"] input', key: 'Space' },
   { what: 'Hide empty groups on a board', view: 'Kanban', section: 'group', target: '#view-pane label.vp-switch[data-hide-empty] input', key: 'Space' },
-  { what: 'the board Groups control', view: 'Kanban', section: 'display', target: '#view-pane .board-groups .seg-opt:text-is("Stacked")', key: 'Enter' },
-  { what: 'the Columns preset', view: 'Kanban', section: 'display', target: '#view-pane .board-preset:text-is("Columns")', key: 'Enter' },
+  { what: 'the board Groups control', view: 'Kanban', section: 'display', target: '#view-pane .board-groups .seg-opt:text-is("Gallery")', key: 'Enter' },
+  { what: 'the Layout control', view: 'Kanban', section: 'display', target: '#view-pane .vp-layout .seg-opt:text-is("Table")', key: 'Enter' },
+  { what: 'the grip of a sort level that moved', section: 'sort', target: '#view-pane [data-vp-key="sort:grip:Name"]', key: 'ArrowUp' },
   { what: 'a filter chip', section: 'filters', target: '#view-pane .filter-group[aria-label="Workstream"] .filter-chip:has(.filter-chip-label:text-is("Home")) input', key: 'Space' },
 ];
 

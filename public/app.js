@@ -5060,7 +5060,7 @@ function filterTriples(db, active) {
 }
 const FILTER_DEBOUNCE = 250;
 let filterWrites = Promise.resolve();
-function filterStrip(db, onChange, { filters = tableFilters(db), save = null, extra = [] } = {}) {
+function filterStrip(db, onChange, { filters = tableFilters(db), save = null, extra = [], clearable = true } = {}) {
   const wfFields = db.fields.filter(isFilterField);
   if (!wfFields.length && !extra.length) return null;
   const active = Object.fromEntries(Object.entries(filters).map(([k, v]) => [k, [...v]]));
@@ -5135,7 +5135,7 @@ function filterStrip(db, onChange, { filters = tableFilters(db), save = null, ex
     }
     row.append(values); scroll.append(row);
   }
-  strip.append(scroll, ...extra, el('div', { class: 'filter-footer' }, note, clear)); paint();
+  strip.append(scroll, ...extra, el('div', { class: 'filter-footer' }, note, clearable ? clear : null)); paint();
   if (!save) queueMicrotask(() => setFilterTotal(db));
   return strip;
 }
@@ -5507,6 +5507,7 @@ function tableViewButton(ref) {
     };
     const build = (current) => [
       tableControlHeader('Views', () => pop?.remove()), viewStrip(current),
+      layoutLine(current, (patch) => setView(current, patch)),
       ...displayBlock(current, (patch) => setView(current, patch)).filter((n) => !n.classList.contains('vp-density')),
       el('hr'),
       el('button', { class: 'chip-pop-row view-reset', type: 'button', onclick: () => reset(true, current) }, lucideEl('undo'), 'Reset view'),
@@ -5699,11 +5700,11 @@ const readPref = (k, d) => WeavePrefs.read(k) ?? d;
 const writePref = (k, v) => WeavePrefs.write(k, v);
 const viewPane = { open: readPref(PANE_KEY, '') === 'open', section: readPref(PANE_SECTION_KEY, 'filters'), note: null, views: false, db: null, strip: null, fields: null };
 const PANE_SECTIONS = {
-  filters: { label: 'Filters', icon: 'list-filter' },
-  sort: { label: 'Sort', icon: 'list-ordered' },
-  group: { label: 'Group', icon: 'group' },
-  fields: { label: 'Fields', icon: 'eye' },
-  display: { label: 'Display', icon: 'sliders-horizontal' },
+  filters: { label: 'Filters', icon: 'list-filter', clear: 'Clear filters', cleared: 'Cleared filters' },
+  sort: { label: 'Sort', icon: 'list-ordered', clear: 'Clear sort', cleared: 'Cleared sort' },
+  group: { label: 'Group', icon: 'group', clear: 'Clear groups', cleared: 'Cleared groups' },
+  fields: { label: 'Fields', icon: 'eye', clear: 'Reset fields', cleared: 'Reset fields' },
+  display: { label: 'Display', icon: 'sliders-horizontal', clear: 'Reset display', cleared: 'Reset display' },
 };
 const NO_SORT_TYPES = ['view', 'document', 'attachments', 'avatar', 'key', 'field'];
 function sortFieldOptions(db) {
@@ -5774,20 +5775,25 @@ function levelsBlock(db, kind, save) {
       heading.classList.add('group-heading');
       keyedSeg(heading, `group:${i}:heading`);
     }
-    const act = (cls, icon, label, run, off = false) => el('button', {
-      class: `btn btn-sm btn-icon btn-ghost-secondary vp-act ${cls}`, type: 'button', 'aria-label': label, title: label,
-      dataset: { vpKey: `${kind}:${i}:${cls}` }, ...(off ? { disabled: '' } : {}), onclick: run,
-    }, lucideEl(icon));
-    const grip = el('button', { class: `view-grip vp-grip ${kind}-grip`, type: 'button', 'aria-label': `Reorder ${l.field}`, title: 'Drag to reorder levels' }, lucideEl('grip-vertical'));
+    const grip = levels.length > 1 ? el('button', {
+      class: `view-grip vp-grip ${kind}-grip`, type: 'button', 'aria-label': `Reorder ${l.field}`, title: 'Drag to reorder; ↑ / ↓ to move',
+      dataset: { vpKey: `${kind}:grip:${l.field}` },
+      onkeydown: (e) => {
+        if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+        e.preventDefault();
+        const step = e.key === 'ArrowUp' ? -1 : 1;
+        if (levels[i + step]) move(step);
+      },
+    }, lucideEl('grip-vertical')) : null;
     const card = el('div', { class: `vp-level ${kind}-level`, dataset: { level: l.field }, style: isSort ? null : `--depth:${i}` },
-      el('div', { class: 'vp-level-top' }, grip,
-        el('span', { class: 'vp-level-n' }, String(i + 1)),
-        el('span', { class: 'vp-level-name' }, isSort ? VP.SORT_LEVELS[i] : `Level ${i + 1}`),
-        el('span', { class: 'vp-level-acts' },
-          act(`${kind}-up`, 'arrow-up', `Move ${l.field} up`, () => move(-1), i === 0),
-          act(`${kind}-down`, 'arrow-down', `Move ${l.field} down`, () => move(1), i === levels.length - 1),
-          act(`${kind}-remove`, 'x', `Remove ${l.field}`, () => write(levels.filter((_, k) => k !== i))))),
-      el('div', { class: 'vp-level-bot' }, pick, seg, grain, heading));
+      el('div', { class: 'vp-level-top' }, grip, grip ? el('span', { class: 'vp-level-n' }, String(i + 1)) : null, pick,
+        el('button', {
+          class: `btn btn-sm btn-icon btn-ghost-secondary vp-act ${kind}-remove`, type: 'button', 'aria-label': `Remove ${l.field}`, title: `Remove ${l.field}`,
+          dataset: { vpKey: `${kind}:${i}:${kind}-remove` }, onclick: () => write(levels.filter((_, k) => k !== i)),
+        }, lucideEl('x'))),
+      el('div', { class: 'vp-level-bot' }, seg, grain, heading));
+    box.append(card);
+    if (!grip) return;
     RO().guard(grip);
     grip.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
@@ -5799,7 +5805,6 @@ function levelsBlock(db, kind, save) {
         write(rest);
       }, { rows: `.${kind}-level`, key: (r) => r.dataset.level });
     });
-    box.append(card);
   });
   const left = pool.filter(free);
   const word = isSort ? 'sort' : 'group';
@@ -5807,7 +5812,7 @@ function levelsBlock(db, kind, save) {
   if (viewPane.note) out.push(el('div', { class: 'vp-note', role: 'status' }, lucideEl('info'), el('span', {}, viewPane.note)));
   out.push(box);
   if (!isSort && levels.length > 2 && isBoardLayout(db) && boardCore.groupsOf(v) === 'side') {
-    out.push(el('p', { class: 'vp-hint' }, 'Side by side shows levels 1 and 2. Level 3 and deeper group the Table layout only.'));
+    out.push(el('p', { class: 'vp-hint' }, 'Columns show levels 1 and 2. Level 3 and deeper group the Table layout only.'));
   }
   if (levels.length < cap) {
     const add = el('button', { class: `vp-add-level ${kind}-add`, type: 'button', dataset: { vpKey: `${kind}:add` }, ...(left.length ? {} : { disabled: '' }) },
@@ -5842,7 +5847,7 @@ function listRowPrefs(db, save) {
   doneSel.querySelector('.picker-face').dataset.vpKey = 'group:completed';
   doneSel.input.addEventListener('change', () => save({ completedBy: doneSel.input.value || null }));
   const hide = v.group?.length ? [paneSwitch({ label: 'Hide empty groups', on: !!v.hideEmpty, data: { hideEmpty: '' }, onChange: (on) => save({ hideEmpty: on }) })] : [];
-  return [...hide, el('div', { class: 'eye-head' }, 'Rows'),
+  return [...hide,
     el('label', { class: 'group-pref' }, el('span', {}, 'Completed by'), doneSel)];
 }
 function drawnGroupKeys(db) {
@@ -5859,15 +5864,16 @@ function keyedSeg(seg, name) {
   for (const b of seg.querySelectorAll('.seg-opt')) b.dataset.vpKey = `${name}:${b.textContent}`;
   return seg;
 }
+function layoutLine(db, save) {
+  return el('div', { class: 'view-layout vp-line vp-layout' }, el('span', { class: 'view-layout-label' }, 'Layout'),
+    keyedSeg(segCtl([{ id: 'table', label: 'Table', title: 'Records to compare' },
+      { id: 'board', label: 'Board', title: 'Things to move or pick between: kanban columns or a picture gallery' }],
+    isBoardLayout(db) ? 'board' : 'table', (next) => save({ layout: next })), 'layout'));
+}
 function displayBlock(db, save) {
   const v = db.view ?? {};
   const rollups = showsRollups(db);
-  const layout = v.layout === 'board' ? 'board' : 'table';
   const out = [
-    el('div', { class: 'view-layout vp-line' }, el('span', { class: 'view-layout-label' }, 'Layout'),
-      keyedSeg(segCtl([{ id: 'table', label: 'Table', title: 'Records to compare' },
-        { id: 'board', label: 'Board', title: 'Things to move or pick between: kanban columns or a picture gallery' }],
-      layout, (next) => save({ layout: next })), 'layout')),
     el('div', { class: 'vp-line vp-density' }, el('span', { class: 'view-layout-label' }, 'Density'),
       keyedSeg(segCtl([{ id: 'compact', label: 'Compact', title: 'Short rows, for scanning' }, { id: 'comfortable', label: 'Comfortable', title: 'Roomy rows, for reading' },
         { id: 'spacious', label: 'Spacious', title: 'Two lines per row, for long values' }], gridDensity(db), (mode) => {
@@ -5879,10 +5885,7 @@ function displayBlock(db, save) {
     ...(isBoardLayout(db) ? boardControls(db, save) : []),
   ];
   if (db.system) return out;
-  if (isBoardLayout(db)) {
-    out.push(el('hr'), el('p', { class: 'vp-hint' }, 'Σ Rollups show in the Table layout.'));
-    return out;
-  }
+  if (isBoardLayout(db)) return rollups ? [...out, el('p', { class: 'vp-hint' }, 'Σ Rollups show in the Table layout.')] : out;
   out.push(el('hr'), paneSwitch({ label: 'Σ Rollups', hint: 'Totals for every group and the whole table', on: rollups, data: { rollups: '' },
     onChange: async (on) => { if (on && !db.view?.blank) await footDefaultCount(db); save({ rollups: on }); } }));
   if (!rollups) return out;
@@ -5977,8 +5980,8 @@ function paneValue(db, key) {
   if (key === 'sort') return (gridSort(db) ?? []).map((s) => `${s.field} ${s.dir === 'desc' ? '↓' : '↑'}`).join(', ') || 'None';
   if (key === 'group') return (v.group ?? []).map((l) => l.field).join(listCore.SEP) || 'None';
   if (key === 'fields') return fieldsCount(db);
-  const layout = v.layout === 'board' ? 'Board' : 'Table';
-  return `${layout}, ${DENSITY_LABELS[gridDensity(db)]}${showsRollups(db) ? `, Σ ${({ all: 'every level', top: 'top level', none: 'grand total' })[v.subtotals ?? 'all']}` : ''}`;
+  if (isBoardLayout(db)) return `${BOARD_GROUPS[boardCore.groupsOf(v)]}, ${DENSITY_LABELS[gridDensity(db)]}`;
+  return `${DENSITY_LABELS[gridDensity(db)]}${showsRollups(db) ? `, Σ ${({ all: 'every level', top: 'top level', none: 'grand total' })[v.subtotals ?? 'all']}` : ''}`;
 }
 function fieldsCount(db) {
   const shown = visibleCols(db).length + (db.columns ? 0 : (db.systemFields ?? []).filter((n) => SYSTEM_COLS[n]).length);
@@ -5991,7 +5994,31 @@ function paneChanged(db, key) {
   if (key === 'sort') return !!gridSort(db);
   if (key === 'group') return !!v.group?.length;
   if (key === 'fields') return JSON.stringify(visibleCols(db)) !== JSON.stringify(systemDefault(db).fields);
-  return v.layout === 'board' || gridDensity(db) !== 'comfortable' || showsRollups(db);
+  if (isBoardLayout(db)) return gridDensity(db) !== 'comfortable' || ['groups', 'picture', 'fit', 'frame', 'flow'].some((k) => v[k] != null);
+  return gridDensity(db) !== 'comfortable' || showsRollups(db);
+}
+function paneDefault(db, key) {
+  const d = systemDefault(db);
+  const pick = (...ks) => Object.fromEntries(ks.map((k) => [k, d[k]]));
+  if (key === 'filters') return pick('filters', 'deleted');
+  if (key === 'sort') return pick('sort');
+  if (key === 'group') return pick('group', 'collapsed', 'hideEmpty', 'completedBy');
+  if (key === 'fields') return pick('fields');
+  return isBoardLayout(db) ? pick('density', 'groups', 'picture', 'fit', 'frame', 'flow') : pick('density', 'rollups', 'subtotals');
+}
+async function paneClear(db, patch, done) {
+  if (!hasView(db)) { toast(BLANK_READ_ONLY, true); return; }
+  await viewPane.strip?.flushPending?.();
+  const live = allTables().find((t) => t.id === db.id)?.views?.find((v) => v.id === db.view.id) ?? db.view;
+  const blank = systemDefault(db);
+  const before = Object.fromEntries(Object.keys(patch).map((k) => [k, structuredClone(live[k] ?? (k === 'rollups' ? null : blank[k] ?? null))]));
+  if (patch.widths) before.widths = { ...live.widths };
+  await paneWrite(db, patch);
+  toast(done, false, { label: 'Undo', run: async () => {
+    try { await api('PATCH', `/tables/${db.id}/views/${encodeURIComponent(db.view.id)}`, before); } catch (err) { toast(err.message, true); return; }
+    await loadSchema();
+    if (state.route?.page === 'db' && state.route.dbId === db.id) await keepScroll(() => showDatabase(db.id, state.route.view));
+  } });
 }
 function paneFilters(db) {
   const same = viewPane.strip && viewPane.strip.wvKey === `${db.id}|${db.view?.id}`;
@@ -6002,7 +6029,7 @@ function paneFilters(db) {
     label: `Include deleted ${db.term.plural}`, hint: `${($('#main')?.wvDraw?.trashCount ?? 0).toLocaleString('en-US')} in the trash; struck through, never totalled`, on: showsDeleted(db), data: { deleted: '' },
     onChange: (on) => paneWrite(db, { deleted: on }),
   });
-  const strip = filterStrip(db, () => keepScroll(() => showDatabase(db.id, db.view?.id)), { extra: db.system ? [] : [deleted] })
+  const strip = filterStrip(db, () => keepScroll(() => showDatabase(db.id, db.view?.id)), { extra: db.system ? [] : [deleted], clearable: false })
     ?? el('div', { class: 'table-control-note' }, 'Workflow, toggle and select fields provide filters. This table has none.');
   strip.wvKey = `${db.id}|${db.view?.id}`;
   strip.wvFilters = structuredClone(tableFilters(db));
@@ -6102,22 +6129,27 @@ function renderViewPane(pane, db, { force = false } = {}) {
       },
     }, el('span', { class: 'vp-icon' }, lucideEl(s.icon)), el('span', { class: 'vp-name' }, s.label),
     el('span', { class: 'vp-value', title: value }, value), lucideEl('chevron-down', 'wv-icon vp-chev'));
-    return el('section', { class: 'vp-section', dataset: { section: key } }, head,
+    const clear = paneChanged(db, key) ? el('button', {
+      class: 'btn btn-sm btn-icon btn-ghost-secondary vp-act vp-clear', type: 'button', 'aria-label': s.clear, title: s.clear,
+      dataset: { vpKey: `clear:${key}` }, onclick: async () => {
+        await paneClear(db, paneDefault(db, key), s.cleared);
+        pane.querySelector(`.vp-acc[data-section="${key}"]`)?.focus({ preventScroll: true });
+      },
+    }, lucideEl('x')) : null;
+    return el('section', { class: 'vp-section', dataset: { section: key } }, el('div', { class: 'vp-acc-row' }, head, clear),
       open ? el('div', { class: 'vp-body', id: `vp-body-${key}`, role: 'region', 'aria-label': s.label }, ...paneBody(db, key)) : null);
   });
-  const resetView = async (raw) => {
+  const resetView = async () => {
     if (!hasView(db)) return toast(BLANK_READ_ONLY, true);
     stopTableSearchTimer();
     tableSearch = { ...tableSearch, text: '', focus: false, only: null };
-    await paneWrite(db, raw ? systemDefault(db, db.view) : { filters: {}, sort: [], search: '', deleted: false, group: null, collapsed: null });
+    await paneClear(db, systemDefault(db, db.view), `Reset ${db.view.name}`);
   };
   const foot = el('div', { class: 'vp-foot' },
     el('button', { class: 'btn btn-sm view-reset', type: 'button', dataset: { vpKey: 'reset' },
       title: 'Every field in schema order as a Table with no grouping; no filters, sorting, search, deleted records or Σ rollups; Comfortable density',
-      onclick: () => resetView(true) }, lucideEl('undo'), 'Reset view'),
-    el('button', { class: 'btn btn-sm view-clear', type: 'button', dataset: { vpKey: 'clear' },
-      title: 'Clear filters, deleted records, search, sorting and grouping', onclick: () => resetView(false) }, lucideEl('x'), 'Clear all'));
-  const scroll = el('div', { class: 'vp-scroll' }, el('div', { class: 'vp-picker' }, pick, views), ...sections);
+      onclick: resetView }, lucideEl('undo'), 'Reset view'));
+  const scroll = el('div', { class: 'vp-scroll' }, el('div', { class: 'vp-picker' }, pick, views, layoutLine(db, (patch) => paneWrite(db, patch))), ...sections);
   pane.replaceChildren(
     el('div', { class: 'vp-head' }, el('strong', {}, 'View'),
       el('button', { class: 'btn btn-sm btn-icon btn-ghost-secondary vp-close', type: 'button', 'aria-label': 'Close view pane', title: 'Close', onclick: () => setPaneOpen(false) }, lucideEl('x'))),
@@ -6571,6 +6603,7 @@ function boardCardFields(db) {
   const shown = new Set(db.columns ?? []);
   return db.fields.filter((f) => shown.has(f.name) && f !== name && f.role !== 'name' && f.name !== cover?.name && f.type !== 'document' && f.type !== 'view');
 }
+const BOARD_GROUPS = { side: 'Columns', stacked: 'Gallery' };
 const PICTURE_LABELS = { off: 'Off', small: 'Small', medium: 'Medium', large: 'Large' };
 const FIT_OPTIONS = [
   { id: 'crop', label: 'Crop', title: 'Fill the card shape, trimming the edges' },
@@ -6583,14 +6616,10 @@ function boardControls(db, put) {
   const cover = boardCore.coverField(db);
   const fit = boardCore.fitOf(v);
   const picture = boardCore.pictureOf(db, v);
-  const columns = { groups: 'side', picture: 'off' };
   const shaped = !!cover && picture !== 'off';
-  const row = (cls, label, ctl) => el('div', { class: `view-layout ${cls}` }, el('span', { class: 'view-layout-label' }, label), ctl);
+  const row = (cls, label, ctl) => el('div', { class: `view-layout vp-line ${cls}` }, el('span', { class: 'view-layout-label' }, label), ctl);
   return [
-    row('board-presets', 'Start from', el('span', { class: 'board-preset-row' },
-      el('button', { class: 'btn btn-sm board-preset', type: 'button', dataset: { vpKey: 'preset:Columns' }, title: 'Kanban: columns side by side, no picture', onclick: () => put(columns) }, 'Columns'),
-      el('button', { class: 'btn btn-sm board-preset', type: 'button', dataset: { vpKey: 'preset:Gallery' }, title: 'Gallery: groups stacked, each card headed by its cover picture', onclick: () => put({ groups: 'stacked', picture: cover?.size ?? 'medium' }) }, 'Gallery'))),
-    row('board-groups', 'Groups', keyedSeg(segCtl([{ id: 'stacked', label: 'Stacked' }, { id: 'side', label: 'Side by side' }], boardCore.groupsOf(v), (groups) => put({ groups })), 'board-groups')),
+    row('board-groups', 'Cards in', keyedSeg(segCtl([{ id: 'side', label: BOARD_GROUPS.side, title: 'Kanban: one column per group' }, { id: 'stacked', label: BOARD_GROUPS.stacked, title: 'Groups stacked down the page, cards side by side in each' }], boardCore.groupsOf(v), (groups) => put({ groups })), 'board-groups')),
     row('board-picture', 'Picture', keyedSeg(segCtl(boardCore.PICTURES.map((id) => ({ id, label: PICTURE_LABELS[id], ...(id !== 'off' && !cover ? { title: 'Set an attachments field to Show as cover to give cards a picture' } : {}) })),
       picture, (size) => put({ picture: size })), 'board-picture')),
     !shaped ? null : row('board-fit', 'Fit', keyedSeg(segCtl(FIT_OPTIONS, fit, (next) => put({ fit: next })), 'board-fit')),

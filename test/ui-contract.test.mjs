@@ -924,7 +924,7 @@ test('Board is a layout of the table view, never a separate board view (Kyle: Is
   assert.match(fnBody('showDatabase'), /pickTableView\(table, view\)/, 'every #/table route lands on the table view');
   assert.match(fnBody('readAndDrawTable'), /isBoardLayout\(db\)/, 'the view\'s layout key picks the board (Task #122)');
   assert.match(fnBody('drawDatabase'), /renderBoard\(main, db, items, list\)/, 'renderBoard draws only through the table view');
-  assert.match(fnBody('displayBlock'), /\{ id: 'board', label: 'Board'/, 'Board sits beside Table under Layout');
+  assert.match(fnBody('layoutLine'), /\{ id: 'board', label: 'Board'/, 'Board sits beside Table under Layout');
 });
 
 test('the collapsed nav slides out from the left edge (Kyle, 2026-08-25, Issue #77)', () => {
