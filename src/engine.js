@@ -11193,35 +11193,26 @@ export class Weave {
       if (t.type !== event.type) continue;
       if (t.fieldId && t.fieldId !== event.fieldId) continue;
       if (t.toStateId && t.toStateId !== event.toStateId) continue;
-      if (this.#admits(rule, db, e)) this.#fireRule(rule, db, [e], event, depth);
+      if (this.#orFailed(rule, () => this.#admits(rule, db, this.#liveRow(e)))) this.#fireRule(rule, db, [e], event, depth);
     }
   }
 
-  #admits(rule, db, e) {
-    const { where } = rule.trigger;
+  #admits({ trigger: { where } }, db, e) {
     if (where == null) return true;
-    try {
-      const node = this.#datedWhere(this.#filledWhere(db, where));
-      return this.#framed(() => this.#matchNode(this.#liveRow(e), db, Array.isArray(node) ? { and: node } : node));
-    } catch (err) {
-      this.#filterFailed(rule, err);
-      return false;
-    }
+    const node = this.#datedWhere(this.#filledWhere(db, where));
+    return this.#framed(() => this.#matchNode(e, db, Array.isArray(node) ? { and: node } : node));
   }
 
-  #filterFailed(rule, err, at = nowISO()) {
-    const reg = this.#reg;
-    reg.#stampRun(rule.row, err.message, at);
-    if (reg !== this) reg.save();
+  #dueRows({ trigger: { where, zone } }, db, now = this.now()) {
+    const read = () => this.#queryIn(db.id, { where: this.#filledWhere(db, where ?? [], now), select: [] }, null, now);
+    return this.#inViewerZone(zone, () => this.#framed(read)).items.map((item) => own(this.state.entities, item.id)).filter(Boolean);
   }
 
-  #dueRows(rule, db, now) {
-    const { where, zone } = rule.trigger;
-    const read = () => this.#queryIn(db.id, { where: this.#filledWhere(db, where ?? [], now), relations: 'chip' }, null, now);
-    try {
-      return this.#inViewerZone(zone, () => this.#framed(read)).items.map((item) => own(this.state.entities, item.id)).filter(Boolean);
-    } catch (err) {
-      this.#filterFailed(rule, err, now.toISOString());
+  #orFailed(rule, filter, at) {
+    try { return filter(); } catch (err) {
+      const reg = this.#reg;
+      reg.#stampRun(rule.row, err.message, at);
+      if (reg !== this) reg.save();
       return null;
     }
   }
@@ -11673,7 +11664,7 @@ export class Weave {
       if (this.#chunkedRules.has(row.id)) continue;
       if (!dueBetween(parseCron(rule.trigger.cron), rule.trigger.zone, since, now)) continue;
       const db = this.state.tables[rule.dbId];
-      const rows = this.#dueRows(rule, db, now);
+      const rows = this.#orFailed(rule, () => this.#dueRows(rule, db, now), now.toISOString());
       if (rows) this.#fireRule(rule, db, rows, { type: 'schedule' }, 0, now.toISOString());
       fired++;
     }
