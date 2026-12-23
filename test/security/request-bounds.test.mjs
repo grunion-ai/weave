@@ -86,10 +86,17 @@ test('every limit a route takes is capped at 500, the most the UI asks for; a ro
   try {
     assert.equal((await get('/api/tables/Product%2FTask/entities?limit=100000')).items.length, 500, 'GET entities');
     assert.equal((await get('/api/tables/Product%2FTask/entities')).items.length, 200, 'GET entities, no limit: the default page (Issue #1267)');
-    assert.equal((await get('/api/tables/Product%2FTask/entities?limit=-1')).items.length, 620, 'GET entities, limit -1: every row');
+    const listedWhole = await get('/api/tables/Product%2FTask/entities?limit=-1');
+    assert.equal(listedWhole.items.length, 500, 'GET entities, limit -1: one page at the row cap (Issue #1995)');
+    assert.equal(listedWhole.total, 620, 'GET entities, limit -1: the total counts every row');
+    assert.equal(listedWhole.nextOffset, 500, 'GET entities, limit -1: and names the next page');
     assert.equal((await post('/api/tables/Product%2FTask/query', { limit: 100000 })).items.length, 500, 'POST query');
     assert.equal((await post('/api/tables/Product%2FTask/query', {})).items.length, 200, 'POST query, no limit: the default page (Issue #1267)');
-    assert.equal((await post('/api/tables/Product%2FTask/query', { limit: -1 })).items.length, 620, 'POST query, limit -1: every row');
+    const whole = await post('/api/tables/Product%2FTask/query', { limit: -1 });
+    assert.equal(whole.items.length, 500, 'POST query, limit -1 with no fields list: one page at the row cap (Issue #1995)');
+    assert.equal(whole.total, 620, 'POST query, limit -1: the total counts every row');
+    assert.equal(whole.nextOffset, 500, 'POST query, limit -1: and names the next page');
+    assert.equal((await post('/api/tables/Product%2FTask/query', { limit: -1, fields: [] })).items.length, 620, 'POST query, limit -1 with a fields list: every row');
     assert.equal((await get('/api/activity?limit=100000')).items.length, 500, 'activity');
     assert.ok((await get('/api/audit?limit=100000')).length <= 500, 'audit');
     assert.ok((await get('/api/undo?limit=100000')).length <= 500, 'undo');
