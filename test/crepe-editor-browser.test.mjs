@@ -58,6 +58,15 @@ if (s) {
     } finally { await page.close(); }
   });
 
+  test('a key typed in the frame a list item mounts stays where it was typed (Issue #2046 probe)', async () => {
+    const { page, id } = await open('Mount frame');
+    try {
+      await page.keyboard.type('- ', { delay: 30 });
+      await page.keyboard.type('alpha');
+      assert.match(await saved(page, id, /a/), /^- alpha$/m, 'the caret holds its place through the mount frame');
+    } finally { await page.close(); }
+  });
+
   test('Return on an empty nested item moves up one level (Issue #1889)', async () => {
     const { page, id } = await open('Nested return');
     try {
