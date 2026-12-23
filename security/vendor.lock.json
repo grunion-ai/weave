@@ -951,7 +951,7 @@
     {
       "name": "decklet",
       "npm": null,
-      "version": "0.14.0+67f82e9",
+      "version": "0.14.0+a216763",
       "versionSource": "src/vendor/decklet/README.md",
       "note": "grunion-ai/decklet, pinned by commit; not an npm package",
       "files": [
@@ -961,7 +961,7 @@
         },
         {
           "path": "src/vendor/decklet/README.md",
-          "sha256": "f04c6c8a0cfb99a858ce49b64f912ccc681f0c852554fbec45e0206456b959af"
+          "sha256": "d50ca5b5393a68345afb68e55989bcea3b18f82f2014f8f5895fec63945f84d4"
         },
         {
           "path": "src/vendor/decklet/SKILL.md",
@@ -1117,7 +1117,7 @@
         },
         {
           "path": "src/vendor/decklet/lib/update/engine.mjs",
-          "sha256": "8f61eafa6f53eb7c7b30aa25f441d386ab59ca15851f8842e11c31959acc00d2"
+          "sha256": "5ea76ee2318c90c6a29862a584ddf97e84e8ef0e5f4104f6b123c7495ad37f28"
         },
         {
           "path": "src/vendor/decklet/lib/update/rules.js",

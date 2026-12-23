@@ -39,14 +39,7 @@ function runUpdates(h) {
     },
     update: async (to) => { if (install) await installed(to); },
     reload: () => location.reload(),
-    memory: {
-      get() {
-        try { return JSON.parse(sessionStorage.getItem('wv-update')); } catch { return null; }
-      },
-      set(v) {
-        try { if (v) sessionStorage.setItem('wv-update', JSON.stringify(v)); else sessionStorage.removeItem('wv-update'); } catch {}
-      },
-    },
+    memory: updateNote,
     draw(v, press) {
       UpdateButton.draw(updateSlot(), v, press);
       if (v?.label === 'Updated') WeavePrefs.write('wv-news', from);

@@ -2,6 +2,9 @@
   const store = (storage) => {
     try { return storage ?? root.localStorage ?? null; } catch { return null; }
   };
+  const tab = () => {
+    try { return root.sessionStorage ?? null; } catch { return null; }
+  };
   const read = (key, storage) => {
     try { return store(storage)?.getItem(key) ?? null; } catch { return null; }
   };
@@ -24,5 +27,5 @@
     drop(key, storage);
     return [];
   };
-  root.WeavePrefs = { of: store, read, write, drop, list };
+  root.WeavePrefs = { of: store, tab, read, write, drop, list };
 })(globalThis);

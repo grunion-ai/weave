@@ -201,8 +201,8 @@
       "br": 523
     },
     "/prefs-core.js": {
-      "gzip": 838,
-      "br": 838
+      "gzip": 923,
+      "br": 923
     },
     "/relation-map.js": {
       "gzip": 1758,
@@ -333,8 +333,8 @@
       "br": 533
     },
     "/update.js": {
-      "gzip": 977,
-      "br": 847
+      "gzip": 885,
+      "br": 771
     }
   },
   "raised": {
@@ -366,7 +366,8 @@
     "/billing.js": "Feature #391 (PR #1381) adds the trial paywall: setup-core.js gains the trial step, start.js the trial view, billing.js the convert screen; paywall-core.js and paywall.css are new. Budget set 5% above",
     "/palette-core.js": "Issue #781: searchPath and SEARCH_LIMIT move every /search URL into palette-core.js so the palette and the editor record hint ask for one limit; measured 1539 gzip and 1373 Brotli, budget set as that plus a twentieth",
     "/menu-core.js": "Issue #1385 folds the record menu's export formats into one Export row: assemble wraps them as choices, plan drops the heading over a lone Export row and check accepts a row with choices; served gzip 1,605 past its 1,584 budget and br 1,407 past 1,384, budget set 5% above",
-    "/settings-view.js": "Feature #390 (required fields) added the Required fields card and its per-browser switch"
+    "/settings-view.js": "Feature #390 (required fields) added the Required fields card and its per-browser switch",
+    "/prefs-core.js": "One update button in the account row (Feature #408)"
   },
   "boot": {
     "gzip": 357084,

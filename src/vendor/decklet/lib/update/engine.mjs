@@ -27,6 +27,7 @@ export function renew(prev) {
   for (const mark of ['TOKENS', 'DECK', 'LOG', 'KEY', 'SPELL']) {
     const kept = inFile(prev, mark);
     if (kept != null) html = put(html, mark, kept);
+    else if (mark === 'TOKENS' || mark === 'KEY') throw new Error(`this deck has no ${mark} marker; rebuild it with create --from`);
   }
   return stillIn(html, deck);
 }

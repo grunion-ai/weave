@@ -1740,11 +1740,13 @@ function updateSlot() {
 }
 
 const UPDATE_REST_MS = 15 * 60_000;
+const updateNote = {
+  get: () => { const to = WeavePrefs.read('wv-update', WeavePrefs.tab()); return to ? { to } : null; },
+  set: (note) => (note ? WeavePrefs.write('wv-update', note.to, WeavePrefs.tab()) : WeavePrefs.drop('wv-update', WeavePrefs.tab())),
+};
 function armUpdates(h) {
   if (!h.version || h.updates === false) return;
-  let came = null;
-  try { came = sessionStorage.getItem('wv-update'); } catch {}
-  if (came || (h.installs && h.releaseBehind)) startUpdates().catch(() => {});
+  if (updateNote.get() || (h.installs && h.releaseBehind)) startUpdates().catch(() => {});
   else setTimeout(() => startUpdates().catch(() => {}), UPDATE_REST_MS);
 }
 const startUpdates = () => state.updatesP ??= Promise.all([
