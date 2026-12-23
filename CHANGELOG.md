@@ -2,6 +2,10 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.252 (2026-12-22)
+
+- **The Showcase description names every table the space holds** (Issue #1251): each table in the Showcase space now gets one line in the space description saying what it shows, so a reader can tell Docs from Documents and see what the polymorphic sample tables are for. An unedited earlier description updates on the next boot; an edited one is kept.
+
 ## v0.4.251 (2026-12-22)
 
 - **A long space name stays on one line in the left nav** (Issue #2043): the space name was a bare text node in its link, so a long name wrapped to three or four lines and pushed the caret, `+` and menu down the row. It now sits in its own `.nav-space-name` label that clips with an ellipsis and carries the full name as its title, matching how table names already render.
