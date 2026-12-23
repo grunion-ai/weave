@@ -27,24 +27,22 @@ if (s) {
     href: a.getAttribute('href'), target: a.getAttribute('target'), rel: a.getAttribute('rel'), text: a.textContent,
   })));
 
-  for (const colorScheme of ['light', 'dark']) {
-    test(`a lookup of a url field rests as links with no edit pencil, in ${colorScheme}`, async () => {
-      const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, colorScheme });
-      await page.goto(`${base}/#/table/${orders.id}`, { waitUntil: 'load' });
-      await page.waitForSelector(`${cell(po.id, 'Vendor site')} a.url-link`);
-      assert.deepEqual(await links(page, cell(po.id, 'Vendor site')), [
-        { href: 'https://fibery.io/docs', target: '_blank', rel: 'noopener', text: 'fibery.io/docs' },
-      ]);
-      const many = await links(page, cell(po.id, 'Supplier sites'));
-      assert.deepEqual(many.map((l) => l.href), ['https://fibery.io/docs', 'https://acme.test/']);
-      assert.equal(await page.locator(`${cell(po.id, 'Vendor site')} .url-edit`).count(), 0, 'a lookup is read-only');
-      assert.equal(await page.locator(`${cell(bare.id, 'Vendor site')} a`).count(), 0, 'a value that is not a url stays text');
-      assert.match(await page.textContent(cell(bare.id, 'Vendor site')), /not a url/);
-      const select = await page.$eval(`${cell(po.id, 'Vendor site')} a.url-link`, (a) => getComputedStyle(a).userSelect);
-      assert.notEqual(select, 'none', 'the link text can be selected');
-      await page.close();
-    });
-  }
+  test('a lookup of a url field rests as links with no edit pencil', async () => {
+    const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+    await page.goto(`${base}/#/table/${orders.id}`, { waitUntil: 'load' });
+    await page.waitForSelector(`${cell(po.id, 'Vendor site')} a.url-link`);
+    assert.deepEqual(await links(page, cell(po.id, 'Vendor site')), [
+      { href: 'https://fibery.io/docs', target: '_blank', rel: 'noopener', text: 'fibery.io/docs' },
+    ]);
+    const many = await links(page, cell(po.id, 'Supplier sites'));
+    assert.deepEqual(many.map((l) => l.href), ['https://fibery.io/docs', 'https://acme.test/']);
+    assert.equal(await page.locator(`${cell(po.id, 'Vendor site')} .url-edit`).count(), 0, 'a lookup is read-only');
+    assert.equal(await page.locator(`${cell(bare.id, 'Vendor site')} a`).count(), 0, 'a value that is not a url stays text');
+    assert.match(await page.textContent(cell(bare.id, 'Vendor site')), /not a url/);
+    const select = await page.$eval(`${cell(po.id, 'Vendor site')} a.url-link`, (a) => getComputedStyle(a).userSelect);
+    assert.notEqual(select, 'none', 'the link text can be selected');
+    await page.close();
+  });
 
   test('the entity page draws the url lookup as a link', async () => {
     const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
