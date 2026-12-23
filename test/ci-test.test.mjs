@@ -730,3 +730,12 @@ test('the CI gate and the PR gate both take their shard exit code and their verd
   assert.match(readFileSync(join(root, '.github/workflows/test.yml'), 'utf8'), /node scripts\/ci-test\.mjs run "\$SHARD"[\s\S]*node scripts\/ci-test\.mjs aggregate ci-results/);
   assert.match(readFileSync(join(root, '.github/workflows/pr.yml'), 'utf8'), /node scripts\/ci-test\.mjs pr-run "\$SHARD"[\s\S]*node scripts\/ci-test\.mjs pr-aggregate ci-results/);
 });
+
+test('the weekly run tests the oldest supported Node on Linux; macOS runs only by hand', () => {
+  const workflow = readFileSync('.github/workflows/test.yml', 'utf8');
+  const job = workflow.slice(workflow.indexOf('  compatibility:'));
+  const [, weekly, manual] = /include: \$\{\{ fromJSON\(github\.event_name == 'schedule' && '(\[.*?\])' \|\| '(\[.*?\])'\) \}\}/.exec(job);
+  assert.deepEqual(JSON.parse(weekly), [{ os: 'ubuntu-24.04', node: '22.16' }]);
+  assert.deepEqual(JSON.parse(manual).map((m) => `${m.os} ${m.node}`),
+    ['ubuntu-24.04 22.16', 'ubuntu-24.04 24.12.0', 'macos-latest 22.16', 'macos-latest 24.12.0']);
+});
