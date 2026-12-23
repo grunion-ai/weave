@@ -1000,7 +1000,7 @@ test('a worker that stops answering inside its watch is tallied as 502s until th
 test('a candidate whose health check answers 502 is refused before any request reaches it, and the serving worker keeps serving', async () => {
   const dataPath = dataDir('candidate-502');
   const gh = fakeGitHub({ tarball: () => releaseTarball(NEXT, { bin: fakeBin(NEXT, { healthStatus: 502, bootDelayMs: 2_500 }) }) });
-  const { sup, base, events } = await supervise(dataPath, gh, { healthTimeoutMs: 2_000 });
+  const { sup, base, events } = await supervise(dataPath, gh, { healthTimeoutMs: 10_000 });
   try {
     const before = await health(base);
     const result = await sup.check();
