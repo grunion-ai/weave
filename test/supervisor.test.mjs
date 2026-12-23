@@ -783,7 +783,7 @@ test('tracking a promotion branch follows that branch, never main, and the deplo
   }
 });
 
-function fakeBin(version, { afterMigrate = '', migrateWrites = false, healthStatus = 'sick ? 503 : 200', auth = null } = {}) {
+function fakeBin(version, { afterMigrate = '', migrateWrites = false, healthStatus = 'sick ? 503 : 200', auth = null, bootDelayMs = 0 } = {}) {
   return `import { createServer } from 'node:http';
 ${migrateWrites ? "import { DatabaseSync } from 'node:sqlite';" : ''}
 const data = process.argv[process.argv.indexOf('--data') + 1];
@@ -795,7 +795,7 @@ const s = createServer((q, r) => {
   r.statusCode = broken ? 500 : 200;
   r.end('{}');
 });
-s.listen(0, '127.0.0.1', () => process.send({ weave: 'listening', port: s.address().port, version: ${JSON.stringify(version)} }));
+${bootDelayMs ? `await new Promise((r) => setTimeout(r, ${bootDelayMs}));\n` : ''}s.listen(0, '127.0.0.1', () => process.send({ weave: 'listening', port: s.address().port, version: ${JSON.stringify(version)} }));
 process.on('message', (m) => {
   if (m?.weave !== 'migrate') return;
   ${migrateWrites ? "const db = new DatabaseSync(data); db.exec('PRAGMA busy_timeout = 5000'); db.exec('CREATE TABLE IF NOT EXISTS fake_migration (x)'); db.close();" : ''}
@@ -999,8 +999,8 @@ test('a worker that stops answering inside its watch is tallied as 502s until th
 
 test('a candidate whose health check answers 502 is refused before any request reaches it, and the serving worker keeps serving', async () => {
   const dataPath = dataDir('candidate-502');
-  const gh = fakeGitHub({ tarball: () => releaseTarball(NEXT, { bin: fakeBin(NEXT, { healthStatus: 502 }) }) });
-  const { sup, base, events } = await supervise(dataPath, gh, { healthTimeoutMs: 2_000 });
+  const gh = fakeGitHub({ tarball: () => releaseTarball(NEXT, { bin: fakeBin(NEXT, { healthStatus: 502, bootDelayMs: 2_500 }) }) });
+  const { sup, base, events } = await supervise(dataPath, gh, { healthTimeoutMs: 10_000 });
   try {
     const before = await health(base);
     const result = await sup.check();
