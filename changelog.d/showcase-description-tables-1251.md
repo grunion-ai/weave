@@ -1,0 +1,1 @@
+- **The Showcase description names every table the space holds** (Issue #1251): each table in the Showcase space now gets one line in the space description saying what it shows, so a reader can tell Docs from Documents and see what the polymorphic sample tables are for. An unedited earlier description updates on the next boot; an edited one is kept.
