@@ -162,6 +162,7 @@ function notFound(message, kind, given, names) {
 function fieldNotFound(ref, db) {
   return notFound(`Field '${ref}' not found in table '${db.name}'`, 'fields', ref, Object.values(db.fields).filter((f) => !f.system).map((f) => f.name));
 }
+const SCOPED_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\//;
 function refuseReserved(kind, name) {
   if (RESERVED_NAMES.has(String(name).trim())) throw new WeaveError(`'${String(name).trim()}' is reserved and cannot name a ${kind}`, 'invalid');
 }
@@ -4513,9 +4514,12 @@ export class Weave {
     refuseReserved('key', name);
     refuseIntegrationKey(name);
     const data = this.keyStore.read();
-    const prior = own(data.keys, name);
+    const held = this.#keySlot(data.keys, name);
+    if (!held && SCOPED_KEY.test(name)) throw new WeaveError('A key name cannot start with a workspace id and a slash', 'invalid');
+    const slot = held ?? (Object.hasOwn(data.keys, name) ? `${this.state.meta.id}/${name}` : name);
+    const prior = own(data.keys, slot);
     if (prior && !this.#mayGrant(prior)) throw this.#grantRefusal(prior, 'replace', name);
-    data.keys[name] = {
+    data.keys[slot] = {
       value: secret ?? '',
       owner: prior?.owner ?? this.#callerAccount(),
       workspace: prior?.workspace ?? this.state.meta.id,
@@ -4531,36 +4535,42 @@ export class Weave {
   deleteKey(name) {
     refuseIntegrationKey(name);
     const data = this.keyStore.read();
-    if (!Object.hasOwn(data.keys, name)) throw new WeaveError(`Key '${name}' not found`, 'not-found');
-    if (!this.#mayGrant(data.keys[name])) throw this.#grantRefusal(data.keys[name], 'delete', name);
-    delete data.keys[name];
+    const slot = this.#keySlot(data.keys, name);
+    if (!slot) throw new WeaveError(`Key '${name}' not found`, 'not-found');
+    if (!this.#mayGrant(data.keys[slot])) throw this.#grantRefusal(data.keys[slot], 'delete', name);
+    delete data.keys[slot];
     this.keyStore.write(data);
     this.#audit('key-deleted', { name });
     return { name, deleted: true };
   }
 
   hasKey(name) {
-    const entry = own(this.keyStore.read().keys, name);
-    return !!entry && (this.#keyInWorkspace(entry) || this.#localKeys());
+    return !!this.#keySlot(this.keyStore.read().keys, name);
   }
 
   listKeys() {
     const { keys } = this.keyStore.read();
-    return Object.keys(keys).filter(name => !isIntegrationKey(name) && (this.#keyInWorkspace(keys[name]) || this.#localKeys())).sort().map((name) => ({
-      name,
-      set: true,
-      owner: this.actorName(keys[name].owner ?? null),
-      shared: this.#namedShared(keys[name].shared ?? false),
-    }));
+    const mine = `${this.state.meta.id}/`;
+    return Object.keys(keys).map((slot) => (slot.startsWith(mine) ? slot.slice(mine.length) : slot))
+      .filter((name, i, names) => !isIntegrationKey(name) && names.indexOf(name) === i && this.#keySlot(keys, name)).sort().map((name) => {
+        const entry = keys[this.#keySlot(keys, name)];
+        return { name, set: true, owner: this.actorName(entry.owner ?? null), shared: this.#namedShared(entry.shared ?? false) };
+      });
   }
 
   resolveKey(name) {
     refuseIntegrationKey(name);
     const { keys } = this.keyStore.read();
+    const slot = this.#keySlot(keys, name);
+    if (!slot) throw new WeaveError(`Key '${name}' not found in the keystore`, 'not-found');
+    return this.keyStore.value(slot, keys[slot]);
+  }
+
+  #keySlot(keys, name) {
+    const scoped = `${this.state.meta.id}/${name}`;
+    if (own(keys, scoped)?.workspace === this.state.meta.id) return scoped;
     const entry = own(keys, name);
-    if (!entry) throw new WeaveError(`Key '${name}' not found in the keystore`, 'not-found');
-    if (!this.#keyInWorkspace(entry) && !this.#localKeys()) throw new WeaveError(`Key '${name}' belongs to another workspace or needs local recovery`, 'forbidden');
-    return this.keyStore.value(name, entry);
+    return entry && (this.#localKeys() || this.#keyInWorkspace(entry)) ? name : null;
   }
 
   #localKeys() { return (this.localKeyAccess === true || this.localKeyAccess !== false && !this.hasAccounts()) && !/^account:/.test(String(this.actor ?? '')); }
@@ -4584,17 +4594,20 @@ export class Weave {
   revealKey(name, { via = 'show' } = {}) {
     refuseIntegrationKey(name);
     const data = this.keyStore.read();
-    const entry = own(data.keys, name);
-    if (!entry) throw new WeaveError(`Key '${name}' not found in the keystore`, 'not-found');
+    const slot = this.#keySlot(data.keys, name);
+    if (!slot) throw new WeaveError(`Key '${name}' not found in the keystore`, 'not-found');
+    const entry = data.keys[slot];
     if (!this.#mayReveal(entry)) {
       throw new WeaveError(`'${name}' is not shared with you — its owner has to grant it`, 'forbidden');
     }
     this.#audit('key-revealed', { name, via });
-    return this.keyStore.value(name, entry);
+    return this.keyStore.value(slot, entry);
   }
 
   ownsKey(name) {
-    return this.#isKeyHolder(own(this.keyStore.read().keys, name)?.owner);
+    const { keys } = this.keyStore.read();
+    const slot = this.#keySlot(keys, name);
+    return !!slot && this.#isKeyHolder(keys[slot].owner);
   }
 
   #callerAccount() {
@@ -4622,7 +4635,8 @@ export class Weave {
     if (!account) throw new WeaveError('Name the account the credential is shared with', 'invalid');
     refuseIntegrationKey(name);
     const data = this.keyStore.read();
-    const entry = own(data.keys, name);
+    const slot = this.#keySlot(data.keys, name);
+    const entry = slot && data.keys[slot];
     if (!entry) throw new WeaveError(`Key '${name}' not found`, 'not-found');
     if (!this.#mayGrant(entry)) throw this.#grantRefusal(entry, 'share', name);
     if (!entry.workspace && this.#localKeys()) entry.workspace = this.state.meta.id;
@@ -4639,7 +4653,8 @@ export class Weave {
   revokeKey(name, account) {
     refuseIntegrationKey(name);
     const data = this.keyStore.read();
-    const entry = own(data.keys, name);
+    const slot = this.#keySlot(data.keys, name);
+    const entry = slot && data.keys[slot];
     if (!entry) throw new WeaveError(`Key '${name}' not found`, 'not-found');
     if (!this.#mayGrant(entry)) throw this.#grantRefusal(entry, 'unshare', name);
     const who = this.#actorFor(account);
