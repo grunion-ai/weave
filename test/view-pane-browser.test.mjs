@@ -95,8 +95,9 @@ if (s) {
     } finally { await page.close(); }
   });
 
-  test('the View button count shows in the dark theme and on a phone (Issue #1924)', async () => {
-    write({ filters: {}, deleted: false, sort: [{ field: 'Name', dir: 'asc' }], group: [{ field: 'Area' }], layout: 'table', rollups: false, subtotals: 'all', hidden: ['Severity'] });
+  test('the View button count shows in the dark theme and on a phone, and Reset view clears it (Issue #1924)', async () => {
+    const changed = () => write({ filters: {}, deleted: false, sort: [{ field: 'Name', dir: 'asc' }], group: [{ field: 'Area' }], layout: 'table', rollups: false, subtotals: 'all', hidden: ['Severity'] });
+    changed();
     const shown = (page) => page.locator('#main .table-view-btn .view-count').evaluate((n) => {
       const cs = getComputedStyle(n);
       return { text: n.textContent, visible: n.offsetWidth >= 16 && n.offsetHeight >= 16 && cs.visibility === 'visible', distinct: cs.color !== cs.backgroundColor };
@@ -104,22 +105,20 @@ if (s) {
     const dark = await open('dark', { height: 900 });
     try {
       assert.deepEqual(await shown(dark), { text: '4', visible: true, distinct: true }, 'dark theme');
+      await dark.click('#main .table-view-btn');
+      await dark.click('#view-pane .view-reset');
+      await dark.waitForFunction(() => document.querySelector('#main .table-view-btn')?.getAttribute('aria-label') === 'View: Standard' && !document.querySelector('#view-pane .vp-acc.changed'));
+      assert.equal(await dark.locator('#main .table-view-btn .view-count').isVisible(), false, 'Reset view leaves no count and no blue section header');
     } finally { await dark.close(); }
     const pb = await phoneBrowser();
     if (!pb) return;
+    changed();
     const page = await phonePage(pb);
     try {
       await page.goto(`${base}/#/table/${issue.id}`, { waitUntil: 'networkidle' });
       await page.click('#main .table-tools-btn');
       await page.waitForSelector('#main .tools-open .table-view-btn');
       assert.deepEqual(await shown(page), { text: '4', visible: true, distinct: true }, 'phone');
-      write({ filters: {}, deleted: false, sort: [], group: [], layout: 'table', rollups: false, subtotals: 'all', hidden: [] });
-      weave.tableView(`${issue.id}/Standard`, { density: null });
-      await page.reload({ waitUntil: 'networkidle' });
-      await page.click('#main .table-tools-btn');
-      await page.waitForSelector('#main .tools-open .table-view-btn');
-      assert.equal(await page.locator('#main .table-view-btn .view-count').isVisible(), false, 'a view at the system default shows no count');
-      assert.equal(await page.getAttribute('#main .table-view-btn', 'aria-label'), 'View: Standard');
     } finally { await page.close(); }
   });
 
