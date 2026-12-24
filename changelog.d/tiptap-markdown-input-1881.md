@@ -1,0 +1,2 @@
+- Markdown pasted as plain text into the Tiptap editor lands as headings, lists, task lists and tables. Each line used to land as its own paragraph, which broke tables apart (Issue #1881).
+- Typing `- [ ] ` or `- [x] ` in Tiptap starts a task. The brackets used to stay as text in a bullet (Issue #1881).
