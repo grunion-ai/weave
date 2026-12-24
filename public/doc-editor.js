@@ -2080,12 +2080,11 @@ const TIPTAP_INLINE = [
 let katexLoading = null;
 function loadKatex() {
   katexLoading ??= (() => {
-    const at = `${editorBase('vditor')}/dist/js/katex`;
-    const css = el('link', { rel: 'stylesheet', href: `${at}/katex.min.css` });
+    const css = el('link', { rel: 'stylesheet', href: `${editorBase('vditor')}/dist/js/katex/katex.min.css` });
     document.head.append(css);
     return Promise.all([
       new Promise((ok, fail) => { css.addEventListener('load', ok); css.addEventListener('error', fail); }),
-      lazyScript(`${at}/katex.min.js`).then(() => lazyScript(`${at}/mhchem.min.js`)),
+      loadDrawer('katex/katex.min.js').then(() => loadDrawer('katex/mhchem.min.js')),
     ]);
   })();
   return katexLoading;
