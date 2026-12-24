@@ -1,0 +1,1 @@
+- The drag handle beside each block in the Tiptap editor is a 24 px square drawn from the small button step, so it matches the Buttons table and centres on the first line of a heading, paragraph, list or quote (Issue #2068).
