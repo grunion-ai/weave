@@ -14,7 +14,7 @@ export const PAGE_LIB = () => {
     ['input', 'input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=button]):not([type=submit]), textarea, select'],
     ['card', '.wv-card, .card, .sk-card, .fx-sigcard, .wv-act-card'],
     ['empty', '.wv-empty, .is-empty, .empty-note, .k-empty, .picker-empty, .table-search-empty, .wv-members-empty, .cmdk-empty, .view-desc-empty'],
-    ['nav', '.crumb-row, .nav-space-row, .nav-db, .ws-icon, .nav-foot, .nav-account, .nav-identity, .nav-menu-row, .crumb-nav'],
+    ['nav', '.crumb-row, .nav-space-row, .nav-db, .ws-icon, .nav-sec, .nav-account, .nav-identity, .nav-menu-row, .crumb-nav'],
     ['bar', '.wv-toolbar, .view-header, .sk-toolbar, .vditor-toolbar, .wv-act-bar, .wv-bar-dock, .phone-bar, .file-viewer-bar, .fsv-bar, .doc-expand-bar'],
     ['cell', '.table-wrap tbody td, .table-wrap thead th, .table-wrap tfoot td, .fieldrow'],
   ];

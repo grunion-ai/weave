@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launch, eventually } from './lib/browser.mjs';
 import { hold } from './lib/hold.mjs';
+import { openNav } from './lib/nav.mjs';
 
 const s = await launch('menu trash', (weave) => {
   weave.createSpace({ name: 'Product' });
@@ -97,6 +98,7 @@ if (s) {
       const page = await open('', theme);
       try {
         await page.waitForSelector('#nav .nav-space-row');
+        await openNav(page);
         const before = await navSpaces(page);
         assert.ok(before.includes(name));
         const undo = await trashOnce(page, `#nav .nav-space-row:has(button.nav-space[data-nav-row="${sp.id}"]) .nav-space-menu .dots-btn`);
