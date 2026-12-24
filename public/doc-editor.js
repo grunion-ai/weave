@@ -1803,6 +1803,19 @@ function tiptapSlash(T, pickFiles) {
   });
 }
 
+const drawers = new Map();
+function loadDrawer(path) {
+  if (!drawers.has(path)) {
+    drawers.set(path, new Promise((ok, fail) => {
+      const js = el('script', { src: `${editorBase('vditor')}/dist/js/${path}` });
+      js.addEventListener('load', ok, { once: true });
+      js.addEventListener('error', () => { drawers.delete(path); js.remove(); fail(new Error(`${path} failed to load`)); }, { once: true });
+      document.head.append(js);
+    }));
+  }
+  return drawers.get(path);
+}
+
 const DRAWN_BANNED = 'script, style, link, meta, base, object, embed, template';
 const DRAWN_MATTER = 'img, iframe, svg, hr, input, button, video, audio, progress, meter';
 const tiptapParsed = (html) => new DOMParser().parseFromString(html, 'text/html').body;
@@ -1811,10 +1824,10 @@ async function tiptapDrawHtml(source) {
   const written = tiptapParsed(source);
   const file = written.childNodes.length === 1 ? written.querySelector(':scope > iframe.wv-file') : null;
   if (file && BARE_FILE_FRAME.test(file.getAttribute('src') ?? '')) {
-    return [el('iframe', { class: 'wv-file', src: file.getAttribute('src'), title: file.title || 'File' })];
+    return [el('iframe', { class: 'wv-file', src: file.getAttribute('src'), title: file.title || 'File', sandbox: FILE_FRAME_SANDBOX.pdf })];
   }
   if (!written.textContent.trim() && !written.querySelector(DRAWN_MATTER)) return null;
-  await lazyScript(`${editorBase('vditor')}/dist/js/lute/lute.min.js`);
+  await loadDrawer('lute/lute.min.js');
   const lute = window.Lute.New();
   lute.SetSanitize(true);
   const clean = tiptapParsed(lute.Md2HTML(source));
@@ -1838,6 +1851,7 @@ async function tiptapDrawDiagram(source) {
   } finally { document.getElementById(`d${id}`)?.remove(); }
 }
 
+const TIPTAP_PRESS_MS = 300;
 const tiptapDrawings = new Set();
 function tiptapDrawnView({ editor, node: first, getPos }, draw) {
   let node = first;
@@ -1852,12 +1866,15 @@ function tiptapDrawnView({ editor, node: first, getPos }, draw) {
     onclick: () => editor.commands.focus(open ? getPos() + node.nodeSize : getPos() + node.nodeSize - 1),
   }, iconEl('lucide:code-xml', 'wv-icon'));
   const dom = el('div', { class: 'wv-drawn' }, view, source, editor.isEditable ? button : null);
+  let pressed = -Infinity;
+  view.addEventListener('pointerdown', () => { pressed = performance.now(); });
   view.addEventListener('submit', (e) => e.preventDefault());
   view.addEventListener('click', (e) => {
-    const link = e.target.closest('a[href]');
+    const link = e.target.closest('a');
     if (!link) return;
     e.preventDefault();
-    if (/^https?:$/.test(link.protocol) && !link.getAttribute('href').startsWith('#')) window.open(link.href, '_blank', 'noopener');
+    const href = link.getAttribute('href') ?? link.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ?? '';
+    if (/^(https?:|\/)/i.test(href)) window.open(href, '_blank', 'noopener');
   });
   const paint = async (again = false) => {
     const text = node.textContent;
@@ -1874,6 +1891,7 @@ function tiptapDrawnView({ editor, node: first, getPos }, draw) {
     const { from, to } = editor.state.selection;
     const inside = editor.isEditable && editor.view.hasFocus() && from > at && to < at + node.nodeSize;
     if (inside === open) return;
+    if (inside && performance.now() - pressed < TIPTAP_PRESS_MS) { editor.view.dom.blur(); return; }
     open = inside;
     dom.classList.toggle('wv-open', open);
     button.setAttribute('aria-pressed', String(open));
@@ -2062,12 +2080,11 @@ const TIPTAP_INLINE = [
 let katexLoading = null;
 function loadKatex() {
   katexLoading ??= (() => {
-    const at = `${editorBase('vditor')}/dist/js/katex`;
-    const css = el('link', { rel: 'stylesheet', href: `${at}/katex.min.css` });
+    const css = el('link', { rel: 'stylesheet', href: `${editorBase('vditor')}/dist/js/katex/katex.min.css` });
     document.head.append(css);
     return Promise.all([
       new Promise((ok, fail) => { css.addEventListener('load', ok); css.addEventListener('error', fail); }),
-      lazyScript(`${at}/katex.min.js`).then(() => lazyScript(`${at}/mhchem.min.js`)),
+      loadDrawer('katex/katex.min.js').then(() => loadDrawer('katex/mhchem.min.js')),
     ]);
   })();
   return katexLoading;
@@ -2143,7 +2160,7 @@ function tiptapDrawnText(T) {
       const to = from + (title ? found[0].indexOf(title, 3) : found[0].length);
       decos.push(T.Decoration.node(pos, pos + quote.nodeSize, { class: `wv-callout hue-${hue}` }));
       if (title) decos.push(T.Decoration.inline(to, to + title.length, { class: 'wv-callout-title' }));
-      draw(from, to, `callout:${kind}:${!!title}`, () => el('span', { class: title ? 'wv-callout-name' : 'wv-callout-name wv-callout-alone' },
+      draw(from, to, `wv-callout:${kind}:${!!title}`, () => el('span', { class: title ? 'wv-callout-name' : 'wv-callout-name wv-callout-alone' },
         iconEl(`lucide:${icon}`, 'wv-icon'), title ? null : kind[0].toUpperCase() + kind.slice(1)));
     };
     const drawText = (child, at, start) => {
