@@ -1,0 +1,1 @@
+- The large-draft case in the draft persistence browser suite seeds its 67,000 character document as the served text and types only its marker, so it runs in seconds instead of 459 to 610 s on CI, and a 60 s timeout holds it there; the slow paste itself is filed as [[Issue#2083]] ([[Issue#2064]]).
