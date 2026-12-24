@@ -123,6 +123,31 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await page.close(); }
   });
 
+  test(`${engine}: a link in a drawn block opens in its own tab and never moves the page (Issue #1881)`, async () => {
+    const { page } = await open('```mermaid\ngraph TD\n  A[Go] --> B\n  click A href "https://frame.invalid/diagram"\n```\n\n<p>See <a class="out" href="https://frame.invalid/html">outside</a> or <a class="in" href="#/activity">inside</a></p>\n');
+    try {
+      await page.evaluate(() => { window.opened = []; window.open = (...a) => { window.opened.push(a); return null; }; });
+      const at = page.url();
+      await view(page, `${SVG} a`).first().click();
+      await view(page, 'a.out').click();
+      await view(page, 'a.in').click();
+      assert.deepEqual(await page.evaluate(() => window.opened), [['https://frame.invalid/diagram', '_blank', 'noopener'], ['https://frame.invalid/html', '_blank', 'noopener']]);
+      assert.equal(page.url(), at);
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: a press on a drawing that opens the document leaves it drawn, and typing then lands nowhere in its source (Issue #1881)`, async () => {
+    const { page, writes } = await open(`${FOLD}\n`);
+    try {
+      await view(page, 'summary').click();
+      await view(page, 'details[open]').waitFor();
+      await page.keyboard.type('stray');
+      assert.equal(await page.locator('.wv-tiptap .wv-drawn-src').isVisible(), false);
+      await flush(page);
+      assert.deepEqual(writes, []);
+    } finally { await page.close(); }
+  });
+
   test(`${engine}: Show as link on a file viewer swaps it for a plain link (Issue #1881)`, async () => {
     const { page, stored } = await open(`Before it.\n\n${VIEWER}\n\nAfter it.\n`);
     try {
