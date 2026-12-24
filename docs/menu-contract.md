@@ -35,7 +35,7 @@ Sections run in a fixed order with a thin separator between them. Only Export sh
 
 | Kind | Settings | Organize | Share | Export | Delete |
 | --- | --- | --- | --- | --- | --- |
-| Table | Add description… (no description yet), Add icon… (phone, no icon yet) | Move to space…, Duplicate, Open trash | New share page…, Forms… (architects), Copy create link | CSV | Move to trash |
+| Table | Add description… (no description yet), Add icon… (phone, no icon yet) | Add to favorites or Remove from favorites, Move to space…, Duplicate, Open trash | New share page…, Forms… (architects), Copy create link | CSV | Move to trash |
 | Record (decks too) | | Dock beside table (the full page, with its `⌘⇧E` hint), Duplicate | | Export, one row that opens Markdown, HTML, PDF (Issue #1385) | Move to trash |
 | Document section | | | | Markdown, Mermaid, HTML, PDF | |
 | Space | | New table, Open space page, Rename, Open trash | | | Move to trash |

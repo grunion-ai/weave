@@ -1,0 +1,1 @@
+- Favorites sit on top of the left navigation. A star on a table row adds or removes it, each person keeps their own list on the server, and the order changes by drag, by a long press on a phone, or with Alt and the arrow keys. The table menu gains Add to favorites and Rename, and `weave favorites`, `weave_favorites` and `/api/favorites` read and set the list (Feature #420).
