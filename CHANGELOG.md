@@ -2,6 +2,31 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.259 (2026-12-24)
+
+- The date popover places itself again each time it redraws, so stepping from a five-row month to a six-row month, or switching between the days, months and years views, keeps it inside the window instead of pushing its last week row and footer past the bottom edge (Issue #2062).
+- The grid bar check in test/pane-scroll-shell-browser.test.mjs waits for the grid to settle and for the bar to be a live 8px scroller before it reads the thumb, and its failure message prints the bar read at that moment, so a mid-read redraw no longer flakes the file on main (Issue #2073).
+- The New user dialog's Workspace picker reads the whole workspace registry through `listCore.readAll`, so a hub with more than 200 workspaces lists every one of them instead of the first page (Issue #2060).
+- The Tiptap document sets its block margins, list and quote insets, code and table padding on the `--wv-space-*` px scale instead of em, and `test/space-scale.test.mjs` now counts em and rem spacing values: none under `.wv-tiptap`, and a baseline that only falls for the rest (Issue #2066).
+
+## v0.4.258 (2026-12-24)
+
+- A plain date field written over REST, MCP, the command line or an import as text such as `12/20/2026` or `Dec 20, 2026` now stores the ISO day it names, with the time kept when one was written, so it filters and sorts by its day ([[Issue#2058]]). Values stored as text before this change keep their old form until a separate migration.
+- The record page code (`renderEntityView`, its closures and the shared `foldCaret` fold helper) moved out of `public/app.js` into `public/entity-view.js`, fetched beside the record on its first open, so record page changes no longer edit the 12,000-line app file ([[Issue#1683]]). Nothing on screen changes.
+
+## v0.4.257 (2026-12-24)
+
+- The large-draft case in the draft persistence browser suite seeds its 67,000 character document as the served text and types only its marker, so it runs in seconds instead of 459 to 610 s on CI, and a 60 s timeout holds it there; the slow paste itself is filed as [[Issue#2083]] ([[Issue#2064]]).
+- The quality scorecard counts how many review findings were fixed before merge: pull request bodies list each finding with a `[fixed]`, `[skipped]`, `[filed #n]` or `[after-merge]` mark, `scripts/review-findings.mjs` prints the resolution, and `--prs` adds Review resolution rate to the weekly row ([[Issue#1468]]).
+- Sidebar space names and the System head read in sentence case at 13 px instead of tracked 11 px capitals, and record section heads (Fields, Files, document sections, linked records) read in sentence case at 14 px everywhere, not only inside the record body ([[Issue#1866]]). The space caret stays after the label, as Kyle ruled in the 2026-08-16 review.
+
+## v0.4.256 (2026-12-24)
+
+- Renaming a field no longer stops a workflow that writes into a private space the person renaming cannot see: the engine settles every workflow with full read access, so the rule follows the new name and stays Ready ([[Issue#2071]]).
+- An HTML file opened in its own browser tab is refused a `localStorage` write instead of accepting one nothing can save, so a page that checks its writes reports that it is not saving; reads still come from the snapshot the viewer saved ([[Issue#2075]]).
+- Renaming a state or an option rewrites that value in every automation filter that names the field, through a relation path too, so the rule keeps matching instead of reading Ready while it matches nothing; rolling the field change back puts the old name back ([[Issue#2057]]).
+- A workspace with no live Workflows table, trashed or never built, now ticks its schedules quietly instead of failing every tick with `Cannot read properties of undefined (reading 'fields')`; deliveries still run and a workspace that keeps its Workflows table fires its rules as before ([[Issue#2059]]).
+
 ## v0.4.255 (2026-12-23)
 
 - The scroll bar checks measure a thumb against the track at its own column instead of against one sampled pixel, so grid content showing through the transparent track no longer inverts the reading, and a failure now reports the gap it measured instead of a bare false ([[Issue#2073]]).

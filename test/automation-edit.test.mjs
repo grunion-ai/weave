@@ -316,3 +316,22 @@ test('MCP, REST and the CLI read and edit a whole rule with the same answer (Fea
   assert.equal(viaFile.status, 0, viaFile.stderr);
   assert.equal(JSON.parse(viaFile.stdout).actions[0].text, 'From a file');
 });
+
+test('a field renamed by an architect of the open space alone leaves a rule that writes into a private table Ready and firing (Issue #2071)', () => {
+  const { w, t } = demo();
+  w.createSpace({ name: 'Sales' });
+  const deal = w.createTable({ space: 'Sales', name: 'Deal' });
+  w.addField(deal.id, { name: 'Ref', type: 'text' });
+  const auto = w.createAutomation(t.id, { name: 'Copy over', trigger: { type: 'state-changed', field: 'Status', toState: 'Done' }, actions: [{ type: 'upsert-row', table: 'Sales/Deal', key: 'Ref', fields: { Ref: 'row.Notes', Name: 'row.Name' } }] });
+  assert.equal(w.readEntity(auto.id).fields.State, 'Ready');
+  w.updateSpace('Sales', { access: 'private' });
+  const ann = w.createAccount({ name: 'ann', role: 'observer' }).account;
+  w.setSpaceMember('Ops', 'ann', { role: 'architect' });
+  withViewers({ of: () => ({ accountId: ann.id, role: 'observer' }) }, () => w.updateField('Ops/Request', 'Notes', { name: 'Remarks' }));
+  const row = w.readEntity(auto.id);
+  assert.equal(row.fields.State, 'Ready', row.fields['Health Reason'] ?? '');
+  assert.match(scriptOf(w, auto.id), /row\.Remarks/);
+  const r = w.createEntity(t.id, { Name: 'R1', Remarks: 'abc' });
+  w.setState(r.id, 'Status', 'Done');
+  assert.deepEqual(w.listEntities(deal.id).map((e) => w.readEntity(e.id).fields.Ref), ['abc'], 'the rule still fires into the private table');
+});

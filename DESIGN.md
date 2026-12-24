@@ -108,7 +108,7 @@ Every padding, margin, gap and inset in the app sits on one scale: 0, 2, 4, 8, 1
 4. Spacing never changes a row height: the density tokens `--wv-row-h` and `--wv-cell-h` own those, and the Text rules above own line counts.
 5. `style.css` and `chip.css` hold no spacing value off the 4 px grid: nothing like 6, 10 or 14 px, only the 2 px half step and multiples of 4. A `calc()` of plain pixels is judged by its result, so a centreline built from a 22 px line and a 46 px chip passes when it comes out on the grid.
 
-`test/space-baseline.json` counts per stylesheet the odd values (0 in `style.css` and `chip.css`) and the raw pixel values still off the scale. In `style.css` those are 4 px multiples the scale skips, such as 28 and 44 px, and the two terms of the rail centreline; `chip.css` has none. The counts only fall. `chip.css` writes `var(--wv-nudge, 1px)`, since applets and exports read it without `style.css`; the status page's `status.css` keeps its own spacing under Layout below.
+`test/space-baseline.json` counts per stylesheet the odd values (0 in `style.css` and `chip.css`) and the raw pixel values still off the scale. In `style.css` those are 4 px multiples the scale skips, such as 28 and 44 px, and the two terms of the rail centreline; `chip.css` has none. Em and rem spacing values are counted the same way: none under `.wv-tiptap`, so a document's blocks sit on the scale whatever their font size, and six elsewhere in `style.css`. The counts only fall. `chip.css` writes `var(--wv-nudge, 1px)`, since applets and exports read it without `style.css`; the status page's `status.css` keeps its own spacing under Layout below.
 
 ## Buttons
 

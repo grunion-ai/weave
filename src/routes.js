@@ -165,7 +165,12 @@ const holdsLink = (w, kind, id) => {
   if (kind === 's') return !!(w.findSpace(id) || w.shareByToken(id));
   return Object.hasOwn(w.state.entities ?? {}, id);
 };
-const linkHolder = (hub, kind, id) => hub.entries().map(([, w]) => w).find((w) => !w.state.meta.deletedAt && holdsLink(w, kind, id)) ?? null;
+const BARE_LINK = /^\/([est])\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+const ANY_WORKSPACE = '~';
+const linkHolder = (hub, path, admits) => {
+  const [, kind, id] = BARE_LINK.exec(path) ?? [];
+  return id ? hub.entries().map(([, w]) => w).find((w) => !w.state.meta.deletedAt && holdsLink(w, kind, id) && admits(w)) ?? null : null;
+};
 const INGEST_MAX_BYTES = 2 * 1024 * 1024;
 const INGEST_HEADERS = ['content-type', 'content-encoding', 'user-agent'];
 const PAINT_MAX_BYTES = 8 * 1024;
@@ -258,33 +263,14 @@ async function resolveWorkspaceHost(c, fromRequest) {
   return { next: { hostSlug, wsM, weave, wsPrefix, hostOrigin, hostWs } };
 }
 async function openHookDoor(c, fromRequest) {
-  const { baseDomain, hostSuffix, hub, oidc, out, rx, scheme } = c;
-  const { hostOrigin, path, weave, wsPrefix } = fromRequest;
+  const { hub, oidc, out, rx } = c;
+  const { path, weave } = fromRequest;
   const hookDoor = rx.method === 'POST' ? matchRoute('POST', path) : null;
   if (hookDoor?.cmd.http.door) {
     let bytes = null;
     try { bytes = rx.readBytes ? await rx.readBytes(HOOK_BODY_MAX) : Buffer.from(JSON.stringify(await rx.readBody())); } catch (err) { if (!(err instanceof WeaveError) || err.code !== 'too-large') throw err; }
     const r = hookDoor.cmd.run(weave, hookDoor.params, { hook: { bytes, header: (n) => rx.header(n), size: Number(rx.header('content-length')) } });
     return { hit: out(r.status, r.answer, { 'Cache-Control': 'no-store' }) };
-  }
-  if (baseDomain && oidc && !hostOrigin && !wsPrefix && ['GET', 'HEAD'].includes(rx.method)) {
-    if (/^\/[est]\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(path)) {
-      const holder = linkHolder(hub, path.slice(1, 2), path.slice(3)) ?? hub.get(hub.defaultName);
-      return { hit: { status: 301, headers: { Location: `${scheme}//${String(holder.state.meta.name).toLowerCase()}${hostSuffix}${path}`, 'Cache-Control': 'no-store' }, body: '' } };
-    }
-  }
-  if (!wsPrefix && ['GET', 'HEAD'].includes(rx.method) && /^\/[est]\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(path)) {
-    const kind = path.slice(1, 2);
-    const id = path.slice(3);
-    const servesHere = holdsLink(weave, kind, id) || (weave.registryHost && holdsLink(weave.registryHost, kind, id));
-    const holder = servesHere ? null : linkHolder(hub, kind, id);
-    if (holder && hostOrigin) {
-      return { hit: { status: 301, headers: { Location: `${scheme}//${String(holder.state.meta.name).toLowerCase()}${hostSuffix}${path}`, 'Cache-Control': 'no-store' }, body: '' } };
-    }
-    if (holder) {
-      const key = hub.list().find((x) => x.id === holder.state.meta.id)?.name ?? holder.state.meta.name;
-      return { hit: { status: 302, headers: { Location: `/w/${encodeURIComponent(key)}${path}`, 'Cache-Control': 'no-store' }, body: '' } };
-    }
   }
   const updateWorkspace = (patch) => {
     const slug = patch.name != null ? workspaceSlug(patch.name) : null;
@@ -532,8 +518,9 @@ async function buildStartHelpers(c, fromRequest) {
   const clearRailId = () => `${RAIL_ID}=; SameSite=Lax; Path=/; Max-Age=0${secureFlag(rx)}`;
   const startCookies = ({ token, logins }) => [`wv_start=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${START_TTL_MS / 1000}${secureFlag(rx)}`, railCookie(findWorkspaces(logins).names)];
   const withCookies = (res, more) => ({ ...res, headers: { ...res.headers, 'Set-Cookie': [res.headers['Set-Cookie'] ?? []].flat().concat(more) } });
+  const railedWorkspace = () => String(cookies.wv_rail ?? '').split(',').filter(Boolean).map((n) => hub.bySlug(n)).find((w) => w && !w.state.meta.deletedAt && !isDocsWorkspace(w)) ?? null;
   if (path === '/' && baseDomain && oidc && !hostOrigin && !wsPrefix && ['GET', 'HEAD'].includes(rx.method)) {
-    const railed = (await heldStart()) ? null : String(cookies.wv_rail ?? '').split(',').filter(Boolean).map((n) => hub.bySlug(n)).find((w) => w && !w.state.meta.deletedAt && !isDocsWorkspace(w));
+    const railed = (await heldStart()) ? null : railedWorkspace();
     return { hit: { status: 302, headers: { Location: railed ? `${scheme}//${String(railed.state.meta.name).toLowerCase()}${hostSuffix}/#/resume` : '/start', 'Cache-Control': 'no-store' }, body: '' } };
   }
   const resolved = new Map();
@@ -567,8 +554,35 @@ async function buildStartHelpers(c, fromRequest) {
   const uploadToken = /^Bearer (wvu_[A-Za-z0-9_-]+)$/i.exec(authz ?? '')?.[1];
   return { next: {
     startReturn, findWorkspaces, creationAdmission, heldStart, holdLogin, railLogins, railCookie, clearRail, clearRailId, recent, stampRecent, stampRail, startCookies, withCookies,
-    ownSession, docsToken, sessionOn, authz, uploadToken, oauth, upload,
+    ownSession, docsToken, sessionOn, authz, uploadToken, oauth, upload, railedWorkspace,
   } };
+}
+async function resolveBareLink(c, fromRequest) {
+  const { baseDomain, hostSuffix, hub, oidc, rx, scheme } = c;
+  const { authz, docsToken, heldStart, hostOrigin, path, railedWorkspace, railLogins, sessionOn, weave, wsPrefix } = fromRequest;
+  const [, kind, id] = BARE_LINK.exec(path) ?? [];
+  if (!id || wsPrefix || !['GET', 'HEAD'].includes(rx.method)) return { next: {} };
+  const bearer = /^Bearer (.+)$/i.exec(authz ?? '')?.[1].trim();
+  const logins = await railLogins();
+  const admits = (w) => !w.state.meta.requireAuth || !!w.state.meta.linkPreview || (kind === 's' && !!w.shareByToken(id)) || !!sessionOn(w)
+    || (!!bearer && !!(w.verifyToken(bearer) ?? docsToken(w, bearer))) || (logins.length > 0 && isDocsWorkspace(w)) || logins.some((me) => w.accountForIdentity(me, { touch: false }));
+  const move = (status, to) => ({ hit: { status, headers: { Location: to, 'Cache-Control': 'no-store' }, body: '' } });
+  const toHost = (w) => move(301, `${scheme}//${String(w.state.meta.name).toLowerCase()}${hostSuffix}${path}`);
+  const apex = baseDomain && oidc && !hostOrigin;
+  const servesHere = !apex && (holdsLink(weave, kind, id) || (weave.registryHost && holdsLink(weave.registryHost, kind, id)));
+  if (servesHere && (hostOrigin || !oidc || admits(weave))) return { next: {} };
+  const holder = servesHere ? null : linkHolder(hub, path, admits);
+  if (holder && (apex || hostOrigin)) return toHost(holder);
+  if (holder) {
+    const key = hub.list().find((x) => x.id === holder.state.meta.id)?.name ?? holder.state.meta.name;
+    return move(302, `/w/${encodeURIComponent(key)}${path}`);
+  }
+  if (!oidc || hostOrigin) return { next: {} };
+  const signedIn = logins.length > 0 || !!bearer || !!sessionOn(weave);
+  if (signedIn && !apex) return { next: {} };
+  if (signedIn && admits(weave)) return toHost(weave);
+  const railed = apex && !(await heldStart()) ? railedWorkspace() : null;
+  return railed ? toHost(railed) : move(302, `/api/start/open/${ANY_WORKSPACE}?path=${encodeURIComponent(path)}`);
 }
 async function resolveUploadAndMcpDoors(c, fromRequest) {
   const { deny, hub, mcpOrigin, notFound, oidc, out, prune, rx, spentUploads, uploads, uploadToken } = c;
@@ -1165,7 +1179,7 @@ async function authRoutes(c, fromRequest) {
           const link = START_LINK.exec(c.next);
           let slug = link?.[1] ?? '';
           try { slug = decodeURIComponent(slug); } catch {}
-          const opens = link && hub.bySlug(slug.toLowerCase())?.accountForIdentity(who);
+          const opens = link && (slug === ANY_WORKSPACE || hub.bySlug(slug.toLowerCase())?.accountForIdentity(who));
           const back = link ? (opens ? c.next : `/start?next=${encodeURIComponent(c.next)}`) : /^\/start(?:[?#]|$)/.test(c.next) || inviteLink(c.next) ? c.next : '/start';
           return { status: 302, headers: { Location: back, 'Set-Cookie': startCookies(await holdLogin(who)), 'Cache-Control': 'no-store' }, body: '' };
         }
@@ -1307,8 +1321,13 @@ async function startRoutes(c, fromRequest) {
       return out(200, { slug, state: hub.slugState(slug), base: baseDomain }, { 'Cache-Control': 'no-store' });
     }
     if ((m = path.match(/^\/api\/start\/open\/([^/]+)$/)) && rx.method === 'GET') {
-      const w = hub.bySlug(String(m[1]).toLowerCase());
+      const byLink = m[1] === ANY_WORKSPACE;
+      const w = byLink ? linkHolder(hub, String(rx.searchParams?.get('path') ?? ''), (x) => !!accountIn(x)) : hub.bySlug(String(m[1]).toLowerCase());
       const account = w && accountIn(w);
+      if (!account && navigation && byLink) {
+        return out(403, renderRefusalPage({ title: 'No access to this link', lines: ['The account you signed in with opens no workspace that holds this link. The record may be gone, or it may belong to a workspace you are not in.', 'Ask the person who sent it for an invite, or open one of your own workspaces.'], actions: [{ href: '/start?pick=1', label: 'Find your workspaces' }] }),
+          { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      }
       if (!account && navigation) {
         const ws = w ? w.state.meta.name : String(m[1]);
         return out(403, renderRefusalPage({ title: `No access to ${ws}`, lines: [`The account you signed in with has no access to ${ws}.`, 'A workspace architect can send you an invite link that adds you. Or open one of your own workspaces.'], actions: [{ href: '/start?pick=1', label: 'Find your workspaces' }] }),
@@ -1326,7 +1345,7 @@ async function startRoutes(c, fromRequest) {
       if (baseDomain) return withCookies(await handOff(engine, account.id, deep ?? `/${land}`, host), [rail]);
       const minted = engine.createSession(account.id, { ua: rx.header('user-agent') });
       const back = cookies[outName(w)] ? [clearCookie(outName(w), rx)] : [];
-      return { status: 302, headers: { Location: `/w/${encodeURIComponent(w.state.meta.name)}/${land}`, 'Set-Cookie': [sessionCookie(cookieName(engine), minted.token, rx), ...back, rail], 'Cache-Control': 'no-store' }, body: '' };
+      return { status: 302, headers: { Location: `/w/${encodeURIComponent(w.state.meta.name)}${(byLink && deep) || `/${land}`}`, 'Set-Cookie': [sessionCookie(cookieName(engine), minted.token, rx), ...back, rail], 'Cache-Control': 'no-store' }, body: '' };
     }
     if ((m = path.match(/^\/api\/start\/logo\/([^/]+)$/)) && rx.method === 'GET') {
       const w = hub.bySlug(String(m[1]).toLowerCase());
@@ -1999,8 +2018,10 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
     if ('hit' in step3) return step3.hit;
     const {
       startReturn, findWorkspaces, creationAdmission, heldStart, holdLogin, railLogins, railCookie, clearRail, clearRailId, recent, stampRecent, stampRail, startCookies, withCookies,
-      ownSession, docsToken, sessionOn, authz, uploadToken,
+      ownSession, docsToken, sessionOn, authz, uploadToken, railedWorkspace,
     } = step3.next;
+    const bare = await resolveBareLink({ baseDomain, hostSuffix, hub, oidc, rx, scheme }, { authz, docsToken, heldStart, hostOrigin, path, railedWorkspace, railLogins, sessionOn, weave, wsPrefix });
+    if ('hit' in bare) return bare.hit;
     let { oauth, upload } = step3.next;
     const step4 = await resolveUploadAndMcpDoors({ deny, hub, mcpOrigin, notFound, oauth, oidc, out, prune, rx, spentUploads, upload, uploads, uploadToken }, { hostOrigin, path, weave, wsPrefix });
     if ('hit' in step4) return step4.hit;

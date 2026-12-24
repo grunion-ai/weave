@@ -71,9 +71,9 @@ test('reader and writer of the root are not key admins; the writer reveals and m
 test('an architect sees only its own workspace keys', async () => {
   const { call, memAdmin, root } = build();
   assert.deepEqual((await call('GET', '/w/mem/api/keys', { token: memAdmin.token })).json, []);
-  assert.equal((await call('POST', '/w/mem/api/keys/k/reveal', { token: memAdmin.token })).status, 403);
-  assert.equal((await call('DELETE', '/w/mem/api/keys/k', { token: memAdmin.token })).status, 403);
-  assert.equal(root.hasKey('k'), true);
+  assert.equal((await call('POST', '/w/mem/api/keys/k/reveal', { token: memAdmin.token })).status, 404);
+  assert.equal((await call('DELETE', '/w/mem/api/keys/k', { token: memAdmin.token })).status, 404);
+  assert.equal(root.resolveKey('k'), 's3cret');
 });
 
 test('an architect session and key ownership stay local', async () => {
@@ -92,9 +92,9 @@ test('an architect session and key ownership stay local', async () => {
 test('engine: a sibling account id is not a local key holder', () => {
   const { open, admin } = build();
   open.actor = 'someone';
-  assert.throws(() => open.revealKey('k'), /not shared with you/);
+  assert.throws(() => open.revealKey('k'), /not found/);
   open.actor = 'root-admin';
-  assert.throws(() => open.revealKey('k'), /not shared with you/, 'a name is not an account (Issue #497)');
+  assert.throws(() => open.revealKey('k'), /not found/, 'a name is not an account (Issue #497)');
   open.actor = `account:${admin.account.id}`;
-  assert.throws(() => open.revealKey('k'), /not shared with you/);
+  assert.throws(() => open.revealKey('k'), /not found/);
 });
