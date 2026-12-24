@@ -1,1 +1,0 @@
-- The grid bar check in test/pane-scroll-shell-browser.test.mjs waits for the grid to settle and for the bar to be a live 8px scroller before it reads the thumb, and its failure message prints the bar read at that moment, so a mid-read redraw no longer flakes the file on main (Issue #2073).
