@@ -1,0 +1,1 @@
+- The Tiptap document sets its block margins, list and quote insets, code and table padding on the `--wv-space-*` px scale instead of em, and `test/space-scale.test.mjs` now counts em and rem spacing values: none under `.wv-tiptap`, and a baseline that only falls for the rest (Issue #2066).
