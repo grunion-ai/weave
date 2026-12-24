@@ -17,6 +17,8 @@ One choice from a configured list. Stored as the option **id** (a slug), read ev
 
 `required` set to `true` means weave refuses to create a record without a value for this field, and refuses any write that would empty it. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.
 
+`shared` takes the options from a shared field instead: `{"name": "Launcher", "type": "select", "config": {"shared": "Launcher"}}`. See **One field in several tables** in *Making a workspace your own*.
+
 ## Usage
 
 Write by name or by id, case-insensitively: `{"Priority": "high"}`. An unknown option is rejected.

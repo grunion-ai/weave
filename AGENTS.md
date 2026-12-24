@@ -67,7 +67,7 @@ workspace file (see
 ### Tool map
 
 <!-- tool-map:start (generated from src/mcp.js by scripts/agent-docs.mjs) -->
-MCP server: 66 tools, 17 listed by default. `weave mcp --tools all` or `WEAVE_MCP_TOOLS=all` lists every one.
+MCP server: 67 tools, 17 listed by default. `weave mcp --tools all` or `WEAVE_MCP_TOOLS=all` lists every one.
 
 | Job | Tool | What it does |
 | --- | --- | --- |
@@ -89,14 +89,14 @@ MCP server: 66 tools, 17 listed by default. `weave mcp --tools all` or `WEAVE_MC
 | Look up allowed values | `weave_vocabulary` | allowed values; several sections and icon queries in one call |
 | Everything else | `weave_call` | run any other tool by name; help describes one |
 
-The other 49, through `weave_call {name, args}`:
+The other 50, through `weave_call {name, args}`:
 
 | Area | Tools |
 | --- | --- |
 | Rows | `weave_delete_entity`, `weave_restore_entity`, `weave_trash`, `weave_undo`, `weave_bulk`, `weave_set_state`, `weave_link`, `weave_unlink`, `weave_form_submit` |
 | Documents and comments | `weave_get_doc`, `weave_set_doc`, `weave_doc_revisions`, `weave_doc_restore`, `weave_add_comment`, `weave_delete_comment` |
 | Spaces and tables | `weave_update_space`, `weave_delete_space`, `weave_restore_space`, `weave_update_table`, `weave_move_table`, `weave_duplicate_table`, `weave_delete_table`, `weave_restore_table`, `weave_table_view` |
-| Fields and formulas | `weave_rollback_field`, `weave_delete_field`, `weave_restore_field`, `weave_check_formula` |
+| Fields and formulas | `weave_rollback_field`, `weave_delete_field`, `weave_restore_field`, `weave_shared_fields`, `weave_check_formula` |
 | Whole schema | `weave_apply_schema`, `weave_registry`, `weave_relation_map` |
 | Templates | `weave_template_list`, `weave_template_use` |
 | Figures | `weave_stats` |
@@ -446,6 +446,17 @@ show a snapshot as its record count only, and an export carries none. Removing
 an option or a state leaves the rows' stored ids alone, so rolling it back
 brings those values back. A roll back is a schema write, with the same rung.
 
+**A select or multiselect field can serve several tables.** `weave_shared_fields`
+shares a field, joins one to it, edits it, labels it in one table, parts one
+table from it or deletes it everywhere. Nothing joins by name alone. On a shared field `weave_update_field`
+with `name`, `description` or `options` changes every table that uses it, and
+the schema shows the others under the field's `shared.tables`; a `default`,
+`required`, `width` or `label` stays in one table. Run `share` and `update`
+with `dryRun: true` first: the plan counts the records each option touches. An
+option in use needs `replace: {"old": "new"}`. The change is checked in every
+table before any changes, writes one Activity entry per table, and one
+`weave_rollback_field` on any of them undoes it in all of them.
+
 **A schema document round-trips.** `weave_schema` out, edit, `weave_apply_schema`
 back — with `dryRun` first for the plan. Everything the description emits
 survives the apply, including option colors, column widths, icons, nouns,
@@ -555,7 +566,7 @@ registry gives each tool its commands, grouped here by the
 | Rows | `weave delete`, `weave restore`, `weave trash`, `weave undo list`, `weave undo`, `weave bulk`, `weave state`, `weave link`, `weave unlink` |
 | Documents and comments | `weave doc get`, `weave doc set`, `weave doc append`, `weave doc-revisions`, `weave doc-restore`, `weave comment`, `weave comment delete` |
 | Spaces and tables | `weave space update`, `weave space members`, `weave space delete`, `weave space restore`, `weave table update`, `weave table move`, `weave table duplicate`, `weave table delete`, `weave table restore`, `weave table view` |
-| Fields and formulas | `weave field rollback`, `weave field delete`, `weave field restore`, `weave formula check` |
+| Fields and formulas | `weave field rollback`, `weave field delete`, `weave field restore`, `weave shared list`, `weave field share`, `weave shared update`, `weave field unshare`, `weave shared delete`, `weave formula check` |
 | Whole schema | `weave schema apply`, `weave registry report`, `weave registry rebuild`, `weave map` |
 | Templates | `weave template list`, `weave template use` |
 | Figures | `weave stats` |

@@ -272,6 +272,40 @@ weave field add Order "Due" date --description "When the invoice falls due; ISO 
 
 `{description: null}` clears it. The two view fields are the exception: on Chip and Card, `description` is the description **size** (none, small, medium, large), not a note.
 
+## One field in several tables
+
+Two tables that hold the same choice, such as where a session was started, can share one select or multi-select field. The **name, description, type and options** are then one definition: rename an option, add one, recolour or reorder them in any of the tables, and every table shows it at once. Formulas, saved filters and automations that name the field or the option follow. Each table keeps its **own values, default, required setting, column width** and, when the shared name does not suit it, its **own label**.
+
+Nothing joins by itself, even when two fields carry the same name. Name the two fields to share them:
+
+```bash
+weave field share Report Launcher --to Ops/Session.Launcher --dry-run
+weave field share Report Launcher --to Ops/Session.Launcher
+```
+
+`--dry-run` answers with the plan and writes nothing. When the two lists differ, the plan names the options the shared list lacks and how many records hold each one. Confirm the combined list with `--add` (or `--add Pager` for one), or put an option onto one that exists with `--map '{"Laptop":"Desktop"}'`. A field that joins under another name keeps that name as its label.
+
+```bash
+weave shared list
+weave shared update Launcher --name "Started from"
+weave shared update Launcher --options '["Phone","Scheduled"]' --replace '{"Desktop":"Phone"}'
+weave field update Report "Started from" --label "Opened from"
+```
+
+An option in use leaves only when another takes its place. Without `--replace` the change is refused, and the refusal counts the records in each table.
+
+Three ways out, each its own action:
+
+| You want | Command | What happens |
+| --- | --- | --- |
+| The column gone from one table | `weave field delete Report Launcher` | It goes to the trash with its values; the other tables keep theirs. Restored, it takes up the current options |
+| One table on its own | `weave field unshare Report Launcher` | The table keeps its values and a private copy that no longer follows |
+| The field gone everywhere | `weave shared delete Launcher` | Every column goes to the trash, and restoring one brings all of them back |
+
+A shared edit is checked in every table before any of them changes. A name that is taken in one table refuses the whole edit and names that table. It needs design rights in every space that uses the field; joining a field, or leaving it, needs them only in that table's space. A table you cannot open reads as **Private** in the list. The type is fixed while a field is shared: stop sharing it first. **Roll back** on the entry of any one table undoes the edit in all of them.
+
+Agents use `weave_shared_fields`, and REST has `GET /api/shared-fields`, `PATCH` and `DELETE /api/shared-fields/:shared`, and `POST /api/tables/:table/fields/:field/share` and `/unshare`. A copied table keeps its shared fields; a template copy gets private ones.
+
 ## Required fields
 
 weave refuses to create a record without a value for each **required** field. A field default counts as a value, and one refusal names every missing field. An edit that would empty a required field is refused too, though a record that already lacked the value still saves its other edits. weave checks the rule once, in the engine, so the browser, REST API, CLI, forms, CSV import (which skips and reports the row), MCP and automations are all held to it. An automation that would break the rule fails that run, and the run names the field; the save that triggered it stands.

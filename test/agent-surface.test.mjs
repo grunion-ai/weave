@@ -32,11 +32,6 @@ test('every hand-written surface row says why it is not in the registry (Feature
 });
 
 const INTERNAL = {
-  sharedFields: 'shared fields (Feature #422), engine first: the next pull request of the stack gives REST, MCP and the command line each verb',
-  shareField: 'shared fields (Feature #422), engine first: the next pull request of the stack gives REST, MCP and the command line each verb',
-  updateSharedField: 'shared fields (Feature #422), engine first: the next pull request of the stack gives REST, MCP and the command line each verb',
-  unshareField: 'shared fields (Feature #422), engine first: the next pull request of the stack gives REST, MCP and the command line each verb',
-  deleteSharedField: 'shared fields (Feature #422), engine first: the next pull request of the stack gives REST, MCP and the command line each verb',
   runMaintenance: 'server timer plumbing: expires external runs and delivers persisted HTML confirmations; start, update and list use weave_runs',
   actorName: 'read helper (Issue #699): every read path renders a stored account:<id> actor as the account\'s current name before it answers, so an agent only ever sees names',
   isActor: 'permission helper (Issue #699): the comment check asks whether a stored actor, id or legacy name, is the caller; an agent never asks it',

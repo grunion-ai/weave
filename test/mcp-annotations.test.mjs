@@ -13,7 +13,7 @@ const DESTRUCTIVE = new Set([
   'weave_delete_entity', 'weave_delete_comment', 'weave_delete_space', 'weave_delete_table', 'weave_delete_field',
   'weave_bulk', 'weave_undo', 'weave_set_doc', 'weave_doc_restore', 'weave_update_field', 'weave_rollback_field',
   'weave_apply_schema', 'weave_import_json', 'weave_automations', 'weave_accounts', 'weave_keys', 'weave_files',
-  'weave_views', 'weave_shares', 'weave_workspace', 'weave_call',
+  'weave_views', 'weave_shares', 'weave_shared_fields', 'weave_workspace', 'weave_call',
 ]);
 const OPEN_WORLD = new Set(['weave_runs', 'weave_create_automation', 'weave_automations', 'weave_call']);
 const NOT_IDEMPOTENT = new Set(['weave_runs', 'weave_automations',
@@ -25,7 +25,7 @@ const NOT_IDEMPOTENT = new Set(['weave_runs', 'weave_automations',
 const hint = (name) => TOOLS.find((t) => t.name === name)?.annotations?.idempotentHint;
 
 test('every tool carries a title and all four hints, set explicitly', () => {
-  assert.equal(TOOLS.length, 66);
+  assert.equal(TOOLS.length, 67);
   for (const t of TOOLS) {
     const a = t.annotations;
     assert.ok(a && typeof a === 'object', `${t.name} has no annotations`);

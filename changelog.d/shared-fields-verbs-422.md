@@ -1,0 +1,1 @@
+- `weave_shared_fields`, `weave shared` and `/api/shared-fields` list, share, change, label, part and delete a shared select or multi-select field, with a plan (`dryRun`) that counts the records each option touches. `weave_add_field` and `weave_build` take `shared` for a new column (Feature #422).
