@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { Weave } from '../src/engine.js';
 import { Store } from '../src/store.js';
+import { startServer } from '../src/server.js';
 import { tempDir } from './lib/temp.mjs';
 
 const BASE = ['Phone', 'Desktop', 'Scheduled'];
@@ -568,4 +569,21 @@ test('two processes on one file see each other\'s sharing', () => {
   b.unshareField('Ops/Report', 'Launcher');
   a.maybeRefresh();
   assert.equal(a.sharedFields()[0].tables.length, 1);
+});
+
+test('a share link shows the table it opens and none of the tables it shares a field with', async () => {
+  const w = workspace();
+  w.shareField('Ops/Report', 'Launcher', { to: 'Ops/Session.Launcher' });
+  w.createEntity('Ops/Report', { name: 'r', Launcher: 'Phone' });
+  w.createAccount({ name: 'boss', role: 'architect' });
+  const share = w.mintShare({ scope: { kind: 'table', id: w.getTable('Ops/Report').id }, mode: 'read' });
+  w.setRequireAuth(true);
+  const { server, port } = await startServer(w, { port: 0 });
+  try {
+    assert.match(JSON.stringify(w.describeSchema()), /"shared"/);
+    for (const path of ['/api/schema', `/api/tables/${w.getTable('Ops/Report').id}`, '/api/shared-fields', '/api/ontology?concept=Ops/Report', '']) {
+      const seen = await fetch(`http://127.0.0.1:${port}/s/${share.token}${path}`);
+      assert.doesNotMatch(await seen.text(), /Session/, `${path || 'the page'} (${seen.status})`);
+    }
+  } finally { await new Promise((done) => { server.close(done); server.closeAllConnections(); }); }
 });

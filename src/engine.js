@@ -7769,6 +7769,7 @@ export class Weave {
   }
 
   #sharedSeen() {
+    if (viewerOf(this)?.share) return [];
     return Object.values(this.state.sharedFields ?? {}).filter((d) => !this.#hiddenSpaces()
       || [...this.#sharedColumns(d.id), ...this.#trashedColumns(d.id)].some(({ db }) => !this.#tableHidden(db)));
   }
@@ -8068,7 +8069,7 @@ export class Weave {
     const usage = new Map(this.#strandedChoices(changes.map(({ remap: _, ...c }) => c), { before, after }).map((s) => [s.id, s.used]));
     const lost = removed.filter((o) => usage.has(o.id) && !remap.has(o.id));
     if (lost.length && !dryRun) {
-      throw new WeaveError(`${lost.map((o) => `'${o.name}' is used by ${this.#usedWords(usage.get(o.id))}`).join('; ')}. Say which option takes its place: replace {"${lost[0].name}": "<option>"}`, 'conflict');
+      throw new WeaveError(`${lost.map((o) => `'${o.name}' is used by ${this.#usedWords(usage.get(o.id))}`).join('; ')}. Say which option of the shared field takes its place: replace {"${lost[0].name}": "<option>"}`, 'conflict');
     }
     return {
       before, after, changes, replaced: remap,
@@ -14044,7 +14045,7 @@ export class Weave {
         const named = (id) => c.options?.find((o) => o.id === id)?.name ?? id;
         parts.push(`default ${f.type === 'select' || f.type === 'multiselect' ? [].concat(c.default).map(named).join(', ') : JSON.stringify(c.default)}`);
       }
-      if (f.shared) {
+      if (f.shared && !viewerOf(this)?.share) {
         const { name, label, tables } = this.#sharedOut(f);
         parts.push(`${label ? `shared field ${name}` : 'shared'}${tables.length ? ` with ${tables.join(', ')}` : ''}`);
       }
@@ -14136,7 +14137,7 @@ export class Weave {
             const rt = this.#ratingOf(db, f);
             if (rt) out.rating = rt;
           }
-          if (f.shared) out.shared = this.#sharedOut(f);
+          if (f.shared && !viewerOf(this)?.share) out.shared = this.#sharedOut(f);
           if (f.id === db.descriptionFieldId) out.role = 'description';
           if (f.id === db.nameFieldId) out.role = 'name';
           if (f.config?.default !== undefined) out.default = f.config.default;
