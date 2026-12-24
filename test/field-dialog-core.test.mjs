@@ -853,3 +853,39 @@ test('option rows and state rows come from one choiceListEditor with no per-kind
   assert.ok(!/\bonRow\b/.test(DIALOG), 'choiceListEditor still takes a per-kind onRow hook');
   assert.ok(!/'mousedown', \(e\) => e\.stopPropagation\(\)/.test(DIALOG), 'a choice row still swallows mousedown');
 });
+
+test('the next-state button is a setting of the state field: off until someone turns it on, then kept as they left it (Feature #413)', () => {
+  assert.equal(core.NEXT_STATE_BUTTON, false, 'the one constant that decides the default');
+  assert.equal(core.nextStateOn({ type: 'workflow' }), false);
+  assert.equal(core.nextStateOn({ type: 'workflow', nextStateButton: true }), true);
+  assert.equal(core.nextStateOn({ type: 'workflow', nextStateButton: false }), false);
+  const untouched = core.blankState('workflow');
+  assert.equal('nextStateButton' in core.definitionFromState(untouched).config, false, 'a switch nobody touched stores nothing');
+  const view = { type: 'workflow', states: [{ name: 'Open', category: 'not-started' }], nextStateButton: true };
+  const def = core.definitionFromFieldView(view);
+  assert.equal(def.config.nextStateButton, true);
+  const state = core.stateFromDefinition(def);
+  assert.equal(state.nextStateButton, true);
+  state.nextStateButton = false;
+  const off = core.definitionFromState(state);
+  assert.equal(off.config.nextStateButton, false, 'turned off by hand is stored, so a later default never turns it back on');
+  assert.equal(core.editPatchConfig(view, off, state).nextStateButton, false);
+  const plain = { type: 'workflow', states: view.states };
+  const same = core.stateFromDefinition(core.definitionFromFieldView(plain));
+  assert.equal('nextStateButton' in core.editPatchConfig(plain, core.definitionFromState(same), same), false);
+});
+
+test('the next state skips canceled states and stops at a done or canceled one (Feature #413)', () => {
+  const f = { type: 'workflow', states: [
+    { name: 'Open', category: 'not-started' }, { name: 'Dropped', category: 'canceled' }, { name: 'Review', category: 'in-progress' },
+    { name: 'Done', category: 'done' }, { name: 'Archived', category: 'done' }, { name: 'Canceled', category: 'canceled' }] };
+  const next = (was) => core.nextState(f, was)?.name ?? null;
+  assert.equal(next(null), 'Open', 'an empty state moves to the first one');
+  assert.equal(next('Open'), 'Review', 'never into a canceled state');
+  assert.equal(next('Review'), 'Done');
+  assert.equal(next('Done'), null);
+  assert.equal(next('Canceled'), null);
+  assert.equal(next('Dropped'), null);
+  assert.equal(core.nextState({ type: 'workflow', states: [{ name: 'Open', category: 'not-started' }, { name: 'Canceled', category: 'canceled' }] }, 'Open'), null, 'nothing left but canceled');
+  assert.equal(core.nextState({ type: 'workflow' }, 'Open'), null);
+});

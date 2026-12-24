@@ -9,6 +9,7 @@ const s = await launch('header route', (weave) => {
   tasks = weave.createTable({ space: 'Product', name: 'Task' });
   weave.addField(tasks, { name: 'Estimate', type: 'number' });
   weave.addRelation(tasks, { name: 'Project', targetDb: projects, cardinality: 'many-to-one', inverseName: 'Tasks' });
+  weave.tableView(`${projects.id}/Standard`, { show: ['Tasks'] });
   weave.addField(tasks, { name: 'Project name', type: 'lookup', config: { relationField: 'Project', targetField: 'Name' } });
   weave.addField(tasks, { name: 'Double', type: 'formula', config: { expression: 'Estimate * 2' } });
   weave.addField(projects, { name: 'Total estimate', type: 'rollup', config: { relationField: 'Tasks', targetField: 'Estimate', aggregate: 'sum' } });

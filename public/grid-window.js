@@ -5,6 +5,8 @@
   const LEAD = 3;
   const STAMP_COLUMNS = { updatedAt: 'Modified At', modifiedBy: 'Modified By', createdAt: 'Created At', createdBy: 'Created By' };
   const NEVER_DRAWN = ['revision'];
+  const FOLD_ROWS = 10;
+  const FOLD_COLS = 2;
   const measured = (h) => Number.isFinite(h) && h > 0;
 
   globalThis.WeaveGridWindow = {
@@ -43,6 +45,11 @@
         }),
       });
       return JSON.stringify(bare(cached)) === JSON.stringify(bare(fresh));
+    },
+
+    foldEmpty({ cols, empty = [], rows = 0, held = [] }) {
+      const names = cols.filter((c) => empty.includes(c) && !held.includes(c));
+      return rows >= FOLD_ROWS && names.length >= FOLD_COLS ? names : [];
     },
 
     scrollTopFor({ index, rowH, viewportH, headH = 0, scrollTop }) {

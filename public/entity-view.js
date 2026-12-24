@@ -161,7 +161,14 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
       el('div', { class: 'wv-toolbar entity-head' }, entityAvatarEl(entity, db, refresh), nameInput))), 'record', entity, recordCtx, { skip: `${OWN_CONTEXT}, .crumb-path a` }),
   );
   let nextFab = null;
+  let nextHead = null;
   const drawFab = () => {
+    const head = locked ? null : nextStateHeader(entity, db, saved);
+    if (head?.outerHTML !== nextHead?.outerHTML) {
+      nextHead?.remove();
+      nextHead = head;
+      if (head) mount.querySelector(':scope > .view-header .record-bar > .crumb-actions').before(head);
+    }
     const fab = locked ? null : nextStateButton(entity, db, saved);
     if (nextFab && fab && nextFab.outerHTML === fab.outerHTML) return;
     nextFab?.remove();

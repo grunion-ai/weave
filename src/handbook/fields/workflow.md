@@ -18,6 +18,8 @@ A lifecycle. One state at a time, each state belonging to a **category**. The ca
   { "name": "Dropped",  "category": "canceled" }] } }
 ```
 
+`nextStateButton` is `true` or `false`. `true` shows a button on each record that moves it to its next state: beside the state chip at the top of the record on a desktop, at the foot of the screen on a phone. It is off unless someone turns it on, with the **Next-state button** switch in the field's settings or with this key. The button follows the order of the states and skips any `canceled` one. Once a record is `done` or `canceled`, the button goes away. `null` clears the setting.
+
 ## Usage
 
 State moves through its own verb, which records the transition in the activity log:

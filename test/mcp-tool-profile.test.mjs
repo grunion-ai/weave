@@ -42,7 +42,7 @@ test('tools/list answers the core set plus weave_call by default', () => withEnv
 }));
 
 const PER_TOOL_CAP = 1200;
-const PER_TOOL_ALLOWANCE = { weave_query: 2560, weave_build: 2230, weave_add_field: 1939 };
+const PER_TOOL_ALLOWANCE = { weave_query: 2559, weave_build: 2230, weave_add_field: 1939 };
 const CORE_CEILING = 16005;
 
 test('the core list costs well under half the full one and stays under its ceiling', () => withEnv(null, () => {

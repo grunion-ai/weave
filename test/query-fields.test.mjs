@@ -115,6 +115,7 @@ test('REST, MCP and CLI carry fields and relations', async () => {
   const m = dispatchTool(w, 'weave_query', { db: 'Case', fields: ['Suite'], relations: 'chip', shape: 'full', limit: 1 });
   assert.deepEqual(Object.keys(m.items[0].fields), ['Suite']);
   assert.ok(m.chips[grid.id]);
+  assert.deepEqual(dispatchTool(w, 'weave_query', { db: 'Case', emptyFields: ['Notes', 'Line'], limit: 1 }).emptyFields, ['Notes'], 'MCP answers which fields are empty');
 
   await withServer(w, async ({ base }) => {
     const res = await fetch(`${base}/api/tables/Case/query`, {
@@ -125,6 +126,10 @@ test('REST, MCP and CLI carry fields and relations', async () => {
     assert.deepEqual(Object.keys(body.items[0].fields), ['Name', 'Suite']);
     assert.equal(body.items[0].fields.Suite.name, 'grid.test.mjs');
     assert.ok(body.chips[grid.id].chip, 'the chip rides once, in chips');
+    const bare = await fetch(`${base}/api/tables/Case/query`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ emptyFields: ['Notes', 'Line'], limit: 0 }),
+    });
+    assert.deepEqual(await bare.json(), { total: 6, items: [], emptyFields: ['Notes'] }, 'REST answers it without a single record');
   });
 
   const dir = tempDir('weave-query-fields-');
@@ -137,7 +142,40 @@ test('REST, MCP and CLI carry fields and relations', async () => {
     const out = JSON.parse(execFileSync('node', [BIN, 'query', 'Case', '--fields', 'Name,Suite', '--relations', 'chip', '--limit', '1', '--data', data], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
     assert.deepEqual(Object.keys(out.items[0].fields), ['Name', 'Suite']);
     assert.equal(Object.keys(out.chips).length, 1);
+    const bare = JSON.parse(execFileSync('node', [BIN, 'query', 'Case', '--empty-fields', 'Notes,Line', '--limit', '1', '--data', data], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+    assert.deepEqual(bare.emptyFields, ['Notes'], 'the command line answers which fields are empty');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('emptyFields: the asked fields that hold nothing in any matching record, every page counted (Feature #413)', () => {
+  const w = new Weave();
+  w.createSpace({ name: 'Backlog' });
+  const people = w.createTable({ space: 'Backlog', name: 'Person' });
+  w.addField(people, { name: 'Phone', type: 'text' });
+  const tasks = w.createTable({ space: 'Backlog', name: 'Task' });
+  for (const f of [
+    { name: 'Note', type: 'text' }, { name: 'Due', type: 'date' }, { name: 'Size', type: 'number' }, { name: 'Stars', type: 'rating' },
+    { name: 'Tags', type: 'multiselect', config: { options: ['a'] } }, { name: 'Brief', type: 'document' }, { name: 'Files', type: 'attachments' }]) w.addField(tasks, f);
+  w.addRelation(tasks, { name: 'Owner', targetDb: people, cardinality: 'many-to-one', inverseName: 'Tasks' });
+  w.addRelation(tasks, { name: 'Watchers', targetDb: people, cardinality: 'many-to-many', inverseName: 'Watching' });
+  w.addField(tasks, { name: 'Phones', type: 'lookup', config: { relationField: 'Watchers', targetField: 'Phone' } });
+  w.addField(tasks, { name: 'Watch count', type: 'rollup', config: { relationField: 'Watchers', aggregate: 'count' } });
+  w.addField(tasks, { name: 'Echo', type: 'formula', config: { expression: 'Note' } });
+  const ada = w.createEntity(people, { name: 'Ada' });
+  const rows = Array.from({ length: 30 }, (_, i) => w.createEntity(tasks, { name: `Task ${i}`, values: { Size: 0, Stars: 0, ...(i === 29 ? { Due: '2026-12-23' } : {}) } }));
+  w.link(rows[3].id, 'Watchers', ada.id);
+  const ALL = ['Note', 'Due', 'Size', 'Stars', 'Tags', 'Brief', 'Files', 'Owner', 'Watchers', 'Phones', 'Watch count', 'Echo'];
+  const ask = (opts = {}) => w.query(tasks, { limit: 5, emptyFields: ALL, ...opts });
+  assert.deepEqual(ask().emptyFields, ['Note', 'Stars', 'Tags', 'Brief', 'Files', 'Owner', 'Phones', 'Echo'],
+    'Due is held on the last page, a zero and a count of zero are values, a rating of zero and a link to a record with no phone are not');
+  assert.equal(ask().items.length, 5);
+  assert.deepEqual(ask({ where: [['Name', '=', 'Task 3']] }).emptyFields.includes('Due'), true, 'only matching records count');
+  assert.deepEqual(ask({ search: 'Task 29' }).emptyFields.includes('Due'), false);
+  w.setDoc(rows[0].id, 'words', 'Brief');
+  assert.equal(ask().emptyFields.includes('Brief'), false);
+  assert.equal('emptyFields' in w.query(tasks, { limit: 5 }), false, 'absent unless asked');
+  assert.throws(() => ask({ emptyFields: ['Nope'] }), /Nope/);
+  assert.throws(() => ask({ emptyFields: 'Note' }), /list/);
 });

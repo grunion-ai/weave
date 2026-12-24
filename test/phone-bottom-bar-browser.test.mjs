@@ -12,6 +12,7 @@ const s = await launch('phone bottom bar', (weave) => {
     name: 'State',
     type: 'workflow',
     config: {
+      nextStateButton: true,
       states: [
         { id: 'open', name: 'Open', category: 'not-started', default: true },
         { id: 'in-progress', name: 'In Progress', category: 'in-progress' },

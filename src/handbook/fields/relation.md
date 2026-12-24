@@ -6,6 +6,8 @@ A link between tables. One target table makes the classic bidirectional pair —
 
 Created with its own verb, not `add_field`: `targetDb` (or `targetDbs`, a list), `cardinality`, `inverseName`.
 
+The field you create shows in its table's saved views. Its inverse joins the target table's fields hidden, so the saved views that table already has keep their columns, and the reply names it in `hints`. The Fields list marks it **New link** until a view shows it. Both sides show when a table links to itself, and when one `weave_build` or one schema document makes both tables.
+
 Cardinalities: `many-to-one` (the default), `one-to-many`, `many-to-many`, `one-to-one`. For a target set only this side's arity matters: `many-to-one` holds one chip, `many-to-many` holds a set.
 
 A target set is **one-way**: no inverse field is minted (it would have to be sprayed across every member table). The reverse direction is a read, not a stored field. Chips from a target set carry their home table, and the picker searches every member.

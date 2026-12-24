@@ -8,6 +8,7 @@ const s = await launch('crumb nav', (weave) => {
   deals = weave.createTable({ space: 'Sales', name: 'Deals', icon: 'lucide:rocket' });
   contacts = weave.createTable({ space: 'Sales', name: 'Contacts', icon: 'lucide:bug' });
   weave.addRelation(deals, { name: 'Contact', targetDb: contacts.id, cardinality: 'many-to-one', inverseName: 'Deals' });
+  weave.tableView(`${contacts.id}/Standard`, { show: ['Deals'] });
   jane = weave.createEntity(contacts, { name: 'Jane Rivera' });
   acme = weave.createEntity(deals, { name: 'Acme Working Capital', Contact: jane.id });
   bluefin = weave.createEntity(deals, { name: 'Bluefin Renewal', Contact: jane.id });

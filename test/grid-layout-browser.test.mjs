@@ -24,7 +24,7 @@ if (s) {
     const db = weave.createTable({ space: 'Layout', name: `Grid ${++n}` });
     for (const [name, type, config] of FIELDS) weave.addField(db, { name, type, ...(config ? { config } : {}) });
     for (let i = 0; i < 12; i++) {
-      weave.createEntity(db, { name: `Row ${i}`, values: { Owner: 'Sam', Points: i, Price: i * 10, Link: 'https://example.com' } });
+      weave.createEntity(db, { name: `Row ${i}`, ...(i ? {} : { doc: 'Words' }), values: { Owner: 'Sam', Points: i, Price: i * 10, Link: 'https://example.com', ...(i ? {} : { Status: 'Open', Due: '2026-12-01' }) } });
     }
     return db;
   };

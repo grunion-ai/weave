@@ -111,6 +111,7 @@ function a11y(weave) {
   weave.addField(issue, { name: 'Link', type: 'url' });
   weave.addField(issue, { name: 'Brief', type: 'document' });
   weave.addRelation(issue, { name: 'Task', targetDb: task, cardinality: 'many-to-one', inverseName: 'Issues' });
+  weave.tableView(`${task.id}/Standard`, { show: ['Issues'] });
   const t1 = weave.createEntity(task, { name: 'Write the plan', values: { Status: 'In progress', Notes: 'first pass' } });
   weave.createEntity(task, { name: 'Ship it', values: { Status: 'Open' } });
   const i1 = weave.createEntity(issue, { name: 'Grid is slow', values: {

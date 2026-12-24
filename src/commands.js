@@ -88,6 +88,7 @@ function fillGate(ctx, misses) {
   return failed.map((m) => fillMessage(m.subject, m.problems));
 }
 const hinted = (result, hints) => (hints.length ? { ...result, hints: [...(result.hints ?? []), ...hints] } : result);
+const newLinkHint = (w, field) => [w.newLinkNote(field)].filter(Boolean);
 const tableMiss = (name, { rule, problems, empty }) => ({ subject: `Table ${name} description`, rule, problems: empty && !rule?.strict ? [] : problems });
 function recordMisses(w, db, values, opts) {
   const table = w.getTable(db);
@@ -105,7 +106,7 @@ function fieldUpdate(w, a) {
   const field = w.updateField(db, ref, patch);
   const entry = w.fieldChangeSince(db, field.id, seq);
   return {
-    ...guided(w, 'field', field, patch.type == null ? patch.config : {}),
+    ...hinted(guided(w, 'field', field, patch.type == null ? patch.config : {}), patch.type === 'relation' ? newLinkHint(w, field) : []),
     activity: entry?.id ?? null,
     lossy: !!(entry?.detail.lossy || entry?.detail.orphaned),
     ...(patch.config?.required === true && field.config.required ? { requiredMissing: w.requiredMissing(db, field.id) } : {}),
@@ -199,7 +200,7 @@ const queryOptions = (a) => ({
   where: a.where ?? [], sort: a.sort ?? [], limit: toolLimit(a.limit),
   offset: a.offset, select: a.select ?? null, fields: a.fields ?? null, relations: a.relations ?? 'chip',
   includeDeleted: a.includeDeleted == null ? null : Boolean(a.includeDeleted),
-  trashCount: Boolean(a.trashCount), countAll: Boolean(a.countAll), search: a.search ?? '', view: a.view ?? null,
+  trashCount: Boolean(a.trashCount), countAll: Boolean(a.countAll), emptyFields: a.emptyFields ?? null, search: a.search ?? '', view: a.view ?? null,
   groupBy: a.groupBy ?? null, shape: a.shape ?? 'lean',
 });
 const TOOL_SHAPES = ['lean', 'row', 'full'];
@@ -454,11 +455,11 @@ export const COMMANDS = [
       description: [
         'Add a field. Every type, its config keys and what it looks like in the grid: weave_vocabulary. Types: text, number, rating, date, daterange, checkbox, toggle, url, email, select, multiselect, workflow, document, attachments, field, key, lookup, rollup,',
         'formula (relation fields use weave_add_relation). config: {options:[...]} for selects; {max, icon} for rating (max 1-100, default 5; the value is a whole number 0..max); {on, off} for toggle (the value stays true/false);',
-        '{states:[{name,category,default}]} for workflow (categories: not-started, in-progress, done, canceled); {relationField, targetField} for lookup;',
+        '{states:[{name,category,default}], nextStateButton?} for workflow (categories: not-started, in-progress, done, canceled); {relationField, targetField} for lookup;',
         '{relationField, targetField, aggregate} for rollup (count, sum, avg, min, max, join, median, stdev, distinct, filled, empty, range) — or, on the System/Spaces registry record only, {via: <table>, targetField, aggregate, where?} for a rollup over a WHOLE table,',
         'the figure under a grid column (where takes weave_query clauses); {expression} for formula. Any of text, number, rating, date, daterange, checkbox, toggle, url, email, select,',
         'multiselect may also carry {default}: the value a new entity starts with when the create does not name the field (a workflow uses its default state instead).',
-        'Any field may carry {width} in px (60 minimum) to set its column, and {description}: plain text saying what the value represents and how it is written — read it back from weave_schema before filling a record.',
+        'Any field may carry {width} in px (60 minimum), and {description}: plain text saying what the value represents and how it is written — read it back from weave_schema before filling a record.',
         'Replies list open settings in next[] (number: format currency, unit, display) and slips in hints[].',
       ].join(' '),
       inputSchema: { type: 'object', properties: { db: { type: 'string' }, name: { type: 'string' }, type: { type: 'string' }, config: { type: 'object' } }, required: ['db', 'name', 'type'] },
@@ -568,12 +569,12 @@ export const COMMANDS = [
   },
   {
     name: 'relation.add',
-    engine: ['addRelation'],
+    engine: ['addRelation', 'newLinkNote'],
     writes: 'schema', minRole: 'architect', annotations: ADD,
     tool: {
       name: 'weave_add_relation',
       description: [
-        'Create a relation field. One targetDb: bidirectional — the inverse field is created automatically on the target table.',
+        'Create a relation field. One targetDb: bidirectional — the inverse field is made on the target table, hidden in its views.',
         'targetDbs (a list of 2+ tables, which may include System/Spaces and System/Tables): a target-set (polymorphic) relation — one field whose values may point at records of any member table, one-way, no inverse; lookups/rollups need a single target.',
         'Cardinality: many-to-one (this side holds one), one-to-many, many-to-many, one-to-one.',
       ].join(' '),
@@ -585,7 +586,10 @@ export const COMMANDS = [
     },
     http: { method: 'POST', path: '/api/tables/:db/relations', status: 201 },
     toolArgs: relationTo,
-    run: (w, a) => w.addRelation(a.db, { name: a.name, targetDb: a.targetDb, targetDbs: a.targetDbs, cardinality: a.cardinality ?? 'many-to-one', inverseName: a.inverseName }),
+    run: (w, a) => {
+      const made = w.addRelation(a.db, { name: a.name, targetDb: a.targetDb, targetDbs: a.targetDbs, cardinality: a.cardinality ?? 'many-to-one', inverseName: a.inverseName });
+      return hinted(made, newLinkHint(w, made.field));
+    },
   },
   {
     name: 'space.create',
@@ -1404,15 +1408,16 @@ export const COMMANDS = [
           limit: { type: 'number' },
           offset: { type: 'number' },
           select: { type: 'array', items: { type: 'string' }, description: 'Field paths to return as flat rows' },
-          fields: { type: 'array', items: { type: 'string' }, description: 'Only these fields (a system column name works too); shape full keeps the envelope around them, without comments, activity and files. Not with select.' },
-          relations: { type: 'string', enum: ['full', 'chip'], description: 'Default chip: a relation value is { id, publicId, name }; shapes row and full send each related record\'s summary once, in chips (keyed by id). full: every record embeds its related records\' summaries.' },
-          includeDeleted: { type: 'boolean', description: 'Also return soft-deleted (trashed) entities' },
-          trashCount: { type: 'boolean', description: 'Also return trashCount: how many of the table\'s records are in the trash' },
-          countAll: { type: 'boolean', description: 'Also return all: the table\'s undeleted records before where and search' },
-          search: { type: 'string', description: 'Only the records weave_search finds here: name, publicId, text fields, documents, comments. Composes with where and sort.' },
+          fields: { type: 'array', items: { type: 'string' }, description: 'Only these fields (system columns too); shape full keeps the envelope around them, without comments, activity and files. Not with select.' },
+          relations: { type: 'string', enum: ['full', 'chip'], description: 'Default chip: a relation value is { id, publicId, name }; shapes row and full send each related record\'s summary once, in chips (keyed by id). full: each record embeds the summaries.' },
+          includeDeleted: { type: 'boolean', description: 'Also return trashed records' },
+          trashCount: { type: 'boolean', description: 'Also return trashCount: the table\'s records in the trash' },
+          countAll: { type: 'boolean', description: 'Also return all: undeleted records before where and search' },
+          emptyFields: { type: 'array', items: { type: 'string' }, description: 'Also return those empty in every match' },
+          search: { type: 'string', description: 'Only weave_search hits here: name, publicId, text, documents, comments. Composes with where and sort.' },
           view: { type: 'string', description: 'A saved view (id or name): its filters AND where; its sort and search apply unless you pass yours; grouped adds groups and groupTotal.' },
           groupBy: { type: 'string', description: 'Like view, groups only: no filters or search.' },
-          shape: { type: 'string', enum: ['lean', 'row', 'full'], description: 'Default lean (about 0.3 KB a row): id, publicId, name, revision and the value fields, without documents or the Chip and Card views. row: id, publicId, name, every field and the raw values that differ from their display value. full: the whole entity envelope, 2 to 25 KB a row.' },
+          shape: { type: 'string', enum: ['lean', 'row', 'full'], description: 'Default lean (about 0.3 KB a row): id, publicId, name, revision and the value fields, without documents or the Chip and Card views. row: id, publicId, name, every field and raw values that differ from the display. full: the whole envelope, 2 to 25 KB a row.' },
         },
         required: ['db'],
       },
@@ -1432,6 +1437,7 @@ export const COMMANDS = [
           offset: nonNegativeInteger('--offset', flags.offset === true ? 'true' : flags.offset),
           search: flags.search ? String(flags.search) : '',
           countAll: Boolean(flags['count-all']),
+          emptyFields: csvList(flags['empty-fields']),
           view: flags.view ? String(flags.view) : null,
           groupBy: flags['group-by'] ? String(flags['group-by']) : null,
         },

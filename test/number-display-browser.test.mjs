@@ -13,6 +13,7 @@ const s = await launch('number display costume', (weave) => {
   weave.addField(deals, { name: 'Plain', type: 'number' });
   weave.addField(deals, { name: 'Double', type: 'formula', config: { expression: '[Score] * 2', display: 'bar' } });
   weave.addRelation(deals, { name: 'Account', targetDb: accounts, cardinality: 'many-to-one', inverseName: 'Deals' });
+  weave.tableView(`${accounts.id}/Standard`, { show: ['Deals'] });
   weave.addField(accounts, { name: 'Avg progress', type: 'rollup', config: { relationField: 'Deals', targetField: 'Progress', aggregate: 'avg' } });
   acme = weave.createEntity(accounts, { name: 'Acme' });
   big = weave.createEntity(deals, { name: 'Big', values: { Progress: 0.6, Score: 8, Heat: 9, Plain: 3, Account: acme.id } });

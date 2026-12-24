@@ -18,6 +18,7 @@
      "url": "/t/<table Company>",
      "description": "",
      "hiddenFields": [
+      "Deals",
       "Chip",
       "Card"
      ],
@@ -29,8 +30,7 @@
         "Name",
         "Description",
         "Size",
-        "Score",
-        "Deals"
+        "Score"
        ]
       }
      ],
@@ -80,6 +80,7 @@
        "id": "<field Company.Deals>",
        "name": "Deals",
        "type": "relation",
+       "newLink": true,
        "targetDb": "Ops/Deal",
        "targetDbId": "<table Deal>",
        "many": true,
@@ -663,6 +664,7 @@
      "url": "/t/<table Company>",
      "description": "",
      "hiddenFields": [
+      "Deals",
       "Chip",
       "Card"
      ],
@@ -674,8 +676,7 @@
         "Name",
         "Description",
         "Size",
-        "Score",
-        "Deals"
+        "Score"
        ]
       }
      ],

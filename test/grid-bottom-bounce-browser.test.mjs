@@ -12,7 +12,7 @@ const s = await launch('the bottom of a table holds still', (weave) => {
   for (let i = 0; i < N; i++) {
     weave.createEntity('Wide', {
       name: `w${String(i).padStart(4, '0')}`,
-      values: { Description: i % 7 === 0 ? 'A body with `code` in it and words after' : '', 'A long column name 0': i },
+      values: { Description: i % 7 === 0 ? 'A body with `code` in it and words after' : '', ...(i ? { 'A long column name 0': i } : Object.fromEntries(Array.from({ length: 12 }, (_, c) => [`A long column name ${c}`, i]))) },
     });
   }
   tall = weave.createTable({ space: 'Ledger', name: 'Tall' });

@@ -12,6 +12,7 @@ const s = await launch('header toolbar size', (weave) => {
   contacts = weave.createTable({ space: 'Sales', name: 'Contacts' });
   weave.addField(deals, { name: 'Stage', type: 'select', config: { options: ['Lead', 'Won'] } });
   weave.addRelation(deals, { name: 'Contact', targetDb: contacts.id, cardinality: 'many-to-one', inverseName: 'Deals' });
+  weave.tableView(`${contacts.id}/Standard`, { show: ['Deals'] });
   jane = weave.createEntity(contacts, { name: 'Jane Rivera' });
   acme = weave.createEntity(deals, { name: 'Acme Working Capital', values: { Stage: 'Lead' }, Contact: jane.id });
   weave.createEntity(deals, { name: 'Northwind rollout', values: { Stage: 'Won' } });

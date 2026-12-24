@@ -490,11 +490,11 @@ const withoutRetired = (list) => (list ?? []).filter((n) => n !== RETIRED_SYSTEM
 const sysColumnId = (name) => `sys:${name}`;
 const sysColumnName = (id) => (typeof id === 'string' && id.startsWith('sys:') && GRID_SYSTEM_COLUMNS.includes(id.slice(4)) ? id.slice(4) : null);
 const viewEntryName = (db, id) => db.fields[id]?.name ?? sysColumnName(id);
-function placeField(db, id) {
+function placeField(db, id, { inViews = true } = {}) {
   let at = db.fieldOrder.length;
   while (at > 0 && db.fields[db.fieldOrder[at - 1]]?.type === 'view') at--;
   db.fieldOrder.splice(at, 0, id);
-  if (db.fields[id]?.type !== 'view') {
+  if (inViews && db.fields[id]?.type !== 'view') {
     for (const v of db.tableViews ?? []) {
       if (v.fields.includes(id)) continue;
       let k = v.fields.length;
@@ -1095,6 +1095,11 @@ const optionType = {
   },
 };
 
+const nextStateButton = (value) => {
+  if (value != null && typeof value !== 'boolean') throw new WeaveError('nextStateButton must be a boolean', 'invalid');
+  return value == null ? {} : { nextStateButton: value };
+};
+
 const CREDENTIAL_CONFIG_KEYS = ['kind', 'keystore', 'parts'];
 
 const FIELD_TYPE_CONFIG = {
@@ -1241,16 +1246,18 @@ const FIELD_TYPE_CONFIG = {
           throw new WeaveError(`Invalid state category '${s.category}' (use ${STATE_CATEGORIES.join(', ')})`, 'invalid');
         }
       }
-      return { states };
+      return { states, ...nextStateButton(config.nextStateButton) };
     },
     merge(config, patch) {
       if (patch.states) config.states = FIELD_TYPE_CONFIG.workflow.build({ states: patch.states }).states;
+      if ('nextStateButton' in patch) putCostume(config, ['nextStateButton'], nextStateButton(patch.nextStateButton));
     },
     coerce: (raw, { next }) => (next.states.some((s) => s.id === raw) ? raw : null),
     toDescriptor(config, out) {
       out.states = config.states.map((s) => ({ id: s.id, name: s.name, category: s.category, default: !!s.default, ...(s.icon ? { icon: s.icon } : {}), ...(s.hue ? { hue: s.hue } : {}) }));
+      pickCostume(config, ['nextStateButton'], out);
     },
-    fromDescriptor(f, config) { if (f.states) config.states = f.states; },
+    fromDescriptor(f, config) { if (f.states) config.states = f.states; pickCostume(f, ['nextStateButton'], config); },
   },
   field: {
     build(config) {
@@ -1391,9 +1398,9 @@ const FIELD_TYPE_CONFIG = {
 const DESCRIPTOR_KEYS = ['options', 'states', 'expression', 'via', 'viaTable', 'where', 'targetField', 'aggregate',
   'default', 'width', 'format', 'unit', 'currency', 'decimals', 'separator', 'accounting', 'display', 'scale', 'style', 'time', 'kind', 'multiple', 'types', 'depth',
   'grain', 'clock', 'zone', 'zoneName', 'pad', 'elapsed', 'term', 'link', 'state', 'description', 'fields', 'max', 'icon', 'preview', 'size', 'fit',
-  'literal', 'on', 'off', 'keystore', 'parts', 'shape', 'color', 'subtable', 'fill', 'required'];
+  'literal', 'on', 'off', 'keystore', 'parts', 'shape', 'color', 'subtable', 'fill', 'required', 'nextStateButton'];
 const FIELD_ENVELOPE_KEYS = ['id', 'name', 'type', 'role', 'optionsFull', 'targetDb', 'targetDbId', 'targetDbs', 'targetDbIds', 'many',
-  'inverseField', 'inverseFieldId', 'locked', 'viaTableId', 'rating'];
+  'inverseField', 'inverseFieldId', 'locked', 'viaTableId', 'rating', 'newLink'];
 const SCHEMA_FIELD_KEYS = new Set([...FIELD_ENVELOPE_KEYS, ...DESCRIPTOR_KEYS, ...FORMULA_COSTUME_KEYS, ...DATE_COSTUME_KEYS,
   ...ATTACHMENT_LOOK_KEYS, ...CREDENTIAL_CONFIG_KEYS]);
 
@@ -1636,7 +1643,7 @@ export function templateDoc(spaceDoc, { name, rollups = [] } = {}) {
       const table = without(t, ['id', 'url', 'entityCount', 'maxPublicId']);
       if (table.qualified != null) table.qualified = move(table.qualified);
       table.fields = (t.fields ?? []).filter((f) => !out.has(f.name)).map((f) => {
-        const field = without(f, ['id', 'targetDbId', 'targetDbIds', 'inverseFieldId', 'viaTableId']);
+        const field = without(f, ['id', 'targetDbId', 'targetDbIds', 'inverseFieldId', 'viaTableId', 'newLink']);
         if (field.targetDb != null) field.targetDb = move(field.targetDb);
         if (Array.isArray(field.targetDbs)) field.targetDbs = field.targetDbs.map(move);
         if (field.viaTable != null) field.viaTable = move(field.viaTable);
@@ -1892,6 +1899,7 @@ export class Weave {
   #schemaVersion = null;
   #buildProven = null;
   #saveHold = 0;
+  #madeHere = null;
   #saveOwed = false;
   #rows = null;
   #query = null;
@@ -2666,6 +2674,7 @@ export class Weave {
     this.#ensureTableViews(db);
     this.#ensureSystemColumnsInViews(db);
     this.state.tables[db.id] = db;
+    this.#madeHere?.add(db.id);
     this.#settlePositions();
     this.save();
     this.#syncTableRow(db);
@@ -2859,7 +2868,7 @@ export class Weave {
               config: { ...structuredClone(srcInv.config), targetDb: newId, inverseFieldId: nf.id } };
             nf.config.inverseFieldId = inv.id;
             target.fields[inv.id] = inv;
-            placeField(target, inv.id);
+            this.#placeInverse(src, target, inv);
             touchedTargets.push([target, inv]);
           } else {
             delete nf.config.inverseFieldId;
@@ -3527,6 +3536,7 @@ export class Weave {
     }
     const created = i < 0;
     if (created) { views.push(next); i = views.length - 1; } else views[i] = next;
+    for (const id of next.fields) delete db.fields[id]?.newLink;
     const to = patch.default === true ? 0 : patch.position != null ? Math.min(patch.position, views.length - 1) : i;
     if (to !== i) { views.splice(i, 1); views.splice(to, 0, next); i = to; }
     this.save();
@@ -3628,9 +3638,16 @@ export class Weave {
   applySchema(doc, { dryRun = false, allowDestructive = false, partial = false } = {}) {
     if (!Array.isArray(doc)) throw new WeaveError('A schema document is the array describeSchema() returns', 'invalid');
     refuseUnknownFieldKeys(doc);
-    const plan = this.#buildCopy().#applySchemaPass(doc, { allowDestructive, partial });
+    const copy = this.#buildCopy();
+    const plan = copy.#making(() => copy.#applySchemaPass(doc, { allowDestructive, partial }));
     if (dryRun) return plan;
-    return this.#atomically(() => this.#oneSave(() => this.#applySchemaPass(doc, { allowDestructive, partial })));
+    return this.#atomically(() => this.#oneSave(() => this.#making(() => this.#applySchemaPass(doc, { allowDestructive, partial }))));
+  }
+
+  #making(fn) {
+    const outer = this.#madeHere;
+    this.#madeHere = outer ?? new Set();
+    try { return fn(); } finally { this.#madeHere = outer; }
   }
 
   #atomically(fn) {
@@ -3995,7 +4012,7 @@ export class Weave {
     this.#buildProven = null;
     if (!proven) {
       const copy = this.#buildCopy();
-      const tryOut = () => copy.#buildRun(spec, { keepGoing: true, skipExistingRows, enforceFill });
+      const tryOut = () => copy.#making(() => copy.#buildRun(spec, { keepGoing: true, skipExistingRows, enforceFill }));
       const trial = viewer ? withViewers({ of: (w) => (w === copy ? viewer : undefined) }, tryOut) : tryOut();
       if (dryRun) {
         if (!trial.errors.length) this.#buildProven = proof;
@@ -4007,7 +4024,7 @@ export class Weave {
         return { ok: false, written: false, message: 'Nothing was written: fix every error and run the build again. planned holds what the build would have created.', ...rest, created, planned };
       }
     }
-    const run = this.#oneSave(() => this.#buildRun(spec, { keepGoing: false, skipExistingRows, enforceFill }));
+    const run = this.#oneSave(() => this.#making(() => this.#buildRun(spec, { keepGoing: false, skipExistingRows, enforceFill })));
     return { ok: !run.errors.length, ...run };
   }
 
@@ -4161,8 +4178,11 @@ export class Weave {
           const { to, cardinality, inverseName, required, ...rest } = config;
           if (Object.keys(rest).length) ignored.push({ path: at, keys: Object.keys(rest) });
           const where = Array.isArray(to) ? { targetDbs: to.map(target) } : { targetDb: to == null ? undefined : target(to) };
-          if (step(at, () => this.addRelation(tb.db.id, { name, ...where, cardinality, inverseName, required }))) created.relations += 1;
-          else tb.failed.add(name);
+          const made = step(at, () => this.addRelation(tb.db.id, { name, ...where, cardinality, inverseName, required }));
+          if (!made) { tb.failed.add(name); continue; }
+          created.relations += 1;
+          const note = this.newLinkNote(made.field);
+          if (note) hints.push(`${at}: ${note}`);
           continue;
         }
         const field = step(at, () => this.addField(tb.db.id, { name, type, config }));
@@ -7022,7 +7042,7 @@ export class Weave {
     db.fields[a.id] = a;
     placeField(db, a.id);
     target.fields[b.id] = b;
-    placeField(target, b.id);
+    this.#placeInverse(db, target, b);
     this.save();
     this.#syncFieldRow(db, a);
     this.#syncFieldRow(target, b);
@@ -7030,6 +7050,21 @@ export class Weave {
     this.#syncTableRow(target);
     if (!db.system) this.#audit('relation-added', { table: db.name, name: a.name, target: target.name }, this.#spacesTouching(db, a));
     return { field: a, inverse: b };
+  }
+
+  #placeInverse(source, target, inverse) {
+    const own = source.system && target.system;
+    const landed = source.id !== target.id && !own && !this.#madeHere?.has(target.id);
+    if (landed) inverse.newLink = true;
+    placeField(target, inverse.id, { inViews: !landed });
+  }
+
+  newLinkNote(field) {
+    const db = field.type === 'relation' ? this.state.tables[field.config.targetDb] : null;
+    const inverse = db?.fields[field.config.inverseFieldId];
+    if (!inverse?.newLink) return null;
+    const views = db.tableViews.map((v) => v.name);
+    return `Inverse '${inverse.name}' is on ${db.name}, hidden in its saved views (${views.length > 3 ? `all ${views.length}` : views.join(', ')}): weave_table_view show:['${inverse.name}'] shows it.`;
   }
 
   bodyBlocks(dbRef) {
@@ -7657,7 +7692,7 @@ export class Weave {
       nextConfig = normalizeSelfContainedConfig(toType, { options }, { strict: sent });
     } else if (toType === 'workflow') {
       const states = (from === 'select' ? field.config.options : []).map((o) => ({ id: o.id, name: o.name, category: 'in-progress', default: o.id === field.config.default }));
-      nextConfig = normalizeSelfContainedConfig('workflow', { states: config.states?.length ? config.states : (states.length ? states : undefined) });
+      nextConfig = normalizeSelfContainedConfig('workflow', { states: config.states?.length ? config.states : (states.length ? states : undefined), nextStateButton: config.nextStateButton });
     } else if (toType === 'formula') {
       if (!config.expression) throw new WeaveError('Formula field needs an expression', 'invalid');
       const checked = checkExpression(config.expression, Object.values(db.fields).filter((f) => f.id !== field.id).map((f) => f.name));
@@ -7736,7 +7771,7 @@ export class Weave {
     for (const v of missing) if (!lookup(v)) { const made = this.createEntity(target.id, { name: v }); exact.set(v, made.id); folded.set(v.toLowerCase(), made.id); }
     const inverse = { id: uuid(), name: invName, type: 'relation', config: { targetDb: db.id, many: true, inverseFieldId: field.id } };
     target.fields[inverse.id] = inverse;
-    placeField(target, inverse.id);
+    this.#placeInverse(db, target, inverse);
     const raws = new Map(rows.map((e) => [e.id, e.values[field.id]]));
     const { width, description } = field.config;
     field.type = 'relation';
@@ -9787,7 +9822,7 @@ export class Weave {
     return this.#framed(() => this.#queryIn(dbRef, opts, workspace));
   }
 
-  #queryIn(dbRef, { where = [], sort = [], limit = null, offset = 0, select = null, fields = null, relations = 'full', includeDeleted = null, trashCount = false, countAll = false, search = '', view = null, groupBy = null, shape = 'full' } = {}, workspace = null, now = this.now()) {
+  #queryIn(dbRef, { where = [], sort = [], limit = null, offset = 0, select = null, fields = null, relations = 'full', includeDeleted = null, trashCount = false, countAll = false, emptyFields = null, search = '', view = null, groupBy = null, shape = 'full' } = {}, workspace = null, now = this.now()) {
     checkQueryDocs(where, sort);
     sort = sort ?? [];
     limit = limit == null ? null : pageNumber('limit', limit, { negative: true });
@@ -9811,6 +9846,7 @@ export class Weave {
     const inWs = this.#inWorkspace(db, workspace);
     const scoped = (list) => (inWs ? list.filter(inWs) : list);
     if (fields != null && !Array.isArray(fields)) throw new WeaveError('fields must be a list of field names', 'invalid');
+    if (emptyFields != null && !Array.isArray(emptyFields)) throw new WeaveError('emptyFields must be a list of field names', 'invalid');
     if (fields && select) throw new WeaveError('Ask for select or fields, not both: select is a flat projection, fields cuts the entity', 'invalid');
     if (relations != null && relations !== 'full' && relations !== 'chip') throw new WeaveError(`relations must be 'full' or 'chip' (got '${relations}')`, 'invalid');
     if (!QUERY_SHAPES.includes(shape ?? 'full')) throw new WeaveError(`shape must be 'full', 'row' or 'board' (got '${shape}')`, 'invalid');
@@ -9876,6 +9912,7 @@ export class Weave {
     const total = rows.length;
     const liveTotal = includeDeleted ? rows.reduce((n, e) => n + (e.deletedAt ? 0 : 1), 0) : null;
     const groups = grouped ? this.#viewGroups(db, grouped, rows) : null;
+    const bare = emptyFields && this.#emptyAmong(db, rows, emptyFields);
     rows = rows.slice(offset, limit == null || limit < 0 ? undefined : offset + limit);
     const nextOffset = rows.length && offset + rows.length < total ? offset + rows.length : null;
     const asked = new Set(fields ?? []);
@@ -9889,7 +9926,15 @@ export class Weave {
       for (const path of select) out[path] = this.#pathValue(e, db, path);
       return out;
     });
-    return { total, ...(liveTotal != null ? { liveTotal } : {}), ...(nextOffset != null ? { nextOffset } : {}), items, ...(chips ? { chips } : {}), ...(trashCount ? { trashCount: trashed } : {}), ...(countAll ? { all } : {}), ...(groups ?? {}) };
+    return { total, ...(liveTotal != null ? { liveTotal } : {}), ...(nextOffset != null ? { nextOffset } : {}), items, ...(chips ? { chips } : {}), ...(trashCount ? { trashCount: trashed } : {}), ...(countAll ? { all } : {}), ...(bare ? { emptyFields: bare } : {}), ...(groups ?? {}) };
+  }
+
+  #emptyAmong(db, rows, names) {
+    const holds = (v) => (Array.isArray(v) ? v.some(holds) : typeof v === 'string' ? /\S/.test(v) : v != null);
+    return names.filter((name) => {
+      const f = this.getField(db.id, name);
+      return !rows.some((e) => { const v = this.#resolve(e, db, f, 0); return f.type === 'rating' ? v > 0 : holds(v); });
+    });
   }
 
   #groupFieldShape(f) {
@@ -13416,6 +13461,7 @@ export class Weave {
           const out = { id: f.id, name: f.name, type: f.type };
           if (f.config.width) out.width = f.config.width;
           if (f.type !== 'view' && f.config.description) out.description = f.config.description;
+          if (f.newLink) out.newLink = true;
           if (f.config.required) out.required = true;
           if (f.config.required && !db.system) {
             const gaps = this.#requiredGaps(db, f);

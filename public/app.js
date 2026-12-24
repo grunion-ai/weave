@@ -333,7 +333,7 @@ async function api(method, path, body, { signal, quiet = false, gesture = null }
   const sent = performance.now();
   const writes = method !== 'GET' && !path.endsWith('/query');
   let res;
-  if (writes) writesOut++;
+  if (writes) { writesOut++; dropFoldPages(); }
   try {
     res = await fetch(WS_PREFIX + '/api' + path, {
       method,
@@ -347,7 +347,7 @@ async function api(method, path, body, { signal, quiet = false, gesture = null }
     if (err?.name === 'AbortError') throw err;
     throw Object.assign(new Error(method === 'GET' ? 'Could not reach the server' : 'Could not reach the server; nothing was saved'), { code: 'offline', cause: err });
   } finally {
-    if (writes) writesOut--;
+    if (writes) { writesOut--; dropFoldPages(); }
   }
   const data = await res.json().catch(() => ({}));
   noteSchemaVersion(res.headers.get('X-Weave-Schema-Version'), method === 'GET' || path.endsWith('/query'));
@@ -5280,6 +5280,70 @@ function tableGroup(db) {
 function serverSums(result) {
   return { sums: new Map((result.groups ?? []).map((g) => [g.path.map((p) => p.value).join(listCore.SEP), g])), grand: result.groupTotal ?? null };
 }
+function dropFoldPages() {
+  for (const [key, page] of firstPages) if (page.emptyFields) firstPages.delete(key);
+}
+const FOLD_OPEN_KEY = 'weave-empty-open';
+const FOLD_HELD_KEY = 'weave-empty-held';
+const FOLD_HELD_MS = 864e5;
+const NEVER_FOLDS = new Set(['workflow', 'checkbox', 'toggle', 'avatar', 'view']);
+const emptyAnswers = new Map();
+let foldVisit = { key: null, shown: new Set() };
+const foldChoice = new Map();
+const heldColumns = () => WeavePrefs.list(FOLD_HELD_KEY).filter((entry) => Date.now() - Number(entry.split(' ')[1]) < FOLD_HELD_MS);
+function holdColumns(ids) {
+  const fresh = ids.filter(Boolean).map((id) => `${id} ${Date.now()}`);
+  if (fresh.length) WeavePrefs.write(FOLD_HELD_KEY, JSON.stringify([...heldColumns(), ...fresh]));
+}
+const opensWithTable = (db) => hasView(db) && pickTableView(db, null).id === db.view.id;
+function foldableCols(db) {
+  if (!opensWithTable(db)) return [];
+  const held = new Set(heldColumns().map((entry) => entry.split(' ')[0]));
+  const used = new Set([
+    ...(gridSort(db) ?? []).map((s) => s.field),
+    ...(db.view.group ?? []).map((l) => l.field),
+    ...Object.entries(tableFilters(db)).filter(([, picked]) => picked?.length).map(([name]) => name),
+    ...(showsRollups(db) ? (registryTable('spaces')?.fields ?? []).filter((f) => f.viaTableId === db.id).map((f) => f.targetField) : []),
+  ]);
+  return visibleCols(db).filter((c) => {
+    const f = colField(db, c);
+    return f && f.role !== 'name' && !NEVER_FOLDS.has(f.type) && !held.has(f.id) && !used.has(c);
+  });
+}
+function noteEmptyCols(db, result) {
+  if (result?.emptyFields) emptyAnswers.set(db.view.id, { names: result.emptyFields, rows: result.total });
+}
+function visitFold(db, opened) {
+  const key = JSON.stringify([db.view?.id, filterWhere(db) ?? null, showsDeleted(db)]);
+  if (opened || foldVisit.key !== key) foldVisit = { key, shown: new Set() };
+}
+function foldedCols(db) {
+  const answer = opensWithTable(db) && !dockCoversScreen.matches ? emptyAnswers.get(db.view.id) : null;
+  if (!answer) return { names: [], shut: [], open: false };
+  const names = globalThis.WeaveGridWindow.foldEmpty({ cols: foldableCols(db), empty: answer.names, rows: answer.rows, held: [...foldVisit.shown] });
+  for (const c of visibleCols(db)) if (!names.includes(c)) foldVisit.shown.add(c);
+  const open = foldChoice.get(db.view.id) ?? WeavePrefs.list(FOLD_OPEN_KEY).includes(db.view.id);
+  return { names, shut: open ? [] : names, open };
+}
+const holdsValue = (v) => (Array.isArray(v) ? v.some(holdsValue) : typeof v === 'string' ? /\S/.test(v) : v != null);
+const cellHolds = (db, item, c) => (colField(db, c)?.type === 'rating' ? Number(item.fields?.[c]) > 0 : holdsValue(item.fields?.[c]) || holdsValue(item.docs?.[c]));
+async function showEmptyCols(db, open) {
+  const others = WeavePrefs.list(FOLD_OPEN_KEY).filter((id) => id !== db.view.id);
+  foldChoice.set(db.view.id, open);
+  WeavePrefs.write(FOLD_OPEN_KEY, JSON.stringify(open ? [...others, db.view.id] : others));
+  const drawn = $('#main')?.wvDraw;
+  if (drawn?.db.id !== db.id) return;
+  await keepScroll(() => drawDatabase(drawn.db, drawn.items, drawn.trashCount, drawn.pager, drawn.list));
+  document.querySelector('#main .empty-cols-btn')?.focus({ preventScroll: true });
+}
+function emptyColsButton(db, fold) {
+  const label = `${fold.open ? 'Hide ' : ''}${fold.names.length} empty`;
+  return el('button', {
+    class: 'empty-cols-btn wv-btn-xs', type: 'button', title: fold.names.join(', '),
+    'aria-expanded': String(fold.open), 'aria-label': `${label} columns: ${fold.names.join(', ')}`,
+    onclick: () => showEmptyCols(db, !fold.open),
+  }, label, lucideEl('chevron-right'));
+}
 async function readAndDrawTable(db, dbId, search, cold = false, gen = navDraw) {
   if (isBoardLayout(db)) return readAndDrawBoard(db, dbId, search, gen);
   await workflowCells(db);
@@ -5287,6 +5351,9 @@ async function readAndDrawTable(db, dbId, search, cold = false, gen = navDraw) {
   const showDeleted = showsDeleted(db);
   const group = tableGroup(db);
   const whole = !!group;
+  const foldable = dockCoversScreen.matches ? [] : foldableCols(db);
+  const asks = foldable.length > 1 ? { emptyFields: foldable } : {};
+  let opened = cold;
   const query = {
     ...(where ? { where } : {}),
     ...(gridSort(db) ? { sort: gridSort(db) } : {}),
@@ -5296,9 +5363,13 @@ async function readAndDrawTable(db, dbId, search, cold = false, gen = navDraw) {
     includeDeleted: showDeleted,
     fields: gridFields(db),
     relations: 'chip',
+    ...(search ? {} : asks),
   };
   const paint = (result, domains) => {
     if (!navOwns(gen)) return;
+    visitFold(db, opened);
+    noteEmptyCols(db, result);
+    opened = false;
     tableSearch.only = search && result.total === 1 ? result.items[0]?.id ?? null : null;
     const items = result.items;
     setFilterTotal(db, showDeleted ? (result.liveTotal ?? result.total) : result.total, result.all);
@@ -5314,10 +5385,14 @@ async function readAndDrawTable(db, dbId, search, cold = false, gen = navDraw) {
   const pageKey = `${db.id}|${JSON.stringify(query)}`;
   const cached = cold && !whole ? firstPages.get(pageKey) : null;
   if (cached) paint(cached, null);
-  const [result, domains] = await Promise.all([
+  const unsearched = search && asks.emptyFields && !emptyAnswers.has(db.view.id)
+    ? api('POST', `/tables/${db.id}/query`, { ...(where ? { where } : {}), includeDeleted: showDeleted, limit: 0, ...asks }) : null;
+  const [result, domains, bare] = await Promise.all([
     api('POST', `/tables/${db.id}/query`, { ...query, trashCount: true, countAll: true }).then((res) => graftChips(db, res)),
     group ? Promise.all(group.map((l) => { const f = db.fields.find((x) => x.name === l.field); return f?.type === 'relation' && f.targetDbId ? listTargetRows(f).catch(() => []) : null; })) : null,
+    unsearched,
   ]);
+  noteEmptyCols(db, bare);
   if (tableSearch.dbId === dbId && tableSearch.text.trim() !== search) return;
   if (!whole) rememberFirstPage(pageKey, result);
   if (cached && globalThis.WeaveGridWindow.samePage(cached, result, query.fields)) return;
@@ -5381,6 +5456,7 @@ function gridSort(db) {
 
 function gridPager(db, query, first) {
   const GW = globalThis.WeaveGridWindow;
+  const { emptyFields, ...page } = query;
   const rows = new Array(first.total);
   const pages = new Map();
   const put = (offset, res) => {
@@ -5393,7 +5469,7 @@ function gridPager(db, query, first) {
   };
   const fetch = (offset) => {
     if (pages.has(offset)) return pages.get(offset);
-    const p = api('POST', `/tables/${db.id}/query`, { ...query, limit: GW.PAGE, offset }).then((res) => put(offset, graftChips(db, res)));
+    const p = api('POST', `/tables/${db.id}/query`, { ...page, limit: GW.PAGE, offset }).then((res) => put(offset, graftChips(db, res)));
     p.catch(() => pages.delete(offset));
     pages.set(offset, p);
     return p;
@@ -5407,7 +5483,8 @@ function gridPager(db, query, first) {
     refresh: async () => {
       const limit = Math.max(GW.PAGE, Math.ceil(pager.reach / GW.PAGE) * GW.PAGE);
       const at = Array.from({ length: Math.ceil(limit / GW.BATCH) }, (_, k) => k * GW.BATCH);
-      const got = await Promise.all(at.map((offset) => api('POST', `/tables/${db.id}/query`, { ...query, limit: Math.min(GW.BATCH, limit - offset), offset })));
+      const got = await Promise.all(at.map((offset) => api('POST', `/tables/${db.id}/query`, { ...(offset || !emptyFields ? page : query), limit: Math.min(GW.BATCH, limit - offset), offset })));
+      noteEmptyCols(db, got[0]);
       pages.clear();
       rows.length = 0;
       pager.reach = 0;
@@ -6019,7 +6096,7 @@ function paneChanged(db, key) {
   if (key === 'filters') return VP.activeFilters(v) > 0;
   if (key === 'sort') return !!gridSort(db);
   if (key === 'group') return !!v.group?.length;
-  if (key === 'fields') return JSON.stringify(visibleCols(db)) !== JSON.stringify(systemDefault(db).fields);
+  if (key === 'fields') return JSON.stringify(visibleCols(db)) !== JSON.stringify(systemDefault(db).fields.filter((n) => !colField(db, n)?.newLink));
   return v.layout === 'board' || gridDensity(db) !== 'comfortable' || showsRollups(db);
 }
 function paneFilters(db) {
@@ -6705,8 +6782,10 @@ function fieldVisibilityPopover(anchor, db, trashCount = 0, { redraw = null, row
       if (viewPane.fields?.eyeOf === db.id && viewPane.fields !== open && viewPane.fields.isConnected) viewPane.fields.relearnEye();
     } catch (err) { toast(err.message, true); }
   };
-  const write = (make, { hides = null } = {}) => {
+  const write = (make, { hides = null, shows = [] } = {}) => {
     if (db.view?.blank) { toast(BLANK_READ_ONLY, true); return; }
+    const now = visibleCols(liveTable());
+    holdColumns(raw().fields.filter((f) => shows.includes(f.name) && !now.includes(f.name)).map((f) => f.id));
     const grid = home?.id === 'main' && !redraw;
     const turn = eyeWrites.then(async () => {
       const patch = make(liveTable());
@@ -6739,12 +6818,12 @@ function fieldVisibilityPopover(anchor, db, trashCount = 0, { redraw = null, row
     const next = order.slice(order.indexOf(name) + 1).find((n) => shown.includes(n));
     const previous = order.slice(0, order.indexOf(name)).reverse().find((n) => shown.includes(n));
     return { show: [name], ...(next ? { move: { field: name, before: next } } : previous ? { move: { field: name, after: previous } } : {}) };
-  }, { hides: visibleCols(liveTable()).includes(name) ? name : null });
+  }, { hides: visibleCols(liveTable()).includes(name) ? name : null, shows: [name] });
   const showAll = (on) => write(() => {
     const keep = raw().fields.find((f) => f.role === 'name')?.name;
     if (db.view) return { fields: on ? [...order] : keep ? [keep] : [] };
     return { table: { hiddenFields: on ? [] : order.filter((n) => isField(n) && n !== keep), systemFields: on ? order.filter((n) => !isField(n)) : [] } };
-  });
+  }, { shows: on ? order : [] });
   const move = (from, target, after) => {
     if (from === target || db.view?.blank) return;
     order = order.filter((n) => n !== from);
@@ -6772,8 +6851,13 @@ function fieldVisibilityPopover(anchor, db, trashCount = 0, { redraw = null, row
     el('input', { type: 'checkbox', class: 'form-check-input', checked: on ? '' : undefined, onchange: run }),
     el('span', { class: 'eye-label' }, label), tagEl(label));
   const gap = () => el('span', { class: 'field-reorder-gap', 'aria-hidden': 'true' });
+  const markNewLink = (row, name) => {
+    row.querySelector('.new-link')?.remove();
+    if (raw().fields.some((f) => f.name === name && f.newLink)) row.append(el('span', { class: 'k k-select hue-blue new-link' }, 'New link'));
+    return row;
+  };
   const makeRow = (name, on) => {
-    const toggle = checkRow(on, name, () => flip(name));
+    const toggle = markNewLink(checkRow(on, name, () => flip(name)), name);
     if (!db.view && !isField(name)) return el('div', { class: 'table-field-row', dataset: { field: name } }, gap(), toggle);
     const handle = el('button', { class: 'field-reorder-handle', type: 'button', 'aria-label': `Reorder ${name}`, title: 'Drag to reorder; ↑ / ↓ to move' }, lucideEl('grip-vertical'));
     const row = el('div', { class: 'table-field-row', dataset: { field: name } }, handle, toggle);
@@ -6806,6 +6890,7 @@ function fieldVisibilityPopover(anchor, db, trashCount = 0, { redraw = null, row
     }
     for (const r of list.querySelectorAll('.table-field-row')) {
       r.querySelector('input').checked = shown.has(r.dataset.field);
+      markNewLink(r.querySelector('.eye-row'), r.dataset.field);
       if (!mount) continue;
       r.querySelector('.vp-tag')?.remove();
       const tag = tagEl(r.dataset.field);
@@ -6897,14 +6982,16 @@ function visibleCols(db) {
 let GRID_SEQ = 0;
 function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
   adoptLegacyDensity(db);
-  let cols = visibleCols(db);
+  const fold = foldedCols(db);
+  let cols = visibleCols(db).filter((c) => !fold.shut.includes(c));
   const phone = phoneRowOf(db);
   const isSysCol = (c) => !colField(db, c) && !!SYSTEM_COLS[c];
   const sysTail = db.columns ? [] : (db.systemFields ?? []);
   const cellBox = (...kids) => el('div', { class: 'wv-cb' }, ...kids);
   const sysValue = (n, item) => el('span', { class: 'wv-cb-text' }, SYSTEM_COLS[n]?.(item) ?? '');
   const sysCell = (n, item) => el('td', { class: 'cell-computed sys-cell', dataset: { sys: n } }, cellBox(sysValue(n, item)));
-  const colCount = cols.length + 3;
+  const foldCells = () => (fold.names.length ? [el('td', { class: 'empty-cell' })] : []);
+  const colCount = cols.length + 3 + foldCells().length;
   const grouping = db.grouping ?? null;
   let slots = null;
   const wrap = el('div', { class: 'card table-wrap' + (grouping ? ' wv-grouped' : '') });
@@ -7199,6 +7286,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
         el('span', { class: 'list-name' }, item.name ?? ''))),
       ...cols.map((c) => (isSysCol(c) ? sysCell(c, item) : fieldCell(db.fields.find((x) => x.name === c), item, c === cols[0] ? ' name-cell' : ''))),
       ...sysTail.map((n) => sysCell(n, item)),
+      ...foldCells(),
       ...phone.chips.filter((n) => !cols.includes(n)).map((n) => fieldCell(db.fields.find((x) => x.name === n), item, ' phone-only')));
     const lead = phone.lead && db.fields.find((x) => x.name === phone.lead);
     if (lead) row.querySelector(':scope > td.pid-cell > .wv-cb > .open-link').after(phoneLeadEl(lead, item));
@@ -7274,7 +7362,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
       ...cols.map((c, i) => el('td', { class: 'group-sum-cell', dataset: { col: c } },
         i === 0 && grand ? el('span', { class: 'group-sum-label', style: '--level:0' }, `${label} · ${VP.countText(s.rows, db.term)}`) : null,
         ...rollupCells(from?.rollups, c).filter((x) => x.agg !== 'count').map(stat))),
-      ...sysTail.map(() => el('td')), el('td'));
+      ...sysTail.map(() => el('td')), ...foldCells(), el('td'));
   };
   const buildSlot = (s) => {
     if (s.kind === 'head') return buildGroupHead(s);
@@ -7305,7 +7393,10 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
   const nudgeTimers = new Map();
   const SYS_WIDTHS = { 'Created At': 150, 'Modified At': 150, 'Created By': 160, 'Modified By': 160 };
   const canFreezeHere = () => !!db.view && !db.view.blank;
-  const storedFrozen = () => (canFreezeHere() ? db.view.frozen ?? 0 : 0);
+  const storedFrozen = () => {
+    const n = canFreezeHere() ? db.view.frozen ?? 0 : 0;
+    return fold.shut.length ? visibleCols(db).slice(0, n).filter((c) => cols.includes(c)).length : n;
+  };
   const storedWidth = (c) => db.view?.widths?.[c] ?? colField(db, c)?.width;
   const widest = new Map();
   const widestOf = (c) => {
@@ -7543,7 +7634,8 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     const nextFrozen = Math.min(next.length, Math.max(0, storedFrozen() + shownFrozen - frozenShown));
     const before = seen ?? new Map(cols.map((c) => [c, headOf(c)?.getBoundingClientRect().left ?? 0]));
     const prev = cols;
-    const prevFrozen = storedFrozen();
+    const prevFrozen = canFreezeHere() ? db.view.frozen ?? 0 : 0;
+    const { order: whole, frozen: wholeFrozen } = CR.unfold({ whole: visibleCols(db), shown: cols, next, moved, frozen: prevFrozen, nextFrozen });
     const reordered = next.some((c, i) => c !== prev[i]);
     if (reordered) {
       for (const row of new Set([...table.querySelectorAll('tr'), ...built.values()])) {
@@ -7568,7 +7660,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
       }
       cols = next;
     }
-    if (canFreezeHere()) { db.view.fields = [...next]; if (nextFrozen) db.view.frozen = nextFrozen; else delete db.view.frozen; }
+    if (canFreezeHere()) { db.view.fields = whole; db.columns = [...whole]; if (wholeFrozen) db.view.frozen = wholeFrozen; else delete db.view.frozen; }
     refreeze();
     paintLayout();
     flip(before);
@@ -7579,7 +7671,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
           const i = next.indexOf(moved);
           patch.move = i > 0 ? { field: moved, after: next[i - 1] } : { field: moved, before: next[1] };
         }
-        if (nextFrozen !== prevFrozen) patch.frozen = nextFrozen;
+        if (wholeFrozen !== prevFrozen) patch.frozen = wholeFrozen;
         if (Object.keys(patch).length) await gridConfigWrite(db, null, patch);
       } else if (reordered) {
         await api('PATCH', `/tables/${db.id}`, { fieldOrder: db.fields.map((f) => f.name) });
@@ -7875,6 +7967,9 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
       if (stale.some((x) => !back.has(x))) return false;
       rows.push(...read.items.filter((r) => r.id !== fresh.id));
     }
+    const landed = fold.names.filter((c) => rows.some((r) => cellHolds(db, r, c)));
+    for (const c of landed) foldVisit.shown.add(c);
+    if (landed.length) return false;
     const patched = [];
     for (const item of rows) {
       const i = at(item.id);
@@ -7968,6 +8063,8 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
       el('span', { class: 'col-label' }, n, el('span', { class: 'field-mark' }, '·'), sortMark(n)),
       movable ? columnResizeGrip(db, { name: n, type: 'date' }, grid) : null);
 
+    const footRow = showsRollups(db) && !slots ? renderFooter(db, cols) : null;
+    footRow?.append(...foldCells());
     table = el('table', {
       class: 'table table-sm table-vcenter card-table table-hover wv-grid',
       dataset: { density: gridDensity(db), ...(phone.labels ? { phoneLabels: '' } : {}), ...(phone.wrap ? { phoneWrap: '' } : {}) },
@@ -8002,8 +8099,9 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
           fieldMenuButton(db, colField(db, c)),
           columnResizeGrip(db, colField(db, c), grid)))),
         ...sysTail.map((n) => sysHead(n, false)),
+        fold.names.length ? el('th', { class: 'empty-head' }, emptyColsButton(db, fold)) : null,
         el('th', { class: 'add-field-head' }, addFieldMenuButton(db))),
-      showsRollups(db) && !slots ? renderFooter(db, cols) : null),
+      footRow),
       tbody);
     for (const th of table.querySelectorAll('thead th.col-head:not(.sys-head)')) kindContext(th, 'field', () => colField(db, th.dataset.col), () => ({ db }));
     const kept = wrap.scrollTop;
@@ -9026,7 +9124,11 @@ async function keepScroll(redraw) {
 }
 
 function editFieldDialog(db, f) {
-  openFieldDialog(db, f, () => keepScroll(() => showDatabase(db.id)));
+  openFieldDialog(db, f, () => keepScroll(async () => {
+    if (state.route?.page === 'entity') return renderRoute();
+    await showDatabase(db.id);
+    if (dock?.db.id === db.id) await drawDock();
+  }));
 }
 
 async function reorderBlocks(db, body, onFail) {
@@ -9815,17 +9917,25 @@ async function showEntity(id) {
   await renderEntityView(entity, { mount: main, refresh: () => showEntity(id), refs });
 }
 
-function nextStateButton(entity, db, refresh) {
-  const flows = (db?.fields ?? []).filter((x) => x.type === 'workflow' && !(db.system === 'workflows' && x.name === 'State'));
-  const buttons = flows.map((f) => nextStateFor(entity, f, flows.length > 1, refresh)).filter(Boolean);
-  if (!buttons.length) return null;
-  return flows.length === 1 ? buttons[0] : el('div', { class: 'next-state-stack' }, ...buttons);
+function nextSteps(entity, db) {
+  const flows = (db?.fields ?? []).filter((x) => x.type === 'workflow' && fieldDialogCore.nextStateOn(x) && !(db.system === 'workflows' && x.name === 'State'));
+  return flows.map((f) => ({ f, next: fieldDialogCore.nextState(f, entity.fields?.[f.name] ?? null), named: flows.length > 1 })).filter((step) => step.next);
 }
-function nextStateFor(entity, f, named, refresh) {
+function nextStateButton(entity, db, refresh) {
+  const steps = nextSteps(entity, db);
+  if (!steps.length) return null;
+  const buttons = steps.map((step) => nextStateFor(entity, step, refresh, 'wv-btn-xl next-state-fab'));
+  return steps[0].named ? el('div', { class: 'next-state-stack' }, ...buttons) : buttons[0];
+}
+function nextStateHeader(entity, db, refresh) {
+  const steps = nextSteps(entity, db);
+  if (!steps.length) return null;
+  return el('span', { class: 'record-states' }, ...steps.map((step) => el('span', { class: 'record-state' },
+    labeledEditorFor(step.f, entity, db, refresh, { label: step.f.name }),
+    nextStateFor(entity, step, refresh, 'btn-sm next-state-btn'))));
+}
+function nextStateFor(entity, { f, next, named }, refresh, look) {
   const was = entity.fields?.[f.name] ?? null;
-  const states = f.states ?? [];
-  const next = states[states.findIndex((st) => st.name === was) + 1];
-  if (!next) return null;
   const move = async (to) => {
     const written = await api('POST', `/entities/${entity.id}/state`, { field: f.name, state: to });
     await refresh?.(written);
@@ -9833,16 +9943,18 @@ function nextStateFor(entity, f, named, refresh) {
   };
   const label = named ? `Move ${f.name} to ${next.name}` : `Move to ${next.name}`;
   return el('button', {
-    class: 'btn wv-btn-xl next-state-fab', type: 'button', dataset: { field: f.name },
+    class: `btn ${look}`, type: 'button', title: label, dataset: { field: f.name },
     onclick: async (e) => {
       const btn = e.currentTarget;
+      const bar = document.activeElement === btn ? btn.closest('.record-bar') : null;
       btn.disabled = true;
       try {
         await move(next.name);
+        bar?.querySelector(`.next-state-btn[data-field="${CSS.escape(f.name)}"]`)?.focus({ preventScroll: true });
         toast(named ? `Moved ${f.name} to ${next.name}` : `Moved to ${next.name}`, false, { label: 'Undo', run: () => move(was).catch((err) => toast(err.message, true)) });
       } catch (err) { btn.disabled = false; toast(err.message, true); }
     },
-  }, label);
+  }, el('span', { class: 'next-state-label' }, label));
 }
 
 function pageGo(next) {

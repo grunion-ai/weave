@@ -6,6 +6,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Weave } from '../src/engine.js';
 import { dispatchTool } from '../src/mcp.js';
+import { VOCABULARY } from '../src/vocabulary.js';
 import { tempDir } from './lib/temp.mjs';
 import { withServer } from './lib/fixtures.mjs';
 
@@ -108,4 +109,35 @@ test('the dialog core names the four default states, and the Handbook prints the
   const page = HB;
   for (const n of NAMES) assert.ok(page.includes(n), `the workflow page names ${n}`);
   assert.match(page, /default/i);
+});
+
+test('nextStateButton is a setting of the workflow field on every door: stored, read back, cleared and refused (Feature #413)', () => {
+  const w = new Weave();
+  w.createSpace({ name: 'Ops' });
+  const t = w.createTable({ space: 'Ops', name: 'Job' });
+  const read = (name) => w.describeSchema().flatMap((s) => s.tables).find((x) => x.name === 'Job').fields.find((f) => f.name === name);
+  w.addField(t.id, { name: 'Plain', type: 'workflow' });
+  assert.equal('nextStateButton' in read('Plain'), false, 'unset reads as absent');
+  const made = dispatchTool(w, 'weave_add_field', { db: 'Job', name: 'State', type: 'workflow', nextStateButton: true });
+  assert.equal(made.config.nextStateButton, true, 'a flat key works like every other config key');
+  assert.equal(made.hints?.some((h) => /Ignored/.test(h)) ?? false, false);
+  assert.equal(read('State').nextStateButton, true);
+  w.updateField(t.id, 'State', { config: { states: [{ name: 'Open', category: 'not-started' }] } });
+  assert.equal(read('State').nextStateButton, true, 'an edit of the states keeps it');
+  w.updateField(t.id, 'State', { config: { nextStateButton: false } });
+  assert.equal(read('State').nextStateButton, false);
+  w.updateField(t.id, 'State', { config: { nextStateButton: null } });
+  assert.equal('nextStateButton' in read('State'), false);
+  assert.throws(() => w.updateField(t.id, 'State', { config: { nextStateButton: 'yes' } }), /nextStateButton/);
+  assert.throws(() => w.addField(t.id, { name: 'Bad', type: 'workflow', config: { nextStateButton: 1 } }), /nextStateButton/);
+  w.updateField(t.id, 'State', { config: { nextStateButton: true } });
+  const doc = w.describeSchema();
+  assert.deepEqual(w.applySchema(doc), []);
+  const copy = new Weave();
+  copy.applySchema(doc.filter((s) => !s.system), { partial: true });
+  assert.equal(copy.describeSchema().flatMap((s) => s.tables).find((x) => x.name === 'Job').fields.find((f) => f.name === 'State').nextStateButton, true, 'a schema document carries it');
+  w.addField(t.id, { name: 'Stage', type: 'select', config: { options: ['A', 'B'] } });
+  w.updateField(t.id, 'Stage', { type: 'workflow', config: { nextStateButton: true } });
+  assert.equal(read('Stage').nextStateButton, true, 'a select turned workflow keeps the switch the dialog set');
+  assert.ok(VOCABULARY.fieldTypes.find((f) => f.type === 'workflow').config.includes('nextStateButton'), 'weave_vocabulary names the key');
 });
