@@ -278,7 +278,7 @@ for (const engine of ['chromium', 'webkit']) {
       assert.ok(third.endsWith('***\n\nLast paragraph. More.\n'), 'the tail keeps its text');
       const shown = await page.evaluate(() => document.querySelector('.wv-tiptap .ProseMirror').innerText);
       assert.doesNotMatch(shown, /<br/, '<br> shows as a line break');
-      assert.match(shown, /<iframe class="wv-file"/, 'the raw HTML block stays visible as source');
+      assert.equal(await page.locator('.wv-tiptap .wv-drawn-view iframe.wv-file[src="/api/files/x"]').count(), 1, 'the file viewer is drawn');
     } finally { await page.close(); }
   });
 
