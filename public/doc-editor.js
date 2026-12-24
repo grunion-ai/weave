@@ -2101,6 +2101,40 @@ function tiptapSourceKeeper(tt, source, parsed, textOf) {
   };
 }
 
+function tiptapPasteMarkdown(tt, view, e) {
+  const text = e.clipboardData?.getData('text/plain');
+  if (!text?.trim().includes('\n') || e.clipboardData.getData('text/html') || view.state.selection.$from.parent.type.spec.code) return false;
+  const content = tiptapUnits(tt.markdown, text).flatMap((u) => u.nodes);
+  if (!content.length) return false;
+  const doc = view.state.schema.nodeFromJSON({ type: 'doc', content });
+  const open = (node) => (node.type.name === 'paragraph' ? 1 : 0);
+  view.dispatch(view.state.tr.replaceSelection(doc.slice(open(doc.firstChild), doc.content.size - open(doc.lastChild))));
+  tt.commands.focus(view.state.selection.to);
+  return true;
+}
+
+function tiptapTaskTyping(T) {
+  return new T.InputRule({
+    find: /^\[([ xX]?)\]\s$/,
+    handler: ({ state, range, match }) => {
+      const { tr, schema: { nodes } } = state;
+      const { $from } = state.selection;
+      const depth = $from.depth - 2;
+      if (depth < 1 || $from.node(depth).type !== nodes.bulletList || $from.index(depth + 1)) return null;
+      const list = $from.node(depth);
+      const at = $from.index(depth);
+      const start = $from.before(depth);
+      const line = $from.parent;
+      const item = $from.node(depth + 1).content.replaceChild(0, line.cut(range.to - $from.start()));
+      const task = nodes.taskList.create(null, nodes.taskItem.create({ checked: /x/i.test(match[1]) }, item));
+      const above = at ? [list.copy(list.content.cutByIndex(0, at))] : [];
+      const below = at + 1 < list.childCount ? [list.copy(list.content.cutByIndex(at + 1))] : [];
+      tr.replaceWith(start, start + list.nodeSize, [...above, task, ...below]);
+      tr.setSelection(T.TextSelection.create(tr.doc, start + (above[0]?.nodeSize ?? 0) + 3));
+    },
+  });
+}
+
 const TIPTAP_STOCK = { code: { excludes: '' }, paragraph: { whitespace: 'pre' }, heading: { whitespace: 'pre' } };
 
 function tiptapJoinLines(html) {
@@ -2135,7 +2169,10 @@ function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, 
     element: root,
     editable: !readOnly,
     injectCSS: false,
-    editorProps: { transformPastedHTML: tiptapJoinLines },
+    editorProps: {
+      handlePaste: (view, e) => tiptapPasteMarkdown(tt, view, e),
+      transformPastedHTML: tiptapJoinLines,
+    },
     content: '',
     extensions: [
       T.StarterKit.extend({
@@ -2163,6 +2200,7 @@ function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, 
           units = tiptapUnits(this.editor.markdown, handed);
           this.editor.options.content = { type: 'doc', content: units.flatMap((u) => u.nodes) };
         },
+        addInputRules: () => [tiptapTaskTyping(T)],
         addProseMirrorPlugins: () => [referencesPlugin(T), blockMarksPlugin(T, marksKey), holdScrollPlugin(T, host)],
       }),
     ],

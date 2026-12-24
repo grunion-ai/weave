@@ -122,6 +122,41 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await page.close(); }
   });
 
+  test(`${engine}: "- [ ] " typed in a bullet makes that line a task and leaves its neighbours alone (Issue #1881)`, async () => {
+    const { page, id } = await open('Task typing');
+    try {
+      await focusEnd(page);
+      await page.keyboard.type('- alpha', { delay: 25 });
+      await press(page, 'Enter');
+      await page.keyboard.type('[x] beta', { delay: 25 });
+      await press(page, 'Enter');
+      await page.keyboard.type('gamma', { delay: 25 });
+      assert.equal(await saved(page, id, /gamma/), '- alpha\n\n- [x] beta\n- [ ] gamma\n');
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: markdown pasted as plain text lands as its blocks (Issue #1881)`, async () => {
+    const { page, id } = await open('Markdown paste', 'before after\n');
+    const paste = (text) => page.evaluate((t) => {
+      const data = new DataTransfer();
+      data.setData('text/plain', t);
+      document.querySelector('.wv-tiptap .ProseMirror').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    }, text);
+    try {
+      await page.evaluate(() => [...window.__weaveEditors][0].tiptap.commands.focus(8));
+      await paste('MAX_SIZE ');
+      assert.match(await saved(page, id, /MAX_SIZE/), /^before MAX_SIZE after$/m, 'one line joins the sentence it lands in');
+      await page.evaluate(() => [...window.__weaveEditors][0].setValue('```\nx\n```\n'));
+      await page.evaluate(() => [...window.__weaveEditors][0].tiptap.commands.focus(2));
+      await paste('# not a title\n- item\n');
+      assert.match(await saved(page, id, /not a title/), /^```\nx# not a title\n- item/, 'a code block takes the text as it is');
+      const table = '# Title\n\n- a\n- [ ] b\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nLast `code` line';
+      await page.evaluate(() => { const e = [...window.__weaveEditors][0]; e.setValue(''); e.tiptap.commands.focus('end'); });
+      await paste(table);
+      assert.equal(await saved(page, id, /Last/), `${table.replace('- a\n- [', '- a\n\n- [')}\n`);
+    } finally { await page.close(); }
+  });
+
   test(`${engine}: ${'⌘'}B bolds a selection and the bubble toolbar shows on a selection only`, async () => {
     const { page, id } = await open('Bold', 'Make this bold now.\n');
     try {
