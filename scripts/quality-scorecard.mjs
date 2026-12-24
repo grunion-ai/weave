@@ -149,6 +149,32 @@ export function probeAnswers(rows, { since }) {
   };
 }
 
+const FINDING = /^[ \t]*[-*][ \t]+\[(fixed|skipped|after-merge|filed[ \t]+#(\d+))\][ \t]+\S/gim;
+
+export function resolution(prs) {
+  const out = { findings: 0, fixed: 0, skipped: 0, afterMerge: 0, filed: [], rate: null, unmeasured: [] };
+  for (const pr of prs) {
+    const marks = [...String(pr.body ?? '').matchAll(FINDING)];
+    if (!marks.length) { out.unmeasured.push(pr.number); continue; }
+    for (const [, mark, issue] of marks) {
+      out.findings++;
+      const kind = mark.toLowerCase();
+      if (kind === 'fixed') out.fixed++;
+      else if (kind === 'skipped') out.skipped++;
+      else if (kind === 'after-merge') out.afterMerge++;
+      else out.filed.push(Number(issue));
+    }
+  }
+  out.rate = share(out.fixed, out.fixed + out.skipped);
+  return out;
+}
+
+export function reviewResolution(prs, { since }) {
+  if (!prs) return { 'Review findings': null, 'Review resolution rate': null, 'Review findings after merge': null, 'Review unmeasured PRs': null };
+  const r = resolution(prs.filter((pr) => new Date(pr.mergedAt ?? pr.merged_at) >= since));
+  return { 'Review findings': r.findings, 'Review resolution rate': r.rate, 'Review findings after merge': r.afterMerge, 'Review unmeasured PRs': r.unmeasured.length };
+}
+
 export const isBugReport = (createdBy) => createdBy === 'bug-report' || String(createdBy ?? '').startsWith('reporter: ');
 
 export function escapes(rows, { since }) {
@@ -171,7 +197,7 @@ export function isoWeek(date) {
 
 const json = (root, file) => (existsSync(join(root, file)) ? JSON.parse(readFileSync(join(root, file), 'utf8')) : null);
 
-export async function scorecard(root, { now = new Date(), days = 7, issues = null } = {}) {
+export async function scorecard(root, { now = new Date(), days = 7, issues = null, prs = null } = {}) {
   const since = new Date(now - days * 86400000);
   const states = await import(pathToFileURL(join(root, 'test/lib/states.mjs')));
   const { Weave } = await import(pathToFileURL(join(root, 'src/engine.js')));
@@ -192,13 +218,15 @@ export async function scorecard(root, { now = new Date(), days = 7, issues = nul
     ...probeAnswers(issues, { since }),
     ...escapes(issues, { since }),
     ...reopens(issues, { since }),
+    ...reviewResolution(prs, { since }),
   };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { values: a } = parseArgs({ options: { days: { type: 'string', default: '7' }, issues: { type: 'string' }, now: { type: 'string' } } });
+  const { values: a } = parseArgs({ options: { days: { type: 'string', default: '7' }, issues: { type: 'string' }, prs: { type: 'string' }, now: { type: 'string' } } });
   const loaded = a.issues ? JSON.parse(readFileSync(a.issues, 'utf8')) : null;
   const issues = loaded ? (Array.isArray(loaded) ? loaded : loaded.items) : null;
-  const row = await scorecard(resolve(dirname(fileURLToPath(import.meta.url)), '..'), { now: a.now ? new Date(a.now) : new Date(), days: Number(a.days), issues });
+  const prs = a.prs ? JSON.parse(readFileSync(a.prs, 'utf8')) : null;
+  const row = await scorecard(resolve(dirname(fileURLToPath(import.meta.url)), '..'), { now: a.now ? new Date(a.now) : new Date(), days: Number(a.days), issues, prs });
   console.log(JSON.stringify(row));
 }
