@@ -17,8 +17,8 @@
       "br": 2293
     },
     "/app.js": {
-      "gzip": 163935,
-      "br": 130485
+      "gzip": 157302,
+      "br": 125645
     },
     "/automation-map.js": {
       "gzip": 676,
@@ -347,6 +347,10 @@
     "/entity-view.js": {
       "gzip": 9467,
       "br": 8469
+    },
+    "/onboarding.js": {
+      "gzip": 1584,
+      "br": 1349
     }
   },
   "raised": {
