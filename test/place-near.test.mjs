@@ -34,3 +34,7 @@ test('showPopover, anchorPop and datePopover share placeNear; no copy of the fli
     assert.doesNotMatch(src, /\+ pop\.offsetHeight > innerHeight \?/, `${file} carries no hand-rolled flip`);
   }
 });
+
+test('datePopover places itself again after each redraw, and only while its anchor is still in the document (Issue #2062)', () => {
+  assert.match(fnBody('datePopover', DATE_JS), /if \(pop\.isConnected && anchor\.isConnected\) placeNear\(pop, anchor, \{ gap: 6 \}\);\n  \}\n  draw\(\);/, 'draw ends by placing the popover again, skipped when a commit re-rendered the anchor away');
+});

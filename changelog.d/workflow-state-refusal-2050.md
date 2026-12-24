@@ -1,1 +1,0 @@
-- A workflow's phone page no longer offers Move to Ready, a button that said it worked and changed nothing. weave works out a workflow's State from its Script, so every write to it is now refused by name on the page, over MCP, the API and the CLI (Issue #2050).

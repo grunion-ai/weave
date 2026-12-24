@@ -226,6 +226,9 @@ and message whichever door it came through (Feature #179). HTTP answers
 `{error, code}` with the status for that code. An MCP tool error keeps its
 `Error: <message>` text and adds `structuredContent: {error, code, rpc}`. The
 CLI prints `weave: error [<code>]: <message>` and exits with the code's number.
+Every answer weave writes with a 4xx or 5xx status carries an `X-Request-Id` header,
+the same id a 500 body names; with `WEAVE_ACCESS_LOG=1`, `weave serve` writes
+one access-log JSON line per response that carries it too.
 
 | code | HTTP | MCP `rpc` | CLI exit |
 | --- | --- | --- | --- |
@@ -790,7 +793,7 @@ Every file in `bin/`, `src/` and `public/` has a row. A file's tests usually car
 | `public/style.css`, `public/chip.css`, `public/button-sizes.js` | Styles on Tabler tokens in both themes, chip styles, and the button size table the tests read. Read the surface table in [brand/README.md](brand/README.md) first |
 | `public/grid-window.js`, `public/grid-range.js`, `public/grid-keymap.js`, `public/column-resize.js`, `public/selection-core.js`, `public/list-core.js`, `public/phone-row.js` | The grid's pure cores: windowing, ranges, the keymap, column widths, selection, grouping and the phone row. Read [docs/grid.md](docs/grid.md) first: it maps each grid behaviour to its names |
 | `public/board-core.js`, `public/board-view.js`, `public/view-core.js`, `public/view-pane-core.js`, `public/cell-graphics.js`, `public/reorder.js` | The Board layout, view shapes, the view pane, number cells drawn as bars, rings and heat, drag to reorder |
-| `public/entity-surface-core.js`, `public/entity-view-core.js`, `public/breadcrumbs.js`, `public/history-core.js`, `public/field-diff-core.js`, `public/activity-log.js`, `public/activity-panel.js`, `public/actor-core.js` | The record page: the docked record panel, the block order and fold state, the breadcrumb trail, history diffs, activity and undo, actor names |
+| `public/entity-view.js`, `public/entity-surface-core.js`, `public/entity-view-core.js`, `public/breadcrumbs.js`, `public/history-core.js`, `public/field-diff-core.js`, `public/activity-log.js`, `public/activity-panel.js`, `public/actor-core.js` | The record page: the docked record panel, the block order and fold state, the breadcrumb trail, history diffs, activity and undo, actor names |
 | `public/doc-editor.js`, `public/editor-lib.js`, `public/whiteboard.js` | The three document editors (Vditor by default, Crepe and Tiptap behind a per-browser switch), their text helpers, and the whiteboard view of a diagram. Read [DEVELOPMENT.md › Document editors](DEVELOPMENT.md#document-editors) first: it says which editor a user gets, how to switch and which browser tests cover each |
 | `public/field-dialog.js`, `public/field-dialog-core.js`, `public/chip-core.js`, `public/chip-view.js`, `public/icon-registry.js`, `public/mark-icons.js`, `public/term-core.js` | The field dialog, chips and their hues, the icon inventory and mark icons, the nouns a table calls its rows |
 | `public/date-core.js`, `public/date-grain.js`, `public/date-picker.js`, `public/nl-date.js`, `public/number-core.js`, `public/picker-core.js`, `public/prefill-core.js` | Dates (formats, grains, the picker, typed dates), number formats, option ranking, prefill links |

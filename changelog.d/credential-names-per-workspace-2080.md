@@ -1,0 +1,1 @@
+- A credential name belongs to its workspace. Two workspaces on one server can each keep a credential under the same name, and a name the workspace does not hold answers "not found" whether or not another workspace uses it. Credentials already stored keep their names and values, with nothing to run after the upgrade (Issue #2080).

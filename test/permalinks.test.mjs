@@ -521,3 +521,24 @@ test('a bare /e/, /t/ or /s/ link opens in whichever workspace holds it, so no l
     assert.notEqual(prefixed.status, 302, 'an explicit /w/ prefix is never rerouted');
   });
 });
+
+test('a bare link to a private workspace names it only to a caller who can open it (Issue #2079)', async () => {
+  const main = new Weave({ name: 'main' });
+  const acme = new Weave({ name: 'acme' });
+  acme.createSpace({ name: 'Ops' });
+  acme.createTable({ space: 'Ops', name: 'Task' });
+  const row = acme.createEntity('Task', { Name: 'over there' });
+  const { token } = acme.createAccount({ name: 'ann', role: 'editor' });
+  acme.setRequireAuth(true);
+  await withServer(main, { workspaces: { acme } }, async ({ base }) => {
+    const go = (id, headers = {}) => fetch(`${base}/e/${id}`, { headers, redirect: 'manual' });
+    const answer = async (id) => { const r = await go(id); return [r.status, r.headers.get('location'), (await r.text()).replaceAll(id, 'ID')]; };
+    assert.deepEqual(await answer(row.id), await answer('0f8fad5b-d9cb-469f-a165-70867728950e'));
+    const cookie = `wv_session_${acme.state.meta.id}=${acme.createSession(acme.listAccounts()[0].id).token}`;
+    for (const headers of [{ Authorization: `Bearer ${token}` }, { Cookie: cookie }]) {
+      assert.equal((await go(row.id, headers)).headers.get('location'), `/w/acme/e/${row.id}`, Object.keys(headers)[0]);
+    }
+    acme.updateWorkspace({ linkPreview: true });
+    assert.equal((await go(row.id)).headers.get('location'), `/w/acme/e/${row.id}`, 'Link preview before sign-in opts the workspace in');
+  });
+});

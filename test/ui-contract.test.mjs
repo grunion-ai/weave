@@ -727,7 +727,7 @@ test('reference panels join the side column as card panels, wearing the pointer-
   assert.match(APP, /const entityRefs = \(id\) => Promise\.all\(\['references-from', 'references'\]/,
     'both directions load with the record (Feature #315)');
   for (const fn of ['showEntity', 'drawDock']) {
-    assert.match(fnBody(fn), /Promise\.all\(\[api\('GET', `\/entities\/\$\{(id|top\.id)\}`\), entityRefs\((id|top\.id)\)\]\)/,
+    assert.match(fnBody(fn), /Promise\.all\(\[api\('GET', `\/entities\/\$\{(id|top\.id)\}`\), entityRefs\((id|top\.id)\)(, entityView\(\))?\]\)/,
       `${fn} fetches the references beside the record, before it clears the pane, so a redraw keeps its scroll and the column never jumps`);
   }
   assert.match(block, /refCard\('References', 'ref-outbound-card', refsOut\)/, 'what this entity mentions');
@@ -1190,7 +1190,7 @@ test('spaces and tables wear Lucide icons that move, picked beside their name (F
 });
 
 test('a document that is an HTML app is embedded, not edited as markdown', () => {
-  const app = readFileSync(join(ROOT, 'public/app.js'), 'utf8');
+  const app = ['public/app.js', 'public/entity-view.js'].map((f) => readFileSync(join(ROOT, f), 'utf8')).join('\n');
   assert.ok(app.includes('docViewMode(f.kind'), 'the declared kind rules the viewer; docKind sniffs only the undeclared');
   const i = app.indexOf("class: 'doc-app'");
   assert.ok(i > 0, 'the embedded frame exists');
@@ -1205,7 +1205,7 @@ test('a document that is an HTML app is embedded, not edited as markdown', () =>
 });
 
 test('expanding a document keeps the nav and breadcrumbs; the copy icon is the system one', () => {
-  const app = readFileSync(join(ROOT, 'public/app.js'), 'utf8');
+  const app = ['public/app.js', 'public/entity-view.js'].map((f) => readFileSync(join(ROOT, f), 'utf8')).join('\n');
   assert.ok(app.includes('function expandDocument('), 'expand exists');
   assert.ok(app.includes("title: 'Expand'"), 'it is called Expand, not fullscreen');
   assert.ok(!app.includes("title: 'View fullscreen'"), 'the old fullscreen handle is gone');
