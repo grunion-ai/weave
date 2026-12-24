@@ -1,0 +1,1 @@
+- The date popover places itself again each time it redraws, so stepping from a five-row month to a six-row month, or switching between the days, months and years views, keeps it inside the window instead of pushing its last week row and footer past the bottom edge (Issue #2062).
