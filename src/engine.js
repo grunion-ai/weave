@@ -10815,6 +10815,11 @@ export class Weave {
   }
 
   #settleWorkflow(row, byAddress = undefined) {
+    const asked = byAddress ?? !this.#belowArchitect();
+    return unrestricted(() => this.#settleWorkflowAs(row, asked));
+  }
+
+  #settleWorkflowAs(row, byAddress) {
     const F = (n) => this.#wfField(n);
     const script = F('Script');
     let rule = this.#workflowRule(row, undefined, byAddress);
