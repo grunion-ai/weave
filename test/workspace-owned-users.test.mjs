@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Weave } from '../src/engine.js';
 import { createWorkspaceHub, openDefaultWorkspace } from '../src/server.js';
@@ -92,15 +93,61 @@ test('an architect cannot enumerate, overwrite, share or delete another workspac
   first.setKey('private', 'private-value');
   assert.deepEqual((await call('GET', '/w/second/api/keys', { token: b.token })).json, []);
   for (const [method, path, body] of [
-    ['POST', '/api/keys', { name: 'private', value: 'replacement' }],
     ['POST', '/api/keys/private/share', { account: true }],
     ['POST', '/api/keys/private/reveal', {}],
     ['DELETE', '/api/keys/private', {}],
   ]) {
     const result = await call(method, `/w/second${path}`, { token: b.token, body });
-    assert.ok([403, 404].includes(result.status), `${method} ${path}: ${result.status}`);
+    assert.equal(result.status, 404, `${method} ${path}`);
   }
+  assert.equal((await call('POST', '/w/second/api/keys', { token: b.token, body: { name: 'private', value: 'replacement' } })).status, 201);
   assert.equal((await call('POST', '/api/keys/private/reveal', { token: a.token })).json.value, 'private-value');
+});
+
+test('a credential name belongs to its workspace: another workspace neither blocks it nor learns of it (Issue #2080)', async () => {
+  const { first, second, a, b, call } = fixture();
+  const as = (ws, who) => (method, path, body) => call(method, `${ws}${path}`, { token: who.token, body });
+  const one = as('', a);
+  const two = as('/w/second', b);
+  assert.equal((await one('POST', '/api/keys', { name: 'taken', value: 'first-value' })).status, 201);
+  for (const [method, path, body] of [['POST', '/reveal', {}], ['POST', '/share', { account: true }], ['DELETE', '/share', { account: 'second-owner' }], ['DELETE', '', {}]]) {
+    const [taken, free] = [await two(method, `/api/keys/taken${path}`, body), await two(method, `/api/keys/free${path}`, body)];
+    assert.deepEqual([taken.status, JSON.stringify(taken.json).replaceAll('taken', 'free')], [free.status, JSON.stringify(free.json)], `${method} ${path}`);
+  }
+  const made = await two('POST', '/api/keys', { name: 'taken', value: 'second-value' });
+  assert.deepEqual([made.status, made.json], [201, { name: 'taken', set: true }], 'the name is free here');
+  assert.deepEqual((await two('GET', '/api/keys')).json.map((k) => k.name), ['taken']);
+  assert.equal((await two('POST', '/api/keys/taken/reveal', {})).json.value, 'second-value');
+  assert.deepEqual([first.resolveKey('taken'), second.resolveKey('taken')], ['first-value', 'second-value']);
+  assert.equal((await two('POST', '/api/keys', { name: 'taken', value: 'rotated' })).status, 201);
+  assert.equal((await two('DELETE', '/api/keys/taken', {})).status, 200);
+  assert.equal(second.hasKey('taken'), false);
+  assert.equal((await one('POST', '/api/keys/taken/reveal', {})).json.value, 'first-value', 'the first workspace keeps its own');
+  const forged = await two('POST', '/api/keys', { name: `${first.state.meta.id}/mine`, value: 'x' });
+  assert.equal(forged.status, 400, 'a name cannot reach into another workspace');
+});
+
+test('a key file written before names were scoped reads as it did, with nothing to run (Issue #2080)', () => {
+  const { dir, first, second, a, b } = fixture();
+  first.actor = `account:${a.account.id}`;
+  second.actor = `account:${b.account.id}`;
+  first.setKey('claimed', 'one');
+  first.setKey('owned', 'two');
+  const path = join(dir, 'keystore.json');
+  const data = JSON.parse(readFileSync(path, 'utf8'));
+  delete data.keys.owned.workspace;
+  data.keys.adrift = { ...data.keys.owned, owner: null };
+  writeFileSync(path, JSON.stringify(data));
+  const before = readFileSync(path, 'utf8');
+  assert.deepEqual([first.resolveKey('claimed'), first.resolveKey('owned')], ['one', 'two']);
+  assert.deepEqual(first.listKeys().map((k) => k.name), ['claimed', 'owned']);
+  assert.equal(readFileSync(path, 'utf8'), before, 'reading rewrites nothing');
+  second.setKey('claimed', 'three');
+  second.setKey('adrift', 'four');
+  assert.deepEqual([first.resolveKey('claimed'), second.resolveKey('claimed'), second.resolveKey('adrift')], ['one', 'three', 'four']);
+  const local = new Weave({ path: join(dir, 'second.db'), keystorePath: path, localKeyAccess: true });
+  assert.deepEqual(local.listKeys().map((k) => k.name), ['adrift', 'claimed', 'owned'], 'the operator sees each name once');
+  assert.deepEqual([local.resolveKey('claimed'), local.resolveKey('owned')], ['three', 'two']);
 });
 
 test('an accountless sibling cannot expose shared keystore keys over HTTP or MCP', async () => {
