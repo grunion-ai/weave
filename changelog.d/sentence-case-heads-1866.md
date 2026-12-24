@@ -1,0 +1,1 @@
+- Sidebar space names and the System head read in sentence case at 13 px instead of tracked 11 px capitals, and record section heads (Fields, Files, document sections, linked records) read in sentence case at 14 px everywhere, not only inside the record body ([[Issue#1866]]). The space caret stays after the label, as Kyle ruled in the 2026-08-16 review.
