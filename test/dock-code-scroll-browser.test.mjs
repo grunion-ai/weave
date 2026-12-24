@@ -16,7 +16,7 @@ if (s) {
   const { base, browser } = s;
   const poses = [
     ['with the activity pane open', '&side=activity', '#dock .wv-act-diff .src.code'],
-    ['with the activity pane closed', '', '#dock .entity-body pre code.hljs'],
+    ['with the activity pane closed', '', '#dock .entity-body pre code'],
   ];
   const measure = (page, sel) => page.evaluate((q) => {
     const d = document.querySelector('#dock');

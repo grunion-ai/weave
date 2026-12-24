@@ -6,7 +6,7 @@ import { seedWeaver } from '../src/weaver-seed.js';
 const s = await launch('chip anatomy guide', (weave) => {
   seedWeaver(weave);
   return { guide: weave.findEntity(weave.getTable('Handbook/Guide'), 'Chip and card anatomy') };
-});
+}, { editor: 'vditor' });
 if (s) {
   const { base, browser, guide } = s;
   test('the Chip and card anatomy guide renders its figures in the app, with every hitbox outlined', async () => {
