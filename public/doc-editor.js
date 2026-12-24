@@ -2098,7 +2098,8 @@ function tiptapPasteMarkdown(tt, view, e) {
   if (!content.length) return false;
   const doc = view.state.schema.nodeFromJSON({ type: 'doc', content });
   const open = (node) => (node.type.name === 'paragraph' ? 1 : 0);
-  view.dispatch(view.state.tr.replaceSelection(doc.slice(open(doc.firstChild), doc.content.size - open(doc.lastChild))).scrollIntoView());
+  view.dispatch(view.state.tr.replaceSelection(doc.slice(open(doc.firstChild), doc.content.size - open(doc.lastChild))));
+  tt.commands.focus(view.state.selection.to);
   return true;
 }
 
