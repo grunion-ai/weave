@@ -58,7 +58,7 @@ const INTERNAL = {
   ownsKey: 'permission helper (Issue #497): the key routes ask whether the caller\'s account owns a credential before letting a non-architect rotate or delete it; weave_keys list shows the owner',
   auditWorkspace: 'audit plumbing (Issue #495): the hub writes one audit entry on the root for each workspace create, trash, restore and delete; GET /api/audit and weave_audit read them',
   now: 'the engine clock — the short and relative date costumes and today()/now() defaults read it; a test pins it',
-  findSpace: 'ref resolver', getSpace: 'ref resolver', findTable: 'ref resolver', getTable: 'ref resolver',
+  findSpace: 'ref resolver', getSpace: 'ref resolver', findSpaceGroup: 'ref resolver', getSpaceGroup: 'ref resolver', findTable: 'ref resolver', getTable: 'ref resolver',
   findField: 'ref resolver', getField: 'ref resolver', findEntity: 'ref resolver', qualifiedName: 'ref formatter',
   entityName: 'ref formatter', documentFields: 'ref helper', resolveField: 'read helper',
   descriptionField: 'ref helper — which document a table calls its description, by role rather than by name',

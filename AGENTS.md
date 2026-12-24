@@ -67,7 +67,7 @@ workspace file (see
 ### Tool map
 
 <!-- tool-map:start (generated from src/mcp.js by scripts/agent-docs.mjs) -->
-MCP server: 67 tools, 17 listed by default. `weave mcp --tools all` or `WEAVE_MCP_TOOLS=all` lists every one.
+MCP server: 68 tools, 17 listed by default. `weave mcp --tools all` or `WEAVE_MCP_TOOLS=all` lists every one.
 
 | Job | Tool | What it does |
 | --- | --- | --- |
@@ -89,13 +89,13 @@ MCP server: 67 tools, 17 listed by default. `weave mcp --tools all` or `WEAVE_MC
 | Look up allowed values | `weave_vocabulary` | allowed values; several sections and icon queries in one call |
 | Everything else | `weave_call` | run any other tool by name; help describes one |
 
-The other 50, through `weave_call {name, args}`:
+The other 51, through `weave_call {name, args}`:
 
 | Area | Tools |
 | --- | --- |
 | Rows | `weave_delete_entity`, `weave_restore_entity`, `weave_trash`, `weave_undo`, `weave_bulk`, `weave_set_state`, `weave_link`, `weave_unlink`, `weave_form_submit` |
 | Documents and comments | `weave_get_doc`, `weave_set_doc`, `weave_doc_revisions`, `weave_doc_restore`, `weave_add_comment`, `weave_delete_comment` |
-| Spaces and tables | `weave_update_space`, `weave_delete_space`, `weave_restore_space`, `weave_update_table`, `weave_move_table`, `weave_duplicate_table`, `weave_delete_table`, `weave_restore_table`, `weave_table_view` |
+| Spaces and tables | `weave_update_space`, `weave_delete_space`, `weave_restore_space`, `weave_update_table`, `weave_move_table`, `weave_duplicate_table`, `weave_delete_table`, `weave_restore_table`, `weave_table_view`, `weave_groups`, `weave_favorites` |
 | Fields and formulas | `weave_rollback_field`, `weave_delete_field`, `weave_restore_field`, `weave_check_formula` |
 | Whole schema | `weave_apply_schema`, `weave_registry`, `weave_relation_map` |
 | Templates | `weave_template_list`, `weave_template_use` |
@@ -106,7 +106,6 @@ The other 50, through `weave_call {name, args}`:
 | Share pages and forms | `weave_views`, `weave_shares`, `weave_forms` |
 | History | `weave_activity`, `weave_audit` |
 | Accounts and secrets | `weave_accounts`, `weave_keys` |
-| Navigation | `weave_favorites` |
 <!-- tool-map:end -->
 
 ### Plans
@@ -555,7 +554,7 @@ registry gives each tool its commands, grouped here by the
 | Look up allowed values | `weave vocabulary` |
 | Rows | `weave delete`, `weave restore`, `weave trash`, `weave undo list`, `weave undo`, `weave bulk`, `weave state`, `weave link`, `weave unlink` |
 | Documents and comments | `weave doc get`, `weave doc set`, `weave doc append`, `weave doc-revisions`, `weave doc-restore`, `weave comment`, `weave comment delete` |
-| Spaces and tables | `weave space update`, `weave space members`, `weave space delete`, `weave space restore`, `weave table update`, `weave table move`, `weave table duplicate`, `weave table delete`, `weave table restore`, `weave table view` |
+| Spaces and tables | `weave space update`, `weave space members`, `weave space delete`, `weave space restore`, `weave table update`, `weave table move`, `weave table duplicate`, `weave table delete`, `weave table restore`, `weave table view`, `weave group list`, `weave group create`, `weave group update`, `weave group delete`, `weave favorites list`, `weave favorites set` |
 | Fields and formulas | `weave field rollback`, `weave field delete`, `weave field restore`, `weave formula check` |
 | Whole schema | `weave schema apply`, `weave registry report`, `weave registry rebuild`, `weave map` |
 | Templates | `weave template list`, `weave template use` |
@@ -566,7 +565,6 @@ registry gives each tool its commands, grouped here by the
 | Share pages and forms | `weave view list`, `weave view get`, `weave view create`, `weave view delete`, `weave view restore`, `weave view share`, `weave view unshare`, `weave share list`, `weave share mint`, `weave share renew`, `weave share revoke`, `weave share update`, `weave share regenerate` |
 | History | `weave activity`, `weave audit` |
 | Accounts and secrets | `weave account list`, `weave account create`, `weave account set`, `weave account delete`, `weave workspace require-auth`, `weave account sessions`, `weave account revoke-session`, `weave account link`, `weave account unlink`, `weave invite`, `weave invite list`, `weave invite revoke`, `weave key list`, `weave key set`, `weave key reveal`, `weave key share`, `weave key unshare`, `weave key delete`, `weave key migrate` |
-| Navigation | `weave favorites list`, `weave favorites set` |
 <!-- cli-map:end -->
 
 `bin/weave.js` runs the forms itself: `weave_forms` is `weave form`,

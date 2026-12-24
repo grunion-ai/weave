@@ -15,7 +15,7 @@ the MCP endpoint, health and a few more) are not in the registry and not in
 this table yet.
 
 <!-- routes:start -->
-120 routes from the command registry in `src/commands.js`.
+124 routes from the command registry in `src/commands.js`.
 
 | Method | Path | Role | Command |
 | --- | --- | --- | --- |
@@ -89,6 +89,10 @@ this table yet.
 | PATCH | `/api/shares/:share` | architect | `share.update` |
 | POST | `/api/shares/:share/regenerate` | architect | `share.regenerate` |
 | POST | `/api/shares/:share/renew` | architect | `share.renew` |
+| GET | `/api/space-groups` | observer | `space.group.list` |
+| POST | `/api/space-groups` | architect | `space.group.create` |
+| DELETE | `/api/space-groups/:group` | architect | `space.group.delete` |
+| PATCH | `/api/space-groups/:group` | architect | `space.group.update` |
 | GET | `/api/spaces` | observer | `space.list` |
 | POST | `/api/spaces` | architect | `space.create` |
 | DELETE | `/api/spaces/:space` | architect | `space.delete` |
