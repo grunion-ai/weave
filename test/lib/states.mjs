@@ -759,6 +759,10 @@ const TOUCH_STATES = [
     await p.click('#tray .opt-row .icon-btn >> nth=0');
     await p.waitForSelector('.picker-pop .picker-cells');
   } },
+  { name: 'invite dialog', route: 'home', open: 'overlay', layout: null, ready: '#main .wv-invite-btn', root: '#modal-back', roots: ['#modal'], async act(p) {
+    await p.click('#main .wv-invite-btn');
+    await p.waitForSelector('#modal .wv-invite-form');
+  } },
 ].map((s) => ({ ...s, cells: PHONE, seeds: TOUCH }));
 
 const SHARED_STATES = [

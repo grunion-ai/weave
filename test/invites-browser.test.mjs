@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { launch, eventually } from './lib/browser.mjs';
 import { hold } from './lib/hold.mjs';
 import { createOidc } from '../src/oidc.js';
+import { MIN, SPAN, SWEEP } from './lib/touch.mjs';
 
 const s = await launch('members and invites', (weave) => {
   weave.updateWorkspace({ name: 'home' });
@@ -108,4 +109,60 @@ if (s) {
       await page.close();
     });
   }
+
+  const BOXES = () => {
+    const box = (n) => { const r = n.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
+    const row = document.querySelector('#modal .list-row[data-invite]');
+    return { modal: box(document.querySelector('#modal')), row: box(row), revoke: box(row.querySelector('button.hold-btn')), mail: box(row.firstElementChild), wide: document.querySelector('#modal').scrollWidth - document.querySelector('#modal').clientWidth };
+  };
+  const inside = (a, b) => a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5;
+  const size = (b) => `${Math.round(b.width * 10) / 10}x${Math.round(b.height * 10) / 10}`;
+  for (const theme of ['light', 'dark']) {
+    test(`on a phone the Invite dialog keeps every control at ${MIN}px and a pending invite shows its whole Revoke button (${theme}, Issues #1225, #2065)`, async () => {
+      const mail = `${theme}.pending.phone.invite@example.com`;
+      assert.ok(mail.length >= 30, 'the email is long enough to crowd a 390px row');
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+      try {
+        await page.addInitScript((t) => localStorage.setItem('weave-theme', t), theme);
+        await page.goto(`${base}/`, { waitUntil: 'networkidle' });
+        await page.tap('#main .wv-invite-btn');
+        await page.locator('#modal .wv-invite-form input[type=email]').waitFor();
+        assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-bs-theme')), theme);
+        await page.fill('#modal .wv-invite-form input[type=email]', mail);
+        await page.tap('#modal .wv-invite-form .wv-invite-send');
+        await page.locator('#modal .list-row[data-invite] button.hold-btn').waitFor();
+        await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+        const b = await page.evaluate(BOXES);
+        const span = (x) => `${Math.round(x.left)} to ${Math.round(x.right)}`;
+        const short = [];
+        if (!inside(b.revoke, b.modal)) short.push(`Revoke (${span(b.revoke)}) leaves the dialog (${span(b.modal)})`);
+        if (!inside(b.revoke, b.row)) short.push(`Revoke (${span(b.revoke)}) leaves its row (${span(b.row)})`);
+        if (!inside(b.mail, b.row)) short.push(`the email (${span(b.mail)}) leaves its row (${span(b.row)})`);
+        if (b.wide > 0) short.push(`the dialog scrolls sideways by ${b.wide}px`);
+        if (b.revoke.height < MIN) short.push(`Revoke draws ${size(b.revoke)}`);
+        for (const top of [0, 1]) {
+          await page.evaluate((end) => { const m = document.querySelector('#modal'); m.scrollTop = end ? m.scrollHeight : 0; }, top);
+          const seen = await page.evaluate(SWEEP, ['#modal']);
+          assert.ok(seen.length >= 2, 'the dialog offers controls to sweep');
+          for (const c of seen) if (c.over || c.left + c.right < SPAN || c.up + c.down < SPAN) short.push(c.over ? `${c.label} is covered by ${c.over}` : `${c.label} taps ${c.left + c.right}x${c.up + c.down}`);
+        }
+        assert.deepEqual([...new Set(short)], [], `the phone Invite dialog clips a control or keeps one under the ${MIN}px hit area`);
+      } finally {
+        for (const i of weave.listInvites()) weave.revokeInvite(i.id);
+        await page.close();
+      }
+    });
+  }
+
+  test('on a desktop the Invite dialog keeps its drawn sizes (Issue #1225)', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    try {
+      await page.goto(`${base}/`, { waitUntil: 'networkidle' });
+      await page.click('#main .view-header .wv-invite-btn');
+      await page.locator('#modal .wv-invite-form input[type=email]').waitFor();
+      const h = await page.evaluate(() => Object.fromEntries(Object.entries({ mail: '#modal .wv-invite-form input', role: '#modal .wv-invite-form .picker-face', send: '#modal .wv-invite-send', done: '#modal .actions .btn' })
+        .map(([k, q]) => [k, Math.round(document.querySelector(q).getBoundingClientRect().height)])));
+      assert.deepEqual(h, { mail: 40, role: 40, send: 48, done: 32 }, 'a fine pointer keeps the sizes it drew before the touch floor reached this dialog');
+    } finally { await page.close(); }
+  });
 }
