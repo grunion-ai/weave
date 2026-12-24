@@ -18,7 +18,7 @@ if (s) {
   const make = (count, { state = () => 'Open', view = {} } = {}) => {
     const table = weave.createTable({ space: 'Work', name: `Queue ${++built}` });
     weave.updateTable(table.id, { noun: 'task' });
-    weave.addField(table, { name: 'State', type: 'workflow', config: { states: STATES } });
+    weave.addField(table, { name: 'State', type: 'workflow', config: { states: STATES, nextStateButton: true } });
     weave.addField(table, { name: 'Kind', type: 'select', config: { options: ['Bug', 'Idea', 'Chore'] } });
     weave.addField(table, { name: 'Rank', type: 'number' });
     weave.addField(table, { name: 'Tags', type: 'multiselect', config: { options: ['Desk', 'Phone'] } });
@@ -513,7 +513,7 @@ if (s) {
     const { ids, hash } = make(5);
     const page = await open(hash);
     for (const id of ids.slice(0, 2)) await page.locator(`${row(id)} .sel-box`).check({ force: true });
-    await page.click('#main .sel-puck-wrap button[data-cmd="fields"], #main .sel-puck-wrap button[aria-label^="Set"]');
+    await page.click('#main .sel-puck-wrap button[aria-label^="Set a field"]');
     await page.locator('.picker-pop .picker-row', { hasText: 'State' }).first().click();
     await page.locator('.picker-pop .picker-row', { hasText: 'Review' }).first().click();
     await page.waitForFunction(() => document.querySelectorAll('#main tr.entity-row').length === 3);
