@@ -1,0 +1,2 @@
+- Tiptap draws the file viewers, Mermaid diagrams and raw HTML blocks a document holds. The `</>` button on a block opens its source for editing, and leaving the block draws it again. The stored markdown changes only when you edit it (Issue #1881).
+- Raw HTML in Tiptap goes through the same sanitiser and frame sandbox as in Vditor, and also loses stylesheets, page-level tags, ids and names. The diagram and HTML renderers download only for a document that needs them (Issue #1881).

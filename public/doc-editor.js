@@ -891,19 +891,19 @@ async function uploadDocFiles(files, entityId, getEditor, onInput, host = null) 
 }
 
 const BARE_FILE_FRAME = /^(?:\/w\/[^/?#]+)?\/api\/files\/[\w-]+$/;
+function holdFrame(frame) {
+  frame.removeAttribute('allow');
+  if (BARE_FILE_FRAME.test(frame.getAttribute('src') ?? '') || frame.getAttribute('sandbox') === HTML_FRAME_SANDBOX) return;
+  frame.setAttribute('sandbox', HTML_FRAME_SANDBOX);
+  if (frame.hasAttribute('src')) frame.setAttribute('src', frame.getAttribute('src'));
+}
 function holdDocFrames(host) {
-  const hold = (frame) => {
-    frame.removeAttribute('allow');
-    if (BARE_FILE_FRAME.test(frame.getAttribute('src') ?? '') || frame.getAttribute('sandbox') === HTML_FRAME_SANDBOX) return;
-    frame.setAttribute('sandbox', HTML_FRAME_SANDBOX);
-    if (frame.hasAttribute('src')) frame.setAttribute('src', frame.getAttribute('src'));
-  };
   new MutationObserver((records) => {
     for (const { addedNodes } of records) {
       for (const n of addedNodes) {
         if (n.nodeType !== 1) continue;
-        if (n.tagName === 'IFRAME') hold(n);
-        else n.querySelectorAll('iframe').forEach(hold);
+        if (n.tagName === 'IFRAME') holdFrame(n);
+        else n.querySelectorAll('iframe').forEach(holdFrame);
       }
     }
   }).observe(host, { childList: true, subtree: true });
@@ -1803,25 +1803,155 @@ function tiptapSlash(T, pickFiles) {
   });
 }
 
+const drawers = new Map();
+function loadDrawer(path) {
+  if (!drawers.has(path)) {
+    drawers.set(path, new Promise((ok, fail) => {
+      const js = el('script', { src: `${editorBase('vditor')}/dist/js/${path}` });
+      js.addEventListener('load', ok, { once: true });
+      js.addEventListener('error', () => { drawers.delete(path); js.remove(); fail(new Error(`${path} failed to load`)); }, { once: true });
+      document.head.append(js);
+    }));
+  }
+  return drawers.get(path);
+}
+
+const DRAWN_BANNED = 'script, style, link, meta, base, object, embed, template';
+const DRAWN_MATTER = 'img, iframe, svg, hr, input, button, video, audio, progress, meter';
+const tiptapParsed = (html) => new DOMParser().parseFromString(html, 'text/html').body;
+
+async function tiptapDrawHtml(source) {
+  const written = tiptapParsed(source);
+  const file = written.childNodes.length === 1 ? written.querySelector(':scope > iframe.wv-file') : null;
+  if (file && BARE_FILE_FRAME.test(file.getAttribute('src') ?? '')) {
+    return [el('iframe', { class: 'wv-file', src: file.getAttribute('src'), title: file.title || 'File', sandbox: FILE_FRAME_SANDBOX.pdf })];
+  }
+  if (!written.textContent.trim() && !written.querySelector(DRAWN_MATTER)) return null;
+  await loadDrawer('lute/lute.min.js');
+  const lute = window.Lute.New();
+  lute.SetSanitize(true);
+  const clean = tiptapParsed(lute.Md2HTML(source));
+  clean.querySelectorAll(DRAWN_BANNED).forEach((n) => n.remove());
+  for (const n of clean.querySelectorAll('*')) {
+    for (const { name, value } of [...n.attributes]) {
+      if (/^(on.*|id|name|srcdoc|formaction)$/i.test(name) || /^\s*javascript:/i.test(value)) n.removeAttribute(name);
+    }
+  }
+  clean.querySelectorAll('iframe').forEach(holdFrame);
+  return clean.textContent.trim() || clean.querySelector(DRAWN_MATTER) ? [...clean.childNodes] : null;
+}
+
+let tiptapDiagrams = 0;
+async function tiptapDrawDiagram(source) {
+  await loadMermaid();
+  const id = `wv-mmd-${++tiptapDiagrams}`;
+  try {
+    const { svg } = await window.mermaid.render(id, source);
+    return [mermaidTools(() => source), ...tiptapParsed(svg).childNodes];
+  } finally { document.getElementById(`d${id}`)?.remove(); }
+}
+
+const TIPTAP_PRESS_MS = 300;
+const tiptapDrawings = new Set();
+function tiptapDrawnView({ editor, node: first, getPos }, draw) {
+  let node = first;
+  let shown = null;
+  let open = false;
+  const code = el('code');
+  const source = el('pre', { class: 'wv-drawn-src' }, code);
+  const view = el('div', { class: 'wv-drawn-view', contenteditable: 'false' });
+  const button = el('button', {
+    type: 'button', class: 'doc-code-raw', title: 'Edit source', 'aria-label': 'Edit source', 'aria-pressed': 'false', contenteditable: 'false',
+    onmousedown: (e) => e.preventDefault(),
+    onclick: () => editor.commands.focus(open ? getPos() + node.nodeSize : getPos() + node.nodeSize - 1),
+  }, iconEl('lucide:code-xml', 'wv-icon'));
+  const dom = el('div', { class: 'wv-drawn' }, view, source, editor.isEditable ? button : null);
+  let pressed = -Infinity;
+  view.addEventListener('pointerdown', () => { pressed = performance.now(); });
+  view.addEventListener('submit', (e) => e.preventDefault());
+  view.addEventListener('click', (e) => {
+    const link = e.target.closest('a');
+    if (!link) return;
+    e.preventDefault();
+    const href = link.getAttribute('href') ?? link.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ?? '';
+    if (/^(https?:|\/)/i.test(href)) window.open(href, '_blank', 'noopener');
+  });
+  const paint = async (again = false) => {
+    const text = node.textContent;
+    if (text === shown && !again) return;
+    shown = text;
+    const drawn = await draw(text).catch(() => null);
+    if (shown !== text) return;
+    view.replaceChildren(...(drawn ?? []));
+    dom.classList.toggle('wv-undrawn', !drawn);
+  };
+  const sync = () => {
+    const at = getPos();
+    if (at === undefined) return;
+    const { from, to } = editor.state.selection;
+    const inside = editor.isEditable && editor.view.hasFocus() && from > at && to < at + node.nodeSize;
+    if (inside === open) return;
+    if (inside && performance.now() - pressed < TIPTAP_PRESS_MS) { editor.view.dom.blur(); return; }
+    open = inside;
+    dom.classList.toggle('wv-open', open);
+    button.setAttribute('aria-pressed', String(open));
+    if (open) requestAnimationFrame(() => { if (open) editor.view.focus(); });
+    else paint();
+  };
+  const watch = ['selectionUpdate', 'focus', 'blur'];
+  for (const name of watch) editor.on(name, sync);
+  const redraw = { editor, paint: () => paint(true) };
+  if (draw === tiptapDrawDiagram) tiptapDrawings.add(redraw);
+  queueMicrotask(() => { sync(); paint(); });
+  return {
+    dom,
+    contentDOM: code,
+    update: (next) => {
+      if (next.type !== node.type || next.attrs.language !== node.attrs.language) return false;
+      node = next;
+      if (!open) paint();
+      return true;
+    },
+    ignoreMutation: (m) => !source.contains(m.target),
+    stopEvent: (e) => !source.contains(e.target),
+    destroy: () => { shown = null; tiptapDrawings.delete(redraw); for (const name of watch) editor.off(name, sync); },
+  };
+}
+
+function tiptapRetheme(editor) {
+  window.mermaid?.initialize({ startOnLoad: false, theme: document.documentElement.dataset.bsTheme === 'dark' ? 'dark' : 'default' });
+  for (const drawing of tiptapDrawings) if (drawing.editor === editor) drawing.paint();
+}
+
 function tiptapRawHtml(T) {
   return T.Node.create({
     name: 'rawHtml',
     group: 'block',
-    atom: true,
-    selectable: true,
-    draggable: true,
-    addAttributes: () => ({ html: { default: '' } }),
-    parseHTML: () => [{ tag: 'div[data-raw-html]', getAttrs: (d) => ({ html: d.getAttribute('data-raw-html') }) }],
-    renderHTML: ({ node }) => ['div', { 'data-raw-html': node.attrs.html, class: 'wv-raw-html' }, ['span', { class: 'wv-raw-html-tag' }, 'HTML'], ['code', {}, node.attrs.html]],
+    content: 'text*',
+    marks: '',
+    code: true,
+    defining: true,
+    parseHTML: () => [{ tag: 'pre[data-raw-html]', priority: 100, preserveWhitespace: 'full' }],
+    renderHTML: () => ['pre', { 'data-raw-html': '' }, 0],
+    addNodeView: () => (props) => tiptapDrawnView(props, tiptapDrawHtml),
     markdownTokenName: 'html',
     parseMarkdown: tiptapHtmlToken,
-    renderMarkdown: (node) => node.attrs.html,
+    renderMarkdown: (node) => tiptapText(node),
   });
+}
+
+const tiptapText = (node) => (node.content ?? []).map((n) => n.text).join('');
+const tiptapSource = (text) => ({ type: 'rawHtml', content: [{ type: 'text', text }] });
+
+function tiptapCode(T) {
+  return T.CodeBlockLowlight.extend({
+    addNodeView: () => (props) => (/^(mermaid|mmd)$/i.test(props.node.attrs.language ?? '') ? tiptapDrawnView(props, tiptapDrawDiagram) : null),
+  }).configure({ lowlight: T.createLowlight(T.common) });
 }
 
 function tiptapHtmlToken(token) {
   const raw = String(token.raw ?? token.text ?? '');
-  if (token.block) return { type: 'rawHtml', attrs: { html: raw.replace(/\s+$/, '') } };
+  if (token.block) return tiptapSource(raw.replace(/\s+$/, ''));
   if (/^<br\s*\/?>$/i.test(raw.trim())) return { type: 'hardBreak' };
   return { type: 'text', text: raw, marks: [{ type: 'rawInline' }] };
 }
@@ -1915,7 +2045,7 @@ function tiptapUnits(md, source) {
       const nodes = t.type === 'def' ? [{ type: 'paragraph', content: [{ type: 'text', text: raw }] }]
         : md.parse(defs ? `${raw}\n\n${defs}` : raw).content ?? [];
       while (nodes.length && nodes.at(-1).type === 'paragraph' && !nodes.at(-1).content?.length) nodes.pop();
-      if (!nodes.length) nodes.push({ type: 'rawHtml', attrs: { html: raw } });
+      if (!nodes.length) nodes.push(tiptapSource(raw));
       units.push({ from: at, to: at + raw.length, nodes: nodes.map(tiptapBlock) });
     }
     at += t.raw.length;
@@ -1995,9 +2125,9 @@ function tiptapWrapped(list) {
 function tiptapVerbatim(node) {
   if (node.type === 'bulletList' || node.type === 'orderedList') return { ...node, content: tiptapWrapped(node).map(tiptapVerbatim) };
   if (node.type === 'codeBlock') {
-    const code = node.content?.[0]?.text ?? '';
+    const code = tiptapText(node);
     const fence = '`'.repeat(Math.max(3, ...(code.match(/`+/g) ?? []).map((run) => run.length + 1)));
-    return { type: 'rawHtml', attrs: { html: `${fence}${node.attrs?.language ?? ''}\n${code}\n${fence}` } };
+    return tiptapSource(`${fence}${node.attrs?.language ?? ''}\n${code}\n${fence}`);
   }
   if (node.type === 'text' && node.marks?.some((m) => m.type === 'code')) {
     const runs = new Set((node.text.match(/`+/g) ?? []).map((run) => run.length));
@@ -2011,7 +2141,7 @@ function tiptapVerbatim(node) {
     return node.text.split(TIPTAP_AS_TYPED).filter(Boolean).map((text) => (text.match(TIPTAP_AS_TYPED)?.[0] === text
       ? { ...node, text, marks: [...node.marks ?? [], { type: 'rawInline' }] } : { ...node, text }));
   }
-  return node.content && node.type !== 'codeBlock' ? { ...node, content: node.content.flatMap(tiptapVerbatim) } : node;
+  return node.content && node.type !== 'rawHtml' ? { ...node, content: node.content.flatMap(tiptapVerbatim) } : node;
 }
 
 function tiptapNodeText(md, clean) {
@@ -2178,7 +2308,7 @@ function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, 
       T.StarterKit.extend({
         addExtensions() { return this.parent().map((e) => (TIPTAP_STOCK[e.name] ? e.extend(TIPTAP_STOCK[e.name]) : e)); },
       }).configure({ codeBlock: false, link: { openOnClick: false, autolink: true } }),
-      T.CodeBlockLowlight.configure({ lowlight: T.createLowlight(T.common) }),
+      tiptapCode(T),
       T.TaskList,
       T.TaskItem.configure({ nested: true }),
       T.TableKit.configure({ table: { resizable: false } }),
@@ -2230,7 +2360,7 @@ function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, 
       if (selection.node) tt.view.dispatch(tt.state.tr.setSelection(T.TextSelection.near(doc.resolve(selection.to))));
     },
     focus: () => tt.commands.focus(),
-    setTheme: () => {},
+    setTheme: () => tiptapRetheme(tt),
     destroy: () => { liveEditors.delete(editor); tt.destroy(); bubble.el.remove(); root.remove(); },
   };
   root.weaveMarkBlocks = (marks) => {
@@ -2239,6 +2369,7 @@ function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, 
     tt.view.dispatch(tt.state.tr.setMeta(marksKey, marks));
   };
   wireDocMount(editor, { host, root, entityId, hand, readOnly, pull: push });
+  if (!readOnly) attachFileTools(host, editor, hand);
   queueMicrotask(() => {
     scheduleDecorFor(host);
     if (autoFocus && !readOnly) tt.commands.focus('end');

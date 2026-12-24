@@ -2033,9 +2033,7 @@ function openWhiteboard(mmdSource, title = 'Whiteboard') {
   fullscreenViewer(title, { mount: (body) => window.weaveWhiteboard.drawWhiteboard(body, mmdSource, mermaidLoading) });
 }
 
-function renderMermaidIn(container) {
-  const nodes = container.querySelectorAll('pre.mermaid');
-  if (!nodes.length) return;
+function loadMermaid() {
   mermaidLoading ??= new Promise((resolve) => {
     if (window.mermaid) return resolve();
     const s = document.createElement('script');
@@ -2050,13 +2048,18 @@ function renderMermaidIn(container) {
     s.onerror = () => resolve();
     document.head.append(s);
   });
+  return mermaidLoading;
+}
+const mermaidTools = (source) => el('span', { class: 'mmd-tools' },
+  ghostBtn({ title: 'Open as a whiteboard', onclick: () => openWhiteboard(source(), 'Whiteboard') }, iconEl('⛶')));
+
+function renderMermaidIn(container) {
+  const nodes = container.querySelectorAll('pre.mermaid');
+  if (!nodes.length) return;
+  loadMermaid();
   for (const pre of nodes) {
     if (!pre.dataset.mmd) pre.dataset.mmd = pre.textContent;
-    const holder = el('span', { class: 'mmd-tools' },
-      ghostBtn({
-        title: 'Open as a whiteboard',
-        onclick: () => openWhiteboard(pre.dataset.mmd, 'Whiteboard'),
-      }, iconEl('⛶')));
+    const holder = mermaidTools(() => pre.dataset.mmd);
     if (!pre.previousElementSibling?.classList?.contains('mmd-tools')) pre.before(holder);
   }
   mermaidLoading.then(() => window.mermaid?.run({ nodes }));
