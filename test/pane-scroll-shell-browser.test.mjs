@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, engineOf, styleOf, settled, PHONE, phoneBrowser, phonePage, phoneProfile, touchScroll } from './lib/browser.mjs';
+import { launch, navSeed, engineOf, styleOf, settled, PHONE, phoneBrowser, phonePage, phoneProfile, touchScroll } from './lib/browser.mjs';
 import { WIDTH } from './lib/viewports.mjs';
 import { barsOnEngine } from './lib/bars-engine.mjs';
 import { holdNavOpen } from './lib/nav.mjs';
@@ -174,7 +174,7 @@ if (s) {
 
   for (const name of ['chromium', 'webkit']) {
     test(`${name}: the report button sits clear of the rightmost pane's bar, with and without the dock (Issue #1314)`, async () => {
-      const engine = holdNavOpen(await barsOnEngine(name));
+      const engine = holdNavOpen(await barsOnEngine(name), navSeed());
       assert.ok(engine, `${name} is installed`);
       for (const [hash, q, opts] of [[`#/table/${big.id}`, '#main', {}], [`#/table/${big.id}?e=${first.id}`, '#dock', { width: 1600, dockWidth: 380 }]]) {
         const page = await open(hash, { engine, ...opts });
@@ -224,7 +224,7 @@ if (s) {
   for (const name of ['chromium', 'webkit']) {
     for (const theme of ['light', 'dark']) {
       test(`${name} ${theme}: every pane reserves one 8px bar and its ends clear the rounded corners (Issue #1310)`, async () => {
-        const engine = holdNavOpen(await barsOnEngine(name));
+        const engine = holdNavOpen(await barsOnEngine(name), navSeed());
         assert.ok(engine, `${name} is installed`);
         const page = await open(`#/table/${big.id}?e=${first.id}`, { theme, width: 1600, dockWidth: 380, engine });
         await page.waitForSelector('#dock:not([hidden]) .name-edit');
@@ -253,7 +253,7 @@ if (s) {
     }
 
     test(`${name}: the grid draws 8px bars on both axes, clear of each other and transparent where they meet (Issue #1310)`, async () => {
-      const engine = holdNavOpen(await barsOnEngine(name));
+      const engine = holdNavOpen(await barsOnEngine(name), navSeed());
       const page = await open(`#/table/${wide.id}`, { width: 1100, height: 700, engine });
       await page.mouse.move(1, 1);
       const q = '#main .table-wrap.wv-grid-scroll';
@@ -275,7 +275,7 @@ if (s) {
     });
 
     test(`${name}: a pane holds its gutter with nothing to scroll, so overflow never shifts its content (Issue #1310)`, async () => {
-      const engine = holdNavOpen(await barsOnEngine(name));
+      const engine = holdNavOpen(await barsOnEngine(name), navSeed());
       const page = await open(`#/table/${short.id}`, { width: 1440, engine });
       const bar = await barOf(page, '#main');
       assert.ok(bar.spareV <= 0, `the short table has nothing to scroll: ${JSON.stringify(bar)}`);
@@ -284,7 +284,7 @@ if (s) {
     });
 
     test(`${name}: the Share pane list, code blocks and modal bodies take the one spec, and the hidden bars stay hidden (Issue #1310)`, async () => {
-      const engine = holdNavOpen(await barsOnEngine(name));
+      const engine = holdNavOpen(await barsOnEngine(name), navSeed());
       const page = await open(`#/table/${big.id}`, { width: 1440, height: 500, engine });
       await page.click('.table-share-btn');
       await page.waitForSelector('#share-pane:not([hidden]) .share-add');

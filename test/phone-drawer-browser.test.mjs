@@ -144,7 +144,7 @@ if (s) {
       return { left: Math.round(r.left), right: Math.round(r.right) };
     };
     const one = (sel) => edges(document.querySelector(sel));
-    const header = document.querySelector('#sidebar .nav-space-row button.nav-space, #sidebar .nav-space-row button.nav-space');
+    const header = document.querySelector('#sidebar .nav-space-row button.nav-space');
     return {
       rules: { system: one('#sidebar .nav-system'), identity: one('#sidebar .nav-identity') },
       row: one('#sidebar .nav-space-row'),
@@ -166,6 +166,8 @@ if (s) {
           assert.equal(rule.right, seen.row.right, `the ${name} divider ends on the row inset: ${shown}`);
         }
         assert.ok(seen.header, `the drawer lists a space row: ${shown}`);
+        assert.equal(seen.header.left, seen.row.left, `a space starts on the row inset: ${shown}`);
+        assert.equal(seen.header.fontSize, '16px', `a space is set at the drawer's row size: ${shown}`);
       } finally { await page.close(); }
     });
   }

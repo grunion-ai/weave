@@ -1605,7 +1605,9 @@ function navDrag(handle, source, { items, home, save }) {
 const NAV_OPEN_KEY = 'weave-open-spaces';
 let navOpen = null;
 let navHere = null;
+let navAuto = null;
 let navUnsaved = false;
+let navUnsavedNote = null;
 function navHereSpace() {
   const r = state.route;
   if (r?.page === 'space') return r.spaceId ?? null;
@@ -1639,14 +1641,19 @@ function renderNav() {
     WeavePrefs.drop('weave-folded-spaces');
   }
   const here = navHereSpace();
-  if (here && here !== navHere) navOpen.add(here);
+  if (here !== navHere) navAuto = here;
   navHere = here;
+  const opened = (id) => navOpen.has(id) || id === navAuto;
   const saveOpen = () => { navUnsaved = !WeavePrefs.write(NAV_OPEN_KEY, JSON.stringify([...navOpen])); };
+  const focusRow = (id) => document.querySelector(`#sidebar button.nav-space[data-nav-row="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   const toggleOpen = (id) => {
-    if (!navOpen.delete(id)) navOpen.add(id);
+    if (opened(id)) {
+      navOpen.delete(id);
+      if (navAuto === id) navAuto = null;
+    } else navOpen.add(id);
     saveOpen();
     renderNav();
-    document.querySelector(`#sidebar button.nav-space[data-nav-row="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+    focusRow(id);
   };
   const chev = () => lucideEl('chevron-right', 'wv-icon nav-chev');
   const newSpace = () => {
@@ -1656,11 +1663,13 @@ function renderNav() {
       const id = made?.spaceId ?? made?.id;
       if (id) { navOpen.add(id); saveOpen(); }
       await loadSchema();
+      if (id) focusRow(id);
     }));
+    nav.lastElementChild.scrollIntoView({ block: 'nearest' });
   };
   const plus = el('button', {
-    class: 'btn btn-sm btn-icon btn-ghost-secondary wv-btn-sm nav-new', type: 'button', title: 'New space or template',
-    'aria-label': 'New space or template', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+    class: 'btn btn-sm btn-icon btn-ghost-secondary wv-btn-sm nav-new', type: 'button', title: state.canManageForms ? 'New space or template' : 'Templates',
+    'aria-label': state.canManageForms ? 'New space or template' : 'Templates', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
     onclick: (e) => {
       e.stopPropagation();
       menu([
@@ -1672,9 +1681,9 @@ function renderNav() {
   nav.append(el('div', { class: 'nav-sec' }, el('span', { class: 'nav-sec-title' }, 'Spaces'), plus));
   for (const space of state.schema) {
     if (space.system) continue;
-    const isOpen = navOpen.has(space.spaceId);
+    const isOpen = opened(space.spaceId);
     const onPage = state.route?.page === 'space' && state.route.spaceId === space.spaceId;
-    const spaceRow = el('div', { class: 'nav-space-row' + (onPage ? ' active' : '') + (!isOpen && here === space.spaceId ? ' is-near' : '') },
+    const spaceRow = el('div', { class: 'nav-space-row' + (onPage || (!isOpen && here === space.spaceId) ? ' is-near' : '') },
       el('button', {
         class: 'nav-space', type: 'button', 'aria-expanded': String(isOpen), dataset: { navRow: space.spaceId },
         onclick: () => toggleOpen(space.spaceId),
@@ -1723,7 +1732,7 @@ function renderNav() {
       el('button', { class: 'btn btn-sm btn-primary', type: 'button', ...(state.canManageForms ? {} : { hidden: '' }), onclick: newSpace }, iconEl('+', 'wv-icon'), 'New space'),
       el('a', { class: 'btn btn-sm btn-ghost-secondary', href: '#/templates' }, 'Start from a template')));
   }
-  if (navUnsaved) nav.append(el('p', { class: 'nav-hint nav-unsaved', role: 'status' }, 'This browser cannot remember open spaces.'));
+  if (navUnsaved) nav.append(navUnsavedNote ??= el('p', { class: 'nav-hint nav-unsaved', role: 'status' }, 'This browser cannot remember open spaces.'));
   const systemOpen = navOpen.has(SYSTEM_FOLD_KEY);
   const wf = registryTable('workflows');
   const wfHref = wf ? `#/table/${wf.id}` : '/';
@@ -3451,12 +3460,20 @@ function renameNavSpace(space) {
     title?.select?.();
     return;
   }
-  const input = inlineNameInput('Space name', async (name) => {
+  const save = async (name) => {
     await api('PATCH', `/spaces/${space.spaceId}`, { name });
     await loadSchema();
-  });
+    document.querySelector(`#sidebar button.nav-space[data-nav-row="${CSS.escape(space.spaceId)}"]`)?.focus({ preventScroll: true });
+  };
+  const input = inlineNameInput('Space name', save);
   input.value = space.space;
-  input.addEventListener('blur', () => { if (!input.disabled && input.isConnected) { input.remove(); renderNav(); } });
+  input.addEventListener('blur', () => {
+    if (input.disabled || !input.isConnected) return;
+    const name = input.value.trim();
+    if (!name || name === space.space) { input.remove(); renderNav(); return; }
+    input.disabled = true;
+    save(name).catch((err) => { toast(err.message, true); renderNav(); });
+  });
   row.style.display = 'none';
   row.after(input);
   requestAnimationFrame(() => input.select());

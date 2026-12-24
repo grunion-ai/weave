@@ -216,9 +216,11 @@ if (s) {
         const m = await page.evaluate(() => {
           const h = (sel) => [...document.querySelectorAll(sel)].map((n) => Math.round(n.getBoundingClientRect().height));
           const shown = (sel) => [...document.querySelectorAll(sel)].filter((n) => n.getClientRects().length && getComputedStyle(n).opacity !== '0').length;
-          return { spaces: h('#nav .nav-space-row'), dbs: h('#nav a.nav-db'), sys: h('#sidebar .nav-system .nav-space-row'), plus: h('#nav .nav-new'), add: shown('#nav .nav-add-table'), dots: shown('#nav .nav-space-menu .dots-btn'), rows: document.querySelectorAll('#nav .nav-space-row').length, wide: document.documentElement.scrollWidth > innerWidth };
+          const tops = [...document.querySelectorAll('#nav .nav-group')].map((g) => g.getBoundingClientRect());
+          return { gaps: tops.slice(1).map((r, i) => Math.round(r.top - tops[i].bottom)), spaces: h('#nav .nav-space-row'), dbs: h('#nav a.nav-db'), sys: h('#sidebar .nav-system .nav-space-row'), plus: h('#nav .nav-new'), add: shown('#nav .nav-add-table'), dots: shown('#nav .nav-space-menu .dots-btn'), rows: document.querySelectorAll('#nav .nav-space-row').length, wide: document.documentElement.scrollWidth > innerWidth };
         });
         for (const v of [...m.spaces, ...m.dbs, ...m.sys, ...m.plus]) assert.ok(v >= 44, `rows are at least 44 px tall: ${JSON.stringify(m)}`);
+        assert.ok(m.gaps.every((g) => g === 0), `rows follow each other with no gap: ${JSON.stringify(m.gaps)}`);
         assert.equal(m.add, 0, 'the plus on a space row is not shown on a phone');
         assert.ok(m.rows >= 3 && m.dots === m.rows, `every space shows its menu: ${JSON.stringify(m)}`);
         assert.equal(m.wide, false);
@@ -292,6 +294,39 @@ if (s) {
       await input.press('Enter');
       await spaceRow(page, 'Vault').waitFor();
       assert.equal(await spaceRow(page, 'Archive').count(), 0);
+    } finally { await page.close(); }
+  });
+
+  test('the new space field is in view when the nav is longer than the window, and a visited space is not remembered as opened', async () => {
+    const { page } = await open(`#/table/${deals.id}`, { size: [1280, 330] });
+    try {
+      await page.waitForSelector('#nav a.nav-db');
+      await spaceRow(page, 'Ops').click();
+      assert.equal(await page.evaluate((k) => localStorage.getItem(k), OPEN_KEY).then((v) => JSON.parse(v).length), 1, 'only the space the person opened is saved, not the one the page opened');
+      assert.ok(await page.evaluate(() => { const n = document.querySelector('#nav'); return n.scrollHeight > n.clientHeight; }), 'the nav overflows');
+      await page.locator('#nav .nav-new').click();
+      await page.locator('.wv-menu [role="menuitem"]', { hasText: 'New space' }).click();
+      const input = page.locator('#nav input.nav-inline-add');
+      await input.waitFor();
+      const seen = await page.evaluate(() => {
+        const box = document.querySelector('#nav').getBoundingClientRect();
+        const r = document.querySelector('#nav input.nav-inline-add').getBoundingClientRect();
+        return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+      });
+      assert.ok(seen, 'the field sits inside the visible part of the nav');
+      await page.keyboard.press('Escape');
+    } finally { await page.close(); }
+  });
+
+  test('a rename is kept when focus leaves the field', async () => {
+    const { page } = await open();
+    try {
+      await spaceRow(page, 'Ops').hover();
+      await page.locator('#nav .nav-group:has(.nav-space-name:text-is("Ops")) .nav-space-menu .dots-btn').click();
+      await page.locator('.wv-menu [role="menuitem"]', { hasText: 'Rename' }).click();
+      await page.locator('#nav input.nav-inline-add').fill('Operations');
+      await page.locator('#search-btn').focus();
+      await spaceRow(page, 'Operations').waitFor();
     } finally { await page.close(); }
   });
 
