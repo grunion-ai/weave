@@ -62,6 +62,42 @@ if (s) {
       } finally { await page.close(); }
     });
   }
+  test('a code block paints its keyword, string and number with the theme syntax tokens, a lighter set in dark (Issue #2067)', async () => {
+    const e = weave.createEntity(tableRef, { name: 'Syntax' });
+    weave.setDoc(e.id, "```js\nconst word = 'hi' + 42;\n```", 'Description');
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    try {
+      await page.addInitScript(() => localStorage.setItem('weave.editor', 'tiptap'));
+      await page.goto(`${base}/#/entity/${e.id}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector(`${SURFACE} pre .hljs-number`, { timeout: 30000 });
+      const read = (theme) => page.evaluate((t) => {
+        document.documentElement.setAttribute('data-bs-theme', t);
+        const probe = (v) => {
+          const d = document.createElement('div');
+          d.style.color = `var(${v})`;
+          document.body.append(d);
+          const c = getComputedStyle(d).color;
+          d.remove();
+          return c;
+        };
+        const paint = (cls) => getComputedStyle(document.querySelector(`.wv-tiptap pre .${cls}`)).color;
+        return {
+          keyword: [paint('hljs-keyword'), probe('--wv-code-keyword')],
+          string: [paint('hljs-string'), probe('--wv-code-string')],
+          number: [paint('hljs-number'), probe('--wv-code-number')],
+          body: probe('--tblr-body-color'),
+        };
+      }, theme);
+      const light = await read('light');
+      const dark = await read('dark');
+      for (const kind of ['keyword', 'string', 'number']) {
+        assert.equal(dark[kind][0], dark[kind][1], `dark ${kind} paints its token, got ${dark[kind][0]}`);
+        assert.equal(light[kind][0], light[kind][1], `light ${kind} paints its token, got ${light[kind][0]}`);
+        assert.notEqual(dark[kind][0], dark.body, `dark ${kind} is coloured, not body text`);
+        assert.notEqual(dark[kind][0], light[kind][0], `the ${kind} colour changes with the theme`);
+      }
+    } finally { await page.close(); }
+  });
   for (const theme of ['light', 'dark']) {
     test(`the selected slash menu row wears the picker's fill and no edge (${theme}, Issue #2045)`, async () => {
       const e = weave.createEntity(tableRef, { name: `Slash ${theme}` });
