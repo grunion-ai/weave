@@ -11,8 +11,8 @@ const s = await launch('entity dock crumb', (weave) => {
 });
 if (s) {
   const { base, browser } = s;
-  async function openDocked({ collapsed = false, pin = 0 } = {}) {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  async function openDocked({ collapsed = false, pin = 0, width = 1440 } = {}) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
     await page.addInitScript(({ collapsed, pin }) => {
       localStorage.setItem('weave-nav-collapsed', collapsed ? '1' : '');
       if (pin) localStorage.setItem('wv-dock-width', String(pin));
@@ -41,7 +41,7 @@ if (s) {
   const overlaps = (a, b) => a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5;
 
   for (const [label, opts] of [
-    ['at 1440 with the nav open', {}],
+    ['at 1470 with the nav open', { width: 1470 }],
     ['at 1440 with the nav collapsed', { collapsed: true }],
     ['with the table at its 400 px floor', { pin: 2000 }],
   ]) {

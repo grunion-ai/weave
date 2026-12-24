@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launch, phoneBrowser, phonePage, whileOpen } from './lib/browser.mjs';
 
-let ada, ed, chris, tasks;
+let ada, ed, chris, kyle, tasks;
 const rows = [];
 const s = await launch('update button', (root) => {
   root.updateWorkspace({ name: 'root' });
@@ -12,6 +12,7 @@ const s = await launch('update button', (root) => {
   ada = root.createAccount({ name: 'Ada Lovelace', role: 'architect' }).account;
   ed = root.createAccount({ name: 'Ed Editor', role: 'editor' }).account;
   chris = root.createAccount({ name: 'Christopher Johnson', role: 'architect' }).account;
+  kyle = root.createAccount({ name: 'kyle.adriany', role: 'architect' }).account;
 });
 
 if (s) {
@@ -19,11 +20,11 @@ if (s) {
   const NEXT = '99.0.0';
   const BTN = '#sidebar .nav-identity .update-btn';
 
-  async function open({ account = ada, phone = false, theme = 'light', health = {}, path = '/', start = true, clock = false } = {}) {
+  async function open({ account = ada, phone = false, theme = 'light', health = {}, path = '/', start = true, clock = false, nav } = {}) {
     const says = { ...health };
     const page = phone ? await phonePage(await phoneBrowser()) : await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
     if (account) await page.context().addCookies([{ name: `wv_session_${root.state.meta.id}`, value: root.createSession(account.id).token, url: base }]);
-    await page.addInitScript((t) => { try { localStorage.setItem('weave-theme', t); } catch {} }, theme);
+    await page.addInitScript(([t, px]) => { try { localStorage.setItem('weave-theme', t); if (px) localStorage.setItem('weave-nav-width', px); } catch {} }, [theme, nav && String(nav)]);
     let answered = 0;
     await page.route('**/api/health', whileOpen(async (route) => {
       const res = await route.fetch();
@@ -40,7 +41,7 @@ if (s) {
       assert.ok(answered >= 2, 'the first check has its answer');
       await page.waitForTimeout(100);
     }
-    return { page, says, version: await page.evaluate(() => `v${state.health.version}`), close: () => page.context().close() };
+    return { page, says, version: await page.evaluate(() => `v${state.health.version}`), close: async () => { await page.unrouteAll({ behavior: 'ignoreErrors' }); await page.context().close(); } };
   }
   const label = (page) => page.evaluate((q) => document.querySelector(q)?.textContent ?? null, BTN);
   const reads = (page, want) => page.waitForFunction(([q, t]) => (document.querySelector(q)?.textContent ?? null) === t, [BTN, want]);
@@ -59,14 +60,14 @@ if (s) {
   });
 
   for (const theme of ['light', 'dark']) {
-    test(`Update takes the role label's place and nothing else in the row moves (${theme}) (Feature #408)`, async () => {
+    test(`Update sits between the name and the menu and nothing else in the row moves (${theme}) (Features #408, #414)`, async () => {
       const { page, says, close } = await open({ theme });
       const before = { row: await box(page, '#sidebar .nav-identity'), mark: await box(page, '.nav-identity-more') };
       says.version = NEXT;
       await look(page);
       await reads(page, 'Update');
       assert.deepEqual({ row: await box(page, '#sidebar .nav-identity'), mark: await box(page, '.nav-identity-more') }, before);
-      assert.equal(await page.locator('#sidebar .nav-account-role').isVisible(), false);
+      assert.equal(await page.locator('#sidebar .nav-account-role').isVisible(), true, 'the role stays under the name');
       const btn = await box(page, BTN);
       assert.equal(btn.height, 28);
       assert.deepEqual([before.mark.width, before.mark.height], [28, 28], 'the mark keeps the size of the button it replaced');
@@ -80,6 +81,49 @@ if (s) {
       await close();
     });
   }
+
+  test("in a sidebar narrower than its default Update takes the role's place under the name, so the name reads in full and nothing moves (Feature #414)", async () => {
+    for (const [nav, narrow] of [[200, true], [260, true], [264, false], [320, false]]) {
+      const { page, says, close } = await open({ account: kyle, nav });
+      const boxes = async () => ({ system: await box(page, '#sidebar .nav-system'), row: await box(page, '#sidebar .nav-identity'), mark: await box(page, '.nav-identity-more'), name: (await box(page, '#sidebar .nav-account-name')).y });
+      const before = await boxes();
+      const role = await box(page, '#sidebar .nav-account-role');
+      says.version = NEXT;
+      await look(page);
+      await reads(page, 'Update');
+      assert.deepEqual(await boxes(), before, `${nav} px: nothing moves`);
+      const name = await page.locator('#sidebar .nav-account-name').evaluate((n) => ({ cut: n.scrollWidth > n.clientWidth, bottom: n.getBoundingClientRect().bottom }));
+      assert.equal(name.cut, false, `${nav} px: the name reads in full`);
+      assert.equal(await page.locator('#sidebar .nav-account-role').isVisible(), !narrow, `${nav} px: the role ${narrow ? 'gives its place' : 'stays'}`);
+      const btn = await box(page, BTN);
+      if (narrow) {
+        assert.equal(btn.height, 24);
+        assert.ok(btn.y >= name.bottom && btn.y < role.y + role.height, `${nav} px: Update stands where the role was, clear of the name: ${JSON.stringify({ btn, role, name })}`);
+        assert.ok(Math.abs(btn.x - role.x) < 1, 'and starts at the same edge');
+        assert.ok(btn.x + btn.width <= before.mark.x, 'clear of the menu');
+      } else {
+        assert.equal(btn.height, 28);
+        assert.ok(btn.x > role.x + 20 && btn.y < name.bottom, `${nav} px: Update shares the line`);
+      }
+      await close();
+    }
+  });
+
+  test('every word of the button fits a 200 px sidebar beside the menu (Feature #414)', async () => {
+    const { page, says, close } = await open({ account: kyle, nav: 200 });
+    says.version = NEXT;
+    await look(page);
+    await reads(page, 'Update');
+    const words = ['Checking', 'Up to date', 'Update', 'Saving', 'Updating', 'Updated', 'Offline', 'Retry'];
+    const room = await page.evaluate(([q, list]) => {
+      const btn = document.querySelector(q);
+      const label = [...btn.childNodes].at(-1);
+      const mark = document.querySelector('.nav-identity-more').getBoundingClientRect().left;
+      return list.map((w) => { label.textContent = w; return [w, Math.floor(mark - btn.getBoundingClientRect().right)]; });
+    }, [BTN, words]);
+    assert.deepEqual(room.filter(([, px]) => px < 0), []);
+    await close();
+  });
 
   test('a press saves the change that waits, reloads once and says Updated, then goes quiet (Feature #408)', async () => {
     const { page, says, close } = await open({ path: `/#/table/${tasks.id}` });
@@ -317,8 +361,8 @@ if (s) {
     await page.locator(BTN).click();
     await reads(page, 'Retry');
     const mid = async (sel) => { const b = await box(page, sel); return Math.round(b.y + b.height / 2); };
-    const [name, btn, mark] = [await mid('#sidebar .nav-account-name'), await mid(BTN), await mid('.nav-identity-more')];
-    assert.ok(Math.abs(name - btn) <= 2 && Math.abs(btn - mark) <= 2, `name ${name}, button ${btn}, menu ${mark}`);
+    const [name, btn, mark] = [await mid('#sidebar .nav-account-text'), await mid(BTN), await mid('.nav-identity-more')];
+    assert.ok(Math.abs(name - btn) <= 2 && Math.abs(btn - mark) <= 2, `name and role ${name}, button ${btn}, menu ${mark}`);
     await close();
   });
 }

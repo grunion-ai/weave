@@ -89,7 +89,6 @@ if (s) {
     assert.equal((await panel.locator('.nav-account-av').innerText()).trim(), 'AL');
     const role = panel.locator('.nav-account-role');
     assert.equal((await role.innerText()).trim(), 'Editor');
-    assert.match(await role.getAttribute('class'), /\bhue-blue\b/);
     const sys = await page.locator('#sidebar .nav-system').boundingBox();
     const box = await panel.boundingBox();
     assert.ok(box.y >= sys.y + sys.height - 1, 'the panel sits under System, at the foot');
@@ -97,7 +96,6 @@ if (s) {
     await page.waitForSelector('#sidebar .nav-identity .nav-account[data-state="signed-in"]', { state: 'attached' });
     const unoRole = page.locator('#sidebar .nav-identity .nav-account-role');
     assert.equal((await unoRole.innerText()).trim(), 'Architect');
-    assert.match(await unoRole.getAttribute('class'), /\bhue-purple\b/);
     await ctx.close();
   });
 

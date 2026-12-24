@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { Weave } from '../src/engine.js';
 import { launch, styleOf } from './lib/browser.mjs';
 
-let uno, ada, grace, unoAda;
+let uno, ada, grace, kyle, unoAda;
 const s = await launch('account chip', (root) => {
   root.updateWorkspace({ name: 'root' });
   root.createSpace({ name: 'Docs' });
   ada = root.createAccount({ name: 'Ada Lovelace', role: 'editor' }).account;
   root.state.meta.accounts[ada.id].role = 'writer';
   grace = root.createAccount({ name: 'grace@example.com', role: 'observer' }).account;
+  kyle = root.createAccount({ name: 'kyle.adriany', role: 'architect' }).account;
   uno = new Weave();
   uno.updateWorkspace({ name: 'uno' });
   uno.createSpace({ name: 'Agent' });
@@ -24,8 +25,9 @@ if (s) {
   const { base, browser, weave: root } = s;
   const unoPath = () => `/w/${uno.state.meta.id}`;
 
-  const open = async (path, { account = ada, theme } = {}) => {
+  const open = async (path, { account = ada, theme, nav } = {}) => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    if (nav) await ctx.addInitScript((px) => { try { localStorage.setItem('weave-nav-width', px); } catch {} }, String(nav));
     if (account) await ctx.addCookies([{ name: `wv_session_${root.state.meta.id}`, value: root.createSession(account.id).token, url: base }]);
     if (account === ada) await ctx.addCookies([{ name: `wv_session_${uno.state.meta.id}`, value: uno.createSession(unoAda.id).token, url: base }]);
     if (theme) await ctx.addInitScript((t) => { try { localStorage.setItem('weave-theme', t); } catch {} }, theme);
@@ -46,11 +48,60 @@ if (s) {
     assert.equal(await page.locator('#sidebar .nav-account').getAttribute('data-state'), 'signed-in');
     assert.equal((await chip.locator('.nav-account-name').innerText()).trim(), 'Ada Lovelace');
     assert.equal((await chip.locator('.nav-account-role').innerText()).trim(), 'Editor');
-    assert.match(await chip.locator('.nav-account-role').getAttribute('class'), /\bk-select\b.*\bhue-blue\b|\bhue-blue\b.*\bk-select\b/, 'the role is a blue chip');
+    assert.doesNotMatch(await chip.locator('.nav-account-role').getAttribute('class'), /\bk\b|k-select|hue-/, 'the role is plain text, not a coloured label (Feature #414)');
     assert.equal((await chip.locator('.nav-account-av').innerText()).trim(), 'AL');
     assert.equal(await chip.evaluate((n) => n.closest('.nav-pinned')?.lastElementChild?.matches('.nav-identity') && !!n.closest('.nav-identity')), true, 'the panel closes the pinned strip');
     await ctx.close();
   });
+
+  for (const theme of ['light', 'dark']) {
+    test(`in a 200 px sidebar the name reads in full, with the role under it in small secondary text (${theme}) (Feature #414)`, async () => {
+      const { ctx, page } = await open('/', { account: kyle, theme, nav: 200 });
+      const read = await page.evaluate(() => {
+        const at = (sel) => document.querySelector(`#sidebar ${sel}`);
+        const box = (n) => n.getBoundingClientRect();
+        const [name, role] = [at('.nav-account-name'), at('.nav-account-role')];
+        const secondary = document.body.appendChild(Object.assign(document.createElement('i'), { style: 'color: var(--tblr-secondary)' }));
+        const ink = getComputedStyle(secondary).color;
+        secondary.remove();
+        return {
+          sidebar: Math.round(box(at('.nav-identity').closest('#sidebar')).width),
+          texts: [name.textContent, role.textContent],
+          cut: [name.scrollWidth > name.clientWidth, role.scrollWidth > role.clientWidth],
+          under: box(role).top >= box(name).bottom && box(role).top - box(name).bottom < 4,
+          left: Math.round(box(role).left - box(name).left),
+          size: [getComputedStyle(name).fontSize, getComputedStyle(role).fontSize],
+          secondary: getComputedStyle(role).color === ink && getComputedStyle(name).color !== ink,
+          ground: getComputedStyle(role).backgroundColor,
+        };
+      });
+      assert.deepEqual(read, {
+        sidebar: 200, texts: ['kyle.adriany', 'Architect'], cut: [false, false], under: true, left: 0,
+        size: ['13px', '11px'], secondary: true, ground: 'rgba(0, 0, 0, 0)',
+      });
+      await ctx.close();
+    });
+  }
+
+  for (const [who, account] of [['a signed-in person', () => kyle], ['nobody signed in', () => null]]) {
+    test(`the foot of the sidebar keeps its place while the account loads, with ${who} (Feature #414)`, async () => {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      if (account()) await ctx.addCookies([{ name: `wv_session_${root.state.meta.id}`, value: root.createSession(account().id).token, url: base }]);
+      const page = await ctx.newPage();
+      let answer;
+      const held = new Promise((done) => { answer = done; });
+      await page.route('**/api/workspaces', async (route) => { await held; await route.continue(); });
+      await page.goto(`${base}/`, { waitUntil: 'load' });
+      await page.waitForSelector('#sidebar .nav-identity .nav-account', { state: 'attached' });
+      const top = () => page.evaluate(() => ({ state: document.querySelector('#sidebar .nav-account').dataset.state ?? null, system: document.querySelector('#sidebar .nav-system').getBoundingClientRect().top }));
+      const before = await top();
+      assert.equal(before.state, null, 'the account row is still empty');
+      answer();
+      await page.waitForSelector('#sidebar .nav-account[data-state]', { state: 'attached' });
+      assert.equal((await top()).system, before.system);
+      await ctx.close();
+    });
+  }
 
   test('the chip never shows an email, even when the account is named by one', async () => {
     const { ctx, page } = await open('/', { account: grace });

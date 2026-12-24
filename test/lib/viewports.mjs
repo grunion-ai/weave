@@ -11,6 +11,7 @@ export const PHONE_MAX = query('dockCoversScreen');
 export const DESKTOP_MIN = PHONE_MAX + 1;
 export const TRAY_HIDDEN_MAX = query('tightShell');
 export const TRAY_SHOWN_MIN = TRAY_HIDDEN_MAX + 1;
+export const DOCK_TUCK_MAX = query('dockTucksNav');
 
 export const WIDTH = {
   phone: 390,

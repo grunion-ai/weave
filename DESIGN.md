@@ -125,7 +125,7 @@ Every button takes its size from one table, so two buttons of the same kind cann
 
 A step is a class: `.wv-btn-xs` to `.wv-btn-xl`, with `.btn` as `lg` and `.btn-sm` as `md`. Tabler's own button variables read the step, so a `.btn` gets its height from `--wv-btn-h`, not from its padding. `.wv-btn-square` makes an icon-only button a square at its step's height. A phone rule that grows a button to 44 px switches its step variables to the touch row; it never writes a pixel size of its own.
 
-The update button in the account row (Feature #408) is decklet's, served from `public/vendor/update/`. Its styles read `--update-*` properties, and `.update-slot` in `public/style.css` fills them from the `md` step on desktop and the `touch` step in phone format. A fill and an icon carry its state, every state has a word, and no state draws an accent edge. It takes the role chip's place, so nothing else in the row moves; while the navigation is closed, the button that opens it carries an 8 px dot instead.
+The update button in the account row (Feature #408) is decklet's, served from `public/vendor/update/`. Its styles read `--update-*` properties, and `.update-slot` in `public/style.css` fills them from the `md` step on desktop, the `sm` step in a narrow sidebar and the `touch` step in phone format. A fill and an icon carry its state, every state has a word, and no state draws an accent edge. It sits between the account's name and the menu, and nothing else in the row moves. In a sidebar narrower than its default 264 px it stands in the role's place under the name, so the name still reads in full (Feature #414). While the navigation is closed, the button that opens it carries an 8 px dot instead.
 
 `test/button-sizes-browser.test.mjs` walks the workspace home, a table, the View panel, a docked record and a record page at 1440 and 390 px wide and fails on a visible button whose height and horizontal padding match no row. `test/button-held.json` holds today's exceptions under Issue #1880. `test/button-baseline.json` counts the raw padding, height, min-height and width declarations still written on button selectors (32, from 75), and the count may only fall.
 
@@ -142,6 +142,7 @@ Give a new rule the 719 or 720 px switch. The other window widths each serve the
 | `max-width: 719px` | Window | Phone format: tables read as lists, menus and pickers open as bottom sheets, the sidebar is a drawer. `dockCoversScreen` in `public/app.js` |
 | `min-width: 720px` | Window | Desktop format |
 | `max-width: 1199px` | Window | The sidebar starts hidden. `tightShell` in `public/app.js` |
+| `max-width: 1440px` | Window | From 1200 px up to here the sidebar tucks away while a record is docked, and comes back when the record closes. `dockTucksNav` in `public/app.js` |
 | `max-width: 999.98px` | Window | Toasts span the top of the window. A named exception to the switch until Issue #2041 settles where they sit from 720 px |
 | `max-width: 700px` | Window | A toolbar's search box fills the free width, and its control labels stop at 110 px |
 | `max-width: 480px` | Window | The onboarding dialog tightens its padding and wraps its buttons |
@@ -149,8 +150,9 @@ Give a new rule the 719 or 720 px switch. The other window widths each serve the
 | `min-width: 820px` | `entity-body` | A record's fields take two columns |
 | `min-width: 1220px` | `entity-body` | A record's fields take three columns |
 | `max-width: 820px` | `entity-split` | A record's side column drops below its fields |
+| `max-width: 239px` | `nav-pinned` | In a sidebar narrower than its default 264 px, the update button stands in the role's place under the account name |
 
-`entity-body` and `entity-split` are container queries, so a docked record follows its panel's width, not the window's. Input type is a separate question from width: `hover: hover` guards what only a pointer can reveal, and `pointer: coarse` sizes touch targets on a screen of any width.
+`entity-body`, `entity-split` and `nav-pinned` are container queries, so a docked record follows its panel's width and the account row the sidebar's, not the window's. Input type is a separate question from width: `hover: hover` guards what only a pointer can reveal, and `pointer: coarse` sizes touch targets on a screen of any width.
 
 ### Row density
 
