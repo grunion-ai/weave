@@ -2148,7 +2148,7 @@ function tiptapDrawnText(T) {
       const to = from + (title ? found[0].indexOf(title, 3) : found[0].length);
       decos.push(T.Decoration.node(pos, pos + quote.nodeSize, { class: `wv-callout hue-${hue}` }));
       if (title) decos.push(T.Decoration.inline(to, to + title.length, { class: 'wv-callout-title' }));
-      draw(from, to, `callout:${kind}:${!!title}`, () => el('span', { class: title ? 'wv-callout-name' : 'wv-callout-name wv-callout-alone' },
+      draw(from, to, `wv-callout:${kind}:${!!title}`, () => el('span', { class: title ? 'wv-callout-name' : 'wv-callout-name wv-callout-alone' },
         iconEl(`lucide:${icon}`, 'wv-icon'), title ? null : kind[0].toUpperCase() + kind.slice(1)));
     };
     const drawText = (child, at, start) => {
