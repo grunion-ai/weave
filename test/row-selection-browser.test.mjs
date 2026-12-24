@@ -450,7 +450,7 @@ if (s) {
       const named = page.locator('.sel-named');
       assert.equal(await named.getAttribute('title'), `Set approval status of the quarterly vendor review`);
       await page.setViewportSize({ width: 390, height: 844 });
-      const at = await page.locator('.sel-puck').evaluate((n) => { const r = n.getBoundingClientRect(); return [r.left, r.right, r.height]; });
+      const at = await page.locator('.sel-puck').evaluate((n) => { const r = n.getBoundingClientRect(); return [r.left, r.right, r.height].map(Math.round); });
       assert.ok(at[0] >= 4 && at[1] <= 386 && at[2] <= 54, `clear of both edges, one line tall (${at})`);
       await page.goto(`${base}/#/table/${tasks.id}`, { waitUntil: 'networkidle' });
     } finally {

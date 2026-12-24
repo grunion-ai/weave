@@ -106,7 +106,7 @@ if (s) {
   });
 
   test('a docked record\'s own Share opens over the record in a window with no room for all three, and closes from the pane (Feature #411)', async () => {
-    const page = await open(`#/table/${task.id}?e=${one.id}`);
+    const page = await open(`#/table/${task.id}?e=${one.id}`, 'light', 1280);
     try {
       const button = page.locator('#dock .view-header .table-share-btn');
       const grid = () => page.$eval('#main', (n) => Math.round(n.getBoundingClientRect().width));
