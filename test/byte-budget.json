@@ -343,6 +343,10 @@
     "/workflow-form.js": {
       "gzip": 11285,
       "br": 10176
+    },
+    "/entity-view.js": {
+      "gzip": 9467,
+      "br": 8469
     }
   },
   "raised": {

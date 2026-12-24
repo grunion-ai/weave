@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   answerOf, bandsCovered, ceilings, commitsSince, coverage, entriesOf, escapes, history, isoWeek,
-  parseLog, probeAnswers, reopens, scorecard, seededTypes, tokenShares, widthsIn,
+  parseLog, probeAnswers, reopens, reviewResolution, scorecard, seededTypes, tokenShares, widthsIn,
 } from '../scripts/quality-scorecard.mjs';
 import { PROBE_QUESTION, renderBugReport } from '../src/bugreport.js';
 import { tempDir } from './lib/temp.mjs';
@@ -202,4 +202,21 @@ test('the scorecard of this repo is one row of numbers for every metric', async 
   assert.equal(row['Probe answers'], null, 'no tracker rows were handed in');
   assert.equal(row.Escapes, null);
   assert.equal(row.Reopens, null);
+  assert.equal(row['Review resolution rate'], null, 'no PR export was handed in');
+});
+
+test('review resolution reads the marks on PRs merged inside the window (Issue #1468)', () => {
+  const since = new Date('2026-12-17T00:00:00Z');
+  const prs = [
+    { number: 1, mergedAt: '2026-12-20T00:00:00Z', body: '- [fixed] a\n- [fixed] b\n- [skipped] c\n- [after-merge] d' },
+    { number: 2, merged_at: '2026-12-21T00:00:00Z', body: '- [filed #2029] e' },
+    { number: 3, mergedAt: '2026-12-01T00:00:00Z', body: '- [skipped] old' },
+    { number: 4, mergedAt: '2026-12-22T00:00:00Z', body: 'prose only' },
+  ];
+  assert.deepEqual(reviewResolution(prs, { since }), {
+    'Review findings': 5, 'Review resolution rate': 0.6667, 'Review findings after merge': 1, 'Review unmeasured PRs': 1,
+  });
+  assert.deepEqual(reviewResolution(null, { since }), {
+    'Review findings': null, 'Review resolution rate': null, 'Review findings after merge': null, 'Review unmeasured PRs': null,
+  });
 });

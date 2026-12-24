@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, phoneBrowser, phonePage } from './lib/browser.mjs';
+import { launch, phoneBrowser, phonePage, whileOpen } from './lib/browser.mjs';
 
 let ada, ed, chris, tasks;
 const rows = [];
@@ -25,11 +25,11 @@ if (s) {
     if (account) await page.context().addCookies([{ name: `wv_session_${root.state.meta.id}`, value: root.createSession(account.id).token, url: base }]);
     await page.addInitScript((t) => { try { localStorage.setItem('weave-theme', t); } catch {} }, theme);
     let answered = 0;
-    await page.route('**/api/health', async (route) => {
+    await page.route('**/api/health', whileOpen(async (route) => {
       const res = await route.fetch();
       await route.fulfill({ response: res, json: { ...(await res.json()), ...says } });
       answered++;
-    });
+    }));
     if (clock) await page.clock.install();
     await page.goto(`${base}${path}`, { waitUntil: 'load' });
     await page.waitForSelector('#sidebar .nav-identity .nav-account[data-state]', { state: 'attached' });

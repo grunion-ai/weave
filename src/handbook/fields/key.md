@@ -39,9 +39,11 @@ A new credential is owned by the account that set it and shared with nobody; own
 
 ## Gotchas
 
+A credential name belongs to its workspace. Two workspaces on one server can each hold a `stripe` credential, and each reads, shares and deletes only its own.
+
 There is still no read-back GET, on any surface. Reveal is a POST because it is an act, not a read.
 
-A legacy credential with no owning account stays unavailable through the web and MCP. An operator with local CLI access can grant it to an account through `key share`. A workspace Architect gains no access to another account's credential by role alone. Sharing grants access without changing ownership.
+A legacy credential with no owning account stays unavailable through the web and MCP, which answer that the name is not found. An operator with local CLI access can grant it to an account through `key share`. A workspace Architect gains no access to another account's credential by role alone. Sharing grants access without changing ownership.
 
 Storing a name the keystore does not hold is allowed on purpose — set the record first and the secret later. An export carries the names and none of the values, and neither does a formula, a lookup or a query result.
 

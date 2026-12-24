@@ -495,7 +495,7 @@ export async function restore({ source, dataDir, env = process.env, passphraseEn
     if (named) {
       const { names = [] } = JSON.parse(readFileSync(named.path, 'utf8'));
       const held = (keyStore ?? openKeyStore({ path: keystorePath(env, dataDir), env })).read().keys;
-      keys = { store: 'keychain', names, missing: names.filter((n) => !Object.hasOwn(held, n)) };
+      keys = { store: 'keychain', names, missing: names.filter((n) => !Object.hasOwn(held, n)).map((n) => n.replace(/^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/(.+)$/, '$2 (workspace $1)')) };
     }
     refuseLive(dataDir);
     const clash = force ? null : landing.find((e) => {
