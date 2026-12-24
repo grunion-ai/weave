@@ -98,8 +98,8 @@ if (s) {
   test('the View button count shows in the dark theme and on a phone (Issue #1924)', async () => {
     write({ filters: {}, deleted: false, sort: [{ field: 'Name', dir: 'asc' }], group: [{ field: 'Area' }], layout: 'table', rollups: false, subtotals: 'all', hidden: ['Severity'] });
     const shown = (page) => page.locator('#main .table-view-btn .view-count').evaluate((n) => {
-      const r = n.getBoundingClientRect(), cs = getComputedStyle(n);
-      return { text: n.textContent, visible: r.width >= 16 && r.height >= 16, distinct: cs.color !== cs.backgroundColor };
+      const cs = getComputedStyle(n);
+      return { text: n.textContent, visible: n.offsetWidth >= 16 && n.offsetHeight >= 16 && cs.visibility === 'visible', distinct: cs.color !== cs.backgroundColor };
     });
     const dark = await open('dark', { height: 900 });
     try {
@@ -107,8 +107,8 @@ if (s) {
     } finally { await dark.close(); }
     const pb = await phoneBrowser();
     if (!pb) return;
+    const page = await phonePage(pb);
     try {
-      const page = await phonePage(pb);
       await page.goto(`${base}/#/table/${issue.id}`, { waitUntil: 'networkidle' });
       await page.click('#main .table-tools-btn');
       await page.waitForSelector('#main .tools-open .table-view-btn');
@@ -120,7 +120,7 @@ if (s) {
       await page.waitForSelector('#main .tools-open .table-view-btn');
       assert.equal(await page.locator('#main .table-view-btn .view-count').isVisible(), false, 'a view at the system default shows no count');
       assert.equal(await page.getAttribute('#main .table-view-btn', 'aria-label'), 'View: Standard');
-    } finally { await pb.close(); }
+    } finally { await page.close(); }
   });
 
   test('the pane writes the rules: grouping a sorted field moves it out of Sort and the Sort section says so', async () => {
