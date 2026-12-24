@@ -1124,15 +1124,20 @@ function registryWorkflows(dbId) {
 async function loadSchema() {
   const idRead = state.wsId ? null : bootRead('/workspace').then((w) => w.id, () => null);
   const formPermission = state.canManageForms === undefined ? Promise.all([accountNow().catch(() => null), bootRead('/workspace')]).then(([me, workspace]) => { state.accountRole = me?.role; state.inviter = me?.inviter ?? null; return state.canManageForms = me ? ['architect', 'admin'].includes(me.role) : !workspace.requireAuth; }).catch(() => state.canManageForms = false) : null;
-  const favoriteRead = api('GET', '/favorites').then((r) => r.tables.map((t) => t.id), () => null);
+  const favoriteWrite = favoriteWrites;
+  const favoriteRead = favoriteQueue.then(() => api('GET', '/favorites')).then((r) => r.tables.map((t) => t.id), () => null);
   schemaLoading = true;
   try {
     state.schema = await api('GET', '/schema');
     loadedSchemaVersion = lastSchemaVersion;
   } finally { schemaLoading = false; }
   const favoriteIds = await favoriteRead;
-  state.favoritesFailed = favoriteIds === null;
-  state.favorites = favoriteIds ?? state.favorites ?? [];
+  if (favoriteWrite === favoriteWrites) {
+    state.favoritesFailed = favoriteIds === null;
+    if (favoriteIds) state.favoritesSaved = favoriteIds;
+    state.favorites = favoriteIds ?? state.favorites ?? [];
+  }
+  state.favorites ??= [];
   state.registry = null;
   if (idRead) state.wsId = await idRead;
   if (formPermission) await formPermission;
@@ -1590,7 +1595,7 @@ document.addEventListener('dblclick', (e) => {
   renameNavTable(db, row);
 });
 
-function navDrag(handle, source, { items, home, save, after = loadSchema, own = false }) {
+function navDrag(handle, source, { items, home, save, after = loadSchema, own = false, failed = (err) => err.message }) {
   if (!own && !state.canManageForms) return;
   RO().guard(handle);
   handle.addEventListener('pointerdown', (e) => {
@@ -1601,37 +1606,61 @@ function navDrag(handle, source, { items, home, save, after = loadSchema, own = 
         const r = home().getBoundingClientRect();
         const inside = point.x >= r.left && point.x <= r.right && point.y >= r.top && point.y <= r.bottom;
         const next = inside ? save().then(after) : Promise.resolve(settled).then(renderNav);
-        next.catch((err) => { toast(err.message, true); renderNav(); });
+        next.catch((err) => { toast(failed(err), true); renderNav(); });
       },
     });
   });
 }
 let navLive = null;
+let favoriteQueue = Promise.resolve();
+let favoriteWrites = 0;
 function saveFavorites(next) {
-  const before = state.favorites;
+  const write = ++favoriteWrites;
   state.favorites = next;
   renderNav();
-  return api('PUT', '/favorites', { tables: next }).then((r) => {
-    state.favorites = r.tables.map((t) => t.id);
+  const sent = favoriteQueue.then(() => api('PUT', '/favorites', { tables: next }));
+  favoriteQueue = sent.then(() => {}, () => {});
+  return sent.then((r) => {
+    state.favoritesSaved = r.tables.map((t) => t.id);
+    if (write === favoriteWrites) { state.favorites = state.favoritesSaved; renderNav(); }
     return true;
   }, () => {
-    state.favorites = before;
-    renderNav();
+    if (write === favoriteWrites) { state.favorites = state.favoritesSaved ?? []; renderNav(); }
     return false;
   });
 }
+function navSay(text) {
+  navLive ??= $('#sidebar').appendChild(el('span', { class: 'nav-hush nav-live', role: 'status' }));
+  navLive.textContent = text;
+}
+async function setFavorite(db, on, { at = null, focus = null, undo = true } = {}) {
+  const now = (state.favorites ?? []).filter((id) => id !== db.id);
+  const was = (state.favorites ?? []).indexOf(db.id);
+  if (on) now.splice(at == null || at < 0 ? now.length : Math.min(at, now.length), 0, db.id);
+  const saving = saveFavorites(now);
+  focus?.();
+  if (await saving) {
+    toast(on ? `${db.name} is in your favorites.` : `${db.name} left your favorites.`, false, undo ? { label: 'Undo', run: () => setFavorite(db, !on, { at: was, undo: false }) } : null);
+    return;
+  }
+  focus?.();
+  toast(`${db.name} was not ${on ? 'added to' : 'removed from'} your favorites. The change could not be saved.`, true, { label: 'Try again', run: () => setFavorite(db, on, { at, undo }) });
+}
 function toggleFavorite(db, from = null) {
-  const before = state.favorites ?? [];
-  const had = before.includes(db.id);
-  const next = had ? before.filter((id) => id !== db.id) : [...before, db.id];
-  const zone = from?.closest('.nav-favs') ? '.nav-favs' : '.nav-tables';
-  const run = async () => {
-    const saving = saveFavorites(next);
-    if (from) (document.querySelector(`#nav ${zone} [data-star="${CSS.escape(db.id)}"]`) ?? document.querySelector(`#nav [data-star="${CSS.escape(db.id)}"]`))?.focus({ preventScroll: true });
-    if (await saving) toast(had ? `${db.name} left your favorites.` : `${db.name} is in your favorites.`, false, { label: 'Undo', run: () => saveFavorites(before) });
-    else toast(`${db.name} was not ${had ? 'removed from' : 'added to'} your favorites. The change could not be saved.`, true, { label: 'Try again', run });
+  const on = !(state.favorites ?? []).includes(db.id);
+  if (!from) return setFavorite(db, on);
+  const inFavs = !!from.closest('.nav-favs');
+  const rows = [...document.querySelectorAll('#nav .nav-favs a.nav-db')].map((r) => r.dataset.fav);
+  const near = rows[rows.indexOf(db.id) + 1] ?? rows[rows.indexOf(db.id) - 1];
+  const pick = (sel) => document.querySelector(sel);
+  const focus = () => {
+    const star = (zone) => pick(`#nav ${zone} [data-star="${CSS.escape(db.id)}"]`);
+    const target = inFavs
+      ? star('.nav-favs') ?? (near ? pick(`#nav .nav-favs a.nav-db[data-fav="${CSS.escape(near)}"]`) : null) ?? star('.nav-tables') ?? pick('#nav button.nav-space')
+      : star('.nav-tables') ?? star('.nav-favs');
+    target?.focus({ preventScroll: true });
   };
-  return run();
+  return setFavorite(db, on, { focus });
 }
 async function moveFavorite(id, step) {
   const rows = [...document.querySelectorAll('#nav .nav-favs a.nav-db')].map((r) => r.dataset.fav);
@@ -1643,11 +1672,13 @@ async function moveFavorite(id, step) {
   const b = next.indexOf(other);
   [next[a], next[b]] = [next[b], next[a]];
   const name = allTables().find((d) => d.id === id)?.name ?? '';
+  const focus = () => document.querySelector(`#nav .nav-favs a.nav-db[data-fav="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   const saving = saveFavorites(next);
-  document.querySelector(`#nav .nav-favs a.nav-db[data-fav="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
-  if (navLive) navLive.textContent = `${name} moved to place ${i + step + 1} of ${rows.length}.`;
-  if (await saving) return;
-  if (navLive) navLive.textContent = '';
+  focus();
+  navSay(`${name} moved to place ${i + step + 1} of ${rows.length}.`);
+  if (await saving) { focus(); return; }
+  focus();
+  navSay(`${name} is back at place ${i + 1} of ${rows.length}.`);
   toast(`${name} was not moved. The change could not be saved.`, true);
 }
 const NAV_OPEN_KEY = 'weave-open-spaces';
@@ -1748,7 +1779,7 @@ function renderNav() {
     if (space.system) continue;
     for (const db of space.tables) if (!db.system && favorites.includes(db.id)) starred.set(db.id, { db, space });
   }
-  const favBox = el('div', { class: 'nav-favs' }, el('div', { class: 'nav-sec' }, el('span', { class: 'nav-sec-title' }, 'Favorites')));
+  const favBox = el('div', { class: 'nav-favs', role: 'group', 'aria-labelledby': 'nav-favs-title' }, el('div', { class: 'nav-sec' }, el('span', { class: 'nav-sec-title', id: 'nav-favs-title' }, 'Favorites')));
   const favRows = () => [...favBox.querySelectorAll(':scope > .nav-db:not(.wv-reorder-lift)')];
   for (const id of favorites) {
     if (!starred.has(id)) continue;
@@ -1764,14 +1795,21 @@ function renderNav() {
     }, navIconEl(db.icon, 'table'), el('span', { class: 'nav-db-name', title: db.name }, db.name), starFor(db), navTableMenu(db));
     kindContext(row, 'table', db);
     navDrag(row, row, {
-      own: true, items: favRows, home: () => favBox, after: renderNav,
-      save: () => api('PUT', '/favorites', { tables: favRows().map((r) => r.dataset.fav) }).then((r) => { state.favorites = r.tables.map((t) => t.id); }),
+      own: true, items: favRows, home: () => favBox, after: renderNav, failed: () => 'Your favorites were not reordered. The change could not be saved.',
+      save: () => {
+        const write = ++favoriteWrites;
+        const sent = favoriteQueue.then(() => api('PUT', '/favorites', { tables: favRows().map((r) => r.dataset.fav) }));
+        favoriteQueue = sent.then(() => {}, () => {});
+        return sent.then((r) => {
+          state.favoritesSaved = r.tables.map((t) => t.id);
+          if (write === favoriteWrites) state.favorites = state.favoritesSaved;
+        });
+      },
     });
     favBox.append(row);
   }
   if (state.favoritesFailed) favBox.append(el('p', { class: 'nav-hint', role: 'status' }, 'Favorites did not load.'));
   else if (!starred.size) favBox.append(el('p', { class: 'nav-hint' }, 'Press the star beside a table to keep it here.'));
-  favBox.append(navLive ??= el('span', { class: 'nav-hush nav-live', role: 'status' }));
   nav.append(favBox);
   nav.append(el('div', { class: 'nav-sec' }, el('span', { class: 'nav-sec-title' }, 'Spaces'), plus));
   for (const space of state.schema) {

@@ -1529,7 +1529,7 @@ function nowISO() {
 function schemaFingerprint(state) {
   const { spaces = {}, tables = {}, automations = {}, entities, ...meta } = state ?? {};
   const drop = (key, value) => (key === 'publicIdCounter' || key === 'activitySeq' ? undefined : value);
-  const parts = [JSON.stringify({ ...meta, meta: meta.meta && { ...meta.meta, sessions: undefined } }, drop)];
+  const parts = [JSON.stringify({ ...meta, meta: meta.meta && { ...meta.meta, sessions: undefined, favorites: undefined } }, drop)];
   for (const collection of [spaces, tables, automations]) {
     for (const id of Object.keys(collection).sort()) parts.push(id, JSON.stringify(collection[id], drop));
   }
@@ -4871,7 +4871,6 @@ export class Weave {
       if (db.system || this.state.spaces[db.spaceId]?.system) throw new WeaveError(`${db.name} is a system table and cannot be a favorite`, 'invalid');
       if (!ids.includes(db.id)) ids.push(db.id);
     }
-    if (ids.length > 100) throw new WeaveError('A person keeps at most 100 favorites', 'invalid');
     const key = this.#favoritesOf(person);
     const all = (this.state.meta.favorites ??= {});
     const before = own(all, key) ?? [];
@@ -4882,6 +4881,7 @@ export class Weave {
       const anchor = before.slice(0, i).reverse().find((x) => kept.includes(x));
       kept.splice(anchor ? kept.indexOf(anchor) + 1 : 0, 0, id);
     });
+    if (kept.length > 100) throw new WeaveError('A person keeps at most 100 favorites', 'invalid');
     if (kept.length) all[key] = kept;
     else delete all[key];
     this.save();

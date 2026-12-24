@@ -78,3 +78,26 @@ test('a table the person can no longer see is not listed, and a removed account 
   w.deleteAccount('ann');
   assert.equal(Object.hasOwn(w.state.meta.favorites ?? {}, ann.id), false);
 });
+
+test('a write keeps the favorites the person cannot see right now, each after its old neighbour', () => {
+  const { w, deals, leads, jobs } = seed();
+  w.setFavorites([deals.id, leads.id, jobs.id]);
+  w.deleteTable(leads.id);
+  assert.deepEqual(names(w.setFavorites([jobs.id, deals.id])), ['Jobs', 'Deals'], 'the visible ones take the new order');
+  w.restoreTable(leads.id);
+  assert.deepEqual(names(w.favorites()), ['Jobs', 'Deals', 'Leads'], 'the trashed one comes back after the row it followed');
+  w.deleteTable(deals.id);
+  w.setFavorites([]);
+  w.restoreTable(deals.id);
+  assert.deepEqual(names(w.favorites()), ['Deals'], 'clearing the list clears only what was shown');
+  w.deleteTable(deals.id, { hard: true });
+  assert.deepEqual(names(w.setFavorites([jobs.id])), ['Jobs']);
+  assert.deepEqual(w.state.meta.favorites['*'], [jobs.id], 'a purged table leaves the stored list at the next write');
+});
+
+test('a favorite is a personal setting: it leaves the schema version alone', () => {
+  const { w, deals } = seed();
+  const before = w.schemaVersion();
+  w.setFavorites([deals.id]);
+  assert.equal(w.schemaVersion(), before, 'no other browser reloads its schema for a star');
+});

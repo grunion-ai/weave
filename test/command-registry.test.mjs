@@ -1212,6 +1212,10 @@ test('favorites answer the same on CLI, MCP and HTTP, and each account keeps its
     assert.deepEqual(named(await d.http('GET', '/api/favorites', undefined, bo)), ['Person']);
     const viaTool = await d.http('POST', '/api/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'weave_call', arguments: { name: 'weave_favorites', args: {} } } }, ann);
     assert.deepEqual(named(JSON.parse(unwrapData(viaTool.result.content[0].text))), ['Task'], 'the MCP door reads the same account\'s list');
+    const setTool = await d.http('POST', '/api/mcp', { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'weave_call', arguments: { name: 'weave_favorites', args: { action: 'set', tables: ['Person', 'Task'] } } } }, ann);
+    assert.deepEqual(named(JSON.parse(unwrapData(setTool.result.content[0].text))), ['Person', 'Task'], 'and writes it');
+    assert.deepEqual(named(await d.http('GET', '/api/favorites', undefined, ann)), ['Person', 'Task']);
+    assert.deepEqual(named(await d.http('GET', '/api/favorites', undefined, bo)), ['Person'], 'another account\'s list is untouched');
     assert.deepEqual(named(await d.http('GET', '/api/favorites')), want, 'a caller with no account still reads the open list');
   } finally { d.close(); }
 });

@@ -85,7 +85,7 @@ if (s) {
   });
 
   for (const theme of ['light', 'dark']) {
-    test(`a favorite is a 32 px row with a 24 px star, filled when on, and it is marked current only while its space is closed (${theme})`, async () => {
+    test(`a favorite is a 32 px row with a 24 px star, and it is marked current only while its space is closed (${theme})`, async () => {
       weave.setFavorites([deals.id, jobs.id]);
       const { page } = await open(`#/table/${deals.id}`, { theme });
       try {
@@ -99,7 +99,7 @@ if (s) {
           return {
             h: row.getBoundingClientRect().height, icon: row.querySelector('.nav-icon').getBoundingClientRect().width,
             star: [st.getBoundingClientRect().width, st.getBoundingClientRect().height],
-            on: getComputedStyle(st.querySelector('svg')).fill, off: getComputedStyle(off).fill,
+            on: getComputedStyle(st.querySelector('svg')).fill, off: getComputedStyle(off).fill, group: [row.parentElement.getAttribute('role'), document.getElementById(row.parentElement.getAttribute('aria-labelledby'))?.textContent],
             edge: [cs.borderLeftWidth, cs.boxShadow],
             current: [...document.querySelectorAll('#nav a.nav-db[aria-current="page"]')].map((a) => (a.closest('.nav-favs') ? 'favorite' : 'tree')),
             shortcuts: row.getAttribute('aria-keyshortcuts'),
@@ -108,8 +108,8 @@ if (s) {
         assert.equal(m.h, 32);
         assert.equal(m.icon, 16);
         assert.deepEqual(m.star, [24, 24]);
-        assert.notEqual(m.on, 'none', 'a star that is on is filled');
-        assert.equal(m.off, 'none', 'a star that is off is an outline');
+        assert.deepEqual([m.on, m.off], ['none', 'none'], 'the star is the same outline on and off, as the mockup draws it; its name and pressed state say which');
+        assert.deepEqual(m.group, ['group', 'Favorites'], 'the rows are announced as the Favorites group');
         assert.deepEqual(m.edge, ['0px', 'none'], 'no accent edge');
         assert.deepEqual(m.current, ['tree'], 'with its space open, the tree row is the current one');
         assert.equal(m.shortcuts, 'Alt+ArrowUp Alt+ArrowDown');
@@ -145,9 +145,8 @@ if (s) {
     try { await exerciseSurface(page, surface(false)); } finally { await page.close(); }
   });
 
-  test('favorites sort by a long press and drag on a phone', async (t) => {
-    const handset = await phoneBrowser().catch(() => null);
-    if (!handset) return t.skip('the phone engine cannot launch here');
+  test('favorites sort by a long press and drag on a phone', async () => {
+    const handset = await phoneBrowser();
     weave.setFavorites([deals.id, leads.id, jobs.id]);
     const page = await phonePage(handset);
     try {
@@ -177,7 +176,7 @@ if (s) {
       await page.keyboard.press('Alt+ArrowDown');
       assert.deepEqual(await eventually(() => favs(page), ['Leads', 'Deals', 'Jobs']), ['Leads', 'Deals', 'Jobs']);
       assert.equal(await page.evaluate(() => document.activeElement?.querySelector('.nav-db-name')?.textContent), 'Deals', 'focus follows the row');
-      assert.equal(await page.locator('#nav .nav-favs .nav-live').textContent(), 'Deals moved to place 2 of 3.');
+      assert.equal(await page.locator('#sidebar .nav-live').textContent(), 'Deals moved to place 2 of 3.');
       await page.keyboard.press('Alt+ArrowDown');
       await page.keyboard.press('Alt+ArrowDown');
       assert.deepEqual(await eventually(() => favs(page), ['Leads', 'Jobs', 'Deals']), ['Leads', 'Jobs', 'Deals'], 'the last place is the end');
@@ -188,9 +187,8 @@ if (s) {
     } finally { await page.close(); }
   });
 
-  test('on a phone the star gives way to the table menu, which adds and removes the favorite', async (t) => {
-    const handset = await phoneBrowser().catch(() => null);
-    if (!handset) return t.skip('the phone engine cannot launch here');
+  test('on a phone the star gives way to the table menu, which adds and removes the favorite', async () => {
+    const handset = await phoneBrowser();
     weave.setFavorites([]);
     const page = await phonePage(handset);
     try {
@@ -274,4 +272,56 @@ if (s) {
       assert.deepEqual(await favs(page), ['Prospects', 'Quotes']);
     } finally { weave.updateTable(leads.id, { name: 'Leads' }); await page.close(); }
   });
+  test('two quick presses keep both favorites, and focus stays in reach after each press', async () => {
+    weave.setFavorites([]);
+    let hold;
+    const gate = new Promise((r) => { hold = r; });
+    let first = true;
+    const { page } = await open('#/', {
+      before: (p) => p.route(/\/api\/favorites$/, async (route) => {
+        if (route.request().method() === 'PUT' && first) { first = false; await gate; }
+        await route.continue();
+      }),
+    });
+    try {
+      await treeRow(page, 'Deals').hover();
+      await star(page, 'Deals').click();
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Remove Deals from favorites', 'focus stays on the star that was pressed');
+      await treeRow(page, 'Leads').hover();
+      await star(page, 'Leads').click();
+      hold();
+      assert.deepEqual(await eventually(saved, ['Deals', 'Leads']), ['Deals', 'Leads']);
+      await page.waitForLoadState('networkidle');
+      assert.deepEqual(await favs(page), ['Deals', 'Leads'], 'the first reply does not paint over the second press');
+      await favRow(page, 'Deals').hover();
+      await favRow(page, 'Deals').locator('button.nav-star').click();
+      await page.waitForFunction(() => document.querySelectorAll('#nav .nav-favs a.nav-db').length === 1);
+      assert.equal(await page.evaluate(() => document.activeElement?.closest('.nav-favs a.nav-db')?.querySelector('.nav-db-name')?.textContent ?? null), 'Leads', 'after a favorite leaves from the top list, focus moves to its neighbour');
+    } finally { hold(); await page.close(); }
+  });
+
+  test('a move that cannot be saved goes back, by keyboard and by drag, and says so', async () => {
+    weave.setFavorites([deals.id, leads.id, jobs.id]);
+    const { page } = await open('#/', {
+      before: (p) => p.route(/\/api\/favorites$/, (route) => (route.request().method() === 'PUT' ? route.fulfill({ status: 500, json: { error: 'Internal error', code: 'internal' } }) : route.continue())),
+    });
+    try {
+      await favRow(page, 'Deals').focus();
+      await page.keyboard.press('Alt+ArrowDown');
+      await said(page, 'Deals was not moved. The change could not be saved.');
+      assert.deepEqual(await favs(page), ['Deals', 'Leads', 'Jobs']);
+      assert.equal(await page.evaluate(() => document.activeElement?.querySelector('.nav-db-name')?.textContent), 'Deals', 'focus stays on the row');
+      assert.equal(await page.locator('#sidebar .nav-live').textContent(), 'Deals is back at place 1 of 3.');
+      const hand = pointer(page);
+      await hand.press(await centre(favRow(page, 'Jobs')));
+      await hand.nudge();
+      await hand.to(await aimAt(favRow(page, 'Deals'), 'before', 'y'));
+      await quiet(page);
+      await hand.release();
+      await said(page, 'Your favorites were not reordered. The change could not be saved.');
+      assert.deepEqual(await eventually(() => favs(page), ['Deals', 'Leads', 'Jobs']), ['Deals', 'Leads', 'Jobs']);
+      assert.deepEqual(saved(), ['Deals', 'Leads', 'Jobs']);
+    } finally { await page.close(); }
+  });
+
 }
