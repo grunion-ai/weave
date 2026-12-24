@@ -109,6 +109,13 @@ if (s) {
       await dark.click('#view-pane .view-reset');
       await dark.waitForFunction(() => document.querySelector('#main .table-view-btn')?.getAttribute('aria-label') === 'View: Standard' && !document.querySelector('#view-pane .vp-acc.changed'));
       assert.equal(await dark.locator('#main .table-view-btn .view-count').isVisible(), false, 'Reset view leaves no count and no blue section header');
+      const label = (want) => dark.waitForFunction((w) => document.querySelector('#main .table-view-btn')?.getAttribute('aria-label') === w, want);
+      await openPane(dark, 'display');
+      await dark.click('#view-pane [data-vp-key="density:Compact"]');
+      await label('View: Standard, 1 section changed');
+      assert.equal(await dark.textContent('#main .table-view-btn .view-count'), '1', 'a density pick counts at once');
+      await dark.click('#view-pane [data-vp-key="density:Comfortable"]');
+      await label('View: Standard');
     } finally { await dark.close(); }
     const pb = await phoneBrowser();
     if (!pb) return;

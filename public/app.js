@@ -3099,10 +3099,11 @@ function gridDensity(db) {
 function saveGridDensity(db, mode) {
   if (!hasView(db)) {
     try { localStorage.setItem(densityKey(db.id), mode); } catch {}
-    return;
+  } else {
+    if (mode === 'comfortable') delete db.view.density; else db.view.density = mode;
+    gridConfigWrite(db, null, { density: mode }).catch((err) => toast(err.message, true));
   }
-  if (mode === 'comfortable') delete db.view.density; else db.view.density = mode;
-  gridConfigWrite(db, null, { density: mode }).catch((err) => toast(err.message, true));
+  document.querySelector('#main .table-view-btn')?.label?.();
 }
 function adoptLegacyDensity(db) {
   if (!hasView(db) || db.view.density) return;
