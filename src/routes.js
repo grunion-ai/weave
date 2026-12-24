@@ -728,6 +728,8 @@ async function buildAccessHelpers(c, fromRequest) {
   if (requestAccount?.space && localAccount(weave, requestAccount)) viewers.tokenWrite = { engine: weave, accountId: requestAccount.accountId ?? requestAccount.id };
   const actorForRequest = role || share || !guarded() ? actor : 'anonymous';
   weave.actor = actorForRequest;
+  const claimed = rx.header('x-weave-actor');
+  viewers.actor = claimed && actorForRequest === String(claimed).slice(0, 120) ? 'unverified' : actorForRequest;
   const requestActor = role ? actorForRequest : 'anonymous';
   const targetHidden = !!targetSpace && !weave.canSee(targetSpace);
   const bulkRows = !!role && rx.method === 'POST' && path === '/api/bulk' && topRole(weave, viewer) !== 'observer';
@@ -1973,6 +1975,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
     }
     weave.maybeRefresh();
     versionOf = weave;
+    viewers.workspace = weave.state.meta.name;
     const step1 = await openHookDoor({ baseDomain, hostSuffix, hub, oidc, out, rx, scheme }, { hostOrigin, path, weave, wsPrefix });
     if ('hit' in step1) return step1.hit;
     const { updateWorkspace, member } = step1.next;
@@ -2366,6 +2369,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
       res = await withViewers(viewers, () => respond(rx, jar, viewers));
     } finally {
       viewers.releaseUpload?.();
+      rx.trace = { actor: viewers.actor ?? null, workspace: viewers.workspace ?? null };
     }
     const wrote = viewers.tokenWrite;
     const reads = rx.method === 'POST' && (/^\/(api\/)?mcp$/.test(rx.path) || /\/query$|\/automations\/(?:[^/]+\/)?try$/.test(rx.path) || rx.path === '/api/markdown');
