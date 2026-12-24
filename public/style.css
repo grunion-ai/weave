@@ -2816,7 +2816,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
 .wv-board[data-groups="side"] > .board-group.shut > .board-group-head { flex-direction: column; align-items: center; }
 .wv-board[data-groups="side"] > .board-group.shut .list-group-label { writing-mode: vertical-rl; }
 .board-completed > .board-group-head { color: var(--tblr-secondary); }
-.board-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(var(--card-w), 100%), 1fr)); align-content: start; min-height: 48px; }
+.board-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(var(--card-w), 100%), 1fr)); grid-auto-rows: min-content; align-content: start; min-height: 48px; }
 .wv-board[data-groups="side"] .board-cards { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .board-cards:has(> .tile:not(.wv-reorder-lift)) > .board-empty { display: none; }
 .board-empty { grid-column: 1 / -1; padding: 8px; border: 1.5px dashed var(--tblr-border-color); border-radius: var(--wv-radius-control); color: var(--tblr-secondary); font-size: var(--fs-secondary); text-align: center; }
