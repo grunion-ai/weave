@@ -2052,6 +2052,7 @@ const TIPTAP_INLINE = [
 function tiptapReader(md) {
   md.instance.setOptions({ extensions: undefined });
   md.instance.use({ extensions: TIPTAP_INLINE });
+  md.registerTokenizer(md.extensions.find((e) => e.name === 'table').config.markdownTokenizer);
   md.parseHTMLToken = tiptapHtmlToken;
   md.parseListToken = (list) => {
     const groups = [];
