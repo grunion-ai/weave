@@ -1,0 +1,1 @@
+- Using a space as a template checks that the caller can see that space, so a private space copies only for its members ([[Issue#2078]]).

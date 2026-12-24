@@ -1722,7 +1722,7 @@ async function registeredAndSpaceRoutes(c, fromRequest) {
   if (registered) {
     const logins = await railLogins();
     const registryCtx = {
-      viewerZone, required: rx.header('x-weave-required') || null, workspace: member.state.meta.id, cap, share, useTemplate: useTemplateInto, updateWorkspace, issuer: oidc?.issuer, remirror: () => remirror(weave), mailInvite, start: oidc ? `${startRoot}/start` : undefined,
+      door: 'http', viewerZone, required: rx.header('x-weave-required') || null, workspace: member.state.meta.id, cap, share, useTemplate: useTemplateInto, updateWorkspace, issuer: oidc?.issuer, remirror: () => remirror(weave), mailInvite, start: oidc ? `${startRoot}/start` : undefined,
       workspaces: {
         list: () => {
           const includeDeleted = ['1', 'true'].includes(rx.searchParams.get('deleted') ?? '');
@@ -2256,6 +2256,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
           const key = hub.list().find((x) => x.id === target.state.meta.id)?.name ?? target.state.meta.name;
           const targetRole = roleOn(target);
           if ((target.state.meta.requireAuth && !targetRole) || !mayAdminister(target, targetRole)) throw new WeaveError(`You cannot build in ${key}: using a template there needs an architect on it`, 'forbidden');
+          weave.getSpace(space);
           target.maybeRefresh?.();
           const was = target.actor;
           target.actor = actorOn(target);

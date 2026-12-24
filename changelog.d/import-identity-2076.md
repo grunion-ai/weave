@@ -1,0 +1,1 @@
+- An import sent over HTTP or MCP keeps the workspace's own id, name, aliases, billing and sign-up records, gives each account the dump brings a fresh id with no token, session or sign-in link, and drops share tokens from the dump. A workspace migrated from a backup gives its accounts fresh ids and drops the archive's aliases, billing and sign-up records ([[Issue#2076]]).
