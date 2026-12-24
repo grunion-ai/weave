@@ -5951,6 +5951,7 @@ export class Weave {
   }
 
   #sysField(table, name) {
+    if (!table) return undefined;
     return Object.values(table.fields).find((f) => f.name === name);
   }
 
@@ -12286,6 +12287,7 @@ export class Weave {
     }
     this.runDeliveries({ now });
     const reg = this.#reg;
+    if (!reg.#sysTable('workflows')) return 0;
     const F = (n) => reg.#wfField(n);
     let fired = 0;
     for (const rule of reg.#allRules()) {
@@ -12331,6 +12333,7 @@ export class Weave {
 
   #runListeners(now) {
     const reg = this.#reg;
+    if (!reg.#sysTable('workflows')) return;
     const on = reg.#wfField('On');
     const ms = now.getTime();
     const logs = this.state.meta.pollLog ?? {};
