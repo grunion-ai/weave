@@ -1,0 +1,1 @@
+- Renaming a select option or a workflow state rewrites it in every saved table view filter on that field, so the view keeps showing its records (Issue #2088).
