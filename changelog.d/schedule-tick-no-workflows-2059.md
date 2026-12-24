@@ -1,1 +1,0 @@
-- A workspace with no live Workflows table, trashed or never built, now ticks its schedules quietly instead of failing every tick with `Cannot read properties of undefined (reading 'fields')`; deliveries still run and a workspace that keeps its Workflows table fires its rules as before ([[Issue#2059]]).

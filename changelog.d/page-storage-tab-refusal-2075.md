@@ -1,1 +1,0 @@
-- An HTML file opened in its own browser tab is refused a `localStorage` write instead of accepting one nothing can save, so a page that checks its writes reports that it is not saving; reads still come from the snapshot the viewer saved ([[Issue#2075]]).

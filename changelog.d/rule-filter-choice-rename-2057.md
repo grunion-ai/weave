@@ -1,1 +1,0 @@
-- Renaming a state or an option rewrites that value in every automation filter that names the field, through a relation path too, so the rule keeps matching instead of reading Ready while it matches nothing; rolling the field change back puts the old name back ([[Issue#2057]]).

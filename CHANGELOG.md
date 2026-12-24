@@ -2,6 +2,13 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.256 (2026-12-24)
+
+- Renaming a field no longer stops a workflow that writes into a private space the person renaming cannot see: the engine settles every workflow with full read access, so the rule follows the new name and stays Ready ([[Issue#2071]]).
+- An HTML file opened in its own browser tab is refused a `localStorage` write instead of accepting one nothing can save, so a page that checks its writes reports that it is not saving; reads still come from the snapshot the viewer saved ([[Issue#2075]]).
+- Renaming a state or an option rewrites that value in every automation filter that names the field, through a relation path too, so the rule keeps matching instead of reading Ready while it matches nothing; rolling the field change back puts the old name back ([[Issue#2057]]).
+- A workspace with no live Workflows table, trashed or never built, now ticks its schedules quietly instead of failing every tick with `Cannot read properties of undefined (reading 'fields')`; deliveries still run and a workspace that keeps its Workflows table fires its rules as before ([[Issue#2059]]).
+
 ## v0.4.255 (2026-12-23)
 
 - The scroll bar checks measure a thumb against the track at its own column instead of against one sampled pixel, so grid content showing through the transparent track no longer inverts the reading, and a failure now reports the gap it measured instead of a bare false ([[Issue#2073]]).

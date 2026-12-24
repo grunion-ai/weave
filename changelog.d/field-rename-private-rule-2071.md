@@ -1,1 +1,0 @@
-- Renaming a field no longer stops a workflow that writes into a private space the person renaming cannot see: the engine settles every workflow with full read access, so the rule follows the new name and stays Ready ([[Issue#2071]]).
