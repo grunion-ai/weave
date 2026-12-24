@@ -149,7 +149,7 @@ html:has(> body > #app), body:has(> #app) { height: 100%; overflow: hidden; }
 .ws-wordmark { font-family: var(--tblr-font-sans-serif); font-weight: 700; font-size: var(--fs-h2); letter-spacing: -0.02em; line-height: 22px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; margin: 0 -12px; padding: 0 12px; }
 .nav-space-row { display: flex; align-items: center; gap: 2px; margin: 8px 0 2px; }
-.nav-space { font-size: var(--fs-meta); text-transform: uppercase; letter-spacing: .06em; color: var(--wv-canvas-muted); }
+.nav-space { font-size: var(--fs-grid); font-weight: 600; color: var(--wv-canvas-muted); }
 a.nav-space { text-decoration: none; display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; }
 .nav-space-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-space .nav-icon, .nav-space-row .nav-caret, .nav-add-table, .nav-space-menu { flex: none; }
@@ -845,13 +845,12 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .id-copy:focus-visible { outline: 2px solid var(--tblr-primary); outline-offset: -1px; }
 .entity-body > [data-block] { border-top: 2px solid transparent; border-bottom: 2px solid transparent; }
 .block-head { display: flex; align-items: center; gap: 8px; padding: 2px 0 4px; cursor: grab; }
-.block-name { font-size: var(--fs-secondary); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--tblr-secondary); }
+.block-name { font-size: var(--fs-body); font-weight: 500; color: var(--tblr-body-color); }
 .block-head .opt-grip, .related-head .opt-grip, .attach-block .opt-grip { opacity: 0; cursor: grab; transition: opacity .12s; }
 .entity-body > [data-block]:has(:focus-visible) .opt-grip:not(.entity-values .opt-grip) { opacity: 1; }
 @media (hover: hover) { .entity-body > [data-block]:hover .opt-grip:not(.entity-values .opt-grip) { opacity: 1; } }
 @media (hover: none) { .entity-body > [data-block] .opt-grip:not(.entity-values .opt-grip) { opacity: .7; } }
 .related-block { margin: 0 0 16px; }
-.entity-body :is(.block-name, .doc-section-name) { font-size: var(--fs-body); font-weight: 500; letter-spacing: normal; text-transform: none; color: var(--tblr-body-color); }
 .entity-body :is(.block-head, .doc-section-head) > .doc-caret { order: 1; margin-left: auto; }
 @media (hover: hover) {
   .entity-body > :is([data-block], .doc-section):hover :is(.block-head, .doc-section-head) > .opt-grip:not(.entity-values .opt-grip) { opacity: 0; }
@@ -1194,7 +1193,7 @@ body:has(#modal-back) #wv-toasts > .wv-toast:not(:last-child) { display: none; }
 
 .related-section { margin: 0 0 24px; }
 .related-head { display: flex; align-items: center; gap: 8px; padding: 2px 0 8px; }
-.related-name { font-size: var(--fs-secondary); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--tblr-secondary); }
+.related-name { font-size: var(--fs-body); font-weight: 500; color: var(--tblr-body-color); }
 .related-count { font-size: var(--fs-meta); color: var(--tblr-secondary); background: var(--tblr-bg-surface-secondary); border-radius: var(--wv-radius-pill); corner-shape: round; padding: 0 8px; }
 .related-head .eye-btn { padding: 0; }
 .related-section .add-entity-row td { display: flex; }
@@ -1251,7 +1250,7 @@ body:has(#modal-back) #wv-toasts > .wv-toast:not(:last-child) { display: none; }
 @media (max-width: 719px) { .doc-fold-layer { display: none; } }
 .doc-section-head { display: flex; align-items: center; gap: 8px; padding: 2px 0 4px;
   position: sticky; top: calc(var(--wv-view-h, 0px) - var(--wv-pane-pad, 0px)); z-index: var(--wv-z-head-pin); background: var(--tblr-bg-surface); }
-.doc-section-name { font-size: var(--fs-secondary); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--tblr-secondary); }
+.doc-section-name { font-size: var(--fs-body); font-weight: 500; color: var(--tblr-body-color); }
 .doc-anchor, .doc-section .doc-dl > .dots-btn { opacity: 0; transition: opacity .12s ease; }
 .doc-section:has(:focus-visible) .doc-anchor, .doc-section:has(:focus-visible) .doc-dl > .dots-btn { opacity: .7; }
 @media (hover: hover) { .doc-section:hover .doc-anchor, .doc-section:hover .doc-dl > .dots-btn { opacity: .7; } }
