@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launch, phonePage, phoneBrowser, eventually } from './lib/browser.mjs';
 import { seedIssues, combinations, STANDARD_FIELDS, SEVERITY, LAYOUTS, ROLLUP_MODES, GROUPS, FILTERS, SORTS, HIDDEN } from './lib/view-pane-fixture.mjs';
+import { openPane, tableDrawn } from './lib/view-pane.mjs';
 
 let issue;
 const s = await launch('the View pane over Issue', (weave) => { ({ issue } = seedIssues(weave)); });
@@ -49,11 +50,12 @@ if (s) {
       assert.match(shown[1], /table-view-btn/);
       assert.equal(await page.locator('#main .head-bar .dots-btn[title="Table actions"]').isVisible(), true, 'and the table menu');
       for (const gone of ['table-density-btn', 'eye-btn', 'table-filter-btn', 'table-sort-btn', 'table-group-btn']) assert.ok(!shown.some((c) => c.includes(gone)), gone);
-      assert.equal(await page.textContent('#main .table-view-btn .view-count'), '4', 'three filter values and Include deleted');
+      const badge = await page.textContent('#main .table-view-btn .view-count');
       assert.equal(await page.locator('#main .filter-pill, #main .view-pills').count(), 0, 'no filter pills under the title');
       const wide = await page.$eval('#main', (n) => n.getBoundingClientRect().width);
       await page.click('#main .table-view-btn');
       await page.waitForSelector('#view-pane:not([hidden]) .vp-acc');
+      assert.equal(badge, String(await page.locator('#view-pane .vp-acc.changed').count()), 'the badge counts the blue section headers (Issue #1924)');
       assert.equal(await page.getAttribute('#main .table-view-btn', 'aria-expanded'), 'true');
       const narrow = await page.$eval('#main', (n) => n.getBoundingClientRect().width);
       assert.ok(narrow < wide - 250, `the pane takes room beside the table (${wide} → ${narrow})`);
@@ -72,6 +74,53 @@ if (s) {
       await page.waitForSelector('#view-pane', { state: 'hidden' });
       assert.equal(await eventually(() => page.$eval('#main', (n) => Math.round(n.getBoundingClientRect().width)), Math.round(wide)), Math.round(wide), 'closing gives the table the full width');
     } finally { await page.close(); }
+  });
+
+  test('the View button counts every changed section, so sort, group, hidden fields and Board mark it with no filter (Issue #1924)', async () => {
+    write({ filters: {}, deleted: false, sort: [{ field: 'Name', dir: 'asc' }], group: [{ field: 'Area' }], layout: 'board', rollups: false, subtotals: 'all', hidden: ['Severity'] });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await page.goto(`${base}/#/table/${issue.id}`, { waitUntil: 'networkidle' });
+      await tableDrawn(page);
+      const btn = page.locator('#main .table-view-btn');
+      assert.equal(await btn.evaluate((n) => n.querySelector('.view-count')?.textContent ?? null), '4', 'Sort, Group, Fields and Display changed');
+      assert.match(await btn.getAttribute('aria-label'), /, 4 sections changed$/);
+      await page.click('#main .table-view-btn');
+      await page.waitForSelector('#view-pane:not([hidden]) .vp-acc');
+      assert.equal(await page.locator('#view-pane .vp-acc.changed').count(), 4, 'the count matches the blue section headers');
+      await openPane(page, 'filters');
+      await page.locator('#view-pane .filter-chip-label:text-is("High")').first().click();
+      await page.waitForFunction(() => document.querySelector('#main .table-view-btn .view-count')?.textContent === '5');
+      assert.match(await btn.getAttribute('aria-label'), /, 5 sections changed$/);
+    } finally { await page.close(); }
+  });
+
+  test('the View button count shows in the dark theme and on a phone (Issue #1924)', async () => {
+    write({ filters: {}, deleted: false, sort: [{ field: 'Name', dir: 'asc' }], group: [{ field: 'Area' }], layout: 'table', rollups: false, subtotals: 'all', hidden: ['Severity'] });
+    const shown = (page) => page.locator('#main .table-view-btn .view-count').evaluate((n) => {
+      const r = n.getBoundingClientRect(), cs = getComputedStyle(n);
+      return { text: n.textContent, visible: r.width >= 16 && r.height >= 16, distinct: cs.color !== cs.backgroundColor };
+    });
+    const dark = await open('dark', { height: 900 });
+    try {
+      assert.deepEqual(await shown(dark), { text: '4', visible: true, distinct: true }, 'dark theme');
+    } finally { await dark.close(); }
+    const pb = await phoneBrowser();
+    if (!pb) return;
+    try {
+      const page = await phonePage(pb);
+      await page.goto(`${base}/#/table/${issue.id}`, { waitUntil: 'networkidle' });
+      await page.click('#main .table-tools-btn');
+      await page.waitForSelector('#main .tools-open .table-view-btn');
+      assert.deepEqual(await shown(page), { text: '4', visible: true, distinct: true }, 'phone');
+      write({ filters: {}, deleted: false, sort: [], group: [], layout: 'table', rollups: false, subtotals: 'all', hidden: [] });
+      weave.tableView(`${issue.id}/Standard`, { density: null });
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.click('#main .table-tools-btn');
+      await page.waitForSelector('#main .tools-open .table-view-btn');
+      assert.equal(await page.locator('#main .table-view-btn .view-count').isVisible(), false, 'a view at the system default shows no count');
+      assert.equal(await page.getAttribute('#main .table-view-btn', 'aria-label'), 'View: Standard');
+    } finally { await pb.close(); }
   });
 
   test('the pane writes the rules: grouping a sorted field moves it out of Sort and the Sort section says so', async () => {

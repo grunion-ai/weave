@@ -1,0 +1,1 @@
+- The **View** button badge now counts every View pane section that differs from the system default, so a sort, a group, hidden fields, Board layout or a density change marks it even with no filter on (Issue #1924).
