@@ -6,7 +6,7 @@ let table;
 const s = await launch('Ctrl+Cmd+Up and Down move a list item past its sibling in the document editor', (weave) => {
   weave.createSpace({ name: 'Work' });
   table = weave.createTable({ space: 'Work', name: 'Note' });
-});
+}, { editor: 'vditor' });
 
 if (s) {
   const { browser, base, weave } = s;

@@ -30,13 +30,13 @@ if (s) {
   const { base, browser } = s;
   const widths = (page) => page.evaluate(() => {
     const grid = document.querySelector('#main .entity-grid');
-    const doc = grid.querySelector('.doc-section .vditor-reset li').closest('.vditor-reset');
+    const doc = grid.querySelector('.doc-section .wv-tiptap .ProseMirror li').closest('.wv-tiptap .ProseMirror');
     return { doc: Math.round(doc.getBoundingClientRect().width), column: Math.round(grid.getBoundingClientRect().width) };
   });
   const openEntity = async (page, theme) => {
     await page.goto(`${base}/#/entity/${task.id}`, { waitUntil: 'networkidle' });
     if (theme) await page.evaluate((t) => document.documentElement.setAttribute('data-bs-theme', t), theme);
-    await page.waitForSelector('#main .entity-grid.side-open .doc-section .vditor-reset li');
+    await page.waitForSelector('#main .entity-grid.side-open .doc-section .wv-tiptap .ProseMirror li');
   };
   const openPreview = async (page) => {
     await page.locator('.entity-files-card .attach-item a', { hasText: 'report.html' }).click();

@@ -11,7 +11,7 @@ const s = await launch('a pending document draft outlives the page', (weave) => 
 if (s) {
   const { browser, base, weave } = s;
   const SECTION = '.doc-section[data-doc-field="Description"]';
-  const SURFACE = `${SECTION} .vditor-ir [contenteditable="true"]`;
+  const SURFACE = `${SECTION} .wv-tiptap [contenteditable="true"]`;
   const BAR = `${SECTION} .doc-draft-bar`;
 
   const open = async (page, id) => {

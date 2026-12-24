@@ -166,7 +166,7 @@ if (s) {
       assert.ok(webkit, 'WebKit is installed, so the Safari bar is measured');
       const page = await open(`#/table/${big.id}?e=${first.id}`, { theme, width: 1600, dockWidth: 380, engine: webkit });
       await page.waitForSelector('#dock:not([hidden]) .name-edit');
-      await page.locator('#dock .doc-section .vditor-reset p').filter({ hasText: 'Ledger paragraph 80 ' }).waitFor();
+      await page.locator('#dock .doc-section .wv-tiptap .ProseMirror p').filter({ hasText: 'Ledger paragraph 80 ' }).waitFor();
       await settled(page.locator('#dock'));
       const bars = await page.evaluate(() => Object.fromEntries(['#nav', '#main', '#dock'].map((q) => {
         const n = document.querySelector(q);
@@ -254,7 +254,7 @@ if (s) {
         assert.ok(engine, `${name} is installed`);
         const page = await open(`#/table/${big.id}?e=${first.id}`, { theme, width: 1600, dockWidth: 380, engine });
         await page.waitForSelector('#dock:not([hidden]) .name-edit');
-        await page.locator('#dock .doc-section .vditor-reset p').filter({ hasText: 'Ledger paragraph 80 ' }).waitFor();
+        await page.locator('#dock .doc-section .wv-tiptap .ProseMirror p').filter({ hasText: 'Ledger paragraph 80 ' }).waitFor();
         await settled(page.locator('#dock'));
         await page.mouse.move(1, 1);
         for (const q of ['#nav', '#main', '#dock']) {
@@ -355,7 +355,7 @@ if (s) {
   }
 
   test(`${PHONE}: a phone keeps its native overlay bars and no gutter (Issue #1310)`, async () => {
-    const page = await open(`#/entity/${first.id}`, { phone: true, ready: '#main .doc-section .vditor-reset p' });
+    const page = await open(`#/entity/${first.id}`, { phone: true, ready: '#main .doc-section .wv-tiptap .ProseMirror p' });
     const bar = await barOf(page, '#main');
     assert.ok(bar.spareV > 100, `the page overflows: ${JSON.stringify(bar)}`);
     assert.equal(bar.v, 0, `no gutter on a touch screen: ${JSON.stringify(bar)}`);
@@ -419,7 +419,7 @@ if (s) {
   });
 
   test(`${PHONE}: the main panel, the full-screen dock and the nav drawer each scroll alone`, async () => {
-    let page = await open(`#/entity/${first.id}`, { phone: true, ready: '#main .doc-section .vditor-reset p' });
+    let page = await open(`#/entity/${first.id}`, { phone: true, ready: '#main .doc-section .wv-tiptap .ProseMirror p' });
     let before = await tops(page);
     await swipeOver(page, '#main');
     let after = await tops(page);

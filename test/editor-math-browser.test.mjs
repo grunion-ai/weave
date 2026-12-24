@@ -10,7 +10,7 @@ const s = await launch('math renders without a rejection', (weave) => {
   weave.createSpace({ name: 'Showcase' });
   const t = weave.createTable({ space: 'Showcase', name: 'Formatting' });
   id = weave.createEntity(t, { name: 'Every construct on one page', doc }).id;
-});
+}, { editor: 'vditor' });
 
 if (s) {
   const { base, browser } = s;

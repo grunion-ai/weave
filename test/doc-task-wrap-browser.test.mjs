@@ -9,7 +9,7 @@ const s = await launch('doc task wrap', (weave) => {
   weave.createSpace({ name: 'Scratch' });
   const notes = weave.createTable({ space: 'Scratch', name: 'Note' });
   id = weave.createEntity(notes, { name: 'Wrap case', doc: `- [ ] ${LONG}\n- [ ] ${URL}\n` }).id;
-});
+}, { editor: 'vditor' });
 
 if (s) {
   const { base } = s;

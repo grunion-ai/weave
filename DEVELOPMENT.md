@@ -880,22 +880,30 @@ caches for reads, what each key holds and what drops it are in
 
 A document field mounts one of three editors, chosen per browser by the
 `weave.editor` preference that `docEditorKind()` in `public/app.js` reads
-through `WeavePrefs`. Vditor is the default: any value other than `crepe` or
-`tiptap`, or none, mounts it. All three mounts live in `public/doc-editor.js`.
+through `WeavePrefs`. Tiptap is the default: any value other than `crepe` or
+`vditor`, or none, mounts it. All three mounts live in `public/doc-editor.js`.
 
 | `weave.editor` | Editor | Mount | Loader | Browser tests |
 | --- | --- | --- | --- | --- |
-| unset (default) | Vditor, IR mode | `mountDocEditor` | `loadVditor` (`/vendor/vditor/`) | `test/doc-*-browser.test.mjs` |
+| unset (default), `tiptap` | Tiptap | `mountTiptapEditor` | `loadTiptap` (`/vendor/tiptap/`) | `test/tiptap-*-browser.test.mjs` |
+| `vditor` | Vditor, IR mode | `mountDocEditor` | `loadVditor` (`/vendor/vditor/`) | `test/doc-*-browser.test.mjs` |
 | `crepe` | Milkdown Crepe | `mountCrepeEditor` | `loadCrepe` (`/vendor/crepe/`) | `test/crepe-*-browser.test.mjs` |
-| `tiptap` | Tiptap | `mountTiptapEditor` | `loadTiptap` (`/vendor/tiptap/`) | `test/tiptap-*-browser.test.mjs` |
 
-To try another editor, run `localStorage.setItem('weave.editor', 'tiptap')`
+To try another editor, run `localStorage.setItem('weave.editor', 'vditor')`
 (or `'crepe'`) in the browser console and reload; `localStorage.removeItem('weave.editor')`
-goes back to Vditor. A browser test picks one the same way, with
-`page.addInitScript(() => localStorage.setItem('weave.editor', 'crepe'))`
-before the page loads. A test with no init script runs against Vditor, so a fix
-to the default editor goes in a `doc-*-browser` suite, and a fix to Crepe or
-Tiptap goes in that editor's own suites. `test/doc-owners.test.mjs` reads the
+goes back to Tiptap. A browser test that needs one passes it to `launch`:
+`launch(name, seed, { editor: 'vditor' })` sets the preference in every page
+the file opens. A test that passes none runs against Tiptap, which is where a
+test of saving, layout or the record page belongs. A fix to one editor goes in
+that editor's own suites.
+
+Tiptap saves the source of every block the reader did not edit
+(`tiptapUnits` and `tiptapSourceKeeper`), so opening a document writes nothing.
+`test/tiptap-fidelity-browser.test.mjs` holds that. Tiptap shows Mermaid
+fences, math, file viewers, callouts, footnotes and block HTML as their
+source; Vditor draws them.
+
+`test/doc-owners.test.mjs` reads the
 values `docEditorKind()` accepts and fails when this section stops naming one.
 
 ## Theme loops

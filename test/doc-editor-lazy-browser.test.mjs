@@ -11,7 +11,7 @@ const s = await launch('doc editor lazy', (weave) => {
   notes = weave.createTable({ space: 'Scratch', name: 'Note' });
   row = weave.createEntity(notes, { name: 'Plan' });
   weave.setDoc(row.id, '# Plan\n\nFirst line of the plan.\n', 'Description');
-});
+}, { editor: 'vditor' });
 
 test('the doc editor glue lives in doc-editor.js, and app.js keeps the loader, saves and rails (Issue #1041)', () => {
   const app = read('public/app.js');

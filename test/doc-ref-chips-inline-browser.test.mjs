@@ -20,7 +20,7 @@ const s = await launch('document reference chips sit inline', (weave) => {
   const doc = weave.createEntity('Issue', { name: 'Notes' });
   weave.setDoc(doc.id, md);
   return { doc, md };
-});
+}, { editor: 'vditor' });
 
 if (s) {
   const { base, browser, weave, doc, md } = s;

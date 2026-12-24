@@ -45,7 +45,7 @@ if (s) {
     await page.goto(`${base}/${hash ? hash(id) : `#/entity/${id}`}`, { waitUntil: 'networkidle' });
     await addDocument(page, '', field);
     const section = page.locator('.doc-section', { has: page.locator('.doc-section-name', { hasText: new RegExp(`^${field}$`) }) });
-    const surface = section.locator('.vditor-ir [contenteditable="true"]');
+    const surface = section.locator('.wv-tiptap [contenteditable="true"]');
     await surface.waitFor();
     assert.equal(await page.evaluate(() => window.__debounceCancelled === true), true,
       'the autosave debounce is cancelled in the page, so only a flush can write');
@@ -79,10 +79,8 @@ if (s) {
     test(`${field}: the field is edited in its rendered form, with no Save button`, async () => {
       const { ctx, page, section } = await open(field);
       try {
-        const shown = await section.locator('.vditor').evaluate((v) =>
-          [...v.querySelectorAll(':scope > .vditor-content > .vditor-ir, :scope > .vditor-content > .vditor-sv, :scope > .vditor-content > .vditor-wysiwyg')]
-            .filter((d) => getComputedStyle(d).display !== 'none').map((d) => d.className.split(' ')[0]));
-        assert.deepEqual(shown, ['vditor-ir'], 'instant rendering is the one surface; no raw-text pane');
+        assert.equal(await section.locator('.doc-editor .ProseMirror:visible').count(), 1, 'the rendered document is the one surface');
+        assert.equal(await section.locator('textarea:visible').count(), 0, 'no raw-text pane');
         assert.equal(await page.locator('button', { hasText: /^\s*save\s*$/i }).count(), 0, 'nothing to press');
       } finally { await ctx.close(); }
     });

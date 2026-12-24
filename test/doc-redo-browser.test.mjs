@@ -21,8 +21,8 @@ if (s) {
       try {
         await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
         await addDocument(page);
-        await page.waitForSelector('.vditor-ir [contenteditable="true"]');
-        await page.click('.vditor-ir [contenteditable="true"]');
+        await page.waitForSelector('.wv-tiptap [contenteditable="true"]');
+        await page.click('.wv-tiptap [contenteditable="true"]');
         await page.keyboard.type('first words');
         await settles(page, 'first words');
         await page.waitForTimeout(1200);

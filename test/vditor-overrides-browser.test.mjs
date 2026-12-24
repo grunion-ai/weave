@@ -16,7 +16,7 @@ const s = await launch('vditor overrides', (weave) => {
   const notes = weave.createTable({ space: 'Scratch', name: 'Note' });
   tableId = notes.id;
   id = weave.createEntity(notes, { name: 'Overrides', doc: DOC }).id;
-});
+}, { editor: 'vditor' });
 
 if (s) {
   const { base, browser } = s;

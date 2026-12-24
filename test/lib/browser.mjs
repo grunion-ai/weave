@@ -137,8 +137,10 @@ export async function launch(name, seed = () => {}, options = {}) {
     test(`${name} (browser)`, { skip: 'playwright not installed' }, () => {});
     return null;
   }
+  if (options.editor) pinned = options.editor;
   const browser = await engineFor(options.phone ? phoneProfile().engine : options.engine).launch();
   if (THROTTLE) throttle(browser);
+  pinEditor(browser);
   const weave = options.weave?.() ?? new Weave();
   let server;
   test.after(async () => {
@@ -168,6 +170,16 @@ function throttle(browser) {
   };
 }
 
+let pinned = null;
+function pinEditor(browser) {
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (...a) => {
+    const ctx = await newContext(...a);
+    if (pinned) await ctx.addInitScript((kind) => { try { if (!localStorage.getItem('weave.editor')) localStorage.setItem('weave.editor', kind); } catch {} }, pinned);
+    return ctx;
+  };
+}
+
 const extraEngines = new Map();
 test.after(async () => {
   for (const browser of extraEngines.values()) await browser?.close().catch(() => {});
@@ -189,6 +201,7 @@ export async function engineOf(name) {
   if (!extraEngines.has(name)) {
     const browser = await launchEngine(pw, name);
     if (THROTTLE) throttle(browser);
+    pinEditor(browser);
     extraEngines.set(name, browser);
   }
   return extraEngines.get(name);

@@ -24,7 +24,7 @@ if (s) {
     await page.addInitScript((t) => localStorage.setItem('weave-theme', t), theme);
     await page.goto(`${base}/${poses[pose].hash()}`, { waitUntil: 'networkidle' });
     await page.waitForSelector(`${poses[pose].pane} .name-edit`);
-    await page.waitForSelector(`${poses[pose].pane} .doc-section .vditor-reset p`);
+    await page.waitForSelector(`${poses[pose].pane} .doc-section .wv-tiptap .ProseMirror p`);
     await page.waitForTimeout(400);
     return page;
   };
@@ -38,7 +38,7 @@ if (s) {
       card: top(card), head: top(head),
       crumb: top(head?.querySelector('.crumb-row')),
       title: top(head?.querySelector('.name-edit')),
-      body: top(card.querySelector('.doc-section .vditor-reset p')),
+      body: top(card.querySelector('.doc-section .wv-tiptap .ProseMirror p')),
       edgeIsFrame: !!hit && (hit === card || !!head?.contains(hit)),
       doc: document.scrollingElement.scrollTop,
     };

@@ -22,7 +22,7 @@ if (s) {
       page.on('request', (r) => { if (/\/doc\/revisions/.test(new URL(r.url()).pathname)) revisions.push(r.url()); });
       await page.click(`tr[data-eid="${alpha.id}"] .open-link`);
       for (const f of ['Description', 'Notes', 'Brief']) {
-        await page.waitForSelector(`#dock .doc-section[data-doc-field="${f}"] :is(.vditor-ir [contenteditable="true"], textarea.doc-source)`);
+        await page.waitForSelector(`#dock .doc-section[data-doc-field="${f}"] :is(.wv-tiptap [contenteditable="true"], textarea.doc-source)`);
       }
       assert.deepEqual(revisions, [], 'the record opens without reading any document history');
     } finally { await page.close(); }

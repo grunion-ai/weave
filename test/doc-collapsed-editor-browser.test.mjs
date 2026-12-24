@@ -30,10 +30,10 @@ if (s) {
     try {
       await page.goto(`${base}/#/entity/${row.id}`);
       await page.locator('section.doc-section[data-doc-field="Notes"]').waitFor({ state: 'attached' });
-      await page.locator('.vditor-ir [contenteditable="true"]', { hasText: 'First line of the plan.' }).waitFor();
+      await page.locator('.wv-tiptap [contenteditable="true"]', { hasText: 'First line of the plan.' }).waitFor();
       assert.equal(await page.evaluate(() => globalThis.__weaveEditors.size), 1, 'only the open section built an editor');
       await page.locator('section.doc-section[data-doc-field="Notes"] .doc-caret').click();
-      await page.locator('.vditor-ir [contenteditable="true"]', { hasText: 'Held until the caret opens.' }).waitFor();
+      await page.locator('.wv-tiptap [contenteditable="true"]', { hasText: 'Held until the caret opens.' }).waitFor();
       assert.equal(await page.evaluate(() => globalThis.__weaveEditors.size), 2, 'opening the caret built the held editor');
     } finally { await page.close(); }
   });
@@ -43,13 +43,13 @@ if (s) {
     try {
       await page.goto(`${base}/#/entity/${row.id}`);
       await page.locator('section.doc-section[data-doc-field="Notes"]').waitFor({ state: 'attached' });
-      await page.waitForFunction(() => 'Vditor' in window);
-      assert.equal(await page.locator('.vditor-ir').count(), 0, 'no editor chrome on a page of closed sections');
+      await page.waitForFunction(() => 'WeaveTiptap' in window);
+      assert.equal(await page.locator('.wv-tiptap').count(), 0, 'no editor chrome on a page of closed sections');
       assert.equal(await page.evaluate(() => globalThis.__weaveEditors.size), 0, 'no editor was built');
       await page.locator('section.doc-section[data-doc-field="Description"] .doc-caret').click();
-      await page.locator('.vditor-ir [contenteditable="true"]', { hasText: 'First line of the plan.' }).waitFor();
+      await page.locator('.wv-tiptap [contenteditable="true"]', { hasText: 'First line of the plan.' }).waitFor();
       assert.equal(await page.evaluate(() => globalThis.__weaveEditors.size), 1, 'one caret builds one editor');
-      assert.equal(await page.locator('section.doc-section[data-doc-field="Notes"] .vditor-ir').count(), 0, 'the still-closed section stays empty');
+      assert.equal(await page.locator('section.doc-section[data-doc-field="Notes"] .wv-tiptap').count(), 0, 'the still-closed section stays empty');
     } finally { await page.close(); }
   });
 
@@ -60,7 +60,7 @@ if (s) {
       await page.goto(`${base}/#/entity/${row.id}`);
       const caret = page.locator('section.doc-section[data-doc-field="Notes"] .doc-caret');
       await caret.click();
-      await page.locator('.vditor-ir [contenteditable="true"]', { hasText: 'Held until the caret opens.' }).waitFor();
+      await page.locator('.wv-tiptap [contenteditable="true"]', { hasText: 'Held until the caret opens.' }).waitFor();
       assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), '', 'opening cleared the stored collapse');
       await caret.click();
       assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), '1', 'closing stored it again');

@@ -6,7 +6,7 @@ let notes;
 const s = await launch('slash menu touch', (weave) => {
   weave.createSpace({ name: 'Scratch' });
   notes = weave.createTable({ space: 'Scratch', name: 'Note' });
-});
+}, { editor: 'vditor' });
 if (s) {
   const { base, browser, weave } = s;
   async function rowHeights(width, colorScheme) {

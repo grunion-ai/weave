@@ -6,7 +6,7 @@ let notes;
 const s = await launch('doc block bar', (weave) => {
   weave.createSpace({ name: 'Scratch' });
   notes = weave.createTable({ space: 'Scratch', name: 'Note' });
-});
+}, { editor: 'vditor' });
 
 const BLOCK = ['undo', 'redo', 'check', 'list', 'headings', 'wv-insert'];
 const DOC = 'First paragraph of the note.\n\nSecond paragraph, where the caret lands.\n\nThird paragraph below it.\n';

@@ -7,7 +7,7 @@ for (const engine of ['chromium', 'webkit']) {
   const s = await launch(`a pasted list line joins the bullet under the caret in ${engine}`, (weave) => {
     weave.createSpace({ name: 'Work' });
     table = weave.createTable({ space: 'Work', name: 'Note' });
-  }, { engine });
+  }, { engine, editor: 'vditor' });
 
   if (s) {
     const { browser, base, weave } = s;

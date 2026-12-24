@@ -130,7 +130,7 @@ if (s) {
       await page.waitForSelector(SITES.heading, { timeout: 20000 });
       const g = await page.evaluate(() => {
         const fold = document.querySelector('.doc-fold-layer .doc-fold').getBoundingClientRect();
-        const h = document.querySelector('.vditor-reset h1, .vditor-reset h2').getBoundingClientRect();
+        const h = document.querySelector('.wv-tiptap .ProseMirror h1, .wv-tiptap .ProseMirror h2').getBoundingClientRect();
         return { right: fold.right, left: fold.left, mid: fold.top + fold.height / 2, hLeft: h.left, hMid: h.top + h.height / 2 };
       });
       assert.ok(g.right <= g.hLeft, `the fold ends at ${g.right}, the heading starts at ${g.hLeft}`);

@@ -13,7 +13,7 @@ if (s) {
     window.__weaveEditors.values().next().value.getValue().trim() === w, want, { timeout: 10000 });
   const gesture = (page, inputType) => page.evaluate((t) => {
     const ev = new InputEvent('beforeinput', { inputType: t, bubbles: true, cancelable: true });
-    document.querySelector('.vditor-ir [contenteditable="true"]').dispatchEvent(ev);
+    document.querySelector('.wv-tiptap [contenteditable="true"]').dispatchEvent(ev);
     return ev.defaultPrevented;
   }, inputType);
 
@@ -23,8 +23,8 @@ if (s) {
     try {
       await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
       await addDocument(page);
-      await page.waitForSelector('.vditor-ir [contenteditable="true"]');
-      await page.tap('.vditor-ir [contenteditable="true"]');
+      await page.waitForSelector('.wv-tiptap [contenteditable="true"]');
+      await page.tap('.wv-tiptap [contenteditable="true"]');
       await page.keyboard.type('first words');
       await settles(page, 'first words');
       await page.waitForTimeout(1200);

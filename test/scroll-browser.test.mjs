@@ -67,7 +67,7 @@ if (s) {
     try {
       await page.evaluate(() => document.querySelectorAll('#dock .doc-rail-dash')[1].click());
       await page.waitForFunction(() => {
-        const h = [...document.querySelectorAll('#dock .vditor-ir .vditor-reset h2')]
+        const h = [...document.querySelectorAll('#dock .wv-tiptap .ProseMirror h2')]
           .find((x) => x.textContent.includes('Two'));
         const dock = document.querySelector('#dock').getBoundingClientRect();
         const gap = h.getBoundingClientRect().top - dock.top;

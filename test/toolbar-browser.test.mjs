@@ -10,7 +10,7 @@ let tableRef;
 const s = await launch('toolbar', (weave) => {
   weave.createSpace({ name: 'Scratch' });
   tableRef = weave.createTable({ space: 'Scratch', name: 'Note' });
-});
+}, { editor: 'vditor' });
 if (s) {
   const { base, browser, weave } = s;
   function entityWithDoc(name, md) {

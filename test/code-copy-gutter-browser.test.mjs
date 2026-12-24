@@ -9,7 +9,7 @@ const s = await launch('code copy gutter', (weave) => {
   const notes = weave.createTable({ space: 'Scratch', name: 'Note' });
   id = weave.createEntity(notes, { name: 'Code case' }).id;
   weave.setDoc(id, `Before\n\n\`\`\`js\n${LONG}\n\`\`\`\n\nAfter\n`);
-});
+}, { editor: 'vditor' });
 if (s) {
   const { base, browser } = s;
   for (const [width, colorScheme] of [['iPhone profile', 'light'], ['iPhone profile', 'dark'], [1280, 'light']]) {

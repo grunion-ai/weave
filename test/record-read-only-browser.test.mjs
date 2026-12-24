@@ -25,7 +25,7 @@ if (s) {
     page.on('request', (r) => { if (!['GET', 'HEAD'].includes(r.method()) && /\/api\/entities\/|\/api\/tables\//.test(r.url()) && !/\/comments|\/query$/.test(r.url())) writes.push(`${r.method()} ${new URL(r.url()).pathname}`); });
     await page.goto(`${base}/#/entity/${quickstart.id}`, { waitUntil: 'load' });
     await page.waitForSelector('.entity-body .fieldrow[data-field="Summary"]');
-    await page.waitForSelector('[data-doc-field="Body"] .vditor-ir');
+    await page.waitForSelector('[data-doc-field="Body"] .wv-tiptap');
     return { ctx, page, writes };
   };
   const EDITABLE = 'input:not([readonly]), textarea:not([readonly]), select, [contenteditable="true"]';
@@ -63,9 +63,9 @@ if (s) {
     const { ctx, page } = await open(grace);
     const body = page.locator('[data-doc-field="Body"]');
     assert.match(await body.innerText(), /Install weave\./);
-    await page.waitForFunction(() => document.querySelector('[data-doc-field="Body"] .vditor-ir .vditor-reset')?.getAttribute('contenteditable') === 'false');
-    assert.equal(await body.locator('.vditor-ir [contenteditable="true"]').count(), 0);
-    await styleOf(body.locator('.vditor-ir .vditor-reset'), 'opacity', '1');
+    await page.waitForFunction(() => document.querySelector('[data-doc-field="Body"] .wv-tiptap .ProseMirror')?.getAttribute('contenteditable') === 'false');
+    assert.equal(await body.locator('.wv-tiptap [contenteditable="true"]').count(), 0);
+    await styleOf(body.locator('.wv-tiptap .ProseMirror'), 'opacity', '1');
     assert.equal(await page.locator('.entity-body .opt-grip .wv-icon').count(), 0);
     await ctx.close();
   });
@@ -76,7 +76,7 @@ if (s) {
     const summary = page.locator('.entity-body .fieldrow[data-field="Summary"]');
     await summary.getByText('Start here').click();
     await summary.locator(EDITABLE).first().waitFor();
-    await page.waitForSelector('[data-doc-field="Body"] .vditor-ir [contenteditable="true"]');
+    await page.waitForSelector('[data-doc-field="Body"] .wv-tiptap [contenteditable="true"]');
     assert.ok(await page.locator('.entity-body .opt-grip .wv-icon').count() > 0);
     await ctx.close();
   });

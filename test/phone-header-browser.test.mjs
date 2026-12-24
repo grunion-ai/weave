@@ -49,15 +49,15 @@ if (s) {
     const r = scroller.getBoundingClientRect();
     const x = Math.round(r.left + r.width / 2);
     for (let y = Math.ceil(r.top); y < r.top + 600; y += 1) {
-      if (document.elementFromPoint(x, y)?.closest('.doc-section .vditor-reset')) return { reach: Math.round(y - r.top), scrolled: scroller.scrollTop };
+      if (document.elementFromPoint(x, y)?.closest('.doc-section .wv-tiptap .ProseMirror')) return { reach: Math.round(y - r.top), scrolled: scroller.scrollTop };
     }
     return { reach: null, scrolled: scroller.scrollTop };
   }, pane);
 
   const openRow = async (page, url) => {
     await page.goto(url, { waitUntil: 'networkidle' });
-    await page.waitForSelector('.doc-section .vditor-ir [contenteditable="true"]');
-    await page.waitForSelector('.doc-section .vditor-reset > p');
+    await page.waitForSelector('.doc-section .wv-tiptap [contenteditable="true"]');
+    await page.waitForSelector('.doc-section .wv-tiptap .ProseMirror > p');
   };
 
   const unpins = async (pane, header, url) => {

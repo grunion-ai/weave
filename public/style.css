@@ -981,7 +981,7 @@ a.wv-start-template { text-decoration: none; }
 .wv-tiptap .ProseMirror blockquote { border-left: 3px solid var(--tblr-border-color); padding: var(--wv-space-4) 0 var(--wv-space-4) var(--wv-space-16); color: var(--tblr-secondary); }
 .wv-tiptap .ProseMirror hr { border: 0; border-top: 1px solid var(--tblr-border-color); margin: var(--wv-space-20) 0; opacity: 1; }
 .wv-tiptap .ProseMirror hr.ProseMirror-selectednode { border-top-color: var(--tblr-primary); }
-.wv-tiptap .ProseMirror a { color: var(--tblr-primary); text-decoration: underline; text-underline-offset: 2px; cursor: text; }
+.wv-tiptap .ProseMirror a:not(.mention) { color: var(--tblr-primary); text-decoration: underline; text-underline-offset: 2px; cursor: text; }
 .wv-tiptap .ProseMirror code { font-family: var(--tblr-font-monospace); font-size: var(--fs-grid); background: var(--tblr-bg-surface-secondary); border-radius: var(--wv-radius-chip); padding: var(--wv-space-2) var(--wv-space-4); color: var(--tblr-body-color); }
 .wv-tiptap .ProseMirror pre { font-family: var(--tblr-font-monospace); font-size: var(--fs-grid); background: var(--tblr-bg-surface-secondary); border-radius: var(--wv-radius-control); padding: var(--wv-space-8) var(--wv-space-12); overflow-x: auto; white-space: pre; }
 .wv-tiptap .ProseMirror pre code { background: none; padding: 0; font-size: inherit; }
@@ -1216,6 +1216,8 @@ body:has(#modal-back) #wv-toasts > .wv-toast:not(:last-child) { display: none; }
 .doc-section.deck-section { padding-left: 0; }
 @media (max-width: 719px) {
   .doc-section { padding-left: 0; }
+  .wv-tiptap .ProseMirror { padding-left: 0; }
+  .wv-tiptap .wv-drag { display: none; }
   .entity-body > .doc-section > .doc-section-head { margin-left: 0; }
 }
 

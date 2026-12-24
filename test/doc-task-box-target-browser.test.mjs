@@ -6,7 +6,7 @@ let table;
 const s = await launch('doc task box tap target', (weave) => {
   weave.createSpace({ name: 'Scratch' });
   table = weave.createTable({ space: 'Scratch', name: 'Note' });
-});
+}, { editor: 'vditor' });
 
 if (s) {
   const { base, browser, weave } = s;

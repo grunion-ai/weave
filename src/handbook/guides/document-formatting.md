@@ -14,6 +14,16 @@ There is no edit mode, no preview pane and no save button. A heading becomes a h
 
 Nothing in a document is a proprietary block. Copy it into a file, hand it to an agent, put it under version control; it stays what it is.
 
+## Which editor you get
+
+Documents open in Tiptap. A browser that already has an editor picked in `weave.editor` keeps it. Both editors store plain markdown, and opening a document in Tiptap changes nothing in it.
+
+In Tiptap, select some text for bold, italic, strikethrough, inline code, link, heading, quote, bullet list and task list. Type `/` for blocks, `[[` for a link to a record, and drag a block by the handle beside it. Paste or drop a file to attach it.
+
+Tiptap shows these as their source: Mermaid diagrams, math, PDF and HTML file viewers, callouts, footnotes and raw HTML blocks. Share pages and exports draw the diagrams, math and viewers as before.
+
+The older editor, Vditor, draws them while you write. To use it in a browser, run `localStorage.setItem('weave.editor', 'vditor')` in the console and reload; `localStorage.removeItem('weave.editor')` goes back. The sections below on the toolbar, the slash menu, code buttons and diagrams describe Vditor.
+
 ## The toolbar
 
 Select some text and the toolbar floats in over the selection — headings (with a level dropdown), bold, italic, strikethrough, inline code, link, the three list kinds, outdent and indent, quote, code block, table, divider, undo, redo, and file upload. Hover any button for its name and shortcut. The bar leaves when the selection does; the document keeps a clean top edge. Click into a document with nothing selected and a shorter block bar sits just above the paragraph you are in: undo, redo, checklist, list, heading and insert, which opens the slash menu at the caret. It follows the caret from block to block, and Escape or leaving the document puts it away. Uploads attach to the entity and land in the document as inline viewers — images, PDFs and HTML files render centered at a medium width with a resize grip in the corner; any other file type gets a plain link. Hover a viewer for its toolbar: **Show as link** swaps the viewer for a plain link. Viewers survive every export — the `.md` keeps the markdown verbatim, the `.html` renders them, the `.pdf` still builds. The full catalogue (references, mermaid, raw HTML, math) stays in the slash menu.

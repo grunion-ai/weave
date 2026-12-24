@@ -31,7 +31,7 @@ const s = await launch('a document cannot run script or frame a page outside the
   weave.setDoc(slide.id, JSON.stringify({ els: [{ role: 'Body', x: 60, y: 100, w: 800, html: 'Opening slide' }] }), 'Model');
   deck = weave.createEntity(decks.id, { values: { Name: 'Quarterly deck' } });
   weave.link(deck.id, 'Slides', [slide.id]);
-});
+}, { editor: 'vditor' });
 if (s) {
   const { browser, base, weave } = s;
   const open = async (id) => {

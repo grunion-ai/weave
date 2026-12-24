@@ -287,6 +287,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         const ed = (kind === 'tiptap' ? mountTiptapEditor : kind === 'crepe' ? mountCrepeEditor : mountDocEditor)(host, {
           value: pendingDocSaves.get(`${id}::${f.name}`)?.value ?? entity.docs?.[f.name] ?? '',
           entityId: id,
+          label: f.name,
           readOnly: !!entity.readOnly,
           autoFocus: !!host.wvFocus,
           placeholder: entity.readOnly ? '' : `Write ${f.name}… press / for blocks`,
