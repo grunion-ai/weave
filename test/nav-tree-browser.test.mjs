@@ -308,12 +308,13 @@ if (s) {
       await page.locator('.wv-menu [role="menuitem"]', { hasText: 'New space' }).click();
       const input = page.locator('#nav input.nav-inline-add');
       await input.waitFor();
+      await page.waitForFunction(() => document.activeElement?.matches('#nav input.nav-inline-add'));
       const seen = await page.evaluate(() => {
         const box = document.querySelector('#nav').getBoundingClientRect();
         const r = document.querySelector('#nav input.nav-inline-add').getBoundingClientRect();
-        return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+        return { ok: r.top >= box.top - 1 && r.bottom <= box.bottom + 1, field: [r.top, r.bottom], nav: [box.top, box.bottom] };
       });
-      assert.ok(seen, 'the field sits inside the visible part of the nav');
+      assert.ok(seen.ok, `the field sits inside the visible part of the nav: ${JSON.stringify(seen)}`);
       await page.keyboard.press('Escape');
     } finally { await page.close(); }
   });
