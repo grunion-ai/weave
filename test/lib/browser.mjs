@@ -2,6 +2,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Weave } from '../../src/engine.js';
 import { startServer } from '../../src/server.js';
+import { holdNavOpen } from './nav.mjs';
 
 const pw = await import('playwright').catch(() => null);
 const browserType = pw && (pw[process.env.WEAVE_BROWSER || 'chromium'] ?? pw.chromium);
@@ -129,6 +130,7 @@ export async function launch(name, seed = () => {}, options = {}) {
   }
   const browser = await engineFor(options.phone ? phoneProfile().engine : options.engine).launch();
   if (THROTTLE) throttle(browser);
+  if (options.nav === 'open') { navHeldOpen = true; holdNavOpen(browser); }
   const weave = options.weave?.() ?? new Weave();
   let server;
   test.after(async () => {
@@ -141,6 +143,7 @@ export async function launch(name, seed = () => {}, options = {}) {
   return { weave, server, base, browser, ...handles };
 }
 
+let navHeldOpen = false;
 const THROTTLE = Number(process.env.WEAVE_CPU_THROTTLE) || 0;
 function throttle(browser) {
   const slow = async (page) => {
@@ -181,6 +184,7 @@ export async function engineOf(name) {
     if (THROTTLE) throttle(browser);
     extraEngines.set(name, browser);
   }
+  if (navHeldOpen) holdNavOpen(extraEngines.get(name));
   return extraEngines.get(name);
 }
 

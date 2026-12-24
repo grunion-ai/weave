@@ -14,7 +14,7 @@ const s = await launch('settings delete', (weave) => {
   scratch = new Weave();
   scratch.state.meta.name = 'scratch';
   scratch.createSpace({ name: 'Notes' });
-}, { server: () => ({ workspaces: { scratch } }) });
+}, { nav: 'open', server: () => ({ workspaces: { scratch } }) });
 
 if (s) {
   const { base, browser, weave } = s;

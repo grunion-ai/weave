@@ -102,6 +102,9 @@ if (s) {
             indent: db.querySelector('.nav-icon').getBoundingClientRect().left - hit.querySelector('.nav-icon').getBoundingClientRect().left,
             edge: [cs.borderLeftWidth, cs.borderRightWidth, cs.boxShadow], bg: cs.backgroundColor, weight: cs.fontWeight,
             radius: parseFloat(cs.borderTopLeftRadius),
+            icons: [hit.querySelector('.nav-icon'), db.querySelector('.nav-icon'), hit.querySelector('.nav-chev')].map((n) => n.getBoundingClientRect().width),
+            acts: [row.querySelector('.nav-add-table'), row.querySelector('.nav-space-menu .dots-btn'), db.querySelector('.nav-db-menu .dots-btn'), document.querySelector('#nav .nav-new')].map((n) => n.getBoundingClientRect().height),
+            pad: [getComputedStyle(hit).paddingLeft, getComputedStyle(hit).paddingRight],
           };
         });
         assert.equal(m.rowH, 32);
@@ -114,6 +117,9 @@ if (s) {
         assert.notEqual(m.bg, 'rgba(0, 0, 0, 0)', 'the selected row is filled');
         assert.equal(m.weight, '600');
         assert.ok(m.radius > 0);
+        assert.deepEqual(m.icons, [16, 16, 16], 'space icon, table icon and arrow are 16 px');
+        assert.deepEqual(m.acts, [24, 24, 24, 24], 'the row plus, both row menus and the Spaces plus are 24 px');
+        assert.deepEqual(m.pad, ['0px', '0px'], 'the row button carries no padding of its own');
       } finally { await page.close(); }
     });
   }
@@ -154,12 +160,14 @@ if (s) {
     const { page } = await open();
     try {
       const plus = page.locator('#nav .nav-sec button.nav-new');
-      assert.equal(await page.locator('#nav .nav-sec h3').textContent(), 'Spaces');
+      assert.equal(await page.locator('#nav .nav-sec .nav-sec-title').textContent(), 'Spaces');
+      assert.equal(await page.locator('#sidebar :is(h1, h2, h3, h4, h5, h6)').count(), 0, 'the nav adds no heading to the page outline');
       assert.equal(await plus.getAttribute('aria-label'), 'New space or template');
       assert.equal(await plus.getAttribute('aria-haspopup'), 'menu');
       await plus.click();
       const items = page.locator('.wv-menu [role="menuitem"]');
       assert.deepEqual((await items.allTextContents()).map((t) => t.trim()), ['New space', 'Templates'], 'New group arrives with groups');
+      assert.equal(await items.locator('.wv-menu-icon').count(), 2, 'each row leads with its icon');
       await items.filter({ hasText: 'New space' }).click();
       const input = page.locator('#nav input.nav-inline-add');
       assert.equal(await input.getAttribute('placeholder'), 'New space name');
@@ -208,11 +216,11 @@ if (s) {
         const m = await page.evaluate(() => {
           const h = (sel) => [...document.querySelectorAll(sel)].map((n) => Math.round(n.getBoundingClientRect().height));
           const shown = (sel) => [...document.querySelectorAll(sel)].filter((n) => n.getClientRects().length && getComputedStyle(n).opacity !== '0').length;
-          return { spaces: h('#nav .nav-space-row'), dbs: h('#nav a.nav-db'), sys: h('#sidebar .nav-system .nav-space-row'), plus: h('#nav .nav-new'), add: shown('#nav .nav-add-table'), dots: shown('#nav .nav-space-menu .dots-btn'), wide: document.documentElement.scrollWidth > innerWidth };
+          return { spaces: h('#nav .nav-space-row'), dbs: h('#nav a.nav-db'), sys: h('#sidebar .nav-system .nav-space-row'), plus: h('#nav .nav-new'), add: shown('#nav .nav-add-table'), dots: shown('#nav .nav-space-menu .dots-btn'), rows: document.querySelectorAll('#nav .nav-space-row').length, wide: document.documentElement.scrollWidth > innerWidth };
         });
         for (const v of [...m.spaces, ...m.dbs, ...m.sys, ...m.plus]) assert.ok(v >= 44, `rows are at least 44 px tall: ${JSON.stringify(m)}`);
         assert.equal(m.add, 0, 'the plus on a space row is not shown on a phone');
-        assert.equal(m.dots, 3, 'every space shows its menu');
+        assert.ok(m.rows >= 3 && m.dots === m.rows, `every space shows its menu: ${JSON.stringify(m)}`);
         assert.equal(m.wide, false);
       } finally { await page.close(); }
     });
@@ -227,7 +235,7 @@ if (s) {
     });
     try {
       const blank = page.locator('#nav .nav-blank');
-      assert.equal(await blank.locator('h3').textContent(), 'No spaces yet');
+      assert.equal(await blank.locator('.nav-blank-title').textContent(), 'No spaces yet');
       assert.deepEqual((await blank.locator('button, a').allTextContents()).map((t) => t.trim()), ['New space', 'Start from a template']);
       assert.equal(await page.locator('#nav .nav-sec button.nav-new').count(), 1);
       await blank.locator('button', { hasText: 'New space' }).click();
@@ -269,4 +277,22 @@ if (s) {
       assert.deepEqual(errors, []);
     } finally { await page.close(); }
   });
+  test('Rename in the space menu renames the space in place', async () => {
+    const { page } = await open();
+    try {
+      await spaceRow(page, 'Archive').hover();
+      await page.locator('#nav .nav-group:has(.nav-space-name:text-is("Archive")) .nav-space-menu .dots-btn').click();
+      const rows = page.locator('.wv-menu [role="menuitem"]');
+      for (const label of ['New table', 'Open space page', 'Rename']) assert.equal(await rows.filter({ hasText: label }).locator('.wv-menu-icon').count(), 1, `${label} leads with its icon`);
+      await rows.filter({ hasText: 'Rename' }).click();
+      const input = page.locator('#nav input.nav-inline-add');
+      assert.equal(await input.inputValue(), 'Archive');
+      assert.equal(await input.getAttribute('placeholder'), 'Space name');
+      await input.fill('Vault');
+      await input.press('Enter');
+      await spaceRow(page, 'Vault').waitFor();
+      assert.equal(await spaceRow(page, 'Archive').count(), 0);
+    } finally { await page.close(); }
+  });
+
 }

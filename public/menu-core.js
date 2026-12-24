@@ -63,7 +63,7 @@
     table: { settings: ['icon', 'description'], organize: ['move', 'duplicate', 'trash'], share: ['share-page', 'forms', 'create-link'], export: ['csv'], delete: ['delete'] },
     record: { organize: ['activity', 'eye', 'share', 'pose', 'duplicate', 'report'], export: ['md', 'html', 'pdf'], delete: ['delete'], fold: true },
     doc: { export: ['md', 'mmd', 'html', 'pdf'] },
-    space: { organize: ['table', 'open', 'trash'], delete: ['delete'] },
+    space: { organize: ['table', 'open', 'rename', 'trash'], delete: ['delete'] },
     'share-page': { delete: ['delete'] },
     workspace: { delete: ['delete'] },
     field: { settings: ['settings'], organize: ['insert', 'hide'], delete: ['delete'] },

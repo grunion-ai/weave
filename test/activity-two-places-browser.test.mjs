@@ -17,7 +17,7 @@ const s = await launch('activity in two places', (weave) => {
   weave.setDoc(row.id, 'spec one', 'Spec');
   weave.setDoc(row.id, 'spec two', 'Spec');
   weave.updateEntity(row.id, { Priority: 'P1' });
-});
+}, { nav: 'open' });
 
 const ACTIVITY = /\b(activity|history)\b/i;
 

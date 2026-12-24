@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launch } from './lib/browser.mjs';
+import { openNav } from './lib/nav.mjs';
 import { exerciseSurface, pointer, centre, aimAt, quiet } from './lib/reorder-surfaces.mjs';
 
 const s = await launch('left nav drag to reorder (Feature #350)', (weave) => {
@@ -18,7 +19,7 @@ if (s) {
   const open = async (p) => {
     await p.goto(`${base}/#/`, { waitUntil: 'networkidle' });
     await p.waitForSelector('#nav button.nav-space');
-    await p.evaluate(() => { let b; while ((b = document.querySelector('#nav button.nav-space[aria-expanded="false"]'))) b.click(); });
+    await openNav(p);
     await p.waitForSelector('#nav a.nav-db');
     await quiet(p);
   };

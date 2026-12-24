@@ -9,7 +9,7 @@ const LOADER_SHOW_AFTER_MS = Number(APP.match(/const LOADER_SHOW_AFTER_MS = (\d+
 const s = await launch('page loader', (weave) => {
   weave.createSpace({ name: 'Product' });
   weave.createTable({ space: 'Product', name: 'Task' });
-});
+}, { nav: 'open' });
 
 async function openWithRope(browser, base, theme) {
   const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });

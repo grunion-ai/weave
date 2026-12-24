@@ -11,7 +11,7 @@ const s = await launch('nav one-line labels', (weave) => {
   weave.createSpace({ name: 'Ops', icon: 'lucide:settings' });
   weave.createTable({ space: SPACE, name: TABLE });
   weave.createTable({ space: 'Ops', name: 'Runs' });
-});
+}, { nav: 'open' });
 
 if (s) {
   {
@@ -24,7 +24,6 @@ if (s) {
           await page.goto(s.base);
           const link = page.locator('button.nav-space').filter({ hasText: 'Quarterly' });
           await link.waitFor({ state: 'attached' });
-          await page.evaluate(() => { let b; while ((b = document.querySelector('#nav button.nav-space[aria-expanded="false"]'))) b.click(); });
           if (width < 600) await page.evaluate(() => document.querySelector('#app').classList.add('nav-peek'));
           await settled(link);
           const read = await page.evaluate(({ space, table }) => {

@@ -15,7 +15,7 @@ const s = await launch('workspace registry', (root) => {
   uno.addField(sessions, { name: 'Cost', type: 'number' });
   for (const [n, c] of [['a', 1.5], ['b', 2.5]]) uno.createEntity('Sessions', { name: n, values: { Cost: c } });
   uno.updateTable(sessions.id, { hideRollups: false });
-}, { server: () => ({ workspaces: { uno } }) });
+}, { nav: 'open', server: () => ({ workspaces: { uno } }) });
 
 if (s) {
   const { base, browser, weave: root } = s;

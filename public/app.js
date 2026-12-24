@@ -1659,17 +1659,17 @@ function renderNav() {
     }));
   };
   const plus = el('button', {
-    class: 'btn btn-sm btn-icon btn-ghost-secondary tiny nav-new', type: 'button', title: 'New space or template',
+    class: 'btn btn-sm btn-icon btn-ghost-secondary wv-btn-sm nav-new', type: 'button', title: 'New space or template',
     'aria-label': 'New space or template', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
     onclick: (e) => {
       e.stopPropagation();
       menu([
-        state.canManageForms ? { label: 'New space', section: 'organize', run: newSpace } : null,
-        { label: 'Templates', section: 'organize', run: () => { location.hash = '#/templates'; } },
+        state.canManageForms ? { label: 'New space', icon: 'lucide:plus', section: 'organize', run: newSpace } : null,
+        { label: 'Templates', icon: 'lucide:copy', section: 'organize', run: () => { location.hash = '#/templates'; } },
       ], { anchor: plus, align: 'right', label: 'New actions' });
     },
   }, iconEl('+', 'wv-icon'));
-  nav.append(el('div', { class: 'nav-sec' }, el('h3', {}, 'Spaces'), plus));
+  nav.append(el('div', { class: 'nav-sec' }, el('span', { class: 'nav-sec-title' }, 'Spaces'), plus));
   for (const space of state.schema) {
     if (space.system) continue;
     const isOpen = navOpen.has(space.spaceId);
@@ -1681,7 +1681,7 @@ function renderNav() {
       }, chev(), navIconEl(space.icon, 'space'), el('span', { class: 'nav-space-name', title: space.space }, space.space)),
       el('span', { class: 'nav-acts' },
         el('button', {
-          class: 'btn btn-sm btn-icon btn-ghost-secondary tiny nav-add-table',
+          class: 'btn btn-sm btn-icon btn-ghost-secondary wv-btn-sm nav-add-table',
           title: `New table in ${space.space}`, type: 'button', ...(state.canManageForms ? {} : { hidden: '' }),
           onclick: () => tableTray({ spaceId: space.spaceId }),
         }, iconEl('+', 'wv-icon')),
@@ -1718,7 +1718,7 @@ function renderNav() {
   }
   if (!nav.querySelector('.nav-group')) {
     nav.append(el('div', { class: 'nav-blank' },
-      el('h3', {}, 'No spaces yet'),
+      el('strong', { class: 'nav-blank-title' }, 'No spaces yet'),
       el('p', {}, 'A space holds the tables for one part of your work, such as People or Money.'),
       el('button', { class: 'btn btn-sm btn-primary', type: 'button', ...(state.canManageForms ? {} : { hidden: '' }), onclick: newSpace }, iconEl('+', 'wv-icon'), 'New space'),
       el('a', { class: 'btn btn-sm btn-ghost-secondary', href: '#/templates' }, 'Start from a template')));
@@ -3443,6 +3443,25 @@ function renameNavTable(db, row) {
   row.after(input);
 }
 
+function renameNavSpace(space) {
+  const row = document.querySelector(`#nav .nav-group[data-space="${CSS.escape(space.spaceId)}"] .nav-space-row`);
+  if (!row?.getClientRects().length) {
+    const title = document.querySelector('#main .view-header .view-title');
+    title?.focus();
+    title?.select?.();
+    return;
+  }
+  const input = inlineNameInput('Space name', async (name) => {
+    await api('PATCH', `/spaces/${space.spaceId}`, { name });
+    await loadSchema();
+  });
+  input.value = space.space;
+  input.addEventListener('blur', () => { if (!input.disabled && input.isConnected) { input.remove(); renderNav(); } });
+  row.style.display = 'none';
+  row.after(input);
+  requestAnimationFrame(() => input.select());
+}
+
 async function duplicateEntity(db, id, opts = {}) {
   const row = await api('GET', `/entities/${id}`);
   const values = { ...row.fields };
@@ -3598,8 +3617,9 @@ const MENU_ROWS = {
     }),
   }),
   space: (space) => ({
-    table: space.system || !state.canManageForms ? null : { label: 'New table', run: () => tableTray({ spaceId: space.spaceId }) },
-    open: space.system ? null : { label: 'Open space page', run: () => { location.hash = `#/space/${space.spaceId}`; } },
+    table: space.system || !state.canManageForms ? null : { label: 'New table', icon: 'lucide:plus', run: () => tableTray({ spaceId: space.spaceId }) },
+    open: space.system ? null : { label: 'Open space page', icon: 'lucide:file-text', run: () => { location.hash = `#/space/${space.spaceId}`; } },
+    rename: space.system || !state.canManageForms ? null : { label: 'Rename', icon: 'lucide:pencil', run: () => renameNavSpace(space) },
     trash: space.system ? null : OPEN_TRASH,
     delete: space.system ? null : trashRow({
       remove: () => api('DELETE', `/spaces/${space.spaceId}`),

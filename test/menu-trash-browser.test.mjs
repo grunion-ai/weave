@@ -8,7 +8,7 @@ const s = await launch('menu trash', (weave) => {
   weave.createSpace({ name: 'Ops' });
   weave.createTable({ space: 'Product', name: 'Task' });
   weave.createTable({ space: 'Ops', name: 'Log' });
-});
+}, { nav: 'open' });
 
 if (s) {
   const { base, browser, weave } = s;

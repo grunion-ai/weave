@@ -3,6 +3,7 @@ import { createForm } from '../../src/forms.js';
 import { openBugReport } from './bug-report.mjs';
 import { openPane } from './view-pane.mjs';
 import { hold } from './hold.mjs';
+import { openNav } from './nav.mjs';
 
 export const LAYOUTS = ['table', 'board'];
 export const OPENS = ['journey', 'rest', 'overlay', 'hover', 'drag'];
@@ -606,7 +607,7 @@ const OVERLAY_STATES = [
   { name: 'shortcuts', route: 'home', cells: DESKTOP, root: '#modal-back', catalog: ['Keyboard sheet (?)'], act: (page, ctx, cell) => menu(page, cell, '#sidebar .nav-identity-more', 'Keyboard shortcuts') },
   { name: 'personal-menu', route: 'home', cells: DESKTOP, root: '.nav-personal-menu', act: (page, ctx, cell) => tap(page, '#sidebar .nav-identity-more', cell) },
   { name: 'new-workspace', route: 'home', cells: DESKTOP, root: '#tray-back', act: (page, ctx, cell) => tap(page, '.ws-new', cell) },
-  { name: 'nav-table-menu', route: 'home', cells: DESKTOP, root: '.wv-menu', act: (page, ctx, cell) => tap(page, '#nav .dots-btn[title="Task actions"]', cell) },
+  { name: 'nav-table-menu', route: 'home', cells: DESKTOP, root: '.wv-menu', act: async (page, ctx, cell) => { await openNav(page); await tap(page, '#nav .dots-btn[title="Task actions"]', cell); } },
   {
     name: 'bug-report', route: 'home', cells: BOTH, root: '#bug-panel',
     async act(page, ctx, cell) {

@@ -16,7 +16,7 @@ const s = await launch('the Integrations Credential cell is write-only: dots, th
   const t = weave.getTable('System/Integrations');
   const row = weave.createEntity(t.id, { name: 'Fibery acme', values: { Provider: 'Fibery', Host: 'acme.fibery.io' } });
   return { tableId: t.id, rowId: row.id, session: weave.createSession('kyle').token };
-}, { weave: () => new Weave({ keystorePath: join(tempDir('weave-int-ui-'), 'keystore.json') }) });
+}, { nav: 'open', weave: () => new Weave({ keystorePath: join(tempDir('weave-int-ui-'), 'keystore.json') }) });
 
 if (s) {
   const { base, browser, weave, tableId, rowId, session } = s;
@@ -32,7 +32,6 @@ if (s) {
 
   test('the System nav lists Integrations between Users and Activity, and the Credential cell offers no Show or Copy', async () => {
     const { ctx, page } = await open('light');
-    await page.locator('#sidebar .nav-system-head button.nav-space[aria-expanded="false"]').click();
     const rows = await page.locator('#sidebar .nav-system a.nav-db').evaluateAll((as) => as.map((a) => a.textContent.trim()));
     assert.deepEqual(rows.slice(rows.indexOf('Users'), rows.indexOf('Users') + 3), ['Users', 'Integrations', 'Activity']);
     const actions = await page.locator('.cred-cell button').evaluateAll((bs) => bs.map((b) => b.textContent.trim()));

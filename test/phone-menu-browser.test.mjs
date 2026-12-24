@@ -10,7 +10,7 @@ const s = await launch('phone full-screen menu', (weave) => {
   weave.createSpace({ name: 'Handbook' });
   weave.createTable({ space: 'Handbook', name: 'Guide' });
   return { hash: `#/table/${issues.id}` };
-});
+}, { nav: 'open' });
 
 if (s) {
   const { base, browser, hash } = s;

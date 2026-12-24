@@ -52,7 +52,7 @@ const KEPT_REACH = (sel) => {
   return out;
 };
 
-const s = await launch('phone touch targets', SEEDS.touch);
+const s = await launch('phone touch targets', SEEDS.touch, { nav: 'open' });
 
 if (s) {
   const { base, browser, table } = s;

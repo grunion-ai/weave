@@ -6,7 +6,7 @@ const s = await launch('structure trash', (weave) => {
   weave.markOnboarded();
   weave.createSpace({ name: 'Product' });
   weave.createTable({ space: 'Product', name: 'Task' });
-});
+}, { nav: 'open' });
 
 if (s) {
   const { base, browser, weave } = s;
