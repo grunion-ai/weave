@@ -178,6 +178,9 @@ test('default, required, width and an own label stay with one table', () => {
   assert.equal(field(w, 'Session', 'Started from').name, 'Started from');
   w.updateField('Ops/Report', 'Launched from', { label: null });
   assert.equal(field(w, 'Report', 'Started from').shared.label, undefined);
+  w.updateField('Ops/Report', 'Started from', { label: 'Started from' });
+  w.updateSharedField('Started from', { name: 'Source' });
+  assert.equal(field(w, 'Report', 'Started from').shared.label, true, 'a label that repeats the shared name holds it');
 });
 
 test('a field with another name joins under its own label', () => {

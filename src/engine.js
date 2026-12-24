@@ -8104,11 +8104,10 @@ export class Weave {
     let everywhere = name;
     if (label !== undefined) {
       const own = String(label ?? '').trim();
-      if (own && own !== def.name) { next.label = true; here = own; } else delete next.label;
+      if (own) { next.label = true; here = own; } else delete next.label;
     } else if (name != null && next.label) {
       here = String(name).trim();
       everywhere = undefined;
-      if (here === def.name) delete next.label;
     }
     const sent = {
       ...(everywhere != null && everywhere !== def.name ? { name: everywhere } : {}),
