@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { launch, engineOf, styleOf, settled, PHONE, phoneBrowser, phonePage, phoneProfile, touchScroll } from './lib/browser.mjs';
 import { WIDTH } from './lib/viewports.mjs';
 import { barsOnEngine } from './lib/bars-engine.mjs';
-import { decodePng } from './lib/png.mjs';
+import { barGaps, decodePng } from './lib/png.mjs';
 
 const para = (word, n) => Array.from({ length: n }, (_, i) => `${word} paragraph ${i + 1} with enough words to read as prose.`).join('\n\n');
 const ROWS = 2000;
@@ -224,31 +224,11 @@ if (s) {
     const clip = axis === 'v' ? { x: box.x + box.width - 8, y: box.y, width: 8, height: box.height } : { x: box.x, y: box.y + box.height - 8, width: box.width, height: 8 };
     return decodePng(await page.screenshot({ clip, animations: 'disabled' }));
   };
-  const longestRun = (length, inked) => {
-    let best = null;
-    let start = -1;
-    for (let i = 0; i <= length; i++) {
-      if (i < length && inked(i)) { if (start < 0) start = i; continue; }
-      if (start >= 0 && i - start > (best?.length ?? 0)) best = { start, length: i - start };
-      start = -1;
-    }
-    return best;
-  };
   const scrollPane = async (page, q, top, left = 0) => {
     await page.evaluate(([sel, t, l]) => document.querySelector(sel).scrollTo({ top: t < 0 ? 1e9 : t, left: l < 0 ? 1e9 : l, behavior: 'instant' }), [q, top, left]);
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   };
-  const thumbGaps = async (page, q, axis) => {
-    const img = await stripOf(page, q, axis);
-    const v = axis === 'v';
-    const length = v ? img.height : img.width;
-    const ground = v ? img.at(img.width - 1, Math.floor(img.height / 2)) : img.at(Math.floor(img.width / 2), img.height - 1);
-    const run = longestRun(length, (i) => {
-      const p = v ? img.at(img.width - 4, i) : img.at(i, img.height - 4);
-      return p.some((c, k) => Math.abs(c - ground[k]) > 2);
-    });
-    return run && { before: run.start, after: length - run.start - run.length, length: run.length };
-  };
+  const thumbGaps = async (page, q, axis) => barGaps(await stripOf(page, q, axis), axis);
 
   for (const name of ['chromium', 'webkit']) {
     for (const theme of ['light', 'dark']) {
@@ -289,8 +269,11 @@ if (s) {
       const bar = await barOf(page, q);
       assert.ok(bar.spareV > 100 && bar.spareH > 100, `the grid scrolls both ways: ${JSON.stringify(bar)}`);
       assert.deepEqual([bar.v, bar.h], [8, 8], `8px each way: ${JSON.stringify(bar)}`);
-      assert.ok((await thumbGaps(page, q, 'v')).before >= 8, 'the vertical thumb starts past the corner');
-      assert.ok((await thumbGaps(page, q, 'h')).before >= 8, 'the horizontal thumb starts past the corner');
+      for (const axis of ['v', 'h']) {
+        const gap = await thumbGaps(page, q, axis);
+        assert.ok(gap, `the ${axis === 'v' ? 'vertical' : 'horizontal'} bar paints a thumb to measure: ${JSON.stringify(bar)}`);
+        assert.ok(gap.before >= 8, `the ${axis === 'v' ? 'vertical' : 'horizontal'} thumb starts ${gap.before}px past the corner, wanted at least 8px: ${JSON.stringify(gap)}`);
+      }
       const img = await stripOf(page, q, 'h');
       const inCorner = img.at(img.width - 4, img.height - 4);
       const panel = await page.evaluate(() => {

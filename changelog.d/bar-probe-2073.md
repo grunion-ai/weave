@@ -1,0 +1,1 @@
+- The scroll bar checks measure a thumb against the track at its own column instead of against one sampled pixel, so grid content showing through the transparent track no longer inverts the reading, and a failure now reports the gap it measured instead of a bare false ([[Issue#2073]]).
