@@ -4,7 +4,7 @@ Several choices from the same option shape as `select`; stored as an array of id
 
 ## Config
 
-Same as `select`: `options`, `default`.
+Same as `select`: `options`, `default`, `shared`.
 
 `required` set to `true` means weave refuses to create a record without a value for this field, and refuses any write that would empty it. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.
 

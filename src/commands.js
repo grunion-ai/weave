@@ -370,6 +370,34 @@ const AUTOMATIONS_TOOL = {
   },
 };
 
+const SHARED_TOOL = {
+  name: 'weave_shared_fields',
+  description: [
+    'One select or multiselect field used by several tables. Nothing joins by itself. The name, description and options are shared; each table keeps its own values, default, required, width and optional label.',
+    'action: list | share (db, field: makes it a shared field; to: joins one, by its name or id, or as Space/Table.Field for a field nobody shares yet.',
+    'Options the shared list lacks need add: true or [names], or map: {"theirs": "shared option"}) |',
+    'update (shared, any of name, description, options (a full replacement); an option in use needs replace: {"old": "new"}) | label (db, field, name: the name in this table alone; no name drops it) |',
+    'unshare (db, field: this table keeps its values and a private copy) | delete (shared: every column goes to the trash; one weave_restore_field brings them all back).',
+    'share and update take dryRun: true, which answers with the plan and the records each option touches. A change needs design rights in every space that uses the field, and one weave_rollback_field undoes it in every table.',
+    'weave_update_field on a shared field changes its name, description and options in every table too. A new column joins with weave_add_field config: {shared}.',
+  ].join(' '),
+  inputSchema: {
+    type: 'object',
+    properties: {
+      action: { type: 'string' }, db: { type: 'string', description: 'share, label and unshare: the table' }, field: { type: 'string', description: 'share, label and unshare: the column' },
+      to: { type: 'string' }, map: { type: 'object' }, add: { description: 'true for every missing option, or a list of names' },
+      shared: { type: 'string', description: 'update and delete: the shared field, by name or id' }, name: { type: 'string' }, description: { type: 'string' },
+      options: { type: 'array', items: {} }, replace: { type: 'object' }, dryRun: { type: 'boolean' },
+    },
+    required: ['action'],
+  },
+};
+const needed = (a, action, ...keys) => {
+  const missing = keys.filter((k) => a[k] == null || a[k] === '');
+  if (missing.length) throw new WeaveError(`Shared field ${action} needs ${missing.join(' and ')}`, 'invalid');
+};
+const addFlag = (v) => (v == null || v === true ? v ?? false : ['true', '1'].includes(String(v)) ? true : list(v));
+
 const KEYS_TOOL = {
   name: 'weave_keys',
   description: [
@@ -490,13 +518,13 @@ export const COMMANDS = [
       inputSchema: { type: 'object', properties: { db: { type: 'string' }, field: { type: 'string' }, name: { type: 'string' }, type: { type: 'string' }, config: { type: 'object' } }, required: ['db', 'field'] },
     },
     cli: {
-      command: 'field', sub: 'update', positional: ['db', 'field'], helpFlags: ['name', 'type', 'config', 'width', 'description'],
+      command: 'field', sub: 'update', positional: ['db', 'field'], helpFlags: ['name', 'type', 'config', 'width', 'description', 'label', 'replace'],
       args: (a, flags, { json }) => {
         const config = json('config') ?? {};
         if (flags.width != null) config.width = nullable(flags.width, Number);
         if (flags.default != null) config.default = nullable(flags.default);
         if (flags.description != null) config.description = nullable(flags.description, String);
-        return { ...a, name: flags.name, type: flags.type, config: Object.keys(config).length ? config : undefined };
+        return { ...a, name: flags.name, type: flags.type, config: Object.keys(config).length ? config : undefined, replace: json('replace') ?? undefined, ...(flags.label != null ? { label: nullable(flags.label, String) } : {}) };
       },
     },
     http: { method: 'PATCH', path: '/api/tables/:db/fields/:field' },
@@ -546,6 +574,93 @@ export const COMMANDS = [
     cli: { command: 'field', sub: 'restore', positional: ['db', 'field'] },
     http: { method: 'POST', path: '/api/tables/:db/fields/:field/restore' },
     run: (w, a) => w.restoreField(a.db, a.field),
+  },
+  {
+    name: 'shared.list',
+    engine: ['sharedFields'],
+    writes: 'none', minRole: 'observer', annotations: READ, bound: true,
+    tool: SHARED_TOOL,
+    action: 'list',
+    cli: { command: 'shared', sub: 'list', default: true, args: () => ({}), result: (r) => r.shared },
+    http: { method: 'GET', path: '/api/shared-fields', result: (r) => r.shared },
+    run: (w) => ({ shared: w.sharedFields() }),
+  },
+  {
+    name: 'field.share',
+    engine: ['shareField'],
+    writes: 'schema', minRole: 'architect', annotations: EDIT,
+    tool: SHARED_TOOL,
+    action: 'share',
+    cli: {
+      command: 'field', sub: 'share', positional: ['db', 'field'], helpFlags: ['to', 'map', 'add', 'dry-run'],
+      note: 'Make a select field shared, or join a shared one (--to <shared field | Space/Table.Field>)',
+      args: (a, flags, { json }) => ({ ...a, to: flags.to, map: json('map'), add: flags.add, dryRun: flags['dry-run'] }),
+    },
+    http: { method: 'POST', path: '/api/tables/:db/fields/:field/share' },
+    run: (w, a) => {
+      needed(a, 'share', 'db', 'field');
+      return w.shareField(a.db, a.field, { to: a.to ?? null, map: a.map ?? null, add: addFlag(a.add), dryRun: truthy(a.dryRun) });
+    },
+  },
+  {
+    name: 'shared.update',
+    engine: ['updateSharedField'],
+    writes: 'schema', minRole: 'architect', annotations: REMOVE, bound: true,
+    tool: SHARED_TOOL,
+    action: 'update',
+    cli: {
+      command: 'shared', sub: 'update', positional: ['shared'], helpFlags: ['name', 'description', 'options', 'replace', 'dry-run'],
+      note: 'Rename a shared field or replace its options in every table that uses it',
+      args: (a, flags, { json }) => ({
+        ...a, name: flags.name, options: json('options'), replace: json('replace'), dryRun: flags['dry-run'],
+        ...(flags.description != null ? { description: nullable(flags.description, String) } : {}),
+      }),
+    },
+    http: { method: 'PATCH', path: '/api/shared-fields/:shared' },
+    run: (w, a) => {
+      needed(a, 'update', 'shared');
+      return w.updateSharedField(a.shared, { name: a.name, description: a.description, options: a.options, replace: a.replace }, { dryRun: truthy(a.dryRun) });
+    },
+  },
+  {
+    name: 'field.label',
+    engine: ['updateField'],
+    writes: 'schema', minRole: 'architect', annotations: EDIT,
+    tool: SHARED_TOOL,
+    action: 'label',
+    http: { method: 'POST', path: '/api/tables/:db/fields/:field/label' },
+    via: { cli: 'field.update' },
+    run: (w, a) => {
+      needed(a, 'label', 'db', 'field');
+      if (!w.getField(a.db, a.field).shared) throw new WeaveError(`'${a.field}' is not a shared field; weave_update_field renames it`, 'invalid');
+      return w.updateField(a.db, a.field, { label: a.name ?? null });
+    },
+  },
+  {
+    name: 'field.unshare',
+    engine: ['unshareField'],
+    writes: 'schema', minRole: 'architect', annotations: EDIT,
+    tool: SHARED_TOOL,
+    action: 'unshare',
+    cli: { command: 'field', sub: 'unshare', positional: ['db', 'field'], note: 'Stop sharing a field in one table; it keeps its values and a private copy' },
+    http: { method: 'POST', path: '/api/tables/:db/fields/:field/unshare' },
+    run: (w, a) => {
+      needed(a, 'unshare', 'db', 'field');
+      return w.unshareField(a.db, a.field);
+    },
+  },
+  {
+    name: 'shared.delete',
+    engine: ['deleteSharedField'],
+    writes: 'schema', minRole: 'architect', annotations: REMOVE, bound: true,
+    tool: SHARED_TOOL,
+    action: 'delete',
+    cli: { command: 'shared', sub: 'delete', positional: ['shared'], note: 'Move a shared field to the trash in every table that uses it' },
+    http: { method: 'DELETE', path: '/api/shared-fields/:shared' },
+    run: (w, a) => {
+      needed(a, 'delete', 'shared');
+      return { ok: true, ...w.deleteSharedField(a.shared) };
+    },
   },
   {
     name: 'formula.check',

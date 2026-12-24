@@ -15,7 +15,7 @@ the MCP endpoint, health and a few more) are not in the registry and not in
 this table yet.
 
 <!-- routes:start -->
-118 routes from the command registry in `src/commands.js`.
+124 routes from the command registry in `src/commands.js`.
 
 | Method | Path | Role | Command |
 | --- | --- | --- | --- |
@@ -81,6 +81,9 @@ this table yet.
 | PUT | `/api/schema` | architect | `schema.apply` |
 | GET | `/api/search` | observer | `search` |
 | GET | `/api/share` | observer | `share.current` |
+| GET | `/api/shared-fields` | observer | `shared.list` |
+| DELETE | `/api/shared-fields/:shared` | architect | `shared.delete` |
+| PATCH | `/api/shared-fields/:shared` | architect | `shared.update` |
 | GET | `/api/shares` | architect | `share.list` |
 | POST | `/api/shares` | architect | `share.mint` |
 | DELETE | `/api/shares/:share` | architect | `share.revoke` |
@@ -106,8 +109,11 @@ this table yet.
 | POST | `/api/tables/:db/fields` | architect | `field.add` |
 | DELETE | `/api/tables/:db/fields/:field` | architect | `field.delete` |
 | PATCH | `/api/tables/:db/fields/:field` | architect | `field.update` |
+| POST | `/api/tables/:db/fields/:field/label` | architect | `field.label` |
 | POST | `/api/tables/:db/fields/:field/restore` | architect | `field.restore` |
 | POST | `/api/tables/:db/fields/:field/rollback` | architect | `field.rollback` |
+| POST | `/api/tables/:db/fields/:field/share` | architect | `field.share` |
+| POST | `/api/tables/:db/fields/:field/unshare` | architect | `field.unshare` |
 | POST | `/api/tables/:db/formula-check` | observer | `formula.check` |
 | POST | `/api/tables/:db/import.csv` | editor | `csv.import` |
 | POST | `/api/tables/:db/move` | architect | `table.move` |

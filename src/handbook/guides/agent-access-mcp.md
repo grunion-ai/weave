@@ -26,6 +26,7 @@ A field is `{name, type}` plus the config keys `weave_add_field` takes for that 
 | --- | --- |
 | Rename a table, change its icon, reorder or hide its columns | `weave_update_table`, `weave_update_space` |
 | Rename, retype or recolour a field | `weave_update_field` |
+| Use one select field in several tables | `weave_shared_fields` |
 | Trash a field, table or space | `weave_delete_field`, `weave_delete_table`, `weave_delete_space` |
 | Restore a field, table or space | `weave_restore_field`, `weave_restore_table`, `weave_restore_space` |
 | Apply a whole schema document | `weave_apply_schema`, with `dryRun` for the plan |
