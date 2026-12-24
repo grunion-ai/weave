@@ -6,7 +6,7 @@ let notes;
 const s = await launch('doc writing bar', (weave) => {
   weave.createSpace({ name: 'Scratch' });
   notes = weave.createTable({ space: 'Scratch', name: 'Note' });
-}, { phone: true });
+}, { phone: true, editor: 'vditor' });
 
 const WRITING = ['undo', 'redo', 'check', 'list', 'headings', 'wv-insert', 'wv-done'];
 

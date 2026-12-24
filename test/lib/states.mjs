@@ -274,7 +274,7 @@ export const ROUTES = {
     url: (c, cell) => (cell === 'phone' ? `${c.base}/#/table/${c.prose.table}?e=${c.prose.row}` : `${c.base}/#/entity/${c.prose.row}`),
     ready: (cell) => (cell === 'phone' ? '#dock:not([hidden]) .fieldrow[data-field="Summary"]' : '.entity-fields .fieldrow[data-field="Summary"]'),
   },
-  'entity-page': { url: (c) => `${c.base}/#/entity/${c.entityId}`, ready: at('.vditor-ir [contenteditable="true"]'), editor: true },
+  'entity-page': { url: (c) => `${c.base}/#/entity/${c.entityId}`, ready: at('.wv-tiptap [contenteditable="true"]'), editor: true },
   map: { url: (c) => `${c.base}/#/map`, ready: at('#main .view-title') },
   settings: { url: (c) => `${c.base}/#/settings`, ready: at('#main .settings-purge') },
   trash: { url: (c) => `${c.base}/#/trash`, ready: at('#main .view-title') },
@@ -393,11 +393,11 @@ const JOURNEY_STATES = [
     name: 'type-doc', layout: null, cells: BOTH, path: ['/entity/:id'],
     async setup(page, ctx) {
       await page.goto(`${ctx.base}/#/entity/${ctx.doc}`, { waitUntil: 'networkidle' });
-      await page.waitForSelector('.vditor-ir [contenteditable="true"]');
+      await page.waitForSelector('.wv-tiptap [contenteditable="true"]');
       await frames(page, 3);
     },
     async run(page) {
-      await page.click('.vditor-ir [contenteditable="true"]');
+      await page.click('.wv-tiptap [contenteditable="true"]');
       await page.keyboard.press('End');
       await page.keyboard.type(' A sentence typed at a reading pace.', { delay: 15 });
       await page.waitForTimeout(1500);
@@ -723,7 +723,7 @@ const A11Y_STATES = [
   { name: 'Issue table', route: 'issue-table', open: 'rest', layout: 'table' },
   { name: 'chip state picker', route: 'issue-table', open: 'overlay', layout: 'table', root: '.picker-pop', act: (page) => tap(page, `${ROW} td[data-field="Task"] .k-rel .wv-chip-mark`) },
   { name: 'entity page', route: 'entity-page', open: 'rest', layout: null },
-  { name: 'editor open', route: 'entity-page', open: 'overlay', layout: null, root: '.vditor', act: (page) => page.locator('.vditor-ir [contenteditable="true"] >> visible=true').first().click() },
+  { name: 'editor open', route: 'entity-page', open: 'overlay', layout: null, root: '.wv-tiptap', act: (page) => page.locator('.wv-tiptap [contenteditable="true"] >> visible=true').first().click() },
   { name: 'map', route: 'map', open: 'rest', layout: null },
   { name: 'settings', route: 'settings', open: 'rest', layout: null },
   { name: 'trash', route: 'trash', open: 'rest', layout: null },

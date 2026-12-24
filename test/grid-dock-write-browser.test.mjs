@@ -67,7 +67,7 @@ if (s) {
     try {
       assert.equal(await rowCell(page, row.id, 'Description'), 'Add description…');
       await addDocument(page, '#dock');
-      const surface = page.locator('#dock .doc-section[data-doc-field="Description"] .vditor-ir [contenteditable="true"]');
+      const surface = page.locator('#dock .doc-section[data-doc-field="Description"] .wv-tiptap [contenteditable="true"]');
       await surface.waitFor();
       await surface.click();
       await page.keyboard.type('Ring them back on Tuesday.');

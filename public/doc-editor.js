@@ -2412,7 +2412,7 @@ function tiptapJoinLines(html) {
   return body.innerHTML;
 }
 
-function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, onBlur, autoFocus, readOnly = false }) {
+function mountTiptapEditor(host, { value, entityId, label = 'Document', placeholder, onInput: hand, onBlur, autoFocus, readOnly = false }) {
   const T = globalThis.WeaveTiptap;
   const stored = (v) => globalThis.WeaveEditorLib.normalizeTaskBoxes(crepeMarkdown(v));
   const root = document.createElement('div');
@@ -2435,6 +2435,7 @@ function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, 
     editable: !readOnly,
     injectCSS: false,
     editorProps: {
+      attributes: { 'aria-label': label, 'aria-multiline': 'true' },
       handlePaste: (view, e) => tiptapPasteMarkdown(tt, view, e),
       transformPastedHTML: tiptapJoinLines,
     },

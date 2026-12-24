@@ -20,20 +20,20 @@ if (s) {
   const open = async (id, colorScheme = 'light') => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme });
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
-    await page.waitForSelector('.vditor-ir .vditor-reset > *', { state: 'attached', timeout: 20000 });
+    await page.waitForSelector('.wv-tiptap .ProseMirror > *', { state: 'attached', timeout: 20000 });
     return page;
   };
 
   test('a document H1 that repeats the record name is hidden: one visible title', async () => {
     const page = await open(h.t1.id);
     try {
-      await page.waitForSelector('.vditor-reset > h1.wv-title-echo', { state: 'attached', timeout: 20000 });
+      await page.waitForSelector('.wv-tiptap .ProseMirror > h1.wv-title-echo', { state: 'attached', timeout: 20000 });
       const r = await page.evaluate(() => {
         const name = document.querySelector('.entity-head .name-edit').value;
-        const visibleH1 = [...document.querySelectorAll('.vditor-reset > h1')]
+        const visibleH1 = [...document.querySelectorAll('.wv-tiptap .ProseMirror > h1')]
           .filter((e) => e.offsetParent !== null).map((e) => e.textContent);
         const title = getComputedStyle(document.querySelector('.entity-head .name-edit')).fontSize;
-        const h2 = document.querySelector('.vditor-reset > h2');
+        const h2 = document.querySelector('.wv-tiptap .ProseMirror > h2');
         return {
           name, visibleH1, title,
           h2: h2 && getComputedStyle(h2).fontSize,
@@ -51,9 +51,9 @@ if (s) {
   test('a first H1 that says something else stays visible at 20px', async () => {
     const page = await open(h.t2.id);
     try {
-      await page.waitForFunction(() => document.querySelector('.vditor-reset > h1')?.offsetParent != null, null, { timeout: 20000 });
+      await page.waitForFunction(() => document.querySelector('.wv-tiptap .ProseMirror > h1')?.offsetParent != null, null, { timeout: 20000 });
       const r = await page.evaluate(() => {
-        const h1 = document.querySelector('.vditor-reset > h1');
+        const h1 = document.querySelector('.wv-tiptap .ProseMirror > h1');
         return { echo: h1.classList.contains('wv-title-echo'), size: getComputedStyle(h1).fontSize };
       });
       assert.equal(r.echo, false);
@@ -96,9 +96,9 @@ if (s) {
   test('a mention reads as its record name, and its tint ends at the label', async () => {
     const apollo = await open(h.apollo.id);
     try {
-      await apollo.waitForSelector('.doc-ref-layer .doc-ref-slot .k-label', { timeout: 20000 });
+      await apollo.waitForSelector('.wv-tiptap .wv-ref-chip .k-label', { timeout: 20000 });
       const bare = await apollo.evaluate(() => {
-        const a = document.querySelector('.doc-ref-layer a.mention');
+        const a = document.querySelector('.wv-tiptap .wv-ref-chip a.mention');
         return { label: a.querySelector('.k-label').textContent, title: a.title };
       });
       assert.equal(bare.label, 'Design onboarding wizard', '[[Task#1]] shows the name, not the ref');
@@ -107,9 +107,9 @@ if (s) {
 
     const task = await open(h.t1.id);
     try {
-      await task.waitForSelector('.doc-ref-layer .doc-ref-slot .k-label', { timeout: 20000 });
+      await task.waitForSelector('.wv-tiptap .wv-ref-chip .k-label', { timeout: 20000 });
       const r = await task.evaluate(() => {
-        const chip = document.querySelector('.doc-ref-layer a.mention');
+        const chip = document.querySelector('.wv-tiptap .wv-ref-chip a.mention');
         const label = chip.querySelector('.k-label');
         return {
           text: label.textContent,

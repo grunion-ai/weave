@@ -14,7 +14,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const AXE = readFileSync(join(HERE, 'vendor/axe-4.10.2.min.js'), 'utf8');
 const BASELINE = JSON.parse(readFileSync(join(HERE, 'a11y-baseline.json'), 'utf8')).violations;
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'];
-const EDITOR = '.vditor';
+const EDITOR = '.wv-tiptap';
 const EDITOR_OFF = {};
 const disabled = (off) => Object.fromEntries(Object.keys(off).map((r) => [r, { enabled: false }]));
 const VIEWPORTS = { desktop: { viewport: { width: 1280, height: 800 } }, phone: { viewport: { width: 393, height: 852 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } };

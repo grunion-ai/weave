@@ -163,7 +163,7 @@ export async function smoke(page, { base, workspace, writeWorkspace, token }) {
     await page.waitForSelector('.wv-grid tbody tr.entity-row', { timeout: 20_000 });
     step = 'open document';
     await page.evaluate((id) => { location.hash = `#/entity/${id}`; }, picked.row.id);
-    await page.waitForFunction(() => [...document.querySelectorAll('.doc-editor .vditor-reset')].some((e) => e.textContent.trim().length > 0), null, { timeout: 20_000 });
+    await page.waitForFunction(() => [...document.querySelectorAll('.doc-editor :is(.ProseMirror, .vditor-reset)')].some((e) => e.textContent.trim().length > 0), null, { timeout: 20_000 });
     if (token) {
       step = 'create row';
       const wws = `${base}${writeWorkspace}`;

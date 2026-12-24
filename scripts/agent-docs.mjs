@@ -38,15 +38,15 @@ const AREAS = [
 export const LIBRARIES = {
   mermaid: { title: 'mermaid', url: 'https://github.com/mermaid-js/mermaid', license: 'MIT © Knut Sveidqvist & contributors' },
   dompurify: { title: 'DOMPurify', url: 'https://github.com/cure53/DOMPurify', about: 'bundled inside mermaid', license: 'Apache-2.0 and MPL-2.0 © Cure53 and other contributors' },
-  vditor: { title: 'Vditor', url: 'https://github.com/Vanessa219/vditor', about: 'pruned: only the assets weave loads', license: 'MIT © B3log' },
+  vditor: { title: 'Vditor', url: 'https://github.com/Vanessa219/vditor', about: 'the document editor behind `weave.editor` = `vditor`, pruned: only the assets weave loads', license: 'MIT © B3log' },
   katex: { title: 'KaTeX', url: 'https://github.com/KaTeX/KaTeX', about: 'js + css + woff2 fonts + mhchem, inside Vditor', license: 'MIT © Khan Academy & contributors' },
   'highlight.js': { title: 'highlight.js', url: 'https://github.com/highlightjs/highlight.js', about: 'inside Vditor', license: 'BSD-3-Clause © Ivan Sagalaev & contributors' },
   tabler: { title: '@tabler/core', url: 'https://github.com/tabler/tabler', license: 'MIT © Paweł Kuna & The Tabler Authors' },
   lucide: { title: 'Lucide', url: 'https://github.com/lucide-icons/lucide', about: 'icon shapes, with motion CSS from movingicons.dev under MIT', license: 'ISC © Lucide Contributors' },
   'dejavu-fonts': { title: 'DejaVu Sans', url: 'https://dejavu-fonts.github.io/', about: '`DejaVuSans.ttf`, PDF export Unicode fallback', license: 'Bitstream Vera license © Bitstream, Inc.; DejaVu changes public domain; Arev glyphs © Tavmjong Bah' },
   decklet: { title: 'decklet', url: 'https://github.com/grunion-ai/decklet', about: 'the slide engine, pinned by commit', license: 'MIT' },
-  crepe: { title: 'Milkdown Crepe', url: 'https://github.com/Milkdown/milkdown', about: 'the document editor behind the `weave.editor` switch, bundled with its MIT, ISC, BSD and MPL-2.0 OR Apache-2.0 dependencies listed in `public/vendor/crepe/THIRD-PARTY.txt`', license: 'MIT © Mirone' },
-  tiptap: { title: 'Tiptap', url: 'https://github.com/ueberdosis/tiptap', about: 'the document editor behind `weave.editor` = `tiptap`, bundled with ProseMirror, marked, lowlight and highlight.js; the 54 packages and their MIT and BSD-3-Clause licenses are in `public/vendor/tiptap/THIRD-PARTY.txt`', license: 'MIT © Tiptap GmbH' },
+  crepe: { title: 'Milkdown Crepe', url: 'https://github.com/Milkdown/milkdown', about: 'the document editor behind `weave.editor` = `crepe`, bundled with its MIT, ISC, BSD and MPL-2.0 OR Apache-2.0 dependencies listed in `public/vendor/crepe/THIRD-PARTY.txt`', license: 'MIT © Mirone' },
+  tiptap: { title: 'Tiptap', url: 'https://github.com/ueberdosis/tiptap', about: 'the default document editor, bundled with ProseMirror, marked, lowlight and highlight.js; the 54 packages and their MIT and BSD-3-Clause licenses are in `public/vendor/tiptap/THIRD-PARTY.txt`', license: 'MIT © Tiptap GmbH' },
   'lobehub-icons': { title: 'Lobe Icons', url: 'https://github.com/lobehub/lobe-icons', about: 'brand marks', license: 'MIT © LobeHub' },
 };
 

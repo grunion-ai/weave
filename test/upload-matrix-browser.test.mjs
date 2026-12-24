@@ -85,7 +85,7 @@ const SCENARIOS = [
 ];
 
 const world = matrixWorld(SCENARIOS);
-const s = await launch('upload matrix (core)', world.seed, world.options);
+const s = await launch('upload matrix (core)', world.seed, { ...world.options, editor: 'vditor' });
 for (const c of matrixCases(s, world, SCENARIOS)) test(...c);
 
 const html = (status) => ({ status, contentType: 'text/html', body: `<html><body><h1>${status}</h1></body></html>` });

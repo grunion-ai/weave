@@ -8,7 +8,7 @@ const s = await launch('the copy icon on a code block', (weave) => {
   table = weave.createTable({ space: 'Work', name: 'Note' });
   row = weave.createEntity(table, { name: 'Snippet' });
   weave.setDoc(row.id, '```\nlet x = 1\n```\n', 'Description');
-});
+}, { editor: 'vditor' });
 
 if (s) {
   const { base, browser } = s;

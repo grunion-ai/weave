@@ -16,7 +16,7 @@ const s = await launch('slash commands', (weave) => {
   weave.createSpace({ name: 'Scratch' });
   tableRef = weave.createTable({ space: 'Scratch', name: 'Note' });
   weave.createEntity(tableRef, { name: 'Zebrafish target' });
-});
+}, { editor: 'vditor' });
 if (s) {
   const { base, browser, weave } = s;
   test.after(() => { if (dir) rmSync(dir, { recursive: true, force: true }); });

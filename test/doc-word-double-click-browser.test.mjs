@@ -12,7 +12,7 @@ const s = await launch('doc word double click', (weave) => {
   weave.createSpace({ name: 'Scratch' });
   const notes = weave.createTable({ space: 'Scratch', name: 'Note' });
   for (const [kind, line] of CASES) ids[kind] = weave.createEntity(notes, { name: `Double click ${kind}`, doc: `${line}\n` }).id;
-});
+}, { editor: 'vditor' });
 
 if (s) {
   const { base, browser } = s;

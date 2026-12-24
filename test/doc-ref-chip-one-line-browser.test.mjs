@@ -38,7 +38,7 @@ const s = await launch('a document reference chip draws on one line', (weave) =>
   const wide = weave.createEntity('Task', { name: LONG, Captured: '2026-10-29', Owner: 'Dylan' });
   weave.setDoc(notes.id, `Follow [[Task#${heard.publicId}|Hear problems]]--- then the words carry on after it.\n\nWide [[Task#${wide.publicId}]] one.`);
   return { doc, notes };
-});
+}, { editor: 'vditor' });
 
 if (s) {
   const { base, browser, doc, notes } = s;

@@ -6,7 +6,7 @@ let table;
 const s = await launch('slash code puts the caret inside the block', (weave) => {
   weave.createSpace({ name: 'Work' });
   table = weave.createTable({ space: 'Work', name: 'Note' });
-});
+}, { editor: 'vditor' });
 
 if (s) {
   const { browser, base, weave } = s;

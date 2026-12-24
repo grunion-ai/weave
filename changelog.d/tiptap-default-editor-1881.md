@@ -1,0 +1,3 @@
+- Documents open in Tiptap. A browser that has already picked an editor in `weave.editor` keeps it, and Vditor and Crepe stay available there. A first document open now downloads about 270 KB of editor in place of about 680 KB (Issue #1881, Issue #1991).
+- On a phone a Tiptap document uses the full column width, and screen readers hear the field name on the editor (Issue #1881).
+- **Use mine** on a refused document save works on the first press. The press used to send the old draft again first, and that second refusal could swallow it (Issue #1881).

@@ -8,7 +8,7 @@ const s = await launch('doc toolbar phone', (weave) => {
   notes = weave.createTable({ space: 'Scratch', name: 'Note' });
   id = weave.createEntity(notes, { name: 'Toolbar case' }).id;
   weave.setDoc(id, 'First line above the selection.\n\nSelect this word here.\n\nLast line below it.\n');
-});
+}, { editor: 'vditor' });
 if (s) {
   const { base, browser } = s;
   async function selectWord(page) {

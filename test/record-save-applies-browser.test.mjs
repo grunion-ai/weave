@@ -22,7 +22,7 @@ const s = await launch('a record page applies the entity its save returned', (we
 
 if (s) {
   const { base, browser, weave } = s;
-  const DOCS = (scope) => ['Description', 'Notes'].map((f) => `${scope} .doc-section[data-doc-field="${f}"] :is(.vditor-ir [contenteditable="true"], textarea.doc-source)`);
+  const DOCS = (scope) => ['Description', 'Notes'].map((f) => `${scope} .doc-section[data-doc-field="${f}"] :is(.wv-tiptap [contenteditable="true"], textarea.doc-source)`);
   const open = async (hash) => {
     const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
     await page.goto(`${base}/${hash}`, { waitUntil: 'networkidle' });
@@ -48,7 +48,7 @@ if (s) {
     const page = await open(`#/entity/${alpha.id}`);
     try {
       for (const sel of DOCS('#main')) await page.waitForSelector(sel);
-      const before = await keep(page, '#main .doc-section, #main .vditor, #main .fieldrow[data-field="Done"] input');
+      const before = await keep(page, '#main .doc-section, #main .wv-tiptap, #main .fieldrow[data-field="Done"] input');
       assert.equal(before.editors, 2, 'both documents are mounted');
       const seen = watch(page);
       const landed = saved(page, alpha.id);
@@ -67,7 +67,7 @@ if (s) {
     try {
       await page.click(`tr[data-eid="${beta.id}"] .open-link`);
       for (const sel of DOCS('#dock')) await page.waitForSelector(sel);
-      const before = await keep(page, '#dock .doc-section, #dock .vditor, #main > .table-wrap');
+      const before = await keep(page, '#dock .doc-section, #dock .wv-tiptap, #main > .table-wrap');
       const seen = watch(page);
       const landed = saved(page, beta.id);
       await page.click('#dock .fieldrow[data-field="Done"] input.form-check-input');

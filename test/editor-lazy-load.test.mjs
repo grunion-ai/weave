@@ -30,7 +30,7 @@ test('boot preloads only the editor the weave.editor preference mounts (Issue #1
   assert.doesNotMatch(APP, /setTimeout\(\(\) => loadVditor\(\)/, 'boot never preloads Vditor unconditionally');
 });
 
-function loadingContext() {
+function loadingContext(choice = null) {
   const nodes = [];
   const head = [];
   const context = createContext({
@@ -41,7 +41,7 @@ function loadingContext() {
       getElementById: (id) => head.find((n) => n.id === id && !n.removed) ?? null,
     },
     lazyScript: () => Promise.resolve(),
-    WeavePrefs: { read: () => null },
+    WeavePrefs: { read: () => choice },
     editorBase: (name) => `/vendor/${name}`,
     el: (tag, attrs = {}) => {
       const node = { tag, id: attrs.id, rel: attrs.rel, href: attrs.href, handlers: {}, addEventListener(name, handler) { this.handlers[name] = handler; }, remove() { this.removed = true; } };
@@ -71,7 +71,7 @@ test('concurrent editor loads still wait for CSS after the script defines Vditor
 });
 
 test('the boot preload fetches the icon file without running it, and the first mount runs it (Issue #2037)', async () => {
-  const { context, nodes } = loadingContext();
+  const { context, nodes } = loadingContext('vditor');
   const preloading = context.preloadDocEditor();
   const files = nodes.filter((n) => n.rel !== 'prefetch');
   assert.deepEqual(nodes.filter((n) => n.rel === 'prefetch').map((n) => n.href), ['/vendor/vditor/dist/js/icons/ant.js']);

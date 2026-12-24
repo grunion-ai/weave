@@ -214,7 +214,7 @@ export const SCREENS = [
   },
   { name: 'record-beside', url: (c) => `${c.base}/#/table/${c.table}?e=${c.ids[3]}`, ready: () => '#dock:not([hidden]) .entity-fields .fieldrow[data-field="Status"]' },
   { name: 'record-page', url: (c, phone) => ROUTES.entity.url(c, phone ? 'phone' : 'desktop'), ready: (phone) => ROUTES.entity.ready(phone ? 'phone' : 'desktop') },
-  { name: 'document', url: (c, phone) => (phone ? `${c.base}/#/table/${c.table}?e=${c.doc}` : `${c.base}/#/entity/${c.doc}`), ready: () => '.vditor-ir [contenteditable="true"]' },
+  { name: 'document', url: (c, phone) => (phone ? `${c.base}/#/table/${c.table}?e=${c.doc}` : `${c.base}/#/entity/${c.doc}`), ready: () => '.wv-tiptap [contenteditable="true"]' },
   {
     name: 'command-menu', url: (c) => ROUTES.home.url(c), ready: () => '#main .view-header',
     async act(page, c, phone) {

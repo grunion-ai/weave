@@ -46,5 +46,5 @@ const SCENARIOS = [
 ];
 
 const world = matrixWorld(SCENARIOS);
-const s = await launch('upload matrix (long)', world.seed, world.options);
+const s = await launch('upload matrix (long)', world.seed, { ...world.options, editor: 'vditor' });
 for (const c of matrixCases(s, world, SCENARIOS)) test(...c);

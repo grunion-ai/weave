@@ -111,7 +111,7 @@ if (s) {
     try {
       await dash(page, 2).click();
       await page.waitForFunction(() => {
-        const h = [...document.querySelectorAll('.vditor-ir .vditor-reset h2')].find((x) => x.textContent.includes('Three'));
+        const h = [...document.querySelectorAll('.wv-tiptap .ProseMirror h2')].find((x) => x.textContent.includes('Three'));
         const t = h.getBoundingClientRect().top;
         return t > -10 && t < 200;
       }, null, { timeout: 20000 });

@@ -6,7 +6,7 @@ let tableRef;
 const s = await launch('slash menu stacking', (weave) => {
   weave.createSpace({ name: 'Scratch' });
   tableRef = weave.createTable({ space: 'Scratch', name: 'Note' });
-});
+}, { editor: 'vditor' });
 
 if (s) {
   const { base, browser, weave } = s;

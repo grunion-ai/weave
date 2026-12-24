@@ -26,7 +26,7 @@ if (s) {
     await page.goto(`${base}/#/entity/${row.id}`, { waitUntil: 'networkidle' });
     const sec = sectionOf('Diagram');
     await painted(page, `${sec} .doc-diagram pre.mermaid`, { timeout: DRAW_BUDGET });
-    assert.equal(await page.$(`${sec} .vditor-ir`), null, 'no markdown editor on a diagram');
+    assert.equal(await page.$(`${sec} .wv-tiptap`), null, 'no markdown editor on a diagram');
     await painted(page, `${sec} .doc-diagram svg`, { timeout: DRAW_BUDGET });
     const nodes = await page.$$eval(`${sec} .doc-diagram svg .node`, (ns) => ns.length);
     assert.ok(nodes >= 3, `the three nodes are drawn (${nodes})`);
@@ -71,7 +71,7 @@ if (s) {
     await page.goto(`${base}/#/entity/${row.id}`, { waitUntil: 'networkidle' });
     const sec = sectionOf('Data');
     await painted(page, `${sec} textarea.doc-source`);
-    assert.equal(await page.$(`${sec} .vditor-ir`), null, 'no markdown editor on a model');
+    assert.equal(await page.$(`${sec} .wv-tiptap`), null, 'no markdown editor on a model');
     const v = await page.locator(`${sec} textarea.doc-source`).first().evaluate((t) => t.value);
     assert.ok(v.includes('"nodes": ["field", "sniff"]'), 'the box holds the JSON verbatim, indentation and all');
     await page.close();

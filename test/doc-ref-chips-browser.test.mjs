@@ -25,7 +25,7 @@ const s = await launch('document reference chips', (weave) => {
   weave.addRelation(task.id, { name: 'Blocks', targetDbs: [task.id, note.id], cardinality: 'many-to-many' });
   weave.link(doc.id, 'Blocks', [target.id]);
   return { task, target, plain, doc };
-});
+}, { editor: 'vditor' });
 
 if (s) {
   const { base, browser, weave, task, target, plain, doc } = s;

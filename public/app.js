@@ -453,7 +453,7 @@ function toast(msg, isErr = false, action = null, { kind, key = null, mono = nul
   const item = { msg: text, kind, action, key, node, countEl, count: 1, life, left: life };
   if (action) {
     node.append(el('button', {
-      class: 'wv-toast-action', type: 'button',
+      class: 'wv-toast-action', type: 'button', onmousedown: (e) => e.preventDefault(),
       onclick: async () => { dropToast(item); await action.run(); },
     }, action.label));
   }
@@ -9470,7 +9470,7 @@ function loadTiptap() {
 }
 function docEditorKind() {
   const kind = WeavePrefs.read('weave.editor');
-  return kind === 'crepe' || kind === 'tiptap' ? kind : 'vditor';
+  return kind === 'crepe' || kind === 'vditor' ? kind : 'tiptap';
 }
 function loadDocEditor() {
   const kind = docEditorKind();

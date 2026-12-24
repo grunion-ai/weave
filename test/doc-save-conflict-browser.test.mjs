@@ -17,7 +17,7 @@ if (s) {
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
     await addDocument(page);
     const section = page.locator('.doc-section[data-doc-field="Description"]');
-    const surface = section.locator('.vditor-ir [contenteditable="true"]');
+    const surface = section.locator('.wv-tiptap [contenteditable="true"]');
     await surface.waitFor();
     const type = async (text) => {
       await surface.click();

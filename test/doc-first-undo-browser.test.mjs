@@ -17,8 +17,8 @@ if (s) {
     const page = await browser.newPage();
     try {
       await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
-      await page.waitForSelector('.vditor-ir [contenteditable="true"]');
-      await page.click('.vditor-ir .vditor-reset > p');
+      await page.waitForSelector('.wv-tiptap [contenteditable="true"]');
+      await page.click('.wv-tiptap .ProseMirror > p');
       await page.keyboard.press('End');
       await page.keyboard.type(' abc');
       await settles(page, 'Opening text. abc');

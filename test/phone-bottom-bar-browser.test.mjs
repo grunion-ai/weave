@@ -26,7 +26,7 @@ const s = await launch('phone bottom bar', (weave) => {
     docked: `#/table/${issues.id}?e=${row.id}`,
     record: `#/entity/${task.id}`,
   };
-});
+}, { editor: 'vditor' });
 
 if (s) {
   const { base, browser, tableId, table, docked, record } = s;

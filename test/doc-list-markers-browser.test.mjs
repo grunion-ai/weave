@@ -6,7 +6,7 @@ let table;
 const s = await launch('list markers convert on the space', (weave) => {
   weave.createSpace({ name: 'Work' });
   table = weave.createTable({ space: 'Work', name: 'Note' });
-});
+}, { editor: 'vditor' });
 
 if (s) {
   const { browser, base, weave } = s;

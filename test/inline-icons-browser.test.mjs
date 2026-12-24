@@ -9,7 +9,7 @@ const s = await launch('inline icons', (weave) => {
   const notes = weave.createTable({ space: 'Product', name: 'Note' });
   row = weave.createEntity(notes, { name: 'Icons inline' }).id;
   weave.setDoc(row, DOC);
-});
+}, { editor: 'vditor' });
 if (s) {
   const { base, browser, weave } = s;
 

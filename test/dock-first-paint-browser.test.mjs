@@ -21,7 +21,7 @@ if (s) {
   const { base, browser } = s;
   const ENTITY = /\/api\/entities\/[^/?]+$/;
   const DOCK_STATUS = '#dock:not([hidden]) .fieldrow[data-field="Status"]';
-  const DOC_MOUNTED = '#dock .doc-section[data-doc-field="Description"] :is(.vditor-ir [contenteditable="true"], textarea.doc-source)';
+  const DOC_MOUNTED = '#dock .doc-section[data-doc-field="Description"] :is(.wv-tiptap [contenteditable="true"], textarea.doc-source)';
 
   async function holdEntityReads(page) {
     const held = [];

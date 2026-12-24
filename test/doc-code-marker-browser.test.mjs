@@ -8,7 +8,7 @@ const s = await launch('doc code block marker', (weave) => {
   const notes = weave.createTable({ space: 'Scratch', name: 'Note' });
   id = weave.createEntity(notes, { name: 'Code case' }).id;
   weave.setDoc(id, 'Line above the code.\n\n```js\nconst a = 1;\n```\n\nLine below the code.\n');
-});
+}, { editor: 'vditor' });
 
 if (s) {
   const { base, browser } = s;

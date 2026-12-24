@@ -8,7 +8,7 @@ let table;
 const s = await launch('task boxes keep their stored shape', (weave) => {
   weave.createSpace({ name: 'Work' });
   table = weave.createTable({ space: 'Work', name: 'Task' });
-});
+}, { editor: 'vditor' });
 
 if (s) {
   const { browser, base, weave } = s;

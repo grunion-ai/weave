@@ -18,7 +18,7 @@ if (s) {
   const { base, browser } = s;
 
   const column = (page) => page.evaluate(() => {
-    const para = [...document.querySelectorAll('.doc-section .vditor-reset > p')][0].getBoundingClientRect();
+    const para = [...document.querySelectorAll('.doc-section .wv-tiptap .ProseMirror > p')][0].getBoundingClientRect();
     const sec = document.querySelector('.doc-section');
     let bar = 0;
     for (let n = sec; n; n = n.parentElement) {
@@ -35,9 +35,9 @@ if (s) {
   const open = async (url, viewport, wait) => {
     const page = viewport ? await browser.newPage({ viewport }) : await phonePage(await phoneBrowser());
     await page.goto(url, { waitUntil: 'networkidle' });
-    await page.waitForSelector('.doc-section .vditor-ir [contenteditable="true"]');
+    await page.waitForSelector('.doc-section .wv-tiptap [contenteditable="true"]');
     if (wait) await page.waitForSelector(wait);
-    await page.waitForSelector('.doc-section .vditor-reset > p');
+    await page.waitForSelector('.doc-section .wv-tiptap .ProseMirror > p');
     return page;
   };
 
