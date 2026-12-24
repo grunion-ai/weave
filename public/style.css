@@ -1004,6 +1004,14 @@ a.wv-start-template { text-decoration: none; }
 .wv-tiptap .ProseMirror img { max-width: 100%; height: auto; border-radius: var(--wv-radius-control); }
 .wv-tiptap .ProseMirror img.ProseMirror-selectednode { outline: 2px solid var(--tblr-primary); }
 .wv-tiptap .ProseMirror p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--tblr-secondary); opacity: .7; float: left; height: 0; pointer-events: none; }
+.wv-tiptap :is(.wv-math, .wv-note, .wv-tag, .wv-callout-name) { cursor: text; }
+.wv-tiptap .wv-math-block { display: block; overflow-x: auto; overflow-y: hidden; }
+.wv-tiptap .wv-note { color: var(--tblr-primary); }
+.wv-tiptap span.wv-note { margin-right: var(--wv-space-4); font-variant-numeric: tabular-nums; }
+.wv-tiptap .ProseMirror blockquote.wv-callout { border-left-color: var(--dot); background: var(--fill); color: var(--tblr-body-color); padding: var(--wv-space-8) var(--wv-space-16); }
+.wv-tiptap .wv-callout-name { display: inline-flex; align-items: center; gap: var(--wv-space-4); margin-right: var(--wv-space-4); vertical-align: middle; color: var(--text); font-weight: 600; }
+.wv-tiptap .wv-callout-alone { display: flex; margin: 0 0 var(--wv-space-4); }
+.wv-tiptap .wv-callout-title { color: var(--text); font-weight: 600; }
 .wv-tiptap .wv-drawn { position: relative; }
 .wv-tiptap .wv-drawn-view { contain: layout; overflow-x: auto; padding: var(--wv-space-4); }
 .wv-tiptap .wv-drawn-view > svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }

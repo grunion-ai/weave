@@ -1,0 +1,1 @@
+- Tiptap draws math with KaTeX, callouts such as `[!NOTE]` with their colour and name, footnote numbers, and small inline tags such as `<kbd>` and `<sub>`. A click on any of them shows its source to edit, and moving away draws it again. KaTeX downloads only for a document that holds math (Issue #1881).

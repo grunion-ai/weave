@@ -2065,7 +2065,142 @@ const TIPTAP_AS_TYPED = new RegExp(`(${TIPTAP_REF.source}|${TIPTAP_MATH.source})
 const TIPTAP_INLINE = [
   tiptapInline('weaveReference', '[[', new RegExp(`^${TIPTAP_REF.source}`), 'text'),
   tiptapInline('weaveMath', '$', new RegExp(`^(?:${TIPTAP_MATH.source})`), 'html'),
+  tiptapInline('weaveDollar', '\\$', /^\\\$/, 'html'),
+  {
+    name: 'weaveMathBlock',
+    level: 'block',
+    start: (src) => src.match(/^\$\$[ \t]*$/m)?.index,
+    tokenizer: (src) => {
+      const raw = src.match(/^\$\$[ \t]*\n[^]+?\n?\$\$[ \t]*(?=\n|$)/)?.[0];
+      return raw ? { type: 'paragraph', raw, text: raw, tokens: [{ type: 'html', raw, text: raw }] } : undefined;
+    },
+  },
 ];
+
+let katexLoading = null;
+function loadKatex() {
+  katexLoading ??= (() => {
+    const css = el('link', { rel: 'stylesheet', href: `${editorBase('vditor')}/dist/js/katex/katex.min.css` });
+    document.head.append(css);
+    return Promise.all([
+      new Promise((ok, fail) => { css.addEventListener('load', ok); css.addEventListener('error', fail); }),
+      loadDrawer('katex/katex.min.js').then(() => loadDrawer('katex/mhchem.min.js')),
+    ]);
+  })();
+  return katexLoading;
+}
+
+const TIPTAP_TAG = /^<(kbd|sub|sup|mark|ins|del|small|b|i|u|s|em|strong|code|samp|var|q|cite)>[^<>]+<\/\1>$/i;
+const TIPTAP_NOTE = /\[\^([^\]\s]+)\]/g;
+const TIPTAP_NOTE_TEXT = /^\[\^([^\]\s]+)\]:[ \t]?/;
+const TIPTAP_CALLOUT = /^\[!(note|tip|important|warning|caution)\][ \t]*([^\n\ufffc]*)[\n\ufffc]?/i;
+const TIPTAP_CALLOUTS = {
+  note: ['blue', 'info'], tip: ['green', 'lightbulb'], important: ['purple', 'star'], warning: ['amber', 'triangle-alert'], caution: ['red', 'circle-alert'],
+};
+const tiptapLine = (block) => block.textBetween(0, block.content.size, undefined, '\ufffc');
+
+function tiptapFootnotes(doc) {
+  const lines = [];
+  doc.descendants((node) => {
+    if (node.isTextblock && !node.type.spec.code) lines.push(tiptapLine(node));
+    return !node.isTextblock;
+  });
+  const texts = new Map();
+  for (const line of lines) {
+    const note = line.match(TIPTAP_NOTE_TEXT);
+    if (note) texts.set(note[1], line.slice(note[0].length));
+  }
+  const cited = texts.size ? lines.flatMap((line) => [...line.replace(TIPTAP_NOTE_TEXT, '').matchAll(TIPTAP_NOTE)].map((m) => m[1])) : [];
+  const order = [...new Set([...cited.filter((name) => texts.has(name)), ...texts.keys()])];
+  return { texts, numberOf: (name) => order.indexOf(name) + 1 };
+}
+
+function tiptapDrawnText(T) {
+  const key = new T.PluginKey('weave-drawn-text');
+  let editing = null;
+  let ready = false;
+  const math = (source) => {
+    const block = source.startsWith('$$');
+    const box = el('span', { class: block ? 'wv-math wv-math-block' : 'wv-math' });
+    const tex = source.slice(block ? 2 : 1, block ? -2 : -1);
+    box.append(...tiptapParsed(window.katex.renderToString(tex, { displayMode: block, throwOnError: false })).childNodes);
+    return box;
+  };
+  const wake = () => loadKatex().then(() => {
+    if (ready || !editing) return;
+    ready = true;
+    editing.dispatch(editing.state.tr.setMeta(key, 'math'));
+  }, () => {});
+  const decorate = (state) => {
+    const { from: a, to: b } = state.selection;
+    const focused = key.getState(state);
+    const decos = [];
+    const draw = (from, to, name, make) => {
+      if (focused && a <= to && b >= from) return;
+      decos.push(T.Decoration.widget(from, (view, getPos) => {
+        const box = make();
+        box.contentEditable = 'false';
+        box.addEventListener('mousedown', (e) => {
+          if (!view.editable || e.button !== 0) return;
+          e.preventDefault();
+          view.focus();
+          view.dispatch(view.state.tr.setSelection(T.TextSelection.create(view.state.doc, getPos() + 1)));
+        });
+        return box;
+      }, { side: -1, key: name, ignoreSelection: true }), T.Decoration.inline(from, to, { class: 'wv-ref-src' }));
+    };
+    const { texts, numberOf } = tiptapFootnotes(state.doc);
+    const drawCallout = (quote, pos) => {
+      const found = quote.firstChild.isTextblock && tiptapLine(quote.firstChild).match(TIPTAP_CALLOUT);
+      if (!found) return;
+      const kind = found[1].toLowerCase();
+      const [hue, icon] = TIPTAP_CALLOUTS[kind];
+      const title = found[2];
+      const from = pos + 2;
+      const to = from + (title ? found[0].indexOf(title, 3) : found[0].length);
+      decos.push(T.Decoration.node(pos, pos + quote.nodeSize, { class: `wv-callout hue-${hue}` }));
+      if (title) decos.push(T.Decoration.inline(to, to + title.length, { class: 'wv-callout-title' }));
+      draw(from, to, `wv-callout:${kind}:${!!title}`, () => el('span', { class: title ? 'wv-callout-name' : 'wv-callout-name wv-callout-alone' },
+        iconEl(`lucide:${icon}`, 'wv-icon'), title ? null : kind[0].toUpperCase() + kind.slice(1)));
+    };
+    const drawText = (child, at, start) => {
+      if (!child.isText || child.marks.some((m) => m.type.name === 'code')) return;
+      const { text } = child;
+      const raw = child.marks.some((m) => m.type.name === 'rawInline');
+      if (raw && TIPTAP_TAG.test(text)) {
+        draw(at, at + text.length, `tag:${text}`, () => {
+          const tag = tiptapParsed(text).firstElementChild;
+          return el(tag.localName, { class: 'wv-tag' }, tag.textContent);
+        });
+      }
+      if (raw && !text.startsWith('$')) return;
+      for (const { 0: source, index } of text.matchAll(new RegExp(TIPTAP_MATH.source, 'g'))) {
+        if (ready) draw(at + index, at + index + source.length, `math:${source}`, () => math(source));
+        else wake();
+      }
+      for (const { 0: source, 1: name, index } of text.matchAll(TIPTAP_NOTE)) {
+        if (!texts.has(name) || (at + index === start && texts.has(name) && TIPTAP_NOTE_TEXT.test(text))) continue;
+        draw(at + index, at + index + source.length, `ref:${numberOf(name)}:${texts.get(name)}`, () => el('sup', { class: 'wv-note', title: texts.get(name) }, String(numberOf(name))));
+      }
+    };
+    state.doc.descendants((node, pos) => {
+      if (node.type.spec.code) return false;
+      if (node.type.name === 'blockquote') drawCallout(node, pos);
+      if (!node.isTextblock) return true;
+      const note = tiptapLine(node).match(TIPTAP_NOTE_TEXT);
+      if (note) draw(pos + 1, pos + 1 + note[0].length, `note:${numberOf(note[1])}`, () => el('span', { class: 'wv-note' }, `${numberOf(note[1])}.`));
+      node.forEach((child, offset) => drawText(child, pos + 1 + offset, pos + 1));
+      return false;
+    });
+    return T.DecorationSet.create(state.doc, decos);
+  };
+  return new T.Plugin({
+    key,
+    state: { init: () => false, apply: (tr, focused) => (tr.getMeta('focus') ? true : tr.getMeta('blur') ? false : focused) },
+    props: { decorations: decorate },
+    view: (view) => { editing = view; return { destroy: () => { editing = null; } }; },
+  });
+}
 
 function tiptapReader(md) {
   md.instance.setOptions({ extensions: undefined });
@@ -2331,7 +2466,7 @@ function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, 
           this.editor.options.content = { type: 'doc', content: units.flatMap((u) => u.nodes) };
         },
         addInputRules: () => [tiptapTaskTyping(T)],
-        addProseMirrorPlugins: () => [referencesPlugin(T), blockMarksPlugin(T, marksKey), holdScrollPlugin(T, host)],
+        addProseMirrorPlugins: () => [referencesPlugin(T), tiptapDrawnText(T), blockMarksPlugin(T, marksKey), holdScrollPlugin(T, host)],
       }),
     ],
   });
