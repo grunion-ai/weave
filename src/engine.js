@@ -219,13 +219,14 @@ export const frameStorageScript = (items = {}) => `<script>(() => {
     let queued = false;
     const send = () => { queued = false; parent.postMessage({ weave: 'frame-storage', items: Object.fromEntries(map) }, '*'); };
     const changed = () => { if (kept && live && !queued) { queued = true; queueMicrotask(send); } };
+    const refuseUnsaved = () => { if (kept && !live) throw new DOMException('this page is not open in a weave file viewer, so a change to its storage cannot be saved', 'SecurityError'); };
     const api = {
       get length() { return map.size; },
       key(i) { return [...map.keys()][i] ?? null; },
       getItem(k) { k = String(k); return map.has(k) ? map.get(k) : null; },
-      setItem(k, v) { map.set(String(k), String(v)); changed(); },
-      removeItem(k) { if (map.delete(String(k))) changed(); },
-      clear() { if (map.size) { map.clear(); changed(); } },
+      setItem(k, v) { refuseUnsaved(); map.set(String(k), String(v)); changed(); },
+      removeItem(k) { refuseUnsaved(); if (map.delete(String(k))) changed(); },
+      clear() { refuseUnsaved(); if (map.size) { map.clear(); changed(); } },
     };
     return new Proxy(api, {
       get: (t, p) => (typeof p === 'string' && !(p in t) ? map.get(p) : Reflect.get(t, p)),
