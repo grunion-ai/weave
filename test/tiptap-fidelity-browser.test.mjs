@@ -24,6 +24,7 @@ const EDITED = [
   ['an image inside a sentence', 'one ![a dot](/dot.png "Dot") two\n', 'oneX ![a dot](/dot.png "Dot") two\n'],
   ['code inside bold', 'one **bold `code` text**', 'oneX **bold `code` text**\n'],
   ['a table', '| one | b |\n| --- | ---: |\n| x<br>y | `p\\|q` |\n| | c_d_e |\n', '| oneX | b |\n| --- | ---: |\n| x<br>y | `p\\|q` |\n| | c_d_e |\n'],
+  ['a table cell whose code holds bare pipes', '| one | b |\n| --- | --- |\n| Table | `| a | b |` |\n', '| oneX | b |\n| --- | --- |\n| Table | `\\| a \\| b \\|` |\n'],
   ['a fence that holds a fence', '````md\none\n```js\nx\n```\n````\n', '````md\noneX\n```js\nx\n```\n````\n'],
   ['a list item that opens with code', '- one\n- ```js\n  x\n  ```\n', '- oneX\n- ```js\n  x\n  ```\n'],
 ];
@@ -38,6 +39,8 @@ await import('../public/vendor/vditor/dist/js/lute/lute.min.js');
 const lute = globalThis.Lute.New();
 lute.SetSanitize(false);
 const rendered = (md) => lute.Md2HTML(md).replace(/>\s+</g, '><').replace(/\s+/g, ' ').replace(/<\/?p>/g, '').replace(/ ?<br ?\/?> ?/g, '<br>').trim();
+
+const codePipes = (md) => md.replace(/^\|.*$/gm, (row) => row.replace(/`[^`]*`/g, (code) => code.replace(/(?<!\\)\|/g, '\\|')));
 
 for (const engine of ['chromium', 'webkit']) {
   let tableRef;
@@ -176,7 +179,7 @@ for (const engine of ['chromium', 'webkit']) {
       }, PAGES);
       pages.forEach(({ open: got, blocks }, i) => {
         assert.equal(got, PAGES[i]);
-        for (const [was, now] of blocks) if (!/^(\*\*\*|---)$/.test(was)) assert.equal(rendered(now), rendered(was), was);
+        for (const [was, now] of blocks) if (!/^(\*\*\*|---)$/.test(was)) assert.equal(rendered(now), rendered(codePipes(was)), was);
       });
     } finally { await page.close(); }
   });
