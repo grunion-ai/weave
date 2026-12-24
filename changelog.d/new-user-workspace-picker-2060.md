@@ -1,0 +1,1 @@
+- The New user dialog's Workspace picker reads the whole workspace registry through `listCore.readAll`, so a hub with more than 200 workspaces lists every one of them instead of the first page (Issue #2060).

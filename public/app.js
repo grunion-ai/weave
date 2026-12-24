@@ -9941,7 +9941,7 @@ async function newUserDialog(reg, after) {
   const roles = ['Editor', 'Observer', 'Architect'].map((r) => ({ id: r, label: r }));
   const here = await api('GET', '/workspace').then((w) => w.name, () => null);
   const wsTable = allTables().find((d) => d.system === 'workspaces');
-  const rows = wsTable ? await api('GET', `/tables/${wsTable.id}/entities`).then((r) => r.items ?? [], () => []) : [];
+  const rows = wsTable ? await listCore.readAll(api, `/tables/${wsTable.id}/query`).then((r) => r.items, () => []) : [];
   const names = [...new Set([...(here ? [here] : []), ...rows.map((e) => e.name)])];
   const workspaces = names.map((n) => ({ id: n, label: n }));
   const owner = here ?? names[0] ?? null;
