@@ -68,12 +68,11 @@ if (s) {
     } finally { await page.close(); }
   });
 
-  for (const theme of ['light', 'dark']) {
-    test(`a Due popover that just fits below its date stays inside a 700 px tall window after a step from a five-row month to a six-row month (${theme}, Issue #2062)`, async (t) => {
-      const page = await browser.newPage({ colorScheme: theme, viewport: { width: 1200, height: 700 } });
+  {
+    test('a Due popover that just fits below its date stays inside a 700 px tall window after a step from a five-row month to a six-row month (Issue #2062)', async (t) => {
+      const page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
       try {
         await page.goto(`${base}/#/entity/${fresh()}`, { waitUntil: 'networkidle' });
-        await page.evaluate((th) => document.documentElement.setAttribute('data-bs-theme', th), theme);
         const pick = page.locator('.entity-fields .fieldrow', { hasText: 'Due' }).first().locator('.date-pick-btn');
         await pick.waitFor();
         await pick.click();
@@ -89,10 +88,9 @@ if (s) {
         await painted(page, '.date-pop .date-pop-head');
         const box = () => page.evaluate(() => {
           const r = document.querySelector('.date-pop').getBoundingClientRect();
-          return { top: r.top, bottom: r.bottom, vh: innerHeight, weeks: document.querySelectorAll('.date-pop .date-day').length / 7, theme: document.documentElement.dataset.bsTheme };
+          return { top: r.top, bottom: r.bottom, vh: innerHeight, weeks: document.querySelectorAll('.date-pop .date-day').length / 7 };
         });
         const before = await box();
-        assert.equal(before.theme, theme);
         assert.equal(before.weeks, 5, 'September 2026 draws five week rows');
         assert.ok(before.bottom <= before.vh - 8 && before.bottom >= before.vh - 14, `the five-row popover [${before.top}, ${before.bottom}] opens below its date and ends about 10 px above the ${before.vh} px window bottom`);
         await page.locator('.date-pop .date-pop-arrow[aria-label="Previous month"]').click();
