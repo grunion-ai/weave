@@ -1,0 +1,1 @@
+- Code blocks in the Tiptap editor colour keywords, strings and numbers from theme tokens set for each theme, so every colour reads at 4.5:1 or better on the code block in light and dark (Issue #2067).
