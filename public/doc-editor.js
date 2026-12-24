@@ -1983,7 +1983,16 @@ function tiptapPlainer(text, same, [pattern, plain, tries = 60]) {
   return out;
 }
 
+function tiptapWrapped(list) {
+  return (list.content ?? []).map((item, i) => {
+    const pad = ' '.repeat(list.type === 'orderedList' ? `${(list.attrs?.start ?? 1) + i}. `.length : 2);
+    const [lead, ...rest] = item.content;
+    return { ...item, content: [{ ...lead, content: lead.content?.map((n) => (n.type === 'text' ? { ...n, text: n.text.replace(/\n/g, `\n${pad}`) } : n)) }, ...rest] };
+  });
+}
+
 function tiptapVerbatim(node) {
+  if (node.type === 'bulletList' || node.type === 'orderedList') return { ...node, content: tiptapWrapped(node).map(tiptapVerbatim) };
   if (node.type === 'codeBlock') {
     const code = node.content?.[0]?.text ?? '';
     const fence = '`'.repeat(Math.max(3, ...(code.match(/`+/g) ?? []).map((run) => run.length + 1)));
@@ -2125,6 +2134,18 @@ function tiptapTaskTyping(T) {
   });
 }
 
+const TIPTAP_STOCK = { code: { excludes: '' }, paragraph: { whitespace: 'pre' }, heading: { whitespace: 'pre' } };
+
+function tiptapJoinLines(html) {
+  if (html.includes('data-pm-slice')) return html;
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    if (!walker.currentNode.parentElement.closest('pre, textarea')) walker.currentNode.nodeValue = walker.currentNode.nodeValue.replace(/[ \t\r\n]+/g, ' ');
+  }
+  return body.innerHTML;
+}
+
 function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, onBlur, autoFocus, readOnly = false }) {
   const T = globalThis.WeaveTiptap;
   const stored = (v) => globalThis.WeaveEditorLib.normalizeTaskBoxes(crepeMarkdown(v));
@@ -2147,11 +2168,14 @@ function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, 
     element: root,
     editable: !readOnly,
     injectCSS: false,
-    editorProps: { handlePaste: (view, e) => tiptapPasteMarkdown(tt, view, e) },
+    editorProps: {
+      handlePaste: (view, e) => tiptapPasteMarkdown(tt, view, e),
+      transformPastedHTML: tiptapJoinLines,
+    },
     content: '',
     extensions: [
       T.StarterKit.extend({
-        addExtensions() { return this.parent().map((e) => (e.name === 'code' ? e.extend({ excludes: '' }) : e)); },
+        addExtensions() { return this.parent().map((e) => (TIPTAP_STOCK[e.name] ? e.extend(TIPTAP_STOCK[e.name]) : e)); },
       }).configure({ codeBlock: false, link: { openOnClick: false, autolink: true } }),
       T.CodeBlockLowlight.configure({ lowlight: T.createLowlight(T.common) }),
       T.TaskList,
