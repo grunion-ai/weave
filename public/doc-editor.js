@@ -1803,6 +1803,19 @@ function tiptapSlash(T, pickFiles) {
   });
 }
 
+const drawers = new Map();
+function loadDrawer(path) {
+  if (!drawers.has(path)) {
+    drawers.set(path, new Promise((ok, fail) => {
+      const js = el('script', { src: `${editorBase('vditor')}/dist/js/${path}` });
+      js.addEventListener('load', ok, { once: true });
+      js.addEventListener('error', () => { drawers.delete(path); js.remove(); fail(new Error(`${path} failed to load`)); }, { once: true });
+      document.head.append(js);
+    }));
+  }
+  return drawers.get(path);
+}
+
 const DRAWN_BANNED = 'script, style, link, meta, base, object, embed, template';
 const DRAWN_MATTER = 'img, iframe, svg, hr, input, button, video, audio, progress, meter';
 const tiptapParsed = (html) => new DOMParser().parseFromString(html, 'text/html').body;
@@ -1814,7 +1827,7 @@ async function tiptapDrawHtml(source) {
     return [el('iframe', { class: 'wv-file', src: file.getAttribute('src'), title: file.title || 'File', sandbox: FILE_FRAME_SANDBOX.pdf })];
   }
   if (!written.textContent.trim() && !written.querySelector(DRAWN_MATTER)) return null;
-  await lazyScript(`${editorBase('vditor')}/dist/js/lute/lute.min.js`);
+  await loadDrawer('lute/lute.min.js');
   const lute = window.Lute.New();
   lute.SetSanitize(true);
   const clean = tiptapParsed(lute.Md2HTML(source));
