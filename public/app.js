@@ -1124,7 +1124,7 @@ function registryWorkflows(dbId) {
 async function loadSchema() {
   const idRead = state.wsId ? null : bootRead('/workspace').then((w) => w.id, () => null);
   const formPermission = state.canManageForms === undefined ? Promise.all([accountNow().catch(() => null), bootRead('/workspace')]).then(([me, workspace]) => { state.accountRole = me?.role; state.inviter = me?.inviter ?? null; return state.canManageForms = me ? ['architect', 'admin'].includes(me.role) : !workspace.requireAuth; }).catch(() => state.canManageForms = false) : null;
-  const groupRead = api('GET', '/space-groups').then((r) => r.groups, () => []);
+  const groupRead = api('GET', '/space-groups').then((r) => r.groups, () => null);
   const favoriteWrite = favoriteWrites;
   const favoriteRead = favoriteQueue.then(() => api('GET', '/favorites')).then((r) => r.tables.map((t) => t.id), () => null);
   schemaLoading = true;
@@ -1139,7 +1139,7 @@ async function loadSchema() {
     state.favorites = favoriteIds ?? state.favorites ?? [];
   }
   state.favorites ??= [];
-  state.spaceGroups = await groupRead;
+  state.spaceGroups = (await groupRead) ?? state.spaceGroups ?? [];
   state.registry = null;
   if (idRead) state.wsId = await idRead;
   if (formPermission) await formPermission;
@@ -1614,6 +1614,21 @@ function navDrag(handle, source, { items, home, save, after = loadSchema, own = 
   });
 }
 const navSpaces = () => state.schema.filter((sp) => !sp.system);
+let navPointer = null;
+document.addEventListener('pointermove', (e) => { navPointer = { x: e.clientX, y: e.clientY }; }, true);
+const navDropDone = () => { for (const row of document.querySelectorAll('#nav .nav-into')) row.classList.remove('nav-into'); };
+document.addEventListener('pointerup', navDropDone, true);
+document.addEventListener('pointercancel', navDropDone, true);
+function navFolderUnder() {
+  navDropDone();
+  if (!navPointer || !document.documentElement.classList.contains('wv-reordering')) return null;
+  const row = [...document.querySelectorAll('#nav .nav-folder > .nav-folder-row')].find((r) => {
+    const b = r.getBoundingClientRect();
+    return navPointer.y >= b.top && navPointer.y <= b.bottom && navPointer.x >= b.left && navPointer.x <= b.right;
+  });
+  row?.classList.add('nav-into');
+  return row?.parentElement ?? null;
+}
 const navGroupName = (id) => state.spaceGroups?.find((g) => g.id === id)?.name ?? null;
 function navRemember(id) {
   navOpen?.add(id);
@@ -1625,13 +1640,15 @@ async function moveSpace(space, to, { undo = true } = {}) {
   const fromName = navGroupName(from.group);
   try {
     await api('PATCH', `/spaces/${space.spaceId}`, to);
-  } catch {
+  } catch (err) {
     await loadSchema().catch(() => renderNav());
-    toast(`${space.space} was not moved. The change could not be saved, so it is back in ${fromName ?? 'the list'}.`, true, { label: 'Try again', run: () => moveSpace(space, to, { undo }) });
+    const lasting = ['forbidden', 'not-found', 'invalid'].includes(err?.code);
+    toast(lasting ? `${space.space} was not moved. ${err.message}` : `${space.space} was not moved. The change could not be saved, so it is back in ${fromName ?? 'the list'}.`, true, lasting ? null : { label: 'Try again', run: () => moveSpace(space, to, { undo }) });
     return;
   }
   const regrouped = 'group' in to && (to.group ?? null) !== from.group;
   if (regrouped && to.group) navRemember(to.group);
+  if (regrouped && space.spaceId === navHere) navAutoGroup = to.group ?? null;
   await loadSchema();
   navFocusRow(space.spaceId);
   const text = !regrouped ? `${space.space} has a new place in the list.` : to.group ? `${space.space} is in ${navGroupName(to.group)} now.` : `${space.space} is out of ${fromName} now.`;
@@ -1639,13 +1656,21 @@ async function moveSpace(space, to, { undo = true } = {}) {
 }
 function navNewGroup(space = null) {
   const nav = $('#nav');
-  nav.append(inlineNameInput('New group name', async (name) => {
+  const create = async (name) => {
     const made = await api('POST', '/space-groups', { name });
     navRemember(made.id);
     if (space) return moveSpace(space, { group: made.id });
     await loadSchema();
     navFocusRow(made.id);
-  }));
+  };
+  const input = inlineNameInput('New group name', create);
+  input.addEventListener('blur', () => {
+    const name = input.value.trim();
+    if (input.disabled || !input.isConnected || !name) return;
+    input.disabled = true;
+    create(name).catch((err) => { toast(err.message, true); renderNav(); });
+  });
+  nav.append(input);
 }
 function renameNavGroup(g) {
   const row = document.querySelector(`#nav .nav-folder[data-group="${CSS.escape(g.id)}"] > .nav-space-row`);
@@ -1682,11 +1707,9 @@ async function ungroupSpaces(g) {
     label: 'Undo',
     run: async () => {
       try {
-        const made = await api('POST', '/space-groups', { name: g.name });
-        await api('PATCH', `/space-groups/${made.id}`, { position: Math.max(at, 0) });
-        for (const id of gone.spaces) await api('PATCH', `/spaces/${id}`, { group: made.id });
+        const made = await api('POST', '/space-groups', { name: g.name, position: Math.max(at, 0), spaces: gone.spaces });
         navRemember(made.id);
-      } catch (err) { toast(err.message, true); }
+      } catch (err) { toast(`${g.name} was not made a group again. ${err.message}`, true); }
       await loadSchema();
     },
   });
@@ -1835,7 +1858,7 @@ function renderNav() {
       const made = await api('POST', '/spaces', { name });
       const id = made?.spaceId ?? made?.id;
       const home = state.schema.find((sp) => sp.spaceId === here)?.groupId ?? state.spaceGroups?.[0]?.id;
-      if (id && home) await api('PATCH', `/spaces/${id}`, { group: home }).then(() => navRemember(home), () => {});
+      if (id && home) await api('PATCH', `/spaces/${id}`, { group: home }).then(() => navRemember(home), (err) => toast(`${name} was made outside its group. ${err.message}`, true));
       if (id) { navOpen.add(id); saveOpen(); }
       await loadSchema();
       if (id) focusRow(id);
@@ -1911,14 +1934,14 @@ function renderNav() {
       { label: 'Rename', icon: 'lucide:pencil', section: 'organize', run: () => renameNavGroup(g) },
       { label: 'Ungroup', icon: 'lucide:x', section: 'organize', run: () => ungroupSpaces(g) },
     ], { title: `${g.name} actions`, align: 'right', extraClass: 'nav-space-menu' }) : null;
-    const folder = el('div', { class: 'nav-folder', dataset: { group: g.id } },
+    const folder = el('div', { class: 'nav-folder', role: 'group', 'aria-label': g.name, dataset: { group: g.id } },
       el('div', { class: 'nav-space-row nav-folder-row' + (!open && holdsHere ? ' is-near' : '') },
         el('button', {
           class: 'nav-space', type: 'button', 'aria-expanded': String(open), dataset: { navRow: g.id },
           onclick: () => toggleOpen(g.id),
         }, chev(), el('span', { class: 'nav-space-name', title: g.name }, g.name)),
         acts ? el('span', { class: 'nav-acts' }, acts) : null));
-    if (open && !state.schema.some((sp) => !sp.system && sp.groupId === g.id)) folder.append(el('p', { class: 'nav-hint' }, 'Drag a space here, or use Move to group in its menu.'));
+    if (open && state.canManageForms && !state.schema.some((sp) => !sp.system && sp.groupId === g.id)) folder.append(el('p', { class: 'nav-hint' }, 'Drag a space here, or use Move to group in its menu.'));
     folder.append(el('div', { class: 'nav-folder-end' }));
     folders.set(g.id, { folder, open });
     nav.append(folder);
@@ -1945,7 +1968,13 @@ function renderNav() {
     kindContext(spaceRow, 'space', space);
     const tables = el('div', { class: 'nav-tables' });
     const group = el('div', { class: 'nav-group', dataset: { space: space.spaceId } }, spaceRow, tables);
-    const groups = () => [...nav.querySelectorAll('.nav-loose-end'), ...nav.querySelectorAll('.nav-folder-end'), ...nav.querySelectorAll('.nav-group:not(.wv-reorder-lift)')];
+    const groups = () => {
+      const over = folders.size ? navFolderUnder() : null;
+      if (over) return [over.querySelector(':scope > .nav-folder-end')];
+      const end = nav.querySelector(':scope > .nav-loose-end');
+      if (end && navPointer && navPointer.y > end.getBoundingClientRect().top) return [end];
+      return [...nav.querySelectorAll('.nav-group:not(.wv-reorder-lift), .nav-folder-end, .nav-loose-end')];
+    };
     const landed = () => {
       const box = group.closest('.nav-folder');
       const gid = box?.dataset.group ?? null;
@@ -3899,6 +3928,7 @@ const MENU_ROWS = {
       label: 'Move to group', icon: 'lucide:folder',
       choices: [
         ...(state.spaceGroups ?? []).map((g) => ({ label: g.name, section: 'organize', checked: space.groupId === g.id, run: () => (space.groupId === g.id ? null : moveSpace(space, { group: g.id })) })),
+        ...(space.groupId ? [{ label: 'No group', section: 'organize', checked: false, run: () => moveSpace(space, { group: null }) }] : []),
         { label: 'New group', icon: 'lucide:plus', section: 'organize', run: () => navNewGroup(space) },
       ],
     },

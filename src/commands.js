@@ -398,12 +398,12 @@ const SPACE_GROUPS_TOOL = {
   name: 'weave_groups',
   description: [
     'The named groups that hold spaces in the left navigation; they are the same for everyone in the workspace. list (the default) reads them in order, each with its space ids.',
-    'create: name. update: group, with name to rename it or position to move it (0 first). delete: group; its spaces stay in the workspace, ungrouped.',
+    'create: name, with an optional position and spaces (space ids to put in it). update: group, with name to rename it or position to move it (0 first). delete: group; its spaces stay in the workspace, ungrouped.',
     'To put a space in a group or take it out, call weave_update_space with group (a group name or id, or an empty string for none).',
   ].join(' '),
   inputSchema: {
     type: 'object',
-    properties: { action: { type: 'string' }, group: { type: 'string', description: 'A group name or id' }, name: { type: 'string' }, position: { type: 'number', description: 'Its place among the groups: 0 is the first' } },
+    properties: { action: { type: 'string' }, group: { type: 'string', description: 'A group name or id' }, name: { type: 'string' }, position: { type: 'number', description: 'Its place among the groups: 0 is the first' }, spaces: { type: 'array', items: { type: 'string' }, description: 'create only: ids of the spaces to put in the new group' } },
   },
 };
 const FAVORITES_TOOL = {
@@ -2305,7 +2305,7 @@ export const COMMANDS = [
     action: 'create',
     cli: { command: 'group', sub: 'create', positional: ['name'] },
     http: { method: 'POST', path: '/api/space-groups', status: 201 },
-    run: (w, a) => w.createSpaceGroup({ name: a.name }),
+    run: (w, a) => w.createSpaceGroup(defined({ name: a.name, position: a.position, spaces: a.spaces })),
   },
   {
     name: 'space.group.update',

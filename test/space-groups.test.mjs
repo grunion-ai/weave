@@ -18,7 +18,7 @@ test('a workspace starts with no groups; a group is made empty, named once, and 
   assert.deepEqual(Object.keys(office).sort(), ['id', 'name', 'spaces']);
   w.createSpaceGroup({ name: 'Yard work' });
   assert.deepEqual(shape(w), [['Office', []], ['Yard work', []]]);
-  assert.throws(() => w.createSpaceGroup({ name: 'office' }), /already has a group called Office/);
+  assert.throws(() => w.createSpaceGroup({ name: 'office' }), /Weave already has a group called Office\./);
   assert.throws(() => w.createSpaceGroup({ name: '  ' }), /Group name is required/);
   assert.throws(() => w.createSpaceGroup({}), /Group name is required/);
 });
@@ -38,8 +38,13 @@ test('a space moves into a group, to another group and out again, and keeps its 
   assert.equal(w.getSpace('People').groupId, undefined);
   assert.equal(w.listTables(w.getSpace('People').id).length, 1);
   assert.throws(() => w.updateSpace('Boats', { group: 'Nope' }), /Group 'Nope' not found/);
-  const system = w.listSpaces().find((s) => s.system);
-  if (system) assert.throws(() => w.updateSpace(system.id, { group: 'Office' }), /system space/);
+  const system = Object.values(w.state.spaces).find((s) => s.system);
+  assert.ok(system, 'the workspace has its own system space');
+  assert.throws(() => w.updateSpace(system.id, { group: 'Office' }), /system space/);
+  assert.equal(w.findSpaceGroup(undefined), undefined);
+  w.createSpaceGroup({ name: 'undefined' });
+  assert.equal(w.describeSchema().find((sp) => sp.space === 'Boats').group, undefined, 'a space with no group matches no group, whatever groups are called');
+  assert.throws(() => w.createSpaceGroup({ name: 'x'.repeat(81) }), /at most 80/);
 });
 
 test('the schema names each space\'s group, so every door reads the same grouping', () => {
@@ -57,7 +62,7 @@ test('a group is renamed and moved; another group\'s name is refused', () => {
   w.createSpaceGroup({ name: 'Archive' });
   assert.equal(w.updateSpaceGroup('Office', { name: 'Front office' }).name, 'Front office');
   assert.equal(w.updateSpaceGroup('Front office', { name: 'front office' }).name, 'front office', 'its own name in another case is a rename');
-  assert.throws(() => w.updateSpaceGroup('Archive', { name: 'yard work' }), /already has a group called Yard work/);
+  assert.throws(() => w.updateSpaceGroup('Archive', { name: 'yard work' }), /Weave already has a group called Yard work\./);
   w.updateSpaceGroup('Archive', { position: 0 });
   assert.deepEqual(w.listSpaceGroups().map((g) => g.name), ['Archive', 'front office', 'Yard work']);
   assert.throws(() => w.updateSpaceGroup('Archive', { position: -1 }), /position/);
@@ -90,8 +95,9 @@ test('groups are workspace structure: an architect changes them, an editor reads
   assert.throws(() => w.asAccount(ed, () => w.updateSpaceGroup('Office', { name: 'Mine' })), /needs an architect/);
   assert.throws(() => w.asAccount(ed, () => w.deleteSpaceGroup('Office')), /needs an architect/);
   assert.throws(() => w.asAccount(ed, () => w.updateSpace('People', { group: 'Office' })), /architect/);
+  w.asAccount(arch, () => w.updateSpace('People', { group: 'Office' }));
   assert.deepEqual(w.asAccount(ed, () => w.listSpaceGroups().map((g) => g.name)), ['Office']);
-  w.asAccount(arch, () => { w.updateSpace('People', { group: 'Office' }); w.updateSpaceGroup('Office', { name: 'Desk' }); w.deleteSpaceGroup('Desk'); });
+  w.asAccount(arch, () => { w.updateSpaceGroup('Office', { name: 'Desk' }); w.deleteSpaceGroup('Desk'); });
   const log = w.listAudit({ limit: 50 });
   const actions = (log.items ?? log).map((a) => a.action);
   for (const a of ['space-group-created', 'space-updated', 'space-group-updated', 'space-group-deleted']) assert.ok(actions.includes(a), `${a} is in the audit log: ${actions}`);
@@ -105,6 +111,7 @@ test('a private space a person cannot see is left out of the group they read', (
   w.updateSpace('People', { group: 'Office' });
   w.updateSpace('Money', { group: 'Office', access: 'private' });
   assert.deepEqual(w.asAccount(ed, () => shape(w)), [['Office', ['People']]]);
+  assert.throws(() => w.asAccount(ed, () => w.getSpace('Money')), /not found/);
   assert.deepEqual(shape(w), [['Office', ['People', 'Money']]]);
 });
 
@@ -115,4 +122,42 @@ test('a change to groups moves the schema version, so every open browser redraws
   const v1 = w.schemaVersion();
   w.updateSpace('People', { group: 'Office' });
   assert.ok(v0 !== v1 && v1 !== w.schemaVersion());
+});
+
+test('a group is made again in one step, in its place, with the spaces it held, trashed ones too', () => {
+  const w = seed();
+  w.createSpaceGroup({ name: 'Office' });
+  w.createSpaceGroup({ name: 'Yard work' });
+  w.updateSpace('People', { group: 'Office' });
+  w.updateSpace('Money', { group: 'Office' });
+  w.deleteSpace('Money');
+  const gone = w.deleteSpaceGroup('Office');
+  const back = w.createSpaceGroup({ name: 'Office', position: 0, spaces: [...gone.spaces, 'not-a-space'] });
+  assert.deepEqual(w.listSpaceGroups().map((g) => g.name), ['Office', 'Yard work']);
+  assert.deepEqual(back.spaces.map((id) => w.getSpace(id).name), ['People']);
+  w.restoreSpace('Money');
+  assert.deepEqual(shape(w)[0], ['Office', ['People', 'Money']], 'the trashed space comes back into the group');
+  assert.throws(() => w.createSpaceGroup({ name: 'Bad', spaces: 'People' }), /spaces is a list/);
+});
+
+test('which group a space sits in is the workspace\'s call: an architect of one space cannot change it', () => {
+  const w = seed();
+  w.createAccount({ name: 'root', role: 'architect' });
+  const own = w.createAccount({ name: 'yardie', role: 'architect', space: 'Yard' }).account;
+  w.createSpaceGroup({ name: 'Office' });
+  assert.throws(() => w.asAccount(own, () => w.updateSpace('Yard', { group: 'Office' })), /needs an architect of this workspace/);
+  assert.equal(w.asAccount(own, () => w.updateSpace('Yard', { description: 'mine' })).description, 'mine', 'the rest of its space is still its own');
+});
+
+test('a person who is not an architect is not shown a group that holds nothing they can see', () => {
+  const w = seed();
+  w.createAccount({ name: 'root', role: 'architect' });
+  const ed = w.createAccount({ name: 'ed', role: 'editor' }).account;
+  w.createSpaceGroup({ name: 'Office' });
+  w.createSpaceGroup({ name: 'Empty' });
+  w.updateSpace('Money', { group: 'Office', access: 'private' });
+  assert.deepEqual(w.asAccount(ed, () => w.listSpaceGroups().map((g) => g.name)), []);
+  w.updateSpace('People', { group: 'Office' });
+  assert.deepEqual(w.asAccount(ed, () => w.listSpaceGroups().map((g) => g.name)), ['Office']);
+  assert.deepEqual(w.listSpaceGroups().map((g) => g.name), ['Office', 'Empty']);
 });

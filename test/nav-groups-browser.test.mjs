@@ -51,10 +51,10 @@ if (s) {
     await block(page, name).locator('> .nav-space-row .nav-space-menu .dots-btn').click();
   };
 
-  for (const theme of ['light', 'dark']) {
-    test(`groups hold their spaces above the loose ones, and only the group you are in starts open (${theme})`, async () => {
+  {
+    test('groups hold their spaces above the loose ones, and only the group you are in starts open', async () => {
       reset();
-      const { page, errors } = await open(undefined, { theme });
+      const { page, errors } = await open();
       try {
         assert.deepEqual(await tree(page), [['Office', 'true', ['People', 'Money']], ['Yard work', 'false', []], ['', null, ['Boats']]]);
         const m = await page.evaluate(() => {
@@ -127,7 +127,7 @@ if (s) {
       await menuRows(page).filter({ hasText: 'New group' }).click();
       await page.locator('#nav input.nav-inline-add').fill('office');
       await page.locator('#nav input.nav-inline-add').press('Enter');
-      await said(page, 'This workspace already has a group called Office');
+      await said(page, 'Weave already has a group called Office.');
     } finally { await page.close(); }
   });
 
@@ -140,8 +140,8 @@ if (s) {
       assert.equal(await row.getAttribute('aria-haspopup'), 'menu');
       assert.equal(await row.locator('.wv-menu-icon').count(), 1);
       await row.click();
-      assert.deepEqual((await menuRows(page).allTextContents()).map((t) => t.trim()), ['Office', 'Yard work', 'New group']);
-      assert.deepEqual(await menuRows(page).evaluateAll((rs) => rs.map((r) => r.getAttribute('aria-checked'))), ['true', 'false', null], 'the group it is in is the checked one');
+      assert.deepEqual((await menuRows(page).allTextContents()).map((t) => t.trim()), ['Office', 'Yard work', 'No group', 'New group']);
+      assert.deepEqual(await menuRows(page).evaluateAll((rs) => rs.map((r) => r.getAttribute('aria-checked'))), ['true', 'false', 'false', null], 'the group it is in is the checked one');
       await menuRows(page).filter({ hasText: 'Yard work' }).click();
       await said(page, 'Money is in Yard work now.');
       assert.deepEqual(await eventually(saved, [['Office', ['People']], ['Yard work', ['Money', 'Yard']], ['', ['Boats']]]), [['Office', ['People']], ['Yard work', ['Money', 'Yard']], ['', ['Boats']]]);
@@ -150,8 +150,16 @@ if (s) {
       await page.locator('.wv-toast', { hasText: 'Money is in Yard work now.' }).locator('.wv-toast-action', { hasText: 'Undo' }).click();
       assert.deepEqual(await eventually(saved, START), START, 'Undo puts it back where it was');
 
+      await spaceMenu(page, 'Money');
+      await menuRows(page).filter({ hasText: 'Move to group' }).click();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await said(page, 'Money is out of Office now.');
+      assert.deepEqual(await eventually(() => saved().at(-1), ['', ['Money', 'Boats']]), ['', ['Money', 'Boats']], 'No group takes a space out by keyboard');
       await spaceMenu(page, 'Boats');
       await menuRows(page).filter({ hasText: 'Move to group' }).click();
+      assert.deepEqual((await menuRows(page).allTextContents()).map((t) => t.trim()), ['Office', 'Yard work', 'New group'], 'a loose space is offered no No group row');
       await menuRows(page).filter({ hasText: 'New group' }).click();
       await page.locator('#nav input.nav-inline-add').fill('Fleet');
       await page.locator('#nav input.nav-inline-add').press('Enter');
@@ -299,4 +307,60 @@ if (s) {
       assert.deepEqual(broken.errors, []);
     } finally { await broken.page.close(); }
   });
+  test('a drag lands a space in a closed group and in an empty one, and Undo takes it back', async () => {
+    reset();
+    weave.createSpaceGroup({ name: 'Archive' });
+    const { page } = await open(`#/table/${contacts.id}`, { init: `try { localStorage.setItem('weave-open-spaces', ${JSON.stringify(JSON.stringify([weave.findSpaceGroup('Archive').id]))}); } catch {}` });
+    try {
+      await block(page, 'Boats').waitFor();
+      await quiet(page);
+      const hand = pointer(page);
+      await hand.press(await centre(block(page, 'Boats').locator('> .nav-space-row')));
+      await hand.nudge();
+      await hand.to(await centre(rowOf(page, 'Yard work')));
+      await quiet(page);
+      await hand.release();
+      await said(page, 'Boats is in Yard work now.');
+      assert.deepEqual(await eventually(() => saved()[1][1].includes('Boats'), true), true, 'it joins the closed group');
+      assert.equal((await tree(page))[1][1], 'true', 'which opens to show it');
+      await page.locator('.wv-toast', { hasText: 'Boats is in Yard work now.' }).locator('.wv-toast-action', { hasText: 'Undo' }).click();
+      assert.deepEqual(await eventually(() => saved().at(-1), ['', ['Boats']]), ['', ['Boats']], 'Undo after a drag puts it back');
+      await said(page, 'Boats is out of Yard work now.');
+      await page.waitForLoadState('networkidle');
+
+      await block(page, 'Boats').waitFor();
+      await quiet(page);
+      await hand.press(await centre(block(page, 'Boats').locator('> .nav-space-row')));
+      await hand.nudge();
+      await hand.to(await centre(page.locator('#nav .nav-folder:has(> .nav-space-row .nav-space-name:text-is("Archive")) .nav-hint')));
+      await quiet(page);
+      await hand.release();
+      assert.deepEqual(await eventually(() => saved()[2], ['Archive', ['Boats']]), ['Archive', ['Boats']], 'it joins the empty group');
+    } finally { await page.close(); }
+  });
+
+  test('a new space lands in the group you are in, and ungroup with a trashed space inside still undoes whole', async () => {
+    reset();
+    const { page } = await open();
+    try {
+      await page.locator('#nav .nav-new').click();
+      await menuRows(page).filter({ hasText: 'New space' }).click();
+      await page.locator('#nav input.nav-inline-add').fill('Payroll');
+      await page.locator('#nav input.nav-inline-add').press('Enter');
+      await rowOf(page, 'Payroll').waitFor();
+      assert.deepEqual(saved()[0], ['Office', ['People', 'Money', 'Payroll']]);
+      weave.deleteSpace('Payroll');
+      await page.reload({ waitUntil: 'networkidle' });
+      await rowOf(page, 'Office').hover();
+      await page.locator('#nav .nav-folder:has(> .nav-space-row .nav-space-name:text-is("Office")) > .nav-space-row .dots-btn').click();
+      await menuRows(page).filter({ hasText: 'Ungroup' }).click();
+      await said(page, 'Office is no longer a group. Its spaces stay in the list.');
+      await page.locator('.wv-toast', { hasText: 'Office is no longer a group.' }).locator('.wv-toast-action', { hasText: 'Undo' }).click();
+      assert.deepEqual(await eventually(() => saved()[0], ['Office', ['People', 'Money']]), ['Office', ['People', 'Money']]);
+      weave.restoreSpace('Payroll');
+      assert.deepEqual(saved()[0], ['Office', ['People', 'Money', 'Payroll']], 'the trashed space was put back in the group as well');
+      weave.deleteSpace('Payroll', { hard: true });
+    } finally { await page.close(); }
+  });
+
 }

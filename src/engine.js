@@ -2566,6 +2566,7 @@ export class Weave {
     if (patch.access != null && !SPACE_ACCESS.includes(patch.access)) throw new WeaveError(`A space is open or private, got ${JSON.stringify(patch.access)}`, 'invalid');
     if (patch.access != null && s.system) throw new WeaveError(`Space '${s.name}' is the workspace's own system space and stays open`, 'invalid');
     if (patch.group != null && patch.group !== '' && s.system) throw new WeaveError(`Space '${s.name}' is the workspace's own system space and joins no group`, 'invalid');
+    if ('group' in patch) this.#mayGroup();
     const group = patch.group != null && patch.group !== '' ? this.getSpaceGroup(patch.group) : null;
     this.#audit('space-updated', { name: s.name, patch: Object.keys(patch) }, s.id);
     if (patch.name != null) s.name = patch.name;
@@ -2591,15 +2592,26 @@ export class Weave {
   }
 
   #groupNamed(name, except = null) {
-    return (this.state.meta.spaceGroups ?? []).find((g) => g !== except && g.name.toLowerCase() === String(name).toLowerCase());
+    if (typeof name !== 'string') return undefined;
+    return (this.state.meta.spaceGroups ?? []).find((g) => g !== except && String(g.name ?? '').toLowerCase() === name.toLowerCase());
+  }
+
+  #groupLabel(name) {
+    const label = typeof name === 'string' ? name.trim() : '';
+    if (!label) throw new WeaveError('Group name is required', 'invalid');
+    if (label.length > 80) throw new WeaveError('A group name is at most 80 characters', 'invalid');
+    return label;
   }
 
   listSpaceGroups() {
-    return (this.state.meta.spaceGroups ?? []).map((g) => this.#groupOut(g));
+    const v = viewerOf(this);
+    const all = (this.state.meta.spaceGroups ?? []).map((g) => this.#groupOut(g));
+    return v && workspaceRole(this, v) !== 'architect' ? all.filter((g) => g.spaces.length) : all;
   }
 
   findSpaceGroup(ref) {
-    if (ref && typeof ref === 'object') ref = ref.id;
+    if (ref == null) return undefined;
+    if (typeof ref === 'object') ref = ref.id;
     const groups = this.state.meta.spaceGroups ?? [];
     return groups.find((g) => g.id === ref) ?? this.#groupNamed(ref);
   }
@@ -2610,16 +2622,20 @@ export class Weave {
     return g;
   }
 
-  createSpaceGroup({ name } = {}) {
+  createSpaceGroup({ name, position = null, spaces = null } = {}) {
     this.#mayGroup();
-    const label = typeof name === 'string' ? name.trim() : '';
-    if (!label) throw new WeaveError('Group name is required', 'invalid');
+    const label = this.#groupLabel(name);
     const taken = this.#groupNamed(label);
-    if (taken) throw new WeaveError(`This workspace already has a group called ${taken.name}`, 'conflict');
+    if (taken) throw new WeaveError(`Weave already has a group called ${taken.name}.`, 'conflict');
+    if (position != null) checkPosition(position);
+    if (spaces != null && !(Array.isArray(spaces) && spaces.every((id) => typeof id === 'string'))) throw new WeaveError('spaces is a list of space ids', 'invalid');
     const g = { id: uuid(), name: label, createdAt: nowISO() };
-    (this.state.meta.spaceGroups ??= []).push(g);
+    const groups = (this.state.meta.spaceGroups ??= []);
+    groups.splice(position == null ? groups.length : Math.min(position, groups.length), 0, g);
+    const joined = (spaces ?? []).map((id) => own(this.state.spaces, id)).filter((s) => s && !s.system);
+    for (const s of joined) s.groupId = g.id;
     this.save();
-    this.#audit('space-group-created', { name: g.name });
+    this.#audit('space-group-created', { name: g.name, ...(joined.length ? { count: joined.length } : {}) }, joined.map((s) => s.id));
     return this.#groupOut(g);
   }
 
@@ -2628,10 +2644,8 @@ export class Weave {
     const g = this.getSpaceGroup(ref);
     const groups = this.state.meta.spaceGroups;
     if (patch.name != null) {
-      const label = typeof patch.name === 'string' ? patch.name.trim() : '';
-      if (!label) throw new WeaveError('Group name is required', 'invalid');
-      const taken = this.#groupNamed(label, g);
-      if (taken) throw new WeaveError(`This workspace already has a group called ${taken.name}`, 'conflict');
+      const taken = this.#groupNamed(this.#groupLabel(patch.name), g);
+      if (taken) throw new WeaveError(`Weave already has a group called ${taken.name}.`, 'conflict');
     }
     if (patch.position != null && (!Number.isInteger(patch.position) || patch.position < 0)) throw new WeaveError(`A group's position is a whole number from 0, got ${JSON.stringify(patch.position)}`, 'invalid');
     this.#audit('space-group-updated', { name: g.name, patch: Object.keys(patch) });

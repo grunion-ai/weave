@@ -1202,6 +1202,9 @@ test('groups of spaces answer the same on CLI, MCP and HTTP, and a space joins o
     const renamed = [cli(['group', 'update', 'Office', '--name', 'Desk']), d.mcp('weave_groups', { action: 'update', group: 'Office', name: 'Desk' }), await d.http('PATCH', '/api/space-groups/Office', { name: 'Desk' })];
     for (const g of renamed) assert.equal(g.name, 'Desk');
     assert.equal((await d.raw('POST', '/api/space-groups', { name: 'desk' })).status, 409, 'a second group of the same name is a conflict');
+    await d.http('POST', '/api/space-groups', { name: 'Other' });
+    assert.equal((await d.raw('PATCH', '/api/space-groups/Other', { name: 'Desk' })).status, 409, 'and so is a rename onto it');
+    await d.http('DELETE', '/api/space-groups/Other');
     await d.http('PATCH', '/api/spaces/Ops', { group: null });
     assert.deepEqual((await d.http('GET', '/api/space-groups')).groups.map((g) => g.spaces.length), [0], 'null takes the space out over HTTP');
     d.mcp('weave_update_space', { space: 'Ops', group: '' });
@@ -1218,7 +1221,14 @@ test('groups of spaces answer the same on CLI, MCP and HTTP, and a space joins o
     const ed = { authorization: `Bearer ${d.httpWeave.createAccount({ name: 'ed', role: 'editor' }).token}` };
     assert.equal((await d.raw('POST', '/api/space-groups', { name: 'Mine' }, ed)).status, 403, 'an editor makes no group');
     assert.equal((await d.raw('POST', '/api/space-groups', { name: 'Ours' }, arch)).status, 201);
-    assert.deepEqual((await d.http('GET', '/api/space-groups', undefined, ed)).groups.map((g) => g.name), ['Ours'], 'and reads the ones there are');
+    assert.equal((await d.raw('PATCH', '/api/space-groups/Ours', { name: 'Mine' }, ed)).status, 403, 'renames none');
+    assert.equal((await d.raw('DELETE', '/api/space-groups/Ours', undefined, ed)).status, 403, 'deletes none');
+    assert.equal((await d.raw('PATCH', '/api/spaces/Ops', { group: 'Ours' }, ed)).status, 403, 'and moves no space');
+    const viaMcp = await d.http('POST', '/api/mcp', { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'weave_groups', arguments: { action: 'create', name: 'Theirs' } } }, ed);
+    assert.ok(viaMcp.result?.isError || viaMcp.error, 'the MCP door refuses the editor too');
+    assert.equal((await d.raw('GET', '/api/space-groups', undefined, { authorization: 'Bearer nope' })).status, 401, 'a bad token reads nothing');
+    await d.http('PATCH', '/api/spaces/Ops', { group: 'Ours' }, arch);
+    assert.deepEqual((await d.http('GET', '/api/space-groups', undefined, ed)).groups.map((g) => g.name), ['Ours'], 'and reads the ones that hold a space it can see');
   } finally { d.close(); }
 });
 
