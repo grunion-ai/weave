@@ -436,6 +436,19 @@ function choiceIds(field) {
   return null;
 }
 
+function choiceNames(field) {
+  const list = field.type === 'workflow' ? field.config.states : field.type === 'select' || field.type === 'multiselect' ? field.config.options : null;
+  return list ? new Map(list.map((c) => [c.id, c.name])) : null;
+}
+
+function choiceRenames(before, field) {
+  const after = choiceNames(field);
+  if (!before || !after) return null;
+  const out = new Map();
+  for (const [id, name] of before) if (after.has(id) && after.get(id) !== name) out.set(name, after.get(id));
+  return out.size ? out : null;
+}
+
 function definitionChanges(before, after) {
   const out = [];
   if (before.name !== after.name) out.push('name');
@@ -7107,6 +7120,42 @@ export class Weave {
     return { hit, node: next };
   }
 
+  #whereValues(db, node, field, renames) {
+    let hit = false;
+    const swap = (v) => (typeof v === 'string' && renames.has(v) ? (hit = true, renames.get(v)) : v);
+    const next = mapWhere(node, (cond) => {
+      const [path, op, value, ...rest] = cond;
+      if (cond.length < 3) return cond;
+      const parts = path.split('.');
+      let at = db;
+      let last = null;
+      for (const part of parts) {
+        last = at ? this.findField(at, part) : null;
+        if (!last) return cond;
+        at = last.type === 'relation' ? this.state.tables[last.config.targetDb] : null;
+      }
+      if (last !== field) return cond;
+      return [path, op, Array.isArray(value) ? value.map(swap) : swap(value), ...rest];
+    });
+    return { hit, node: next };
+  }
+
+  #ruleValueRenames(field, renames) {
+    const reg = this.#reg;
+    if (!renames || !reg.#sysTable('workflows')) return [];
+    const script = reg.#wfField('Script');
+    const out = [];
+    for (const rule of reg.#allRules()) {
+      if (rule.owner !== this || rule.problem || rule.trigger?.where == null) continue;
+      const home = this.state.tables[rule.dbId];
+      if (!home) continue;
+      const where = this.#whereValues(home, rule.trigger.where, field, renames);
+      if (!where.hit) continue;
+      out.push({ reg, row: rule.row, name: reg.entityName(rule.row), paths: true, placeholders: false, before: rule.row.docs?.[script.id] ?? '', next: { dbId: rule.dbId, trigger: { ...rule.trigger, where: where.node }, actions: rule.actions, email: rule.email } });
+    }
+    return out;
+  }
+
   #ruleRenames(db, field, to) {
     const reg = this.#reg;
     if (!reg.#sysTable('workflows')) return [];
@@ -7213,6 +7262,7 @@ export class Weave {
     const field = this.getField(db.id, fieldRef);
     const before = fieldDefinition(field);
     const choicesBefore = choiceIds(field);
+    const namesBefore = choiceNames(field);
     const touchedBefore = this.#spacesTouching(db, field);
     const recipeSent = (patch.type == null || patch.type === field.type) && (field.type === 'lookup' || field.type === 'rollup')
       && patch.config && RECIPE_KEYS.some((k) => k in patch.config);
@@ -7312,6 +7362,11 @@ export class Weave {
         if (!kept.length) delete field.config.default;
         else field.config.default = field.type === 'select' ? kept[0] : kept;
       }
+    }
+    if (before.type === field.type) {
+      const valued = this.#ruleValueRenames(field, choiceRenames(namesBefore, field));
+      this.#applyRuleRenames(valued);
+      rules = [...rules, ...valued];
     }
     this.#syncFieldRow(db, field);
     for (const r of [...rewritten, ...settings]) this.#syncFieldRow(r.t ?? db, r.f);
