@@ -26,7 +26,7 @@ const s = await launch('resize observer loop', (weave) => {
   }
   ids.db = db.id;
   ids.row = weave.createEntity(db, { name: 'Opened row', values: { Owner: 'Sam' } }).id;
-}, { engine: 'webkit' });
+}, { engine: 'webkit', editor: 'vditor' });
 
 if (s) {
   const { base, browser } = s;
