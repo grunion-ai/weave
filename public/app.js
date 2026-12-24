@@ -1665,7 +1665,6 @@ function renderNav() {
       await loadSchema();
       if (id) focusRow(id);
     }));
-    scrollTargetIntoView(nav.lastElementChild, { block: 'nearest', instant: true });
   };
   const plus = el('button', {
     class: 'btn btn-sm btn-icon btn-ghost-secondary wv-btn-sm nav-new', type: 'button', title: state.canManageForms ? 'New space or template' : 'Templates',
