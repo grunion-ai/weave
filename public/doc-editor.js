@@ -1811,7 +1811,7 @@ async function tiptapDrawHtml(source) {
   const written = tiptapParsed(source);
   const file = written.childNodes.length === 1 ? written.querySelector(':scope > iframe.wv-file') : null;
   if (file && BARE_FILE_FRAME.test(file.getAttribute('src') ?? '')) {
-    return [el('iframe', { class: 'wv-file', src: file.getAttribute('src'), title: file.title || 'File' })];
+    return [el('iframe', { class: 'wv-file', src: file.getAttribute('src'), title: file.title || 'File', sandbox: FILE_FRAME_SANDBOX.pdf })];
   }
   if (!written.textContent.trim() && !written.querySelector(DRAWN_MATTER)) return null;
   await lazyScript(`${editorBase('vditor')}/dist/js/lute/lute.min.js`);
@@ -1838,6 +1838,7 @@ async function tiptapDrawDiagram(source) {
   } finally { document.getElementById(`d${id}`)?.remove(); }
 }
 
+const TIPTAP_PRESS_MS = 300;
 const tiptapDrawings = new Set();
 function tiptapDrawnView({ editor, node: first, getPos }, draw) {
   let node = first;
@@ -1852,12 +1853,15 @@ function tiptapDrawnView({ editor, node: first, getPos }, draw) {
     onclick: () => editor.commands.focus(open ? getPos() + node.nodeSize : getPos() + node.nodeSize - 1),
   }, iconEl('lucide:code-xml', 'wv-icon'));
   const dom = el('div', { class: 'wv-drawn' }, view, source, editor.isEditable ? button : null);
+  let pressed = -Infinity;
+  view.addEventListener('pointerdown', () => { pressed = performance.now(); });
   view.addEventListener('submit', (e) => e.preventDefault());
   view.addEventListener('click', (e) => {
-    const link = e.target.closest('a[href]');
+    const link = e.target.closest('a');
     if (!link) return;
     e.preventDefault();
-    if (/^https?:$/.test(link.protocol) && !link.getAttribute('href').startsWith('#')) window.open(link.href, '_blank', 'noopener');
+    const href = link.getAttribute('href') ?? link.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ?? '';
+    if (/^(https?:|\/)/i.test(href)) window.open(href, '_blank', 'noopener');
   });
   const paint = async (again = false) => {
     const text = node.textContent;
@@ -1874,6 +1878,7 @@ function tiptapDrawnView({ editor, node: first, getPos }, draw) {
     const { from, to } = editor.state.selection;
     const inside = editor.isEditable && editor.view.hasFocus() && from > at && to < at + node.nodeSize;
     if (inside === open) return;
+    if (inside && performance.now() - pressed < TIPTAP_PRESS_MS) { editor.view.dom.blur(); return; }
     open = inside;
     dom.classList.toggle('wv-open', open);
     button.setAttribute('aria-pressed', String(open));
