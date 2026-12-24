@@ -59,7 +59,7 @@ Every delete row is `trashRow`, labelled **Move to trash** with a **HOLD** hint.
 
 The multi-select toolbar trash is a hold too, uses the same verb, `TRASHED`, and the same Undo; its toast adds the count.
 
-Every other control that sends a DELETE is a hold as well: the Delete workspace dialog, Revoke on a share link and on an invite, Delete link in the Share panel, Remove logo, the Views list delete and Delete forever. `test/menu-contract.test.mjs` counts the DELETE call sites in the app and fails until a new one is a hold.
+Every other control that sends a DELETE is a hold as well: the Delete workspace dialog, Revoke on a share link and on an invite, Delete link in the Share panel, Remove logo, Delete in every table on a shared field, the Views list delete and Delete forever. `test/menu-contract.test.mjs` counts the DELETE call sites in the app and fails until a new one is a hold.
 
 `trashRow` carries the builder's `hold: true`, and no kind's definition spells its own. **Delete forever** lives in Settings (`#/settings`, Feature #295): a typed name arms the builder's hold row, and the Trash page only restores.
 

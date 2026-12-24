@@ -2326,6 +2326,13 @@ body:has(#fsv-back > .fsv-frame, #side:not([hidden]) > .wv-file-panel, #view-pan
 .target-set { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .target-set-row { display: flex; align-items: center; gap: 8px; width: 100%; }
 .target-set-row .picker-wrap { flex: 1; }
+.share-field, .share-plan, .share-replace { display: flex; flex-direction: column; gap: 8px; }
+.dlg-sec:has(> .share-field) { margin-top: 16px; }
+.share-plan:empty, .share-replace:empty { display: none; }
+.share-field .modal-note, .share-replace .modal-note { margin: 0; }
+.share-field > .btn, .share-plan > .btn { align-self: flex-start; }
+.share-chips, .share-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-option { flex: 1; min-width: 0; }
 
 .wv-card {
   display: flex; flex-direction: column; gap: 8px;
@@ -2959,7 +2966,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
   :root { --wv-hit: 44px; }
   :where(
     .wv-menu-row, .slash-item, .wv-more, .new-row-opt, .icon-btn, .wv-invite-btn, .ws-logo-pick, .view-title, textarea.name-edit, .desc-info, .save-glyph, .compare-close,
-    .wv-act-row, button.wv-act-subject, .wv-act-icon, .wv-act-filters button, .tray-close, .tray-actions .btn, .tray-body :is(.form-control, .form-select),
+    .wv-act-row, button.wv-act-subject, .wv-act-icon, .wv-act-filters button, .tray-close, .tray-actions .btn, .share-field .btn, .tray-body :is(.form-control, .form-select),
     .picker-search, .picker-pop :is(.picker-box, .picker-row), .date-pop .form-control-sm, .date-pop-arrow, .date-pop-title, .date-day, .date-pop-link,
     .opt-row :is(.opt-grip, .opt-name, .opt-del, .opt-color), .opt-list .opt-add, .entity-body > .attach-block .opt-grip, .related-head .opt-grip,
     .table-control-popover :is(.chip-pop-row, .filter-chip, .seg-opt, .view-tab, .field-reorder-handle, .btn, .vp-add-level),

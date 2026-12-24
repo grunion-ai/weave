@@ -76,9 +76,10 @@ test('nothing in the app calls scrollIntoView any more', () => {
     'scrollIntoView scrolls every scrollable ancestor — use scrollTargetIntoView');
 });
 
-test('the five programmatic scrolls all go through scrollTargetIntoView', () => {
+test('the six programmatic scrolls all go through scrollTargetIntoView', () => {
   const calls = CODE.match(/scrollTargetIntoView\(/g) ?? [];
-  assert.equal(calls.length, 6, 'one definition and the five call sites');
+  assert.equal(calls.length, 7, 'one definition and the six call sites');
+  assert.match(CODE, /scrollTargetIntoView\(replaceWrap,/, 'the question which option replaces a removed one, in the field tray (Feature #422)');
   assert.match(CODE, /doc-rail-dash[^]{0,500}scrollTargetIntoView\(heads\[i\]/, 'the outline rail');
   assert.match(CODE, /scrollTargetIntoView\(host\.querySelector\('\.vditor-hint--current'\)/,
     "the editor's slash menu");

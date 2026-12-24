@@ -67,3 +67,12 @@ test('name, type, format and a default read as plain before and after values; a 
   assert.deepEqual([fmt.label, D.formatValue(fmt.before), D.formatValue(fmt.after)], ['Format', 'long', '—']);
   assert.equal(D.label('showSeconds'), 'Show seconds');
 });
+
+test('joining and leaving a shared field read as words, never as an id (Feature #422)', () => {
+  const link = { id: 'd1' };
+  const def = { id: 'd1', name: 'Launcher' };
+  const [c] = D.changes({ changed: ['shared'], before: { config: {} }, after: { config: {}, shared: { ...link, label: true } }, shared: { before: null, after: def } });
+  assert.deepEqual([c.label, c.before, c.after], ['Shared field', 'Not shared', 'Launcher, own label']);
+  const [out] = D.changes({ changed: ['shared'], before: { config: {}, shared: link }, after: { config: {} }, shared: { before: def, after: def } });
+  assert.deepEqual([out.before, out.after], ['Launcher', 'Not shared']);
+});
