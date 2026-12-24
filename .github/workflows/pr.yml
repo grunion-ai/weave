@@ -113,7 +113,7 @@ jobs:
           DRAFT: ${{ github.event.pull_request.draft }}
         run: |
           if [ "$DRAFT" = true ]; then
-            echo "draft pull request: PR gate fails here and runs again when the pull request is marked ready for review"
+            echo "draft pull request: PR gate fails here and runs again when the pull request is marked ready for review; re-running this job will not clear it"
             exit 1
           fi
       - name: Require every shard

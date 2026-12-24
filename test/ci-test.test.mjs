@@ -478,27 +478,32 @@ test('pr.yml runs the fast tier on ready pull requests and one PR gate requires 
   assert.match(workflow, /image: \$\{\{ matrix\.lane == 'browser' && 'mcr\.microsoft\.com\/playwright:v[\d.]+-noble@sha256:[0-9a-f]{64}' \|\| '' \}\}\n/);
 });
 
-test('no required check can be satisfied by a skip on a draft pull request: Dev gate and PR gate fail on the draft and run again when it is marked ready (Issue #1954)', async () => {
-  const { readFileSync } = await import('node:fs');
-  const jobOf = (file, name) => {
+test('no required check can be satisfied by a skip on a draft pull request: Dev gate and PR gate fail on the draft and run again when it is marked ready (Issue #1954)', () => {
+  const jobOf = (file, key, name) => {
     const workflow = readFileSync(`.github/workflows/${file}`, 'utf8');
-    const start = workflow.indexOf(`    name: ${name}\n`);
-    assert.ok(start > 0, `${file} has the ${name} job`);
-    const rest = workflow.slice(start);
+    const start = workflow.indexOf(`\n  ${key}:\n`);
+    assert.ok(start > 0, `${file} has the ${key} job`);
+    const rest = workflow.slice(start + 1);
     const end = rest.search(/\n  [\w-]+:\n/);
-    return { workflow, job: end < 0 ? rest : rest.slice(0, end) };
+    const job = end < 0 ? rest : rest.slice(0, end);
+    assert.match(job, new RegExp(`^    name: ${name}$`, 'm'), `${key} in ${file} reports as ${name}`);
+    return { workflow, job };
   };
-  for (const [file, name] of [['dev.yml', 'Dev gate'], ['pr.yml', 'PR gate'], ['security.yml', 'security scan']]) {
-    const { job } = jobOf(file, name);
+  for (const [file, key, name] of [['dev.yml', 'gate', 'Dev gate'], ['pr.yml', 'gate', 'PR gate'], ['security.yml', 'scan', 'security scan']]) {
+    const { job } = jobOf(file, key, name);
     const jobIf = job.match(/^    if: (.*)$/m)?.[1] ?? '';
     assert.doesNotMatch(jobIf, /draft/, `${name} is never skipped for a draft, since GitHub counts a skipped required job as passing`);
+    assert.doesNotMatch(job, /^    continue-on-error:/m, `a failing ${name} job is never reported as passing`);
   }
+  assert.doesNotMatch(jobOf('dev.yml', 'gate', 'Dev gate').job, /^    needs:/m, 'Dev gate waits on no job that a draft could skip');
+  assert.doesNotMatch(jobOf('security.yml', 'scan', 'security scan').job, /^    needs:/m, 'security scan waits on no job that a draft could skip');
   for (const [file, name] of [['dev.yml', 'Dev gate'], ['pr.yml', 'PR gate']]) {
-    const { workflow, job } = jobOf(file, name);
+    const { workflow, job } = jobOf(file, 'gate', name);
     assert.match(workflow, /^  pull_request:\n    types: \[[^\]]*\bready_for_review\b[^\]]*\]\n/m, `${file} runs again on ready_for_review`);
     const first = job.split(/\n      - /)[1];
     assert.match(first, /^name: Refuse a draft\n/, `the first ${name} step is the draft refusal`);
     assert.match(first, /DRAFT: \$\{\{ github\.event\.pull_request\.draft \}\}/, `the ${name} draft step reads the draft flag`);
+    assert.doesNotMatch(first, /^\s+(if|continue-on-error):/m, `the ${name} draft step always runs and its failure counts`);
     assert.match(first, /if \[ "\$DRAFT" = true \]; then\n\s*echo "draft pull request: [^"]*"\n\s*exit 1\n\s*fi/, `the ${name} draft step names the draft and exits non-zero`);
   }
   const security = readFileSync('.github/workflows/security.yml', 'utf8');
