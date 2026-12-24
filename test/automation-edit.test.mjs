@@ -58,7 +58,7 @@ test('a workflow with no finished rule still reads: its problem, whatever parts 
   const row = blank(w);
   const empty = w.readAutomation(row.id);
   assert.equal(empty.state, 'Setup incomplete');
-  assert.match(empty.problem, /Script is empty/);
+  assert.match(empty.problem, /Script is empty: open the workflow and pick what starts it, or write the rule as JSON/, 'the way out a person has comes first');
   assert.deepEqual([empty.table, empty.trigger, empty.actions, empty.script], [null, null, [], '']);
   w.setDoc(row.id, '{"table": "Ops/Request", "trigger": {"type": "state-changed"}}', 'Script');
   const half = w.readAutomation(row.id);
@@ -217,6 +217,18 @@ test('what a read answers writes back as the same rule, for every trigger and st
   const got = w.readAutomation(hook.id);
   assert.match(got.hook.path, /\/api\/hooks\//);
   assert.equal(w.updateAutomation(hook.id, { trigger: got.trigger }).hook.path, got.hook.path, 'the address holds');
+});
+
+test('a draft another tool will post to answers its address before it has a step, and the address holds (Feature #409)', () => {
+  const { w } = demo();
+  const row = blank(w);
+  const draft = w.updateAutomation(row.id, { table: 'Ops/Request', trigger: { type: 'webhook-inbound' }, draft: true });
+  assert.equal(draft.state, 'Setup incomplete');
+  assert.match(draft.hook.path, /\/api\/hooks\/[0-9a-f]{32}$/);
+  assert.equal(draft.hook.revealed, false);
+  const whole = w.updateAutomation(row.id, { actions: [{ type: 'http-request', url: 'https://api.example.com/v1' }] });
+  assert.equal(whole.hook.path, draft.hook.path);
+  assert.equal(w.updateAutomation(row.id, { trigger: { type: 'entity-created' } }).hook, undefined);
 });
 
 test('an edited rule is audited by the parts that changed, and the edit has a revision to go back to (Feature #409)', () => {
