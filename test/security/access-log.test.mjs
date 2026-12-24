@@ -142,8 +142,14 @@ test('no log line carries a token, a cookie, a query string, a header value or a
       await fetch(`/api/search/${share}?q=QUERYVALUE`, { headers: { Authorization: `Bearer ${token}x` } });
       await settled();
     });
+    await withServer(new Weave(), { accessLog: true }, async ({ fetch }) => {
+      const named = await fetch('/api/spaces', { headers: { 'X-Weave-Actor': 'HEADERVALUE' } });
+      assert.equal(named.status, 200);
+      await settled();
+    });
   } finally { log.restore(); }
-  assert.equal(records(log.lines).length, 9);
+  assert.equal(records(log.lines).length, 10);
+  assert.equal(records(log.lines).at(-1).actor, 'unverified');
   assert.ok(log.lines.some((l) => /^weave: request [0-9a-f]{8} failed/.test(l)), 'the 500 left its error line');
   const all = log.lines.join('\n');
   for (const secret of secrets) assert.ok(!all.includes(secret), `a log line carries ${secret}:\n${all}`);

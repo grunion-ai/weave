@@ -728,7 +728,8 @@ async function buildAccessHelpers(c, fromRequest) {
   if (requestAccount?.space && localAccount(weave, requestAccount)) viewers.tokenWrite = { engine: weave, accountId: requestAccount.accountId ?? requestAccount.id };
   const actorForRequest = role || share || !guarded() ? actor : 'anonymous';
   weave.actor = actorForRequest;
-  viewers.actor = actorForRequest;
+  const claimed = rx.header('x-weave-actor');
+  viewers.actor = claimed && actorForRequest === String(claimed).slice(0, 120) ? 'unverified' : actorForRequest;
   const requestActor = role ? actorForRequest : 'anonymous';
   const targetHidden = !!targetSpace && !weave.canSee(targetSpace);
   const bulkRows = !!role && rx.method === 'POST' && path === '/api/bulk' && topRole(weave, viewer) !== 'observer';

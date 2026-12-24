@@ -309,7 +309,7 @@ export const ENV = [
   },
   {
     name: 'WEAVE_ACCESS_LOG', section: 'logs', readBy: '`weave serve`', default: 'unset',
-    doc: 'Set to `1` and the server writes one line to stdout per finished response: `weave: access` and a JSON object with `method`, `path`, `status`, `ms`, `actor`, `workspace`, and on a 4xx or 5xx the `id` the answer carried as `X-Request-Id`. The path drops its query string and masks tokens; headers, cookies and bodies are never written. Any other value, or unset, writes no line.',
+    doc: 'Set to `1` and the server writes one line to stdout per finished response: `weave: access` and a JSON object with `method`, `path`, `status`, `ms`, `actor`, `workspace`, and on a 4xx or 5xx the `id` the answer carried as `X-Request-Id`. The path drops its query string and masks tokens; headers, cookies and bodies are never written. `actor` is an account id, `visitor: <name>` for a visitor, `share:<label>` for a share link, `unverified` where the request named itself on a server with no accounts, and `null` on an answer given before the actor is known, such as a sign-in route, a redirect or a static file; `workspace` is `null` on an answer given before the workspace is resolved. Any other value, or unset, writes no line.',
   },
   {
     name: 'WEAVE_TRACKER_CANONICAL', section: 'tracker', readBy: '`weave serve`', default: 'unset',

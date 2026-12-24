@@ -900,9 +900,9 @@ export function createServer(defaultWeave, { workspaces = {}, build = () => null
       else res.end(body);
     } catch (err) {
       const { error, code, id } = errorBody(err);
-      const named = id ?? requestId();
-      console.error(`weave: ${req.method} ${loggedPath(req.url)} failed as request ${named}${id ? '' : `: ${err?.message}`}`);
-      fail(res, statusFor(err), error, code, id, named);
+      res.requestId ??= id ?? requestId();
+      console.error(`weave: ${req.method} ${loggedPath(req.url)} failed as request ${res.requestId} (${code})`);
+      fail(res, statusFor(err), error, code, id, res.requestId);
     }
   });
   server.minifyRuns = () => minified.runs;

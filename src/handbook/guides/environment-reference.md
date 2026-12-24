@@ -112,7 +112,7 @@ An answer with a 4xx or 5xx status carries an `X-Request-Id` header whether or n
 
 | Variable | Read by | Default | What breaks when it is wrong |
 | --- | --- | --- | --- |
-| `WEAVE_ACCESS_LOG` | `weave serve` | unset | Set to `1` and the server writes one line to stdout per finished response: `weave: access` and a JSON object with `method`, `path`, `status`, `ms`, `actor`, `workspace`, and on a 4xx or 5xx the `id` the answer carried as `X-Request-Id`. The path drops its query string and masks tokens; headers, cookies and bodies are never written. Any other value, or unset, writes no line. |
+| `WEAVE_ACCESS_LOG` | `weave serve` | unset | Set to `1` and the server writes one line to stdout per finished response: `weave: access` and a JSON object with `method`, `path`, `status`, `ms`, `actor`, `workspace`, and on a 4xx or 5xx the `id` the answer carried as `X-Request-Id`. The path drops its query string and masks tokens; headers, cookies and bodies are never written. `actor` is an account id, `visitor: <name>` for a visitor, `share:<label>` for a share link, `unverified` where the request named itself on a server with no accounts, and `null` on an answer given before the actor is known, such as a sign-in route, a redirect or a static file; `workspace` is `null` on an answer given before the workspace is resolved. Any other value, or unset, writes no line. |
 
 ## Bug reports and the tracker
 
