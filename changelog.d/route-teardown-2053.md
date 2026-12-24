@@ -1,1 +1,0 @@
-- The update button suite no longer reds its whole file when a case closes its browser context while an `/api/health` poll is still being answered. The shared browser harness gains `whileOpen`, which lets a route handler stop quietly once its context is gone and still reports a real fault by name ([[Issue#2053]]).

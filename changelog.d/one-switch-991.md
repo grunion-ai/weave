@@ -1,1 +1,0 @@
-- Every on and off switch is one component with one size, one fill and one motion. The knob slides and the fill fades with it, and the slide carries on when saving the change redraws the row or the View panel, where it used to jump to the end ([[Issue#991]]).
