@@ -1,0 +1,1 @@
+- A plain date field written over REST, MCP, the command line or an import as text such as `12/20/2026` or `Dec 20, 2026` now stores the ISO day it names, with the time kept when one was written, so it filters and sorts by its day ([[Issue#2058]]). Values stored as text before this change keep their old form until a separate migration.

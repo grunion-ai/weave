@@ -144,6 +144,16 @@ const SYSTEM_SPACE_ICON = 'lucide:settings';
 const LEGACY_SYSTEM_SPACE_NAME = 'workspace';
 const answersLegacySystem = (sp, name) => sp?.system === 'workspace' && String(name).toLowerCase() === LEGACY_SYSTEM_SPACE_NAME;
 
+function writtenWall(raw) {
+  const text = String(raw).trim();
+  const utc = new Date(`${text} UTC`);
+  const d = Number.isNaN(utc.getTime()) ? new Date(text) : utc;
+  const get = Number.isNaN(utc.getTime()) ? ['getFullYear', 'getMonth', 'getDate', 'getHours', 'getMinutes'] : ['getUTCFullYear', 'getUTCMonth', 'getUTCDate', 'getUTCHours', 'getUTCMinutes'];
+  const [y, m, day, h, mi] = get.map((k) => d[k]());
+  const two = (n) => String(n).padStart(2, '0');
+  const iso = `${String(y).padStart(4, '0')}-${two(m + 1)}-${two(day)}`;
+  return /\d:\d{2}|\d\s*[ap]\.?m\b/i.test(text) ? `${iso}T${two(h)}:${two(mi)}` : iso;
+}
 const shownValue = (raw) => (typeof raw === 'string' ? `'${raw}'` : JSON.stringify(raw) ?? String(raw));
 function notFound(message, kind, given, names) {
   const near = nearestNames(given, names);
@@ -8699,7 +8709,7 @@ export class Weave {
       const p = DG.partsOf(raw);
       const full = p?.y != null && p.m != null && p.d != null;
       if (Number.isNaN(Date.parse(raw)) || (!full && (p || !/\b\d{4}\b/.test(String(raw))))) throw new WeaveError(`${field}${shownValue(raw)} is not a valid date${name == null ? '' : '; send a date, e.g. 2026-12-14'}`, 'invalid');
-      return String(raw);
+      return p ? String(raw) : writtenWall(raw);
     }
     try { return DG.coerce(config, raw); } catch (e) { throw new WeaveError(`${field}${e.message}`, 'invalid'); }
   }
