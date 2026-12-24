@@ -110,6 +110,8 @@ const FILES_BLOCK = '@files';
 const REFERENCE_PANELS = ['References', 'Referenced by'];
 const isFixedBlock = (key) => key === VALUES_BLOCK || key === FILES_BLOCK;
 const BLOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const ACCOUNT_ID = BLOB_ID;
+const IMPORT_PINNED_META = ['id', 'name', 'aliases', 'registry', 'localRegistry', 'detachedRegistry', 'signup', 'billing', 'trialFrom', 'trialMail', 'createdAt', 'deletedAt'];
 const isBodyBlock = (f) => f.type === 'document' || f.type === 'attachments'
   || (f.type === 'relation' && !!(f.many ?? f.config?.many));
 
@@ -13447,7 +13449,7 @@ export class Weave {
     }
   }
 
-  importJSON(state) {
+  importJSON(state, { remote = false } = {}) {
     if (!state || typeof state !== 'object') throw new WeaveError('Unsupported workspace format', 'invalid');
     refuseBeforeFloor(state);
     const ids = [...Object.keys(state.fileBlobs ?? {}), state.meta?.logo?.id];
@@ -13456,6 +13458,7 @@ export class Weave {
       if (id !== undefined && !BLOB_ID.test(String(id))) throw new WeaveError(`Invalid file id '${id}' in the import`, 'invalid');
     }
     const prior = this.state.meta ?? {};
+    if (remote) state = this.#scopeImport(state, prior, ids.filter((id) => id !== undefined));
     const tables = { ...state.tables };
     const maps = [state.spaces, tables, state.entities, state.automations, state.meta?.views, state.meta?.accounts,
       ...Object.values(tables).map((t) => t?.fields)];
@@ -13470,6 +13473,55 @@ export class Weave {
     this.save();
     this.#audit('workspace-imported', { entities: Object.keys(this.state.entities).length });
     return this.#fileLedger();
+  }
+
+  reissueAccountIds() {
+    let text = JSON.stringify(this.state);
+    for (const id of Object.keys(this.state.meta.accounts ?? {})) text = text.replaceAll(id, uuid());
+    this.importJSON(JSON.parse(text));
+  }
+
+  #heldBlobIds() {
+    const held = new Set(this.state.meta?.detachedRegistry?.files ?? []);
+    if (this.state.meta?.logo) held.add(this.state.meta.logo.id);
+    for (const e of Object.values(this.state.entities ?? {})) for (const f of e.files ?? []) fileBlobIds(f).forEach((id) => held.add(id));
+    return held;
+  }
+
+  #foreignBlob(id, carried, held) {
+    if (!this.store.path || !this.#hasBlob(id)) return false;
+    if (carried == null) return !held.has(id);
+    return !this.#readBlob(id).equals(Buffer.from(String(carried), 'base64'));
+  }
+
+  #scopeImport(state, prior, blobIds) {
+    const accounts = Object.keys(state.meta?.accounts ?? {});
+    const odd = accounts.find((id) => !ACCOUNT_ID.test(id));
+    if (odd) throw new WeaveError(`Invalid account id '${odd}' in the import`, 'invalid');
+    const held = this.#heldBlobIds();
+    const carried = state.fileBlobs ?? {};
+    const rekey = [
+      ...accounts.filter((id) => !Object.hasOwn(prior.accounts ?? {}, id)),
+      ...new Set(blobIds.filter((id) => this.#foreignBlob(id, own(carried, id), held))),
+    ];
+    let text = JSON.stringify(state);
+    for (const id of rekey) text = text.replaceAll(id, uuid());
+    const next = JSON.parse(text);
+    next.meta = next.meta && typeof next.meta === 'object' ? next.meta : {};
+    for (const key of IMPORT_PINNED_META) {
+      if (prior[key] === undefined) delete next.meta[key];
+      else next.meta[key] = structuredClone(prior[key]);
+    }
+    for (const a of Object.values(next.meta.accounts ?? {})) {
+      const was = own(prior.accounts ?? {}, a.id);
+      delete a.tokenHash;
+      if (was?.identities) a.identities = structuredClone(was.identities);
+      else delete a.identities;
+    }
+    for (const g of Object.values(next.meta.shares ?? {})) if (g && typeof g === 'object') delete g.token;
+    delete next.meta.sessions;
+    delete next.meta.identityInvites;
+    return next;
   }
 
   #fileLedger() {
