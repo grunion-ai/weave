@@ -1,0 +1,1 @@
+- The record page code (`renderEntityView`, its closures and the shared `foldCaret` fold helper) moved out of `public/app.js` into `public/entity-view.js`, fetched beside the record on its first open, so record page changes no longer edit the 12,000-line app file ([[Issue#1683]]). Nothing on screen changes.
