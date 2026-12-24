@@ -156,18 +156,18 @@ if (s) {
     } finally { await page.close(); }
   });
 
-  test('one plus beside Spaces holds New space and Templates', async () => {
+  test('one plus beside Spaces holds New space, New group and Templates', async () => {
     const { page } = await open();
     try {
       const plus = page.locator('#nav .nav-sec button.nav-new');
       assert.equal(await page.locator('#nav > .nav-sec .nav-sec-title').textContent(), 'Spaces');
       assert.equal(await page.locator('#sidebar :is(h1, h2, h3, h4, h5, h6)').count(), 0, 'the nav adds no heading to the page outline');
-      assert.equal(await plus.getAttribute('aria-label'), 'New space or template');
+      assert.equal(await plus.getAttribute('aria-label'), 'New space, group or template');
       assert.equal(await plus.getAttribute('aria-haspopup'), 'menu');
       await plus.click();
       const items = page.locator('.wv-menu [role="menuitem"]');
-      assert.deepEqual((await items.allTextContents()).map((t) => t.trim()), ['New space', 'Templates'], 'New group arrives with groups');
-      assert.equal(await items.locator('.wv-menu-icon').count(), 2, 'each row leads with its icon');
+      assert.deepEqual((await items.allTextContents()).map((t) => t.trim()), ['New space', 'New group', 'Templates']);
+      assert.equal(await items.locator('.wv-menu-icon').count(), 3, 'each row leads with its icon');
       await items.filter({ hasText: 'New space' }).click();
       const input = page.locator('#nav input.nav-inline-add');
       assert.equal(await input.getAttribute('placeholder'), 'New space name');

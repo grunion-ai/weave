@@ -90,7 +90,7 @@ test('the multi-select trash speaks the record menu\'s words (Feature #296, Feat
 
 test('every DELETE the app sends waits for a hold (Feature #346)', () => {
   const sites = (src) => src.split("'DELETE'").length - 1;
-  assert.equal(sites(APP), 12, 'a new DELETE call site in app.js gets a hold and a line in this test');
+  assert.equal(sites(APP), 13, 'a new DELETE call site in app.js gets a hold and a line in this test');
   assert.equal(sites(ROWS_SRC), 5, 'the five menu kinds');
   assert.match(fnBody('trashRow'), /hold: true/, 'hold through trashRow');
   assert.match(fnBody('showSettings'), /label: 'Delete forever', hold: true/, 'Delete forever in Settings');
@@ -103,6 +103,8 @@ test('every DELETE the app sends waits for a hold (Feature #346)', () => {
   assert.match(puck, /const holdAct = \(c\) => \{\s*const btn = holdIcon\(/, 'the selection bar builds its destructive command as a hold');
   assert.match(puck, /c\.danger \? holdAct\(c\)/, 'and the trash is that command');
   assert.equal(sites(fnBody('footRollupWrite')), 1, 'the one exemption: the rollup eye checkbox drops the Spaces rollup column it added');
+  assert.equal(sites(fnBody('ungroupSpaces')), 1, 'the second exemption: Ungroup deletes a group and never a space, as the approved navigation draws it');
+  assert.match(fnBody('ungroupSpaces'), /Its spaces stay in the list\.`, false, \{\s*label: 'Undo'/, 'and its notice carries Undo');
   const share = read('public/share-panel.js');
   assert.equal(sites(share), 1);
   assert.match(share, /hold\('Delete link', 'trash-2', /, 'Delete link in the Share panel is a hold');
