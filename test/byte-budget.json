@@ -97,8 +97,8 @@
       "br": 409
     },
     "/doc-editor.js": {
-      "gzip": 27012,
-      "br": 23884
+      "gzip": 31219,
+      "br": 27528
     },
     "/editor-lib.js": {
       "gzip": 4499,
@@ -373,7 +373,7 @@
     "/space-launcher-view.js": "Feature #355: the launcher serves the workspace home as well as the space home, so it gained mountLauncher and showWorkspaceLauncher: gzip 2,770 budget to 2,897 served, br 2,431 to 2,558, budget set 5% above",
     "/workflows-cells.js": "Issue #991 passes the record id to the shared switch, so a Workflows row keeps its slide across the redraw",
     "/save-queue.js": "One update button in the account row (Feature #408)",
-    "/doc-editor.js": "Issue #1881: the Tiptap mount reads a stored document block by block, keeps every block that was not edited byte for byte and writes an edited block without new escapes, so an open alone saves nothing",
+    "/doc-editor.js": "Issue #1881: Tiptap draws math, callouts, footnotes and inline tags as decorations over their own source",
     "/board-view.js": "Issue #1930: fieldsEl draws a Compact board card as the name and three field chips and wvSetDensity redraws the card lists in place, so a density switch needs no refetch: gzip 6,584 to 6,642 served. Budget set 5% above",
     "/billing.js": "Feature #391 (PR #1381) adds the trial paywall: setup-core.js gains the trial step, start.js the trial view, billing.js the convert screen; paywall-core.js and paywall.css are new. Budget set 5% above",
     "/palette-core.js": "Issue #781: searchPath and SEARCH_LIMIT move every /search URL into palette-core.js so the palette and the editor record hint ask for one limit; measured 1539 gzip and 1373 Brotli, budget set as that plus a twentieth",

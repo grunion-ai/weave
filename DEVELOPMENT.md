@@ -899,9 +899,11 @@ that editor's own suites.
 
 Tiptap saves the source of every block the reader did not edit
 (`tiptapUnits` and `tiptapSourceKeeper`), so opening a document writes nothing.
-`test/tiptap-fidelity-browser.test.mjs` holds that. Tiptap shows Mermaid
-fences, math, file viewers, callouts, footnotes and block HTML as their
-source; Vditor draws them.
+`test/tiptap-fidelity-browser.test.mjs` holds that. Diagrams, file viewers and
+raw HTML blocks draw in `tiptapDrawnView`; math, callouts, footnotes and inline
+tags draw as decorations in `tiptapDrawnText`. Raw HTML goes through Vditor's
+Lute with sanitize on, then `tiptapDrawHtml` drops what Lute lets through and
+sandboxes frames (`test/tiptap-drawn-browser.test.mjs`).
 
 `test/doc-owners.test.mjs` reads the
 values `docEditorKind()` accepts and fails when this section stops naming one.

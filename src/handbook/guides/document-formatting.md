@@ -20,9 +20,9 @@ Documents open in Tiptap. A browser that already has an editor picked in `weave.
 
 In Tiptap, select some text for bold, italic, strikethrough, inline code, link, heading, quote, bullet list and task list. Type `/` for blocks, `[[` for a link to a record, and drag a block by the handle beside it. Paste or drop a file to attach it.
 
-Tiptap shows these as their source: Mermaid diagrams, math, PDF and HTML file viewers, callouts, footnotes and raw HTML blocks. Share pages and exports draw the diagrams, math and viewers as before.
+Tiptap draws Mermaid diagrams, math, PDF and HTML file viewers, callouts, footnotes and raw HTML blocks where they sit. Click math, a callout name or a footnote number to edit its source. A diagram, a viewer or an HTML block has a **</>** button for that. Move away and it draws again. Inline HTML draws for simple tags such as `<kbd>` and `<sub>`; other tags inside a sentence show as you typed them.
 
-The older editor, Vditor, draws them while you write. To use it in a browser, run `localStorage.setItem('weave.editor', 'vditor')` in the console and reload; `localStorage.removeItem('weave.editor')` goes back. The sections below on the toolbar, the slash menu, code buttons and diagrams describe Vditor.
+The older editor, Vditor, stays available. To use it in a browser, run `localStorage.setItem('weave.editor', 'vditor')` in the console and reload; `localStorage.removeItem('weave.editor')` goes back. The sections below on the toolbar, the slash menu and code buttons describe Vditor.
 
 ## The toolbar
 
