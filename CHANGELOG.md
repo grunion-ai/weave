@@ -2,6 +2,13 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.259 (2026-12-24)
+
+- The date popover places itself again each time it redraws, so stepping from a five-row month to a six-row month, or switching between the days, months and years views, keeps it inside the window instead of pushing its last week row and footer past the bottom edge (Issue #2062).
+- The grid bar check in test/pane-scroll-shell-browser.test.mjs waits for the grid to settle and for the bar to be a live 8px scroller before it reads the thumb, and its failure message prints the bar read at that moment, so a mid-read redraw no longer flakes the file on main (Issue #2073).
+- The New user dialog's Workspace picker reads the whole workspace registry through `listCore.readAll`, so a hub with more than 200 workspaces lists every one of them instead of the first page (Issue #2060).
+- The Tiptap document sets its block margins, list and quote insets, code and table padding on the `--wv-space-*` px scale instead of em, and `test/space-scale.test.mjs` now counts em and rem spacing values: none under `.wv-tiptap`, and a baseline that only falls for the rest (Issue #2066).
+
 ## v0.4.258 (2026-12-24)
 
 - A plain date field written over REST, MCP, the command line or an import as text such as `12/20/2026` or `Dec 20, 2026` now stores the ISO day it names, with the time kept when one was written, so it filters and sorts by its day ([[Issue#2058]]). Values stored as text before this change keep their old form until a separate migration.
