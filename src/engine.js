@@ -7538,6 +7538,7 @@ export class Weave {
     const rows = this.#fieldConfigRows();
     const row = this.#fieldConfigRow(id, rows);
     const d = row.detail;
+    this.#mayShape(d.tableId);
     if (table != null && this.getTable(table).id !== d.tableId) throw new WeaveError(`Activity '${id}' belongs to ${d.table}, not ${table}`, 'invalid');
     if (field != null && this.getField(d.tableId, field).id !== d.fieldId) throw new WeaveError(`Activity '${id}' is a change to ${d.field}, not ${field}`, 'invalid');
     const check = this.#rollbackCheck(row, rows);
