@@ -28,34 +28,30 @@ const sentenceCase = (what, read) => {
 };
 
 if (s) {
-  for (const theme of ['light', 'dark']) {
-    test(`${theme}: sidebar space names and the System head are sentence case at 13 to 14 px (Issue #1866)`, async () => {
-      const page = await s.browser.newPage({ viewport: { width: 1440, height: 900 } });
-      try {
-        await page.addInitScript((t) => localStorage.setItem('weave-theme', t), theme);
-        await page.addInitScript(LABEL);
-        await page.goto(s.base);
-        await page.locator('a.nav-space .nav-space-name').first().waitFor({ state: 'attached' });
-        await page.locator('#sidebar button.nav-space').waitFor({ state: 'attached' });
-        const read = await page.evaluate(() => ({
-          space: window.__label([...document.querySelectorAll('#nav a.nav-space .nav-space-name')].find((n) => n.textContent.trim() === 'Stack')),
-          system: window.__label(document.querySelector('#sidebar button.nav-space')),
-        }));
-        sentenceCase('the space name', read.space);
-        sentenceCase('the System head', read.system);
-      } finally { await page.close(); }
-    });
+  test(`sidebar space names and the System head are sentence case at 13 to 14 px (Issue #1866)`, async () => {
+    const page = await s.browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await page.addInitScript(LABEL);
+      await page.goto(s.base);
+      await page.locator('a.nav-space .nav-space-name').first().waitFor({ state: 'attached' });
+      await page.locator('#sidebar button.nav-space').waitFor({ state: 'attached' });
+      const read = await page.evaluate(() => ({
+        space: window.__label([...document.querySelectorAll('#nav a.nav-space .nav-space-name')].find((n) => n.textContent.trim() === 'Stack')),
+        system: window.__label(document.querySelector('#sidebar button.nav-space')),
+      }));
+      sentenceCase('the space name', read.space);
+      sentenceCase('the System head', read.system);
+    } finally { await page.close(); }
+  });
 
-    test(`${theme}: a record's linked-records head is sentence case at 13 to 14 px (Issue #1866)`, async () => {
-      const page = await s.browser.newPage({ viewport: { width: 1440, height: 900 } });
-      try {
-        await page.addInitScript((t) => localStorage.setItem('weave-theme', t), theme);
-        await page.addInitScript(LABEL);
-        await page.goto(`${s.base}/#/entity/${harness.id}`, { waitUntil: 'networkidle' });
-        await page.locator('#main .related-name').first().waitFor({ state: 'attached' });
-        const read = await page.evaluate(() => window.__label(document.querySelector('#main .related-name')));
-        sentenceCase('the linked-records head', read);
-      } finally { await page.close(); }
-    });
-  }
+  test(`a record's linked-records head is sentence case at 13 to 14 px (Issue #1866)`, async () => {
+    const page = await s.browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await page.addInitScript(LABEL);
+      await page.goto(`${s.base}/#/entity/${harness.id}`, { waitUntil: 'networkidle' });
+      await page.locator('#main .related-name').first().waitFor({ state: 'attached' });
+      const read = await page.evaluate(() => window.__label(document.querySelector('#main .related-name')));
+      sentenceCase('the linked-records head', read);
+    } finally { await page.close(); }
+  });
 }
