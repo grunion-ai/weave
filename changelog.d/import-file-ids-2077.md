@@ -1,1 +1,0 @@
-- An import sent over HTTP or MCP gives a file a fresh id when the dump neither carries its bytes nor matches the bytes already stored under that id, and a backup migration whose files clash with stored bytes is refused ([[Issue#2077]]).
