@@ -11,6 +11,7 @@ const s = await launch('sentence case space names and section heads', (weave) =>
   harness = weave.createEntity(projects, { name: 'Harness' });
   const instances = weave.createTable({ space: 'Stack', name: 'Instance' });
   weave.addRelation(instances.id, { name: 'Project', targetDb: projects.id, cardinality: 'many-to-one' });
+  weave.tableView(`${projects.id}/Standard`, { show: ['Instance'] });
   weave.createEntity(instances, { name: 'Railway grunion', values: { Project: 'Harness' } });
 });
 
