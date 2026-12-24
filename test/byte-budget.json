@@ -34,7 +34,7 @@
     },
     "/board-view.js": {
       "gzip": 6975,
-      "br": 6202
+      "br": 6402
     },
     "/breadcrumbs.js": {
       "gzip": 1576,
@@ -374,7 +374,7 @@
     "/workflows-cells.js": "Issue #991 passes the record id to the shared switch, so a Workflows row keeps its slide across the redraw",
     "/save-queue.js": "One update button in the account row (Feature #408)",
     "/doc-editor.js": "Issue #1896: mountTiptapEditor with its slash menu, selection toolbar, raw HTML node and LCS source keeper sits beside the Crepe and Vditor mounts while the three run side by side behind weave.editor: gzip 17,610 budget to 20,898 served, br 15,670 to 18,535, budget set 5% above. Removing the editors that lose takes it back down. Issue #1893: attachListMove (Ctrl+Cmd+Up/Down moves a list item) served gzip 22,029 and br 19,539, budget set about 2% above. Issue #1873: attachInlineListPaste (one copied list line pasted into a bullet joins it) served gzip 22,575 and br 19,985, budget set about 2% above. Issue #2017: attachPasteCleanup (Google Docs paste unwrapped before Vditor reads it, span bold kept) served gzip 23,139 and br 20,485, budget set about 2% above.",
-    "/board-view.js": "Issue #1930: fieldsEl draws a Compact board card as the name and three field chips and wvSetDensity redraws the card lists in place, so a density switch needs no refetch: gzip 6,584 to 6,642 served. Budget set 5% above",
+    "/board-view.js": "Feature #414 holds the sidebar tuck through a comparison and Feature #412 keeps a record that left the view; both together serve 6,232 brotli",
     "/billing.js": "Feature #391 (PR #1381) adds the trial paywall: setup-core.js gains the trial step, start.js the trial view, billing.js the convert screen; paywall-core.js and paywall.css are new. Budget set 5% above",
     "/palette-core.js": "Issue #781: searchPath and SEARCH_LIMIT move every /search URL into palette-core.js so the palette and the editor record hint ask for one limit; measured 1539 gzip and 1373 Brotli, budget set as that plus a twentieth",
     "/menu-core.js": "Issue #1385 folds the record menu's export formats into one Export row: assemble wraps them as choices, plan drops the heading over a lone Export row and check accepts a row with choices; served gzip 1,605 past its 1,584 budget and br 1,407 past 1,384, budget set 5% above",
