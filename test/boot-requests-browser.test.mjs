@@ -45,6 +45,7 @@ if (s) {
   });
   const BOOT_GETS = {
     'GET /api/health': 1,
+    'GET /api/favorites': 1,
     'GET /api/schema': 1,
     'GET /api/workspace': 1,
     'GET /api/workspace/home': 1,

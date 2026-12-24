@@ -1186,7 +1186,8 @@ test('favorites answer the same on CLI, MCP and HTTP, and each account keeps its
     assert.equal(matchRoute('GET', '/api/favorites').cmd.name, 'favorite.list');
     assert.equal(matchRoute('PUT', '/api/favorites').cmd.name, 'favorite.set');
     const none = { tables: [] };
-    assert.deepEqual(d.cli(['favorites']), none, 'a bare weave favorites lists');
+    const { cli } = d;
+    assert.deepEqual(cli(['favorites']), none, 'a bare weave favorites lists');
     assert.deepEqual(d.mcp('weave_favorites', {}), none, 'no action reads');
     assert.deepEqual(await d.http('GET', '/api/favorites'), none);
     const want = ['Person', 'Task'];

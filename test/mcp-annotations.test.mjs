@@ -25,7 +25,7 @@ const NOT_IDEMPOTENT = new Set(['weave_runs', 'weave_automations',
 const hint = (name) => TOOLS.find((t) => t.name === name)?.annotations?.idempotentHint;
 
 test('every tool carries a title and all four hints, set explicitly', () => {
-  assert.equal(TOOLS.length, 66);
+  assert.equal(TOOLS.length, 67);
   for (const t of TOOLS) {
     const a = t.annotations;
     assert.ok(a && typeof a === 'object', `${t.name} has no annotations`);
