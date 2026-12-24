@@ -1,0 +1,191 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { launch } from './lib/browser.mjs';
+import { FORMATTING_SAMPLES } from '../src/handbook.js';
+
+const UNTOUCHED = {
+  'runs of blank lines': '# Title\n\n\n\nFirst.\n\n\n\n\nSecond with snake_case and a > b.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n',
+  'capital task boxes': '* [X] done\n* [ ] open\n',
+  'Windows line ends': '# Title\r\n\r\nOne_two.\r\n\r\n- a\r\n- b\r\n',
+  'escaped brackets': 'See \\[\\[not a reference\\]\\] here.\n',
+  'a footnote and link definitions': 'Text[^1] and [site][s].\n\n[^1]: note\n\n[s]: https://example.com\n',
+  'an HTML comment and a diagram': '<!-- keep me -->\n\n```mermaid\ngraph TD\n  A --> B\n```\n',
+};
+
+const EDITED = [
+  ['deep nesting in an ordered list', '1. one\n   - nested\n     1. deep\n2. two\n', '1. oneX\n   - nested\n     1. deep\n2. two\n'],
+  ['a task list under an ordered item', '1. one\n   - [x] a\n   - [ ] b\n     - c\n', '1. oneX\n   - [x] a\n   - [ ] b\n     - c\n'],
+  ['identifiers, comparisons and a bare link', 'one \\*x\\* MAX_FILE_SIZE ~60px [x] a < b > c https://example.com/a_b/c ok', 'oneX \\*x\\* MAX_FILE_SIZE ~60px [x] a < b > c https://example.com/a_b/c ok\n'],
+  ['inline HTML', 'one <kbd>K</kbd> an injected <style> tag', 'oneX <kbd>K</kbd> an injected <style> tag\n'],
+  ['inline math', 'one $x^2\\,dx$ and $\\frac{a}{b}_1$ for $939', 'oneX $x^2\\,dx$ and $\\frac{a}{b}_1$ for $939\n'],
+  ['references', 'one [[https://example.com/a_b/]] [[Note#1|x_y ~z]]', 'oneX [[https://example.com/a_b/]] [[Note#1|x_y ~z]]\n'],
+  ['code spans that hold spaces and backticks', 'one `## ` and `` `x` `` end', 'oneX `## ` and `` `x` `` end\n'],
+  ['an image inside a sentence', 'one ![a dot](/dot.png "Dot") two\n', 'oneX ![a dot](/dot.png "Dot") two\n'],
+  ['code inside bold', 'one **bold `code` text**', 'oneX **bold `code` text**\n'],
+  ['a table', '| one | b |\n| --- | ---: |\n| x<br>y | `p\\|q` |\n| | c_d_e |\n', '| oneX | b |\n| --- | ---: |\n| x<br>y | `p\\|q` |\n| | c_d_e |\n'],
+  ['a fence that holds a fence', '````md\none\n```js\nx\n```\n````\n', '````md\noneX\n```js\nx\n```\n````\n'],
+  ['a list item that opens with code', '- one\n- ```js\n  x\n  ```\n', '- oneX\n- ```js\n  x\n  ```\n'],
+];
+
+const PAGES = [
+  ...FORMATTING_SAMPLES.map((s) => s.doc),
+  ...readdirSync(new URL('../src/handbook/guides/', import.meta.url)).map((f) => readFileSync(new URL(`../src/handbook/guides/${f}`, import.meta.url), 'utf8')),
+];
+
+globalThis.window ??= globalThis;
+await import('../public/vendor/vditor/dist/js/lute/lute.min.js');
+const lute = globalThis.Lute.New();
+lute.SetSanitize(false);
+const rendered = (md) => lute.Md2HTML(md).replace(/>\s+</g, '><').replace(/\s+/g, ' ').replace(/<\/?p>/g, '').replace(/ ?<br ?\/?> ?/g, '<br>').trim();
+
+for (const engine of ['chromium', 'webkit']) {
+  let tableRef;
+  const s = await launch(`tiptap fidelity (${engine})`, (weave) => {
+    weave.createSpace({ name: 'Scratch' });
+    tableRef = weave.createTable({ space: 'Scratch', name: 'Note' });
+  }, { engine });
+  if (!s) continue;
+  const { base, browser, weave } = s;
+  const ROOT = '.wv-tiptap .ProseMirror[contenteditable="true"]';
+
+  async function open(doc) {
+    const e = weave.createEntity(tableRef, { name: 'Fidelity' });
+    weave.setDoc(e.id, doc, 'Description');
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await page.addInitScript(() => localStorage.setItem('weave.editor', 'tiptap'));
+    const writes = [];
+    page.on('request', (r) => { if (r.method() === 'PUT' && r.url().endsWith('/doc')) writes.push(r.postDataJSON().doc); });
+    await page.goto(`${base}/#/entity/${e.id}`, { waitUntil: 'networkidle' });
+    await page.waitForSelector(ROOT, { timeout: 30000 });
+    return { page, writes, stored: () => weave.readEntity(e.id).docs.Description };
+  }
+
+  test(`${engine}: opening a document, clicking into it and leaving writes nothing`, async () => {
+    for (const [name, doc] of Object.entries(UNTOUCHED)) {
+      const { page, writes, stored } = await open(doc);
+      try {
+        const before = stored();
+        await page.click(ROOT);
+        await page.evaluate(async () => { document.activeElement.blur(); await window.__weaveFlushDocSaves(); });
+        assert.deepEqual(writes, [], name);
+        assert.equal(stored(), before, name);
+      } finally { await page.close(); }
+    }
+  });
+
+  test(`${engine}: an edit after runs of blank lines leaves every other block byte for byte`, async () => {
+    const doc = UNTOUCHED['runs of blank lines'];
+    const { page, stored } = await open(doc);
+    try {
+      await page.evaluate(async () => {
+        const { tiptap } = [...window.__weaveEditors][0];
+        tiptap.chain().focus('end').insertContent('last').run();
+        await window.__weaveFlushDocSaves();
+      });
+      assert.equal(stored(), `${doc.trimEnd()}\n\nlast\n`);
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: typing in a block keeps the rest of that block as written`, async () => {
+    const { page } = await open('hello\n');
+    try {
+      for (const [name, doc, want] of EDITED) {
+        const got = await page.evaluate((md) => {
+          const editor = [...window.__weaveEditors][0];
+          editor.setValue(md);
+          let at = 0;
+          editor.tiptap.state.doc.descendants((n, pos) => { if (!at && n.isText) at = pos + n.text.indexOf('one') + 3; });
+          editor.tiptap.view.dispatch(editor.tiptap.state.tr.insertText('X', at));
+          return editor.getValue();
+        }, doc);
+        assert.equal(got, want, name);
+      }
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: a block the reader typed as text stays text`, async () => {
+    const { page } = await open('hello\n');
+    try {
+      const got = await page.evaluate(() => {
+        const editor = [...window.__weaveEditors][0];
+        editor.setValue('');
+        editor.tiptap.view.dispatch(editor.tiptap.state.tr.insertText('a *b* <kbd>c</kbd> `d` _e_', 1));
+        return editor.getValue();
+      });
+      assert.equal(got, 'a \\*b\\* &lt;kbd>c&lt;/kbd> \\`d\\` \\_e\\_\n');
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: math and references typed into a document save as typed`, async () => {
+    const { page } = await open('hello\n');
+    try {
+      const got = await page.evaluate(() => {
+        const editor = [...window.__weaveEditors][0];
+        editor.setValue('');
+        editor.tiptap.view.dispatch(editor.tiptap.state.tr.insertText('Area $x_1^2\\,dx$ in [[Note#1|a_b *c*]]', 1));
+        return editor.getValue();
+      });
+      assert.equal(got, 'Area $x_1^2\\,dx$ in [[Note#1|a_b *c*]]\n');
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: every handbook page opens unchanged, and each block it would rewrite still renders the same`, async () => {
+    const { page } = await open('hello\n');
+    try {
+      const pages = await page.evaluate((docs) => {
+        const editor = [...window.__weaveEditors][0];
+        const md = editor.tiptap.markdown;
+        const textOf = tiptapNodeText(md, (v) => WeaveEditorLib.normalizeTaskBoxes(crepeMarkdown(v)));
+        return docs.map((doc) => {
+          editor.setValue(doc);
+          const blocks = tiptapUnits(md, doc).map((u) => [doc.slice(u.from, u.to), u.nodes.map((n) => textOf(editor.tiptap.schema.nodeFromJSON(n))).join('\n\n')]);
+          return { open: editor.getValue(), blocks };
+        });
+      }, PAGES);
+      pages.forEach(({ open: got, blocks }, i) => {
+        assert.equal(got, PAGES[i]);
+        for (const [was, now] of blocks) if (!/^(\*\*\*|---)$/.test(was)) assert.equal(rendered(now), rendered(was), was);
+      });
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: opening many documents does not stack markdown readers`, async () => {
+    const { page } = await open('hello\n');
+    try {
+      const counts = await page.evaluate(() => {
+        const count = () => { const e = [...window.__weaveEditors][0].tiptap.markdown.instance.defaults.extensions; return (e.inline ?? []).length + (e.block ?? []).length; };
+        const first = count();
+        for (let i = 0; i < 3; i++) {
+          const host = document.body.appendChild(document.createElement('div'));
+          mountTiptapEditor(host, { value: 'x', onInput() {} }).destroy();
+          host.remove();
+        }
+        return [first, count()];
+      });
+      assert.equal(counts[1], counts[0]);
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: keys that land in one frame keep their order in a new list item and in the slash menu`, async () => {
+    const { page, stored } = await open('hello\n');
+    try {
+      const frame = (texts) => page.evaluate((t) => new Promise((done) => requestAnimationFrame(() => {
+        for (const text of t) document.execCommand('insertText', false, text);
+        done();
+      })), texts);
+      await page.evaluate(() => { const e = [...window.__weaveEditors][0]; e.setValue(''); e.tiptap.commands.focus('end'); });
+      await page.keyboard.type('-');
+      await frame([' ', 'a']);
+      await page.keyboard.type('lpha');
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
+      await frame(['/', 'c', 'o', 'd']);
+      await page.waitForFunction(() => document.querySelectorAll('.wv-slash-row').length === 1);
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('let x');
+      await page.evaluate(() => window.__weaveFlushDocSaves());
+      assert.equal(stored(), '- alpha\n\n```\nlet x\n```\n');
+    } finally { await page.close(); }
+  });
+}
