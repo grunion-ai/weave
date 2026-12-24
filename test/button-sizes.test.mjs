@@ -99,10 +99,11 @@ test('raw padding, height, min-height and width on button selectors only fall: t
   assert.ok(hits.length >= held, `${hits.length} raw button sizing declarations, under the baseline of ${held}: lower test/button-baseline.json`);
 });
 
-test('the Tiptap drag handle is drawn from the sm step: height, width, icon and radius read --wv-btn-sm-* (Issue #2068)', () => {
+test('the Tiptap drag handle is drawn from the sm step: its height and width, icon and radius step (Issue #2068)', () => {
   const rule = CSS.match(/\.wv-tiptap \.wv-drag \{([^}]*)\}/)?.[1] ?? '';
-  for (const [prop, t] of [['width', 'h'], ['height', 'h'], ['border-radius', 'r']]) {
-    assert.match(rule, new RegExp(`(?:^|;)\\s*${prop}:\\s*var\\(--wv-btn-sm-${t}\\)`), `.wv-tiptap .wv-drag { ${prop}: var(--wv-btn-sm-${t}) }`);
+  const sm = BUTTON_SIZES.find((r) => r.step === 'sm');
+  for (const [prop, value] of [['width', 'var(--wv-btn-sm-h)'], ['height', 'var(--wv-btn-sm-h)'], ['border-radius', `var(--wv-radius-${sm.radius})`]]) {
+    assert.ok(rule.split(';').some((d) => d.trim() === `${prop}: ${value}`), `.wv-tiptap .wv-drag { ${prop}: ${value} }`);
   }
   assert.match(CSS, /\.wv-tiptap \.wv-drag svg \{[^}]*height:\s*var\(--wv-btn-sm-icon\)/, 'the grip icon is the sm icon size');
 });
