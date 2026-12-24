@@ -104,6 +104,37 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await page.close(); }
   });
 
+  test(`${engine}: keys typed into a wrapped paragraph leave its soft line ends soft, and pasted HTML still joins its lines (Issue #1881)`, async () => {
+    const doc = 'First line\nsecond line\nthird line\n\n## A heading\n\n- item one\n  wrapped\n';
+    const { page, stored } = await open(doc);
+    try {
+      const typeAt = async (text, keys) => {
+        await page.evaluate((find) => {
+          const { tiptap } = [...window.__weaveEditors][0];
+          let at = 0;
+          tiptap.state.doc.descendants((n, pos) => { if (!at && n.isText && n.text.includes(find)) at = pos + n.text.indexOf(find) + find.length; });
+          tiptap.commands.focus(at);
+        }, text);
+        await page.waitForFunction(() => document.activeElement?.classList.contains('ProseMirror'));
+        await page.keyboard.type(keys);
+      };
+      await typeAt('second line', ' typed');
+      await typeAt('item one', ' typed');
+      await page.evaluate(() => window.__weaveFlushDocSaves());
+      assert.equal(stored(), doc.replace('second line', 'second line typed').replace('item one', 'item one typed'));
+      await page.evaluate(() => {
+        const editor = [...window.__weaveEditors][0];
+        editor.setValue('');
+        editor.tiptap.commands.focus('end');
+        const data = new DataTransfer();
+        data.setData('text/html', '<p>Pasted\n    from a\n    page</p><pre><code>a\n  b</code></pre>');
+        document.querySelector('.wv-tiptap .ProseMirror').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      });
+      await page.evaluate(() => window.__weaveFlushDocSaves());
+      assert.equal(stored(), 'Pasted from a page\n\n```\na\n  b\n```\n');
+    } finally { await page.close(); }
+  });
+
   test(`${engine}: a block the reader typed as text stays text`, async () => {
     const { page } = await open('hello\n');
     try {
