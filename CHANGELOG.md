@@ -2,6 +2,11 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.258 (2026-12-24)
+
+- A plain date field written over REST, MCP, the command line or an import as text such as `12/20/2026` or `Dec 20, 2026` now stores the ISO day it names, with the time kept when one was written, so it filters and sorts by its day ([[Issue#2058]]). Values stored as text before this change keep their old form until a separate migration.
+- The record page code (`renderEntityView`, its closures and the shared `foldCaret` fold helper) moved out of `public/app.js` into `public/entity-view.js`, fetched beside the record on its first open, so record page changes no longer edit the 12,000-line app file ([[Issue#1683]]). Nothing on screen changes.
+
 ## v0.4.257 (2026-12-24)
 
 - The large-draft case in the draft persistence browser suite seeds its 67,000 character document as the served text and types only its marker, so it runs in seconds instead of 459 to 610 s on CI, and a 60 s timeout holds it there; the slow paste itself is filed as [[Issue#2083]] ([[Issue#2064]]).
