@@ -4,7 +4,8 @@ import { endpoint } from './lib/receiver.mjs';
 import { eventually, launch, phoneBrowser, phonePage } from './lib/browser.mjs';
 
 process.env.WEAVE_WEBHOOK_ALLOW_PRIVATE = '1';
-const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+const ZONE = 'America/Los_Angeles';
+const dayIn = (timeZone, n = 0) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(Date.now() + n * 86_400_000));
 
 const s = await launch('workflow page', (w) => {
   w.createSpace({ name: 'Work' });
@@ -15,7 +16,7 @@ const s = await launch('workflow page', (w) => {
   w.addField(tasks.id, { name: 'Points', type: 'number' });
   const buys = w.createTable({ space: 'Work', name: 'Purchases' });
   for (const name of ['Approval', 'Delivery']) w.addField(buys.id, { name, type: 'workflow', config: { states: [{ name: 'Asked', default: true }, { name: 'Yes', category: 'done' }] } });
-  for (const [Name, n] of [['Late', -3], ['Now', 0], ['Soon', 5], ['Whenever', null]]) w.createEntity(tasks.id, { Name, ...(n == null ? {} : { Due: day(n) }) });
+  for (const [Name, n] of [['Late', -3], ['Now', 0], ['Soon', 5], ['Whenever', null]]) w.createEntity(tasks.id, { Name, ...(n == null ? {} : { Due: dayIn(ZONE, n) }) });
   const workflows = w.getTable('System/Workflows');
   const row = (name, table) => w.createEntity(workflows.id, { Name: name, ...(table ? { Tables: [w.query('System/Tables', { where: [['Name', '=', table]] }).items[0].id] } : {}) });
   return { tasks, buys, workflows, row };
@@ -23,7 +24,6 @@ const s = await launch('workflow page', (w) => {
 
 if (s) {
   const { weave, base, browser, tasks, row } = s;
-  const ZONE = 'America/Los_Angeles';
   const open = async (id, options = {}) => {
     const page = options.page ?? await browser.newPage({ viewport: { width: 1440, height: 1000 }, timezoneId: ZONE, ...options });
     page.faults = [];
@@ -101,7 +101,7 @@ if (s) {
     assert.equal(await eventually(() => rule(id).enabled, true), true, 'the switch turns it on as the button does');
     const e = weave.createEntity(tasks.id, { Name: 'Finish me' });
     weave.setState(e.id, 'State', 'Done');
-    assert.equal(weave.readEntity(e.id).raw['Done on'], day(0));
+    assert.equal(weave.readEntity(e.id).raw['Done on'], dayIn('UTC'), 'a write with no zone of its own stamps the UTC day');
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     assert.match(await eventually(() => page.locator('.wf-run').first().textContent().then((t) => t.includes('Finish me')), true) && await page.locator('.wf-run').first().textContent(), /Just now#\d+ Finish me/);
     assert.deepEqual(page.faults, []);

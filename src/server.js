@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { pipeline } from 'node:stream/promises';
 import { join, dirname, extname, basename } from 'node:path';
 import { gzipSync, brotliCompress, constants as zlibConstants } from 'node:zlib';
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Weave, WeaveError, detachHubRegistry } from './engine.js';
 import { workspaceName, workspaceSlug, nameFromFile, hostSlugRefusal, slugTaken, slugOfHost } from './workspace-name.js';
@@ -683,7 +683,45 @@ const SHUTDOWN_DRAIN_MS = 5000;
 
 const providerFromEnv = (env = process.env) => { const c = oidcFromEnv(env); return c ? createOidc(c) : null; };
 
-export function createServer(defaultWeave, { workspaces = {}, build = () => null, backup = () => null, installer = null, updates = true, cloudBackups = cloudStore(), origin = originFromEnv(), trustProxy = trustProxyFromEnv(), limits, allowedHosts = allowedHostsFromEnv(), checkHost = true, frameAncestors = frameAncestorsFromEnv(), oidc = providerFromEnv(), mcpOrigins = mcpOriginsFromEnv(), mail = mailerFromEnv(), baseDomain = baseDomainFromEnv(), openSignup = openSignupFromEnv(), clerkKey = clerkKeyFromEnv(), deployToken = deployTokenFromEnv(), billing = billingFromEnv(), posthog = posthogFromEnv(), paintLog = origin ? (line) => console.log(line) : null, warmAssets = false, scheduleEvery = 60_000, authProbeEvery = 0, trialMailEvery = TRIAL_MAIL_EVERY } = {}) {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TOKEN = /(wv[a-z]*_)[^/]*/g;
+const OPAQUE = /^[A-Za-z0-9_-]{32,}$/;
+const INVITE = /(\/api\/start\/invites\/[^/]+\/)[^/]+$/;
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
+const MAX_PATH = 200;
+const ID_CODES = ['internal', 'storage-full'];
+const accessLogFromEnv = (env = process.env) => env.WEAVE_ACCESS_LOG === '1';
+const requestId = () => randomUUID().slice(0, 8);
+function loggedPath(url) {
+  let path;
+  try { path = decodeURIComponent(String(url ?? '').split(/[?#]/)[0]); } catch { return '(malformed)'; }
+  const masked = path
+    .replace(CONTROL, '?')
+    .replace(INVITE, '$1…')
+    .replace(TOKEN, '$1…')
+    .split('/')
+    .map((part) => (OPAQUE.test(part) && !UUID.test(part) ? '…' : part))
+    .join('/');
+  return masked.length > MAX_PATH ? `${masked.slice(0, MAX_PATH)}…` : masked;
+}
+function idOfErrorBody({ headers, body } = {}) {
+  if (typeof body !== 'string' || !/json/.test(headers?.['Content-Type'] ?? '')) return null;
+  try {
+    const { id, code } = JSON.parse(body);
+    return ID_CODES.includes(code) && /^[0-9a-f]{8}$/.test(id) ? id : null;
+  } catch { return null; }
+}
+const accessLine = ({ method, url, status, ms, actor = null, workspace = null, id = null }) => JSON.stringify({
+  method,
+  path: loggedPath(url),
+  status,
+  ms,
+  actor,
+  workspace,
+  ...(id ? { id } : {}),
+});
+
+export function createServer(defaultWeave, { workspaces = {}, build = () => null, backup = () => null, installer = null, updates = true, cloudBackups = cloudStore(), origin = originFromEnv(), trustProxy = trustProxyFromEnv(), limits, allowedHosts = allowedHostsFromEnv(), checkHost = true, frameAncestors = frameAncestorsFromEnv(), oidc = providerFromEnv(), mcpOrigins = mcpOriginsFromEnv(), mail = mailerFromEnv(), baseDomain = baseDomainFromEnv(), openSignup = openSignupFromEnv(), clerkKey = clerkKeyFromEnv(), deployToken = deployTokenFromEnv(), billing = billingFromEnv(), posthog = posthogFromEnv(), paintLog = origin ? (line) => console.log(line) : null, accessLog = accessLogFromEnv(), warmAssets = false, scheduleEvery = 60_000, authProbeEvery = 0, trialMailEvery = TRIAL_MAIL_EVERY } = {}) {
   const hub = createWorkspaceHub(defaultWeave, { workspaces, walled: !!origin });
   const schedules = armSchedules(() => {
     for (const { name } of hub.list()) {
@@ -778,10 +816,11 @@ export function createServer(defaultWeave, { workspaces = {}, build = () => null
   const gzCache = createByteCache(COMPRESSED_CACHE_BYTES);
   const violations = cspCount();
   const secure = (req, headers) => securityHeaders(headers, { https: requestIsHttps(req, trustProxy), frameAncestors });
-  const fail = (res, status, error, code, id) => {
+  const fail = (res, status, error, code, id, named = id) => {
     if (res.headersSent) return res.destroy();
     const body = JSON.stringify({ error, code, ...(id ? { id } : {}) });
-    res.writeHead(status, secure(res.req, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }));
+    res.requestId = named ?? requestId();
+    res.writeHead(status, secure(res.req, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), 'X-Request-Id': res.requestId }));
     res.end(body);
   };
   const inflight = new Set();
@@ -789,6 +828,18 @@ export function createServer(defaultWeave, { workspaces = {}, build = () => null
   let settle = () => {};
   const server = createHttpServer(async (req, res) => {
     const began = process.hrtime.bigint();
+    let rx = null;
+    if (accessLog) {
+      res.once('close', () => console.log(`weave: access ${accessLine({
+        method: req.method,
+        url: req.url,
+        status: res.headersSent ? res.statusCode : null,
+        ms: Number((process.hrtime.bigint() - began) / 1000n) / 1000,
+        actor: rx?.trace?.actor,
+        workspace: rx?.trace?.workspace,
+        id: res.headersSent ? res.requestId : null,
+      })}`));
+    }
     inflight.add(res);
     res.once('close', () => { inflight.delete(res); settle(); });
     if (stopping) res.shouldKeepAlive = false;
@@ -825,7 +876,7 @@ export function createServer(defaultWeave, { workspaces = {}, build = () => null
         res.writeHead(204, secure(req, { 'Cache-Control': 'no-store' }));
         return res.end();
       }
-      const outcome = await handle({
+      rx = {
         method: req.method,
         path,
         searchParams: url.searchParams,
@@ -834,17 +885,24 @@ export function createServer(defaultWeave, { workspaces = {}, build = () => null
         readBytes: (max) => readBytes(req, max),
         bodyStream: () => req,
         remote: req.socket?.remoteAddress ?? null,
-      });
+      };
+      const outcome = await handle(rx);
       const fresh = revalidateApi(outcome, { method: req.method, path, ifNoneMatch: req.headers['if-none-match'] });
       const { headers, body } = gzipOutcome(fresh, req.headers['accept-encoding'], { cache: gzCache, path });
-      const timed = path === TIMED_PATH ? { ...headers, 'Server-Timing': appTiming(process.hrtime.bigint() - began) } : headers;
+      if (fresh.status >= 400) res.requestId = idOfErrorBody(fresh) ?? requestId();
+      const timed = {
+        ...headers,
+        ...(path === TIMED_PATH ? { 'Server-Timing': appTiming(process.hrtime.bigint() - began) } : {}),
+        ...(res.requestId ? { 'X-Request-Id': res.requestId } : {}),
+      };
       res.writeHead(fresh.status, secure(req, sized(fresh.status, timed, body)));
       if (typeof body?.pipe === 'function') await pipeline(body, res);
       else res.end(body);
     } catch (err) {
       const { error, code, id } = errorBody(err);
-      console.error(`weave: ${req.method} ${req.url} failed${id ? ` as request ${id}` : `: ${err?.message}`}`);
-      fail(res, statusFor(err), error, code, id);
+      res.requestId ??= id ?? requestId();
+      console.error(`weave: ${req.method} ${loggedPath(req.url)} failed as request ${res.requestId} (${code})`);
+      fail(res, statusFor(err), error, code, id, res.requestId);
     }
   });
   server.minifyRuns = () => minified.runs;
@@ -884,10 +942,10 @@ export function createServer(defaultWeave, { workspaces = {}, build = () => null
   return server;
 }
 
-export function startServer(weave, { port = 4400, host = '127.0.0.1', workspaces = {}, build = () => null, backup = () => null, installer = null, updates = true, cloudBackups, origin, trustProxy, limits, allowedHosts, frameAncestors, oidc, mcpOrigins, mail, baseDomain, openSignup, clerkKey, deployToken, billing, posthog, paintLog, warmAssets, scheduleEvery, authProbeEvery, trialMailEvery } = {}) {
+export function startServer(weave, { port = 4400, host = '127.0.0.1', workspaces = {}, build = () => null, backup = () => null, installer = null, updates = true, cloudBackups, origin, trustProxy, limits, allowedHosts, frameAncestors, oidc, mcpOrigins, mail, baseDomain, openSignup, clerkKey, deployToken, billing, posthog, paintLog, accessLog, warmAssets, scheduleEvery, authProbeEvery, trialMailEvery } = {}) {
   const { enforce, warning } = origin || allowedHosts?.length || mcpOrigins?.length || baseDomain ? { enforce: true, warning: null } : hostCheckFor({ host });
   if (warning) console.warn(warning);
-  const server = createServer(weave, { workspaces, build, backup, installer, updates, limits, ...(cloudBackups !== undefined ? { cloudBackups } : {}), checkHost: enforce, ...(origin !== undefined ? { origin } : {}), ...(trustProxy !== undefined ? { trustProxy } : {}), ...(allowedHosts !== undefined ? { allowedHosts } : {}), ...(frameAncestors !== undefined ? { frameAncestors } : {}), ...(oidc !== undefined ? { oidc } : {}), ...(mcpOrigins !== undefined ? { mcpOrigins } : {}), ...(mail !== undefined ? { mail } : {}), ...(baseDomain !== undefined ? { baseDomain } : {}), ...(openSignup !== undefined ? { openSignup } : {}), ...(clerkKey !== undefined ? { clerkKey } : {}), ...(deployToken !== undefined ? { deployToken } : {}), ...(billing !== undefined ? { billing } : {}), ...(posthog !== undefined ? { posthog } : {}), ...(paintLog !== undefined ? { paintLog } : {}), ...(warmAssets !== undefined ? { warmAssets } : {}), ...(scheduleEvery !== undefined ? { scheduleEvery } : {}), ...(authProbeEvery !== undefined ? { authProbeEvery } : {}), ...(trialMailEvery !== undefined ? { trialMailEvery } : {}) });
+  const server = createServer(weave, { workspaces, build, backup, installer, updates, limits, ...(cloudBackups !== undefined ? { cloudBackups } : {}), checkHost: enforce, ...(origin !== undefined ? { origin } : {}), ...(trustProxy !== undefined ? { trustProxy } : {}), ...(allowedHosts !== undefined ? { allowedHosts } : {}), ...(frameAncestors !== undefined ? { frameAncestors } : {}), ...(oidc !== undefined ? { oidc } : {}), ...(mcpOrigins !== undefined ? { mcpOrigins } : {}), ...(mail !== undefined ? { mail } : {}), ...(baseDomain !== undefined ? { baseDomain } : {}), ...(openSignup !== undefined ? { openSignup } : {}), ...(clerkKey !== undefined ? { clerkKey } : {}), ...(deployToken !== undefined ? { deployToken } : {}), ...(billing !== undefined ? { billing } : {}), ...(posthog !== undefined ? { posthog } : {}), ...(paintLog !== undefined ? { paintLog } : {}), ...(accessLog !== undefined ? { accessLog } : {}), ...(warmAssets !== undefined ? { warmAssets } : {}), ...(scheduleEvery !== undefined ? { scheduleEvery } : {}), ...(authProbeEvery !== undefined ? { authProbeEvery } : {}), ...(trialMailEvery !== undefined ? { trialMailEvery } : {}) });
   return new Promise((resolve) => {
     server.listen(port, host, () => resolve({ server, port: server.address().port }));
   });
