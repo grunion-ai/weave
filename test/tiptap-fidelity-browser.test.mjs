@@ -175,6 +175,7 @@ for (const engine of ['chromium', 'webkit']) {
         done();
       })), texts);
       await page.evaluate(() => { const e = [...window.__weaveEditors][0]; e.setValue(''); e.tiptap.commands.focus('end'); });
+      await page.waitForFunction(() => document.activeElement?.classList.contains('ProseMirror'));
       await page.keyboard.type('-');
       await frame([' ', 'a']);
       await page.keyboard.type('lpha');
