@@ -93,7 +93,7 @@ test('a partial grain stores the ISO 8601 truncated form, and a fuller value is 
   assert.throws(() => stored(t, '2026-08-15'), /time/i, 'a day carries no clock to keep');
 });
 
-test('the full grain keeps its old lenient rule: anything Date.parse reads, stored as given', () => {
+test('the full grain keeps its old lenient rule: anything Date.parse reads is accepted', () => {
   const w = fresh({});
   assert.equal(stored(w, '2026-08-21'), '2026-08-21');
   assert.equal(stored(w, '2026-08-21T14:30'), '2026-08-21T14:30');
@@ -104,7 +104,7 @@ test('the full grain refuses a string with no year or no day, though Date.parse 
   const w = fresh({});
   for (const raw of ['12', '2026', '2026-08', 'Aug 21', '1/2']) assert.throws(() => stored(w, raw), /not a valid date/, raw);
   assert.equal(stored(w, '2026-08-21T14:30:00.000Z'), '2026-08-21T14:30:00.000Z');
-  assert.equal(stored(w, 'Aug 31, 2026'), 'Aug 31, 2026');
+  assert.equal(stored(w, 'Aug 31, 2026'), '2026-08-31');
   for (const raw of ['12345', '1234567', '20260821']) assert.throws(() => stored(w, raw), /not a valid date/, `${raw} is a run of digits, not a year (Issue #1529)`);
   assert.equal(stored(w, '2026-08-21 14:30'), '2026-08-21 14:30', 'a four-digit year beside other digits is still a year');
   const t = new Weave();
@@ -115,6 +115,32 @@ test('the full grain refuses a string with no year or no day, though Date.parse 
   t.updateField('T', 'D', { type: 'date' });
   const id = Object.values(t.getTable('T').fields).find((f) => f.name === 'D').id;
   assert.equal(t.getEntity(e.id).values[id] ?? null, null);
+});
+
+test('a plain date written as text stores the ISO day it names (Issue #2058)', () => {
+  const w = fresh({});
+  assert.equal(stored(w, 'Dec 20, 2026'), '2026-12-20');
+  assert.equal(stored(w, '12/20/2026'), '2026-12-20');
+  assert.equal(stored(w, '20 Dec 2026'), '2026-12-20');
+  assert.equal(stored(w, 'Thursday, December 20, 2026'), '2026-12-20');
+  assert.equal(stored(w, 'Dec 20, 2026 9:30 PM'), '2026-12-20T21:30', 'a time given is kept');
+  assert.equal(stored(w, '2026-12-20 9:30 PM'), '2026-12-20T21:30');
+  assert.equal(stored(w, 'Sun, 20 Dec 2026 23:30:00 -0800'), '2026-12-20T23:30', 'a written offset never moves the day');
+  assert.equal(stored(w, 'Sun, 20 Dec 2026 00:15:00 GMT'), '2026-12-20T00:15');
+  assert.equal(stored(w, 'Mar 8, 2026 2:30 AM'), '2026-03-08T02:30', 'a wall time in a daylight-saving gap stays as written');
+  assert.equal(stored(w, '2026-12-20T09:30:00Z'), '2026-12-20T09:30:00Z', 'ISO text is kept as sent');
+  const range = fresh({}, 'daterange');
+  assert.deepEqual(stored(range, { start: '12/20/2026', end: 'Dec 31, 2026' }), { start: '2026-12-20', end: '2026-12-31' });
+});
+
+test('three spellings of one day filter and sort as that day (Issue #2058)', () => {
+  const w = fresh({});
+  for (const raw of ['12/20/2026', 'Dec 20, 2026', '2026-12-20']) w.createEntity('T', { name: raw, values: { D: raw } });
+  w.createEntity('T', { name: 'later', values: { D: 'Dec 21, 2026' } });
+  const names = (q) => w.query('T', q).items.map((it) => it.name);
+  assert.deepEqual(names({ where: [['D', '=', '2026-12-20']] }), ['12/20/2026', 'Dec 20, 2026', '2026-12-20']);
+  assert.deepEqual(names({ where: [['D', '<', '2026-12-21']] }), ['12/20/2026', 'Dec 20, 2026', '2026-12-20']);
+  assert.deepEqual(names({ sort: [{ field: 'D', dir: 'desc' }] })[0], 'later');
 });
 
 test('today() and now() defaults resolve to the field\'s grain', () => {

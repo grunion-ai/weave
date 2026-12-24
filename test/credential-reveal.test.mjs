@@ -92,11 +92,11 @@ test('a credential carried over from #64 has no owner, so nobody reveals it', ()
   w.createAccount({ name: 'kyle', role: 'admin' });
   w.createAccount({ name: 'sajit', role: 'editor' });
   asAccount(w, 'sajit');
-  assert.throws(() => w.revealKey('ancient'), (e) => e.code === 'forbidden',
+  assert.throws(() => w.revealKey('ancient'), (e) => e.code === 'not-found',
     'a credential nobody claimed is shared with nobody');
-  assert.throws(() => w.grantKey('ancient', 'sajit'), (e) => e.code === 'forbidden', 'an editor cannot claim an ownerless credential');
+  assert.throws(() => w.grantKey('ancient', 'sajit'), (e) => e.code === 'not-found', 'an editor cannot claim an ownerless credential');
   asAccount(w, 'kyle');
-  assert.throws(() => w.resolveKey('ancient'), (e) => e.code === 'forbidden');
+  assert.throws(() => w.resolveKey('ancient'), (e) => e.code === 'not-found');
   w.localKeyAccess = true;
   w.actor = 'local';
   assert.equal(w.resolveKey('ancient'), 'old-secret');
