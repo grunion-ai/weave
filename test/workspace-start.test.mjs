@@ -200,12 +200,68 @@ test('links: an apex link to a row, table or space opens on the host of the work
     const row = acme.createEntity(table.id, { Name: 'Receivables' });
     acme.save();
     acme.store.close?.();
+    const eve = await s.signInAtStart('user_eve');
     for (const [kind, id] of [['e', row.id], ['t', table.id], ['s', space.id]]) {
-      const moved = await s.apex('GET', `/${kind}/${id}`);
+      const moved = await s.apex('GET', `/${kind}/${id}`, { cookie: eve.cookie });
       assert.deepEqual([moved.status, moved.headers.location], [301, `http://acme.weave.test/${kind}/${id}`], kind);
     }
+    const kyle = await s.signInAtStart('user_kyle');
     const unknown = '0f8fad5b-d9cb-469f-a165-70867728950e';
-    assert.equal((await s.apex('GET', `/e/${unknown}`)).headers.location, `http://net.weave.test/e/${unknown}`, 'a link no workspace holds goes to Net as before');
+    assert.equal((await s.apex('GET', `/e/${unknown}`, { cookie: kyle.cookie })).headers.location, `http://net.weave.test/e/${unknown}`, 'a link no workspace holds goes to Net as before');
+  } finally { s.stop(); }
+});
+
+test('links: a signed-out link answers the same whether or not a private workspace holds it (Issue #2079)', async () => {
+  const s = await serve({ kyleWorkspaces: ['acme'] });
+  try {
+    const acme = new Weave({ path: join(s.dir, 'acme.db') });
+    const space = acme.createSpace({ name: 'Deals' });
+    const table = acme.createTable({ space: space.id, name: 'Deal' });
+    const row = acme.createEntity(table.id, { Name: 'Receivables' });
+    acme.save();
+    acme.store.close?.();
+    const docs = new Weave({ path: join(s.dir, 'weave.db') });
+    const page = docs.createSpace({ name: 'Guides' });
+    docs.save();
+    docs.store.close?.();
+    const unknown = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const own = s.main.createSpace({ name: 'Home' }).id;
+    const answer = async (at, kind, id, opts) => {
+      const res = await at('GET', `/${kind}/${id}`, opts);
+      return [res.status, String(res.headers.location).replaceAll(id, 'ID'), res.text.replaceAll(id, 'ID')];
+    };
+    const net = s.at('net.weave.test');
+    for (const [kind, id] of [['e', row.id], ['t', table.id], ['s', space.id], ['s', own]]) {
+      for (const opts of [{}, { cookie: 'wv_rail=net' }, { cookie: 'wv_rail=other,acme' }, { token: 'wv_bogus' }]) {
+        assert.deepEqual(await answer(s.apex, kind, id, opts), await answer(s.apex, kind, unknown, opts), `apex ${kind} ${JSON.stringify(opts)}`);
+      }
+      assert.deepEqual(await answer(net, kind, id), await answer(net, kind, unknown), `another host ${kind}`);
+    }
+    assert.equal((await s.apex('GET', `/s/${page.id}`)).headers.location, `http://weave.weave.test/s/${page.id}`, 'a workspace open to everyone still answers directly');
+
+    const cold = await s.apex('GET', `/e/${row.id}`);
+    assert.deepEqual([cold.status, cold.headers.location], [302, `/api/start/open/~?path=${encodeURIComponent(`/e/${row.id}`)}`]);
+    const door = await s.follow(cold.headers.location, { headers: { Accept: 'text/html' } });
+    assert.equal(door.headers.location, `/start?next=${encodeURIComponent(cold.headers.location)}`, 'sign-in keeps the link');
+    const start = await s.apex('GET', `/api/auth/oidc/start?start=1&next=${encodeURIComponent(cold.headers.location)}`);
+    const back = s.idp.approve(start.headers.location, { sub: 'user_eve' });
+    const signed = await s.follow(back.href, { cookie: cookieOf(start, 'wv_oidc') });
+    assert.equal(signed.headers.location, cold.headers.location);
+    const handoff = await s.follow(signed.headers.location, { cookie: cookieOf(signed, 'wv_start') });
+    assert.equal(new URL(handoff.headers.location).host, 'acme.weave.test', 'and lands on the workspace that holds it');
+    const landed = await s.follow(handoff.headers.location);
+    assert.equal(landed.headers.location, `/e/${row.id}`);
+
+    const stranger = await s.signInAtStart('user_nobody');
+    const refused = await Promise.all([row.id, unknown].map((id) => s.apex('GET', `/api/start/open/~?path=${encodeURIComponent(`/e/${id}`)}`, { cookie: stranger.cookie, headers: { Accept: 'text/html' } })));
+    assert.deepEqual(refused.map((r) => r.status), [403, 403]);
+    assert.equal(refused[0].text, refused[1].text, 'a sign-in with no access learns nothing about the link');
+
+    const kyle = await s.signInAtStart('user_kyle');
+    const open = await s.follow('/api/start/open/net', { cookie: kyle.cookie });
+    const session = [(await s.follow(open.headers.location)).headers['set-cookie']].flat().find((c) => c.startsWith('wv_session_')).split(';')[0];
+    assert.equal((await s.apex('GET', `/e/${row.id}`, { cookie: 'wv_rail=net' })).headers.location, `http://net.weave.test/e/${row.id}`, 'the apex asks the browser\'s own workspace');
+    assert.equal((await net('GET', `/e/${row.id}`, { cookie: session })).headers.location, `http://acme.weave.test/e/${row.id}`, 'whose session opens the workspace that holds the row');
   } finally { s.stop(); }
 });
 
@@ -292,7 +348,7 @@ test('apex: a browser at the apex root gets the start page signed in or not, Net
     assert.match((await s.apex('GET', '/start', { cookie: kyle.cookie })).headers.location, /^\/api\/start\/open\/[^/?]+\?to=resume$/, 'signed in, the start page hands straight on to a workspace');
     assert.equal((await s.apex('GET', '/', { token: t })).headers.location, '/start');
     const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
-    const moved = await s.apex('GET', `/e/${id}`);
+    const moved = await s.apex('GET', `/e/${id}`, { cookie: kyle.cookie });
     assert.deepEqual([moved.status, moved.headers.location], [301, `http://net.weave.test/e/${id}`]);
     assert.equal((await s.apex('GET', '/api/workspace', { token: t })).json().name, 'Net', 'the apex API still answers for Net');
     assert.equal((await s.apex('POST', '/mcp', { body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).status, 401, 'and so does its MCP door');

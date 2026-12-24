@@ -106,6 +106,14 @@ The `Dockerfile` bakes the container-shaped values: `PORT=4400`, `WEAVE_HOST=0.0
 | `RAILWAY_GIT_COMMIT_SHA` | `weave supervise` | set by Railway | The commit the image was built from. The supervisor gives the image that commit, so `/api/health` names it and a supervisor that follows a branch does not download the commit it already serves. Off Railway it is unset: the image has no commit, and the first check fetches the branch tip even when the image is that commit. |
 | `WEAVE_DEFER_MIGRATIONS` | `weave serve` | unset | Set to `1` by `weave supervise` on each worker it starts beside the serving one. That worker opens its workspaces without migrating them; the supervisor holds writes until the old worker has exited, then has it migrate. Only a worker the supervisor spawned reads it; never set it by hand. |
 
+## Logs
+
+An answer with a 4xx or 5xx status carries an `X-Request-Id` header whether or not anything is logged. This variable decides whether the server writes a line for each response.
+
+| Variable | Read by | Default | What breaks when it is wrong |
+| --- | --- | --- | --- |
+| `WEAVE_ACCESS_LOG` | `weave serve` | unset | Set to `1` and the server writes one line to stdout per finished response: `weave: access` and a JSON object with `method`, `path`, `status`, `ms`, `actor`, `workspace`, and on a 4xx or 5xx the `id` the answer carried as `X-Request-Id`. The path drops its query string and masks tokens; headers, cookies and bodies are never written. `actor` is an account id, `visitor: <name>` for a visitor, `share:<label>` for a share link, `unverified` where the request named itself on a server with no accounts, and `null` on an answer given before the actor is known, such as a sign-in route, a redirect or a static file; `workspace` is `null` on an answer given before the workspace is resolved. Any other value, or unset, writes no line. |
+
 ## Bug reports and the tracker
 
 For several weave servers that share one Development tracker: one server holds it, and the others forward the bug reports people file to it.

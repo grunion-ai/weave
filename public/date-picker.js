@@ -233,6 +233,7 @@ function datePopover({ anchor, title = '', value, time, format, costume = null, 
       })));
       if (!hasM) body.append(foot(() => { y = ty; pick(`${ty}-01-01`); }));
     }
+    if (pop.isConnected && anchor.isConnected) placeNear(pop, anchor, { gap: 6 });
   }
   draw();
   const smarts = range ? [smartFor('start'), smartFor('end')] : [smartFor('start')];

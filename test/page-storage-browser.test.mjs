@@ -4,6 +4,7 @@ import { launch, eventually } from './lib/browser.mjs';
 
 const COUNTER = Buffer.from('<!doctype html><body><p id="n"></p><script>const n = Number(localStorage.getItem("count") || 0) + 1; localStorage.setItem("count", String(n)); sessionStorage.setItem("seen", "1"); document.getElementById("n").textContent = n + ":" + localStorage.length + ":" + Object.keys(localStorage).join(",");</script></body>');
 const HIJACK = Buffer.from('<!doctype html><body>hijack<script>parent.postMessage({ weave: "frame-storage", items: { count: "999", stolen: "1" } }, "*");</script></body>');
+const TAB = Buffer.from('<!doctype html><body><p id="s"></p><script>const read = localStorage.getItem("note") || "none"; let outcome; try { localStorage.setItem("note", "an edit"); outcome = "saved"; } catch (e) { outcome = e.name; } document.getElementById("s").textContent = read + ":" + outcome + ":" + (localStorage.getItem("note") || "none");</script></body>');
 const HOG = Buffer.from('<!doctype html><body>hog<script>localStorage.setItem("big", "x".repeat(5.5 * 1024 * 1024));</script></body>');
 
 let row, files, weaveRef;
@@ -13,11 +14,13 @@ const s = await launch('html page storage bridge', (weave) => {
   const pages = weave.createTable({ space: 'Site', name: 'Page' });
   weave.addField(pages, { name: 'Pages', type: 'attachments' });
   weave.addField(pages, { name: 'Hog', type: 'attachments', config: { preview: 'link' } });
+  weave.addField(pages, { name: 'Tab', type: 'attachments', config: { preview: 'link' } });
   row = weave.createEntity(pages, { name: 'row' });
   files = {
     counter: weave.attachToField(row.id, 'Pages', { name: 'counter.html', mime: 'text/html', bytes: COUNTER }),
     hijack: weave.attachToField(row.id, 'Pages', { name: 'hijack.html', mime: 'text/html', bytes: HIJACK }),
     hog: weave.attachToField(row.id, 'Hog', { name: 'hog.html', mime: 'text/html', bytes: HOG }),
+    tab: weave.attachToField(row.id, 'Tab', { name: 'tab.html', mime: 'text/html', bytes: TAB }),
   };
 });
 
@@ -77,6 +80,26 @@ if (s) {
       assert.equal((await refused).status(), 413);
       await p.waitForSelector('#wv-toasts :text("at most 5 MB")');
       assert.deepEqual(weaveRef.readFileStorage(files.hog.id).items, {});
+    } finally { await p.close(); }
+  });
+
+  test('a page in its own browser tab is refused the write and reads the saved snapshot (Issue #2075)', async () => {
+    const p = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    const state = () => p.locator('#s').textContent();
+    try {
+      await p.goto(`${base}/api/files/${files.tab.id}?view`);
+      assert.equal(await state(), 'none:SecurityError:none', 'the page is told its write cannot be saved');
+      assert.deepEqual(weaveRef.readFileStorage(files.tab.id).items, {}, 'nothing was saved from the tab');
+      const saved = p.waitForResponse((r) => r.url().endsWith(`/api/files/${files.tab.id}/storage`) && r.request().method() === 'PUT');
+      await p.goto(`${base}/#/entity/${row.id}`, { waitUntil: 'networkidle' });
+      await p.click('.attach-block[data-block="Tab"] .attach-item a');
+      assert.equal((await saved).status(), 200, 'the same page saves from inside the viewer');
+      assert.deepEqual(weaveRef.readFileStorage(files.tab.id).items, { note: 'an edit' });
+      await p.goto(`${base}/api/files/${files.tab.id}?view`);
+      assert.equal(await state(), 'an edit:SecurityError:an edit', 'the tab reads the snapshot and still refuses the write');
+      await p.reload();
+      assert.equal(await state(), 'an edit:SecurityError:an edit', 'a reload of the tab reads the same snapshot');
+      assert.deepEqual(weaveRef.readFileStorage(files.tab.id).items, { note: 'an edit' }, 'the saved snapshot is untouched');
     } finally { await p.close(); }
   });
 }

@@ -225,8 +225,8 @@
       "br": 2014
     },
     "/selection-core.js": {
-      "gzip": 1018,
-      "br": 888
+      "gzip": 1137,
+      "br": 1028
     },
     "/settings-view.js": {
       "gzip": 3395,
@@ -343,6 +343,10 @@
     "/workflow-form.js": {
       "gzip": 11285,
       "br": 10176
+    },
+    "/entity-view.js": {
+      "gzip": 9467,
+      "br": 8469
     }
   },
   "raised": {
@@ -376,7 +380,8 @@
     "/menu-core.js": "Issue #1385 folds the record menu's export formats into one Export row: assemble wraps them as choices, plan drops the heading over a lone Export row and check accepts a row with choices; served gzip 1,605 past its 1,584 budget and br 1,407 past 1,384, budget set 5% above",
     "/settings-view.js": "Feature #390 (required fields) added the Required fields card and its per-browser switch",
     "/prefs-core.js": "One update button in the account row (Feature #408)",
-    "/update.js": "One update button in the account row (Feature #408)"
+    "/update.js": "One update button in the account row (Feature #408)",
+    "/selection-core.js": "The bar for ticked rows takes a named state command and its own message (Feature #411)"
   },
   "boot": {
     "gzip": 357084,

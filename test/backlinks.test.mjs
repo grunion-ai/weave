@@ -202,7 +202,7 @@ test('GET /api/entities/:ref/references-from serves the outbound refs', async ()
 
 test('reference panels join the side column and wear k k-rel chips', async () => {
   const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const src = ['app.js', 'entity-view.js'].map((f) => readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8')).join('\n');
   const block = src.slice(src.indexOf('const refCard'), src.indexOf('deck is composed on read'));
   assert.ok(block.includes('right.append'), 'panels join the entity-side column, never the body');
   assert.ok(block.includes("refCard('References', 'ref-outbound-card', refsOut)"), 'the references load with the record and open the column (Feature #315)');
