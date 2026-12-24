@@ -394,6 +394,18 @@ const WORKSPACE_TOOL = {
     properties: { action: { type: 'string' }, name: { type: 'string' }, description: { type: 'string' }, linkPreview: { type: 'boolean' }, contentBase64: { type: 'string' }, position: { type: 'number' } },
   },
 };
+const FAVORITES_TOOL = {
+  name: 'weave_favorites',
+  description: [
+    'The tables the caller keeps on top of the left navigation, in their order. Each account has its own list; a workspace with open access keeps one.',
+    'list (the default) reads it. set: tables, the table ids or Space/Table names in the order wanted, replaces the list, and an empty list clears it.',
+  ].join(' '),
+  inputSchema: {
+    type: 'object',
+    properties: { action: { type: 'string' }, tables: { type: 'array', items: { type: 'string' }, description: 'Table ids or Space/Table names, first on top' } },
+  },
+};
+const personOf = (ctx) => ctx?.person ?? ctx?.caller?.person;
 const flagPatch = (flags, names) => Object.fromEntries(names.filter((n) => flags[n] != null && flags[n] !== true).map((n) => [n, flags[n]]));
 const logoFlagCommand = (flags) => (flags.clear ? 'workspace.logo.clear' : flags.out ? 'workspace.logo.read' : null);
 
@@ -2260,6 +2272,27 @@ export const COMMANDS = [
       }
       return ctx.withHub((hub) => hub.move(a.name, a.position, { workspace: w }));
     },
+  },
+  {
+    name: 'favorite.list',
+    engine: ['favorites'],
+    writes: 'none', minRole: 'observer', annotations: READ,
+    tool: FAVORITES_TOOL,
+    action: 'list',
+    toolDefault: 'absent',
+    cli: { command: 'favorites', sub: 'list', default: true },
+    http: { method: 'GET', path: '/api/favorites' },
+    run: (w, a, ctx) => ({ tables: w.favorites(personOf(ctx)) }),
+  },
+  {
+    name: 'favorite.set',
+    engine: ['setFavorites'],
+    writes: 'entity', minRole: 'observer', annotations: EDIT,
+    tool: FAVORITES_TOOL,
+    action: 'set',
+    cli: { command: 'favorites', sub: 'set', rest: 'tables' },
+    http: { method: 'PUT', path: '/api/favorites' },
+    run: (w, a, ctx) => ({ tables: w.setFavorites(a.tables, personOf(ctx)) }),
   },
   {
     name: 'account.list',

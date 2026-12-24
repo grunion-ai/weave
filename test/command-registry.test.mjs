@@ -227,6 +227,7 @@ test('the HTTP role gate reads writes from the registry: an editor is refused ev
     'doc.set': { doc: 'second' },
     'doc.append': { doc: 'third' },
     'comment.add': { text: 'more' },
+    'favorite.set': { tables: ['Task'] },
     'file.attach': { name: 'more.txt', mime: 'text/plain', contentBase64: Buffer.from('more').toString('base64') },
     'view.create': { name: 'Gate', blocks: [{ table: 'Task' }] },
     'workspace.logo.set': { name: 'gate.svg', contentBase64: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64') },
@@ -1177,6 +1178,42 @@ test('accounts, identity links and invites answer on CLI, MCP and HTTP, each doo
     assert.equal(d.cli(['workspace']).name.length > 0, true, 'a bare weave workspace reads');
     assert.match(d.run(['workspace', 'nope']).stderr, /Unknown workspace subcommand 'nope'/);
   } finally { delete process.env.WEAVE_OIDC_ISSUER; d.close(); }
+});
+
+test('favorites answer the same on CLI, MCP and HTTP, and each account keeps its own list (Feature #420)', async () => {
+  const d = await threeDoors('weave-registry-favorites-');
+  try {
+    assert.equal(matchRoute('GET', '/api/favorites').cmd.name, 'favorite.list');
+    assert.equal(matchRoute('PUT', '/api/favorites').cmd.name, 'favorite.set');
+    const none = { tables: [] };
+    assert.deepEqual(d.cli(['favorites']), none, 'a bare weave favorites lists');
+    assert.deepEqual(d.mcp('weave_favorites', {}), none, 'no action reads');
+    assert.deepEqual(await d.http('GET', '/api/favorites'), none);
+    const want = ['Person', 'Task'];
+    const named = (r) => r.tables.map((t) => t.name);
+    const viaCli = d.cli(['favorites', 'set', 'Ops/Person', 'Task']);
+    const viaMcp = d.mcp('weave_favorites', { action: 'set', tables: ['Ops/Person', 'Task'] });
+    const viaHttp = await d.http('PUT', '/api/favorites', { tables: ['Ops/Person', 'Task'] });
+    assert.deepEqual([named(viaCli), named(viaMcp), named(viaHttp)], [want, want, want]);
+    assert.deepEqual(bare(viaCli), bare(viaHttp), 'CLI and HTTP answer alike');
+    assert.deepEqual(bare(viaMcp), bare(viaHttp), 'MCP and HTTP answer alike');
+    assert.deepEqual(named(d.cli(['favorites', 'list'])), want);
+    assert.deepEqual(named(d.mcp('weave_favorites', { action: 'list' })), want);
+    const refused = await d.raw('PUT', '/api/favorites', { tables: ['Nope'] });
+    assert.equal(refused.status, 404);
+    assert.match(d.call('weave_favorites', { action: 'set', tables: 'Task' }).content[0].text, /tables must be a list/);
+
+    const ann = { authorization: `Bearer ${d.httpWeave.createAccount({ name: 'ann', role: 'observer' }).token}` };
+    const bo = { authorization: `Bearer ${d.httpWeave.createAccount({ name: 'bo', role: 'editor' }).token}` };
+    assert.deepEqual(await d.http('GET', '/api/favorites', undefined, ann), none, 'a new account starts with no favorites, whatever open access held');
+    assert.deepEqual(named(await d.http('PUT', '/api/favorites', { tables: ['Task'] }, ann)), ['Task'], 'an observer keeps their own');
+    assert.deepEqual(named(await d.http('PUT', '/api/favorites', { tables: ['Person'] }, bo)), ['Person']);
+    assert.deepEqual(named(await d.http('GET', '/api/favorites', undefined, ann)), ['Task']);
+    assert.deepEqual(named(await d.http('GET', '/api/favorites', undefined, bo)), ['Person']);
+    const viaTool = await d.http('POST', '/api/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'weave_call', arguments: { name: 'weave_favorites', args: {} } } }, ann);
+    assert.deepEqual(named(JSON.parse(unwrapData(viaTool.result.content[0].text))), ['Task'], 'the MCP door reads the same account\'s list');
+    assert.deepEqual(named(await d.http('GET', '/api/favorites')), want, 'a caller with no account still reads the open list');
+  } finally { d.close(); }
 });
 
 test('the role gate reads writes from the registry and keeps only the routes the registry does not serve (Feature #179)', async () => {

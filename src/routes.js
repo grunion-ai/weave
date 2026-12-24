@@ -1571,7 +1571,7 @@ async function mailKeyAndIntegrationRoutes(c, fromRequest) {
     const opened = msgs.some((msg) => msg?.method === 'initialize');
     const sent = String(rx.header('mcp-session-id') ?? '');
     const session = !opened && /^[\x21-\x7e]{1,128}$/.test(sent) ? sent : randomUUID();
-    const caller = { session, role, signedIn: !!requestAccount, tier: unseated ?? (role ? topRole(weave, viewer) : role), workspaceTier: unseated ?? role, workspaceOrder: () => hub.list({ workspace: weave }).filter(x => canOpen(hub.get(x.name))), moveWorkspace: (ref, position) => hub.move(ref, position, { workspace: weave, visible: canOpen }).filter(x => canOpen(hub.get(x.name))), updateWorkspace, useTemplate: useTemplateInto, seat, prepareUpload };
+    const caller = { session, person: requestAccount?.accountId ?? requestAccount?.id ?? undefined, role, signedIn: !!requestAccount, tier: unseated ?? (role ? topRole(weave, viewer) : role), workspaceTier: unseated ?? role, workspaceOrder: () => hub.list({ workspace: weave }).filter(x => canOpen(hub.get(x.name))), moveWorkspace: (ref, position) => hub.move(ref, position, { workspace: weave, visible: canOpen }).filter(x => canOpen(hub.get(x.name))), updateWorkspace, useTemplate: useTemplateInto, seat, prepareUpload };
     const zone = rx.header('x-weave-zone') || null;
     const replies = msgs.map((msg) => weave.inZone(zone, () => handleMcpMessage(weave, msg, { version, caller }))).filter(Boolean);
     if (viewers.tokenWrite) {
@@ -1668,7 +1668,7 @@ async function leaveAndBugReportRoutes(c, fromRequest) {
 async function registeredAndSpaceRoutes(c, fromRequest) {
   const {
     actorForRequest, apexOrigin, baseDomain, body, byteRange, canOpen, cap, guarded, hostSuffix, hub, mailInvite, oidc, originFor, out, registered,
-    remirror, roleOn, rx, scheme, share, useTemplateInto,
+    remirror, requestAccount, roleOn, rx, scheme, share, useTemplateInto,
   } = c;
   const { findWorkspaces, member, path, railLogins, recent, role, startRoot, updateWorkspace, viewerZone, weave, wsPrefix } = fromRequest;
   let m;
@@ -1720,6 +1720,7 @@ async function registeredAndSpaceRoutes(c, fromRequest) {
   if (registered) {
     const logins = await railLogins();
     const registryCtx = {
+      person: requestAccount?.accountId ?? requestAccount?.id ?? undefined,
       viewerZone, required: rx.header('x-weave-required') || null, workspace: member.state.meta.id, cap, share, useTemplate: useTemplateInto, updateWorkspace, issuer: oidc?.issuer, remirror: () => remirror(weave), mailInvite, start: oidc ? `${startRoot}/start` : undefined,
       workspaces: {
         list: () => {
@@ -2331,6 +2332,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
         const registered = matchRoute(rx.method, path);
         {
           const hit = await registeredAndSpaceRoutes({
+            requestAccount,
           actorForRequest, apexOrigin, baseDomain, body, byteRange, canOpen, cap, guarded, hostSuffix, hub, mailInvite, oidc, originFor, out, registered,
           remirror, roleOn, rx, scheme, share, useTemplateInto,
         }, { findWorkspaces, member, path, railLogins, recent, role, startRoot, updateWorkspace, viewerZone, weave, wsPrefix });
