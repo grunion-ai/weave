@@ -2,6 +2,12 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.257 (2026-12-24)
+
+- The large-draft case in the draft persistence browser suite seeds its 67,000 character document as the served text and types only its marker, so it runs in seconds instead of 459 to 610 s on CI, and a 60 s timeout holds it there; the slow paste itself is filed as [[Issue#2083]] ([[Issue#2064]]).
+- The quality scorecard counts how many review findings were fixed before merge: pull request bodies list each finding with a `[fixed]`, `[skipped]`, `[filed #n]` or `[after-merge]` mark, `scripts/review-findings.mjs` prints the resolution, and `--prs` adds Review resolution rate to the weekly row ([[Issue#1468]]).
+- Sidebar space names and the System head read in sentence case at 13 px instead of tracked 11 px capitals, and record section heads (Fields, Files, document sections, linked records) read in sentence case at 14 px everywhere, not only inside the record body ([[Issue#1866]]). The space caret stays after the label, as Kyle ruled in the 2026-08-16 review.
+
 ## v0.4.256 (2026-12-24)
 
 - Renaming a field no longer stops a workflow that writes into a private space the person renaming cannot see: the engine settles every workflow with full read access, so the rule follows the new name and stays Ready ([[Issue#2071]]).

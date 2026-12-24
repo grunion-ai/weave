@@ -1,1 +1,0 @@
-- The quality scorecard counts how many review findings were fixed before merge: pull request bodies list each finding with a `[fixed]`, `[skipped]`, `[filed #n]` or `[after-merge]` mark, `scripts/review-findings.mjs` prints the resolution, and `--prs` adds Review resolution rate to the weekly row ([[Issue#1468]]).
