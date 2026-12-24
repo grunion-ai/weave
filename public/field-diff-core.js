@@ -3,6 +3,7 @@
     name: 'Name', type: 'Type', options: 'Options', states: 'States', expression: 'Formula',
     default: 'Default', format: 'Format', currency: 'Currency', precision: 'Precision', grain: 'Grain',
     clock: 'Clock', description: 'Description', display: 'Display', prefix: 'Prefix', suffix: 'Suffix',
+    shared: 'Shared field',
   };
 
   const label = (key) => LABELS[key] ?? key.charAt(0).toUpperCase() + key.slice(1).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
@@ -49,12 +50,18 @@
     return [].concat(ids).map((id) => byId.get(id) ?? id);
   }
 
+  function sharing(link, def) {
+    if (!link) return 'Not shared';
+    return `${def?.name ?? 'Shared'}${link.label ? ', own label' : ''}`;
+  }
+
   function changes(detail) {
     const before = detail?.before ?? { config: {} };
     const after = detail?.after ?? { config: {} };
     const keys = detail?.changed ?? [];
     return keys.map((key) => {
       if (key === 'name' || key === 'type') return { key, label: label(key), kind: 'value', before: before[key] ?? null, after: after[key] ?? null };
+      if (key === 'shared') return { key, label: label(key), kind: 'value', before: sharing(before.shared, detail.shared?.before), after: sharing(after.shared, detail.shared?.after) };
       const b = before.config?.[key], a = after.config?.[key];
       if (key === 'options' || key === 'states') return { key, label: label(key), kind: 'list', ...listChanges(b ?? [], a ?? []) };
       if (key === 'expression') return { key, label: label(key), kind: 'text', before: b ?? '', after: a ?? '', diff: textDiff(b, a) };

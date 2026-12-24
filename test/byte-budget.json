@@ -113,12 +113,12 @@
       "br": 10453
     },
     "/field-dialog.js": {
-      "gzip": 17088,
-      "br": 15216
+      "gzip": 20446,
+      "br": 18178
     },
     "/field-diff-core.js": {
-      "gzip": 1400,
-      "br": 1227
+      "gzip": 1506,
+      "br": 1323
     },
     "/file-preview-core.js": {
       "gzip": 770,
@@ -380,7 +380,9 @@
     "/menu-core.js": "Issue #1385 folds the record menu's export formats into one Export row: assemble wraps them as choices, plan drops the heading over a lone Export row and check accepts a row with choices; served gzip 1,605 past its 1,584 budget and br 1,407 past 1,384, budget set 5% above",
     "/settings-view.js": "Feature #390 (required fields) added the Required fields card and its per-browser switch",
     "/prefs-core.js": "One update button in the account row (Feature #408)",
-    "/update.js": "One update button in the account row (Feature #408)"
+    "/update.js": "One update button in the account row (Feature #408)",
+    "/field-dialog.js": "Feature #422: the sharing controls of a select field, in the field dialog that loads on first use, and the words Activity uses for joining and leaving a shared field",
+    "/field-diff-core.js": "Feature #422: the sharing controls of a select field, in the field dialog that loads on first use, and the words Activity uses for joining and leaving a shared field"
   },
   "boot": {
     "gzip": 357084,

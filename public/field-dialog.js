@@ -628,6 +628,133 @@ function computedShowsAs(db, f, after) {
   ];
 }
 
+const SHAREABLE = ['select', 'multiselect'];
+const foldName = (s) => String(s ?? '').trim().toLowerCase();
+const nameList = (list) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
+const tableNames = (list) => {
+  const locked = list.filter((t) => t === 'Private').length;
+  return nameList([...list.filter((t) => t !== 'Private'), ...(locked ? [locked === 1 ? 'a private table' : `${locked} private tables`] : [])]);
+};
+const recordCount = (n) => `${n} record${n === 1 ? '' : 's'}`;
+
+function picked(options, onPick) {
+  const sel = pickerSelect(options);
+  sel.input.addEventListener('change', () => onPick(sel.input.value));
+  return sel;
+}
+
+function shareTargets(field) {
+  const own = new Set(field.options.map(foldName));
+  const seen = new Set();
+  return allTables().filter((t) => !t.system).flatMap((t) => t.fields.flatMap((f) => {
+    if (f.type !== field.type || f.id === field.id || (f.shared && seen.has(f.shared.id))) return [];
+    if (f.shared) seen.add(f.shared.id);
+    const hits = f.options.filter((o) => own.has(foldName(o))).length;
+    const same = hits === own.size && hits === f.options.length;
+    return [{
+      id: f.shared?.id ?? `${t.id}.${f.id}`, field: f, rank: (same ? 0 : 2) + (foldName(f.name) === foldName(field.name) ? 0 : 1) - (f.shared && hits ? 1 : 0),
+      label: f.shared ? `${f.shared.name} (shared)` : `${t.name} · ${f.name}`,
+      hint: same ? 'same options' : `${hits} of ${f.options.length} options match`,
+    }];
+  })).sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label));
+}
+
+function sharedToast(db, field, activity, words, after) {
+  toast(words, false, activity ? {
+    label: 'Undo',
+    run: async () => {
+      try {
+        const out = await api('POST', `/tables/${db.id}/fields/${encodeURIComponent(field.id)}/rollback`, { activity, via: 'undo' });
+        await loadSchema();
+        await after?.();
+        toast(rolledBackText(out, 'restored'));
+      } catch (err) { toast(err.message, true); }
+    },
+  } : null);
+}
+
+function guardedButton(cls, label, run) {
+  const b = el('button', { type: 'button', class: cls }, label);
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { await run(); } catch (err) { toast(err.message, true); } finally { b.disabled = false; }
+  });
+  return b;
+}
+
+function shareSection(db, field, { unsaved, done }) {
+  const targets = shareTargets(field);
+  const wrap = el('div', { class: 'share-field' });
+  const path = `/tables/${db.id}/fields/${encodeURIComponent(field.id)}/share`;
+  const note = (text) => el('div', { class: 'modal-note' }, text);
+  const planned = async (target, body) => {
+    const plan = await api('POST', path, { to: target.id, dryRun: true });
+    const hues = new Map([...field.optionsFull, ...target.field.optionsFull].map((o) => [foldName(o.name), o]));
+    const chips = (names) => el('div', { class: 'share-chips' }, ...names.map((n) => optionPreview({ ...hues.get(foldName(n)), name: n })));
+    const answers = new Map(plan.missing.map((m) => [m.name, '']));
+    const rows = plan.missing.map((m) => {
+      const sel = picked({ title: m.name, value: '', options: [{ id: '', label: 'Add to the list' }, ...plan.options.map((o) => ({ id: o, label: `Change to ${o}` }))] }, (v) => answers.set(m.name, v));
+      return el('div', { class: 'target-set-row' }, el('div', { class: 'share-option' }, chips([m.name]), note(recordCount(m.records))), sel);
+    });
+    body.replaceChildren(
+      note(`${tableNames(plan.tables)} will share the name, description and options of ${plan.shared.name}.`),
+      chips(plan.options),
+      ...(rows.length ? [note(`The shared list has no match for ${rows.length === 1 ? 'this option' : 'these options'} of ${db.name}:`), ...rows] : []),
+      ...(plan.gains.length ? [note(`${db.name} gains ${nameList(plan.gains)}.`)] : []),
+      ...(plan.label ? [note(`This table keeps the name ${plan.label}.`)] : []),
+      guardedButton('btn btn-primary btn-sm', 'Share', async () => {
+        if (unsaved()) throw new Error('Save your other changes first, then share');
+        const picked = [...answers];
+        const res = await api('POST', path, { to: target.id, add: picked.filter(([, to]) => !to).map(([n]) => n), map: Object.fromEntries(picked.filter(([, to]) => to)) });
+        await done(`${field.name} is shared with ${tableNames(res.shared.tables.filter((t) => t.tableId !== db.id).map((t) => t.table))}`, res.activity);
+      }));
+  };
+  const open = () => {
+    const body = el('div', { class: 'share-plan' });
+    const sel = picked({ name: 'share-with', title: 'Share with', placeholder: 'Choose a field…', options: targets },
+      (id) => planned(targets.find((t) => t.id === id), body).catch((err) => toast(err.message, true)));
+    wrap.replaceChildren(note('One list for both tables. Each keeps its own values, default and required setting.'), sel, body);
+    sel.face.focus();
+  };
+  wrap.append(targets.length
+    ? el('button', { type: 'button', class: 'btn btn-sm', onclick: open }, 'Share with another table…')
+    : note(`No other table has a ${field.type} field to share with.`));
+  return dsection('Shared field', wrap);
+}
+
+function sharedSection(db, field, { done }) {
+  const others = field.shared.tables;
+  const all = [db.qualified, ...others];
+  const wrap = el('div', { class: 'share-field' });
+  const at = `/tables/${db.id}/fields/${encodeURIComponent(field.id)}`;
+  const draw = () => wrap.replaceChildren(
+    el('div', { class: 'modal-note' }, others.length
+      ? `Shared with ${tableNames(others)}. The description and options are the same in every table.`
+      : 'No other table uses this shared field yet.'),
+    el('div', { class: 'share-acts' },
+      guardedButton('btn btn-sm', 'Stop sharing here', async () => {
+        const res = await api('POST', `${at}/unshare`);
+        await done(`${field.name} is no longer shared`, res.activity);
+      }),
+      others.length ? el('button', { type: 'button', class: 'btn btn-sm btn-ghost-danger', onclick: confirm }, 'Delete in every table…') : ''));
+  const confirm = () => wrap.replaceChildren(
+    el('div', { class: 'modal-note' }, `${tableNames(all)} lose the column. It goes to the trash with its values, and one restore brings all of them back.`),
+    el('div', { class: 'share-acts' },
+      holdToConfirm(`Delete in ${all.length} tables`, async () => {
+        try { await api('DELETE', `/shared-fields/${encodeURIComponent(field.shared.id)}`); } catch (err) { toast(err.message, true); return; }
+        await done(null);
+        toast(`${field.shared.name} deleted in ${all.length} tables`, false, {
+          label: 'Undo',
+          run: async () => {
+            try { await api('POST', `${at}/restore`); await done(null); } catch (err) { toast(err.message, true); }
+          },
+        });
+      }, { rowClass: 'btn btn-sm', holdingLabel: 'Hold to delete…' }),
+      el('button', { type: 'button', class: 'btn btn-sm', onclick: draw }, 'Keep')));
+  draw();
+  return dsection('Shared field', wrap);
+}
+
 function fieldDialog(db, existing, after, { pickTables = null } = {}) {
   const fdc = fieldDialogCore;
   const isEdit = !!existing;
@@ -679,6 +806,8 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
 
   let choices = fdc.typeChoices(isEdit ? existing.type : null);
   if (isEdit && existing.role === 'name') choices = choices.filter((t) => t.id === 'text' || t.id === existing.type);
+  const link = isEdit ? existing.shared ?? null : null;
+  if (link) choices = choices.filter((t) => t.id === existing.type);
   const migratable = isEdit && choices.length > 1;
   function pickType(id) {
     state.computed = false;
@@ -716,6 +845,7 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
       note = el('div', { class: 'modal-note migrate-note' }, `Saving converts this ${existing.type} field to ${state.type}; every record's value is migrated in place.`);
     } else if (isEdit && !migratable) {
       note = el('div', { class: 'modal-note' }, existing.role === 'name' ? 'a name is text, or a formula (ƒ below)'
+        : link ? 'the type is the same in every table that shares this field; stop sharing it to change the type'
         : existing.type === 'view' ? `the ${existing.shape ?? existing.role}: how every ${db.term?.singular ?? WeaveTerm.DEFAULT.singular} appears ${existing.role === 'card' ? 'as a tile' : 'inline'} — rename it, configure it, never delete it`
         : `${existing.type} field — the type is fixed`);
     } else if (isEdit) {
@@ -725,6 +855,39 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
       tiles.length ? dsection(isEdit ? 'Type' : 'Type', el('div', { class: 'type-grid' + (isEdit ? ' editing' : '') }, ...tiles)) : '',
       (!isEdit || ['text', 'formula'].includes(existing.type)) ? fx : '',
       note);
+  }
+
+  let joined = null;
+  const sharedFields = (type) => [...new Map(allTables().flatMap((x) => x.fields).filter((f) => f.shared && f.type === type).map((f) => [f.shared.id, f])).values()];
+  function sourcePicker(sources) {
+    return picked({ name: 'shared', title: 'Shared field', value: joined?.shared.id ?? '', options: [{ id: '', label: 'None: this field has its own options' }, ...sources.map((f) => ({ id: f.shared.id, label: f.shared.name, hint: nameList(f.options.slice(0, 3)) }))] }, (id) => {
+      joined = sources.find((f) => f.shared.id === id) ?? null;
+      state.options = joined ? joined.optionsFull.map((o) => ({ ...o })) : [];
+      if (joined && !nameInput.value.trim()) nameInput.value = joined.shared.name;
+      drawCfg();
+    });
+  }
+
+  const replaceWrap = el('div', { class: 'share-replace' });
+  const replacing = new Map();
+  async function askReplacements(options) {
+    const kept = new Set(options.map((o) => o.id));
+    replaceWrap.replaceChildren();
+    if (!existing.optionsFull.some((o) => !kept.has(o.id))) return null;
+    const { removed } = await api('PATCH', `/shared-fields/${encodeURIComponent(link.id)}`, { options, dryRun: true });
+    const used = removed.filter((r) => r.used.length);
+    const names = options.map((o) => o.name);
+    for (const n of [...replacing.keys()]) if (!used.some((r) => r.name === n) || !names.includes(replacing.get(n))) replacing.delete(n);
+    replaceWrap.replaceChildren(...used.map((r) => {
+      const sel = picked({ title: r.name, value: replacing.get(r.name) ?? null, placeholder: 'Replace with…', options: names.map((n) => ({ id: n, label: n })) }, (v) => replacing.set(r.name, v));
+      return el('div', { class: 'target-set-row' }, el('div', { class: 'share-option' }, el('div', { class: 'modal-note' },
+        `${r.name} is used by ${nameList(r.used.map((u) => `${recordCount(u.records)} in ${u.table === 'Private' ? 'a private table' : u.table}${u.trashed ? ' (column in the trash)' : ''}`))}.`)), sel);
+    }));
+    if (used.some((r) => !replacing.has(r.name))) {
+      scrollTargetIntoView(replaceWrap, { block: 'nearest' });
+      throw new Error(`Choose the option that replaces ${nameList(used.filter((r) => !replacing.has(r.name)).map((r) => r.name))}`);
+    }
+    return used.length ? Object.fromEntries(replacing) : null;
   }
 
   function drawCfg() {
@@ -744,7 +907,10 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
       if (isEdit && existing.role === 'name') kids.push(termSection(state));
       const choice = ['select', 'multiselect', 'workflow'].includes(t) ? choiceDefaultControl(state, t) : null;
       if (t === 'select' || t === 'multiselect') {
-        kids.push(dsection('Options', optionListEditor(state, choice.draw)));
+        const sources = isEdit ? [] : sharedFields(t);
+        if (sources.length) kids.push(dsection('Shared field', sourcePicker(sources)));
+        if (!joined) kids.push(dsection('Options', optionListEditor(state, choice.draw), replaceWrap));
+        else kids.push(dsection('Options', el('div', { class: 'share-chips' }, ...state.options.map(optionPreview))));
       } else if (t === 'workflow') {
         kids.push(dsection('States', stateListEditor(state, choice.draw)));
       } else if (t === 'number') {
@@ -851,8 +1017,8 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
           const relLabel = (r) => `${r.name} → ${r.targetDb}`;
           state.relationField = state.relationField || (rels[0]?.name ?? '');
           const rel = rels.find((r) => r.name === state.relationField);
-          const relSel = pickerSelect({ name: 'relationField', options: rels.map((r) => ({ id: r.name, label: relLabel(r) })), value: state.relationField || null });
-          relSel.input.addEventListener('change', () => { state.relationField = relSel.input.value; state.targetField = ''; drawCfg(); });
+          const relSel = picked({ name: 'relationField', options: rels.map((r) => ({ id: r.name, label: relLabel(r) })), value: state.relationField || null },
+            (v) => { state.relationField = v; state.targetField = ''; drawCfg(); });
           out.push(dsection('Relation', rels.length ? relSel : el('div', { class: 'modal-note' }, 'This table has no relations yet — add one first')));
           const target = rel && allTables().find((d) => d.id === rel.targetDbId);
           const targets = (target?.fields ?? []).filter((x) => x.type !== 'document');
@@ -1023,6 +1189,24 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
   drawGrid();
   drawCfg();
 
+  const facts = () => JSON.stringify([nameInput.value, descInput.value, required, fdc.definitionFromState(state)]);
+  const opened = facts();
+  const done = async (words, activity) => {
+    document.querySelector('#tray .tray-close')?.click();
+    await loadSchema();
+    await after();
+    if (words) sharedToast(db, existing, activity, words, after);
+  };
+  let scope = link?.label ? 'here' : 'everywhere';
+  const scopeSection = link ? dsection('Name applies to', segCtl([
+    { id: 'everywhere', label: 'Every table' },
+    { id: 'here', label: 'Only this table' },
+  ], scope, (v) => {
+    if (v === 'everywhere' && link.label && nameInput.value.trim() === existing.name) nameInput.value = link.name;
+    scope = v;
+  })) : '';
+  const shareable = isEdit && !db.system && SHAREABLE.includes(existing.type) && existing.optionsFull;
+
   let saved = null;
   const tableSel = pickTables && !isEdit
     ? pickerSelect({ name: 'table', title: 'Table', options: tablePickOptions(pickTables), value: db.id })
@@ -1034,8 +1218,10 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
   tray(isEdit ? `Edit ${existing.name}` : 'New field', [
     tableSel ? dsection('Table', tableSel) : '',
     dsection('Name', nameInput),
+    scopeSection,
     describable ? dsection('Description', el('div', { class: 'field-desc-fit', 'data-placeholder': descInput.placeholder }, descInput)) : '',
     gridWrap, cfgWrap,
+    shareable ? (link ? sharedSection(db, existing, { done }) : shareSection(db, existing, { unsaved: () => facts() !== opened, done })) : '',
   ], async () => {
     const def = fdc.definitionFromState(state);
     const name = nameInput.value.trim();
@@ -1046,10 +1232,13 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
       const made = await api('POST', `/tables/${db.id}/relations`, { name, ...def.config });
       if (Object.keys(extra).length && made?.field?.id) await api('PATCH', `/tables/${db.id}/fields/${encodeURIComponent(made.field.id)}`, { config: extra });
     } else if (!isEdit) {
+      if (joined && def.type === joined.type) def.config = { shared: joined.shared.id, ...(def.config.default != null ? { default: def.config.default } : {}) };
       await api('POST', `/tables/${db.id}/fields`, { name, type: def.type, config: { ...def.config, ...extra } });
     } else {
       const patch = {};
-      if (name && name !== existing.name) patch.name = name;
+      if (link && scope === 'here') { if (name && (name !== existing.name || !link.label)) patch.label = name; }
+      else if (link) { if (link.label) patch.label = null; if (name && name !== link.name) patch.name = name; }
+      else if (name && name !== existing.name) patch.name = name;
       if (def.type !== existing.type) {
         patch.type = def.type;
         patch.config = def.config;
@@ -1058,7 +1247,12 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
       }
       if (describable && description !== (fieldDescription(existing) || '')) patch.config = { ...(patch.config ?? {}), description: description || null };
       if (mark !== !!existing.required) patch.config = { ...(patch.config ?? {}), required: mark };
+      if (link) {
+        const replace = await askReplacements(patch.config.options);
+        if (replace) patch.replace = replace;
+      }
       saved = await api('PATCH', `/tables/${db.id}/fields/${encodeURIComponent(existing.id)}`, patch);
+      if (link) saved.lossy = false;
     }
     await loadSchema();
     after();

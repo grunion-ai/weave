@@ -276,7 +276,11 @@ weave field add Order "Due" date --description "When the invoice falls due; ISO 
 
 Two tables that hold the same choice, such as where a session was started, can share one select or multi-select field. The **name, description, type and options** are then one definition: rename an option, add one, recolour or reorder them in any of the tables, and every table shows it at once. Formulas, saved filters and automations that name the field or the option follow. Each table keeps its **own values, default, required setting, column width** and, when the shared name does not suit it, its **own label**.
 
-Nothing joins by itself, even when two fields carry the same name. Name the two fields to share them:
+Nothing joins by itself, even when two fields carry the same name. Open the settings of a select or multi-select field and press **Share with another table…**. The list puts the fields with the same options first. Choose one and the tray shows the combined list before anything changes: for each option the other list lacks, add it or change it to one that exists, then press **Share**. The toast has **Undo**.
+
+On a shared field the same tray says which tables use it. **Name applies to** picks every table or only this one. Removing an option that records use asks which option replaces it when you save. **Stop sharing here** and **Delete in every table…** sit at the bottom. In a workspace that has shared fields, the tray of a new select column can take its options from one.
+
+From a terminal, name the two fields:
 
 ```bash
 weave field share Report Launcher --to Ops/Session.Launcher --dry-run

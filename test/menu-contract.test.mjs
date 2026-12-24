@@ -90,11 +90,11 @@ test('the multi-select trash speaks the record menu\'s words (Feature #296, Feat
 
 test('every DELETE the app sends waits for a hold (Feature #346)', () => {
   const sites = (src) => src.split("'DELETE'").length - 1;
-  assert.equal(sites(APP), 12, 'a new DELETE call site in app.js gets a hold and a line in this test');
+  assert.equal(sites(APP), 13, 'a new DELETE call site in app.js gets a hold and a line in this test');
   assert.equal(sites(ROWS_SRC), 5, 'the five menu kinds');
   assert.match(fnBody('trashRow'), /hold: true/, 'hold through trashRow');
   assert.match(fnBody('showSettings'), /label: 'Delete forever', hold: true/, 'Delete forever in Settings');
-  for (const fn of ['deleteWorkspaceDialog', 'viewStrip', 'inviteDialog', 'wsLogoButton']) {
+  for (const fn of ['deleteWorkspaceDialog', 'viewStrip', 'inviteDialog', 'wsLogoButton', 'sharedSection']) {
     assert.equal(sites(fnBody(fn)) + (fn === 'wsLogoButton' ? sites(fnBody('removeWorkspaceLogo')) : 0), 1, `${fn} sends one DELETE`);
     assert.match(fnBody(fn), /holdToConfirm\(|holdIcon\(/, `${fn} sends it from a hold`);
   }
