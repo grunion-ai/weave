@@ -435,7 +435,7 @@ function ontologyEtag(counts) {
 }
 function fieldDefinition(f) {
   const { width, ...config } = f.config ?? {};
-  return structuredClone({ name: f.name, type: f.type, config });
+  return structuredClone({ name: f.name, type: f.type, config, ...(f.shared ? { shared: f.shared } : {}) });
 }
 function canonicalJSON(v) {
   return JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)
@@ -468,10 +468,97 @@ function definitionChanges(before, after) {
   const out = [];
   if (before.name !== after.name) out.push('name');
   if (before.type !== after.type) out.push('type');
+  if (canonicalJSON(before.shared) !== canonicalJSON(after.shared)) out.push('shared');
   for (const k of new Set([...Object.keys(before.config), ...Object.keys(after.config)])) {
     if (canonicalJSON(before.config[k]) !== canonicalJSON(after.config[k])) out.push(k);
   }
   return out;
+}
+
+const SHAREABLE_TYPES = ['select', 'multiselect'];
+const foldName = (name) => String(name ?? '').trim().toLowerCase();
+const asChoices = (v) => (v == null ? [] : [].concat(v));
+const optionNamed = (options, name) => options.find((o) => foldName(o.name) === foldName(name));
+const optionFor = (options, ref) => options.find((o) => o.id === ref) ?? optionNamed(options, ref);
+function freeOptionId(name, taken) {
+  const base = slug(name);
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  return id;
+}
+function sharedOptions(was, sent) {
+  if (!Array.isArray(sent)) throw new WeaveError('options is a list', 'invalid');
+  const held = new Map(was.map((o) => [o.id, o]));
+  const kept = new Set(sent.map((o) => o?.id).filter((id) => held.has(id)));
+  const taken = new Set(held.keys());
+  const next = sent.map((raw) => {
+    const o = typeof raw === 'string' ? { name: raw } : { ...raw };
+    if (!String(o.name ?? '').trim()) throw new WeaveError('Every option needs a name', 'invalid');
+    const same = held.get(o.id) ?? was.find((x) => !kept.has(x.id) && foldName(x.name) === foldName(o.name));
+    if (!same) {
+      const id = o.id && !taken.has(o.id) ? String(o.id) : freeOptionId(o.name, taken);
+      taken.add(id);
+      return normaliseOption({ ...o, id }, { strict: true });
+    }
+    kept.add(same.id);
+    const colour = 'hue' in o || 'color' in o ? { hue: o.hue, color: o.color } : { hue: same.hue, color: same.color };
+    const stored = (colour.hue ?? '') === (same.hue ?? '') && (colour.color ?? '') === (same.color ?? '');
+    return normaliseOption({ id: same.id, name: o.name, icon: 'icon' in o ? o.icon : same.icon, ...colour }, { strict: !stored });
+  });
+  const twice = next.find((o, i) => next.some((x, j) => j < i && foldName(x.name) === foldName(o.name))
+    && was.filter((x) => foldName(x.name) === foldName(o.name)).length < 2);
+  if (twice) throw new WeaveError(`Two options are called '${twice.name}'`, 'invalid');
+  return next;
+}
+function sharedView(def) {
+  return def ? { id: def.id, name: def.name, type: def.type, ...(def.description ? { description: def.description } : {}), options: structuredClone(def.options) } : null;
+}
+function settleShared(state) {
+  if (state.sharedFields !== undefined && (!state.sharedFields || typeof state.sharedFields !== 'object' || Array.isArray(state.sharedFields))) state.sharedFields = {};
+  const defs = state.sharedFields;
+  const bound = Object.values(state.tables).flatMap((t) => Object.values(t.fields ?? {}).filter((f) => f.shared));
+  if (defs === undefined && !bound.length) return false;
+  const sound = (id) => {
+    const d = own(defs, id);
+    return d && d.id === id && typeof d.name === 'string' && d.name && SHAREABLE_TYPES.includes(d.type)
+      && Array.isArray(d.options) && d.options.every((o) => o && typeof o.id === 'string' && typeof o.name === 'string');
+  };
+  let changed = false;
+  for (const id of Object.keys(defs ?? {})) if (!sound(id)) { delete defs[id]; changed = true; }
+  const members = bound.filter((field) => {
+    const def = own(defs, field.shared.id);
+    if (def && def.type === field.type) return true;
+    delete field.shared;
+    changed = true;
+    return false;
+  });
+  for (const field of members) {
+    const def = defs[field.shared.id];
+    for (const o of field.config.options ?? []) if (!def.options.some((x) => x.id === o.id)) { def.options.push(structuredClone(o)); changed = true; }
+    if (field.name !== def.name && !field.shared.label) { field.shared = { ...field.shared, label: true }; changed = true; }
+  }
+  for (const field of members) {
+    const def = defs[field.shared.id];
+    const was = canonicalJSON([field.config.options, field.config.description]);
+    if (was === canonicalJSON([def.options, def.description])) continue;
+    field.config.options = structuredClone(def.options);
+    if (def.description) field.config.description = def.description; else delete field.config.description;
+    changed = true;
+  }
+  return forgetIdleShared(state) || changed;
+}
+function forgetIdleShared(state) {
+  if (!state.sharedFields) return false;
+  const used = new Set();
+  for (const t of Object.values(state.tables)) {
+    for (const f of Object.values(t.fields)) if (f.shared) used.add(f.shared.id);
+    for (const b of Object.values(t.trashedFields ?? {})) if (b.field.field.shared) used.add(b.field.field.shared.id);
+  }
+  const idle = Object.keys(state.sharedFields).filter((id) => !used.has(id));
+  for (const id of idle) delete state.sharedFields[id];
+  const empty = !Object.keys(state.sharedFields).length;
+  if (empty) delete state.sharedFields;
+  return empty || idle.length > 0;
 }
 const VIEW_AUTO_SEGMENTS = { chip: 3, card: 4 };
 const VIEW_DEFAULTS = {
@@ -815,7 +902,7 @@ export const ONTOLOGY = {
       key: 'field', name: 'Field', isEntity: true, registry: 'System/Fields', storedIn: 'table.fields',
       contains: 'nothing', identity: 'uuid; name unique within its table',
       definition: 'One typed, named slot on a table. A field is not itself a record of data, but it has a record in the Fields registry — carrying its type and its definition — so the schema is editable as data.',
-      api: ['addField', 'addRelation', 'updateField', 'deleteField', 'restoreField', 'materializeField'],
+      api: ['addField', 'addRelation', 'updateField', 'deleteField', 'restoreField', 'materializeField', 'sharedFields', 'shareField', 'updateSharedField', 'unshareField', 'deleteSharedField'],
     },
     {
       key: 'record', name: 'Record', isEntity: true, registry: null, storedIn: 'state.entities',
@@ -1397,7 +1484,7 @@ const DESCRIPTOR_KEYS = ['options', 'states', 'expression', 'via', 'viaTable', '
   'grain', 'clock', 'zone', 'zoneName', 'pad', 'elapsed', 'term', 'link', 'state', 'description', 'fields', 'max', 'icon', 'preview', 'size', 'fit',
   'literal', 'on', 'off', 'keystore', 'parts', 'shape', 'color', 'subtable', 'fill', 'required'];
 const FIELD_ENVELOPE_KEYS = ['id', 'name', 'type', 'role', 'optionsFull', 'targetDb', 'targetDbId', 'targetDbs', 'targetDbIds', 'many',
-  'inverseField', 'inverseFieldId', 'locked', 'viaTableId', 'rating'];
+  'inverseField', 'inverseFieldId', 'locked', 'viaTableId', 'rating', 'shared'];
 const SCHEMA_FIELD_KEYS = new Set([...FIELD_ENVELOPE_KEYS, ...DESCRIPTOR_KEYS, ...FORMULA_COSTUME_KEYS, ...DATE_COSTUME_KEYS,
   ...ATTACHMENT_LOOK_KEYS, ...CREDENTIAL_CONFIG_KEYS]);
 
@@ -1640,7 +1727,7 @@ export function templateDoc(spaceDoc, { name, rollups = [] } = {}) {
       const table = without(t, ['id', 'url', 'entityCount', 'maxPublicId']);
       if (table.qualified != null) table.qualified = move(table.qualified);
       table.fields = (t.fields ?? []).filter((f) => !out.has(f.name)).map((f) => {
-        const field = without(f, ['id', 'targetDbId', 'targetDbIds', 'inverseFieldId', 'viaTableId']);
+        const field = without(f, ['id', 'targetDbId', 'targetDbIds', 'inverseFieldId', 'viaTableId', 'shared']);
         if (field.targetDb != null) field.targetDb = move(field.targetDb);
         if (Array.isArray(field.targetDbs)) field.targetDbs = field.targetDbs.map(move);
         if (field.viaTable != null) field.viaTable = move(field.viaTable);
@@ -2009,6 +2096,7 @@ export class Weave {
     if (Shares.liftViewShares(s)) changed = true;
     if (Shares.expireLegacy(s)) changed = true;
     if (this.#settlePositions()) changed = true;
+    if (settleShared(s)) changed = true;
     if (changed) this.save();
   }
 
@@ -2969,6 +3057,7 @@ export class Weave {
       if (reg !== this) reg.save();
     }
     delete this.state.tables[db.id];
+    forgetIdleShared(this.state);
     this.#dropSysRow('tables', db.id);
     this.#audit('table-deleted', { name: db.name }, touched);
     this.save();
@@ -3938,6 +4027,7 @@ export class Weave {
         act('delete-space', sp.name, () => this.deleteSpace(sp.id));
       }
     }
+    this.#applySharing(wanted, act);
     if (plan.length) this.#audit('schema-applied', { changes: plan.length });
     return plan;
   }
@@ -4173,7 +4263,7 @@ export class Weave {
         if (!field) { tb.failed.add(name); continue; }
         created.fields += 1;
         if (p >= 2) computedMade.push({ tb, name: field.name });
-        const takes = new Set([...(FIELD_TYPE_VOCABULARY.find((v) => v.type === type)?.config ?? []), 'width', 'description', 'default', 'relation']);
+        const takes = new Set([...(FIELD_TYPE_VOCABULARY.find((v) => v.type === type)?.config ?? []), 'width', 'description', 'default', 'relation', 'shared']);
         const dropped = Object.keys(config).filter((k) => !(k in field.config) && !takes.has(k));
         if (dropped.length) ignored.push({ path: at, keys: dropped });
       }
@@ -5900,10 +5990,11 @@ export class Weave {
             const after = entry.data.after ?? null;
             const fields = [];
             const kept = [];
-            for (const [fid, prev] of Object.entries(before.values)) {
+            for (const [fid, was] of Object.entries(before.values)) {
               const f = db.fields[fid];
               if (!f) continue;
-              if (after && JSON.stringify(e.values[fid] ?? null) !== JSON.stringify(after.values[fid] ?? null)) {
+              const prev = f.shared ? this.#undoneChoice(f, was, entry.ts) : was;
+              if (prev === undefined || (after && JSON.stringify(e.values[fid] ?? null) !== JSON.stringify(after.values[fid] ?? null))) {
                 kept.push({ field: f.name, by: this.#lastWriter(e, f.name) });
                 continue;
               }
@@ -6897,10 +6988,10 @@ export class Weave {
   }
 
   addField(dbRef, spec) {
-    return this.#oneSave(() => this.#addField(dbRef, spec));
+    return this.#oneSave(() => (spec?.config?.shared != null ? this.#addSharedColumn(dbRef, spec) : this.#addField(dbRef, spec)));
   }
 
-  #addField(dbRef, { name, type, config = {} }) {
+  #addField(dbRef, { name, type, config = {}, shared = null }) {
     this.#mayShape(dbRef);
     const db = this.getTable(dbRef);
     if (!name) throw new WeaveError('Field name is required', 'invalid');
@@ -6910,7 +7001,7 @@ export class Weave {
     if (type === 'relation') throw new WeaveError(`Use addRelation() to create relation fields`, 'invalid');
     if (type === 'view') throw new WeaveError('The chip and the card are minted on every table; configure those instead', 'invalid');
 
-    const field = { id: uuid(), name, type, config: {} };
+    const field = { id: uuid(), name, type, config: {}, ...(shared ? { shared } : {}) };
     if (type === 'avatar' && Object.values(db.fields).some((f) => f.type === 'avatar' && !f.deletedAt)) {
       throw new WeaveError(`Table '${db.name}' already has an avatar field; a record has one face`, 'conflict');
     }
@@ -7291,6 +7382,7 @@ export class Weave {
 
   updateField(dbRef, fieldRef, patch) {
     this.#mayShape(dbRef);
+    if (this.getField(dbRef, fieldRef).shared) return this.#updateSharedColumn(this.getTable(dbRef), this.getField(dbRef, fieldRef), patch);
     return this.#updateField(dbRef, fieldRef, patch, null).field;
   }
 
@@ -7299,13 +7391,14 @@ export class Weave {
     return last && last.seq > seq && last.detail.fieldId === fieldId ? last : null;
   }
 
-  #updateField(dbRef, fieldRef, patch, undo, restore = null) {
+  #updateField(dbRef, fieldRef, patch, undo, restore = null, link = null) {
     const db = this.getTable(dbRef);
     const field = this.getField(db.id, fieldRef);
     const before = fieldDefinition(field);
     const choicesBefore = choiceIds(field);
     const namesBefore = choiceNames(field);
     const touchedBefore = this.#spacesTouching(db, field);
+    const scripts = this.#scriptsDue(link?.scripts);
     const recipeSent = (patch.type == null || patch.type === field.type) && (field.type === 'lookup' || field.type === 'rollup')
       && patch.config && RECIPE_KEYS.some((k) => k in patch.config);
     if (recipeSent && field.config.via) this.#refuseSpaceRepoint(field, patch.config);
@@ -7315,23 +7408,8 @@ export class Weave {
     let settings = [];
     let rules = [];
     if (patch.name != null) refuseReserved('field', patch.name);
-    if (patch.name != null && patch.name !== field.name && field.system && db.system) throw new WeaveError(`Field '${field.name}' is part of the system registry`, 'invalid');
     if (patch.name != null && patch.name !== field.name) {
-      const holder = this.findField(db, patch.name);
-      if (holder && holder !== field) throw new WeaveError(`Field '${patch.name}' already exists`, 'conflict');
-      rewritten = this.#formulaRenames(db, field, patch.name);
-      settings = this.#fieldSettings(field, patch.name);
-      rules = this.#ruleRenames(db, field, patch.name);
-      const pathed = [...settings.filter((s) => s.paths).map((s) => `${s.t.name}.${s.f.name}`), ...rules.filter((r) => r.paths).map((r) => r.name)];
-      if (patch.name.includes('.') && pathed.length) {
-        const one = pathed.length === 1;
-        throw new WeaveError(`A filter path splits on '.', so it cannot name a field '${patch.name}': ${pathed.join(', ')} ${one ? 'reads' : 'read'} '${field.name}'. Pick a name without '.', or change ${one ? 'that filter' : 'those filters'} first`, 'invalid');
-      }
-      const placed = rules.filter((r) => r.placeholders).map((r) => r.name);
-      if (patch.name.includes('}') && placed.length) {
-        const one = placed.length === 1;
-        throw new WeaveError(`A {{Field}} placeholder ends at '}', so it cannot name a field '${patch.name}': ${placed.join(', ')} ${one ? 'reads' : 'read'} '${field.name}'. Pick a name without '}', or change ${one ? 'that automation' : 'those automations'} first`, 'invalid');
-      }
+      ({ rewritten, settings, rules } = this.#renamePlan(db, field, patch.name));
       for (const v of db.tableViews ?? []) {
         if (v.filters?.[field.name]) { v.filters[patch.name] = v.filters[field.name]; delete v.filters[field.name]; }
         for (const s of v.sort ?? []) if (s.field === field.name) s.field = patch.name;
@@ -7355,6 +7433,10 @@ export class Weave {
         patch = { ...patch, config: Object.fromEntries(Object.entries(patch.config ?? {}).filter(([k]) => ['width', 'default'].includes(k))) };
         if (!Object.keys(patch.config).length) delete patch.config;
       }
+    }
+    if (link?.remap?.size && field.config.default != null) {
+      const moved = [...new Set([].concat(field.config.default).map((id) => link.remap.get(id) ?? id))];
+      field.config.default = Array.isArray(field.config.default) ? moved : moved[0];
     }
     if (patch.config) {
       if ('subtable' in patch.config) {
@@ -7405,11 +7487,19 @@ export class Weave {
         else field.config.default = field.type === 'select' ? kept[0] : kept;
       }
     }
+    let carried = null;
+    let filtered = [];
+    if (link) {
+      if (link.next) field.shared = link.next; else delete field.shared;
+      filtered = this.#viewValueRenames(db, field, link);
+      carried = this.#carryChoices(db, field, link);
+    }
     if (before.type === field.type) {
-      const valued = this.#ruleValueRenames(field, choiceRenames(namesBefore, field));
+      const valued = this.#ruleValueRenames(field, link ? (link.names?.size ? link.names : null) : choiceRenames(namesBefore, field));
       this.#applyRuleRenames(valued);
       rules = [...rules, ...valued];
     }
+    for (const putBack of scripts) putBack();
     this.#syncFieldRow(db, field);
     for (const r of [...rewritten, ...settings]) this.#syncFieldRow(r.t ?? db, r.f);
     const refiltered = before.type === field.type && this.#viewFilterRenames(db, field, choiceRenames(namesBefore, field));
@@ -7424,15 +7514,36 @@ export class Weave {
       ? { table: this.qualifiedName(db), tableId: db.id, fieldId: field.id, field: field.name, changed, before, after, seq: this.#nextSeq(),
         ...(recipe ? { recipe } : {}), ...(broken.length ? { formulas: broken } : {}),
         ...(rewritten.length || settings.length || rules.length ? { rewritten: [...rewritten.map(({ f, before, after }) => ({ field: f.name, before, after })), ...settings.map(({ t, f, setting, before, after }) => ({ field: `${t.name}.${f.name}`, setting, before, after })), ...rules.filter((r) => r.script).map(({ name, before, script }) => ({ automation: name, setting: 'Script', before, after: script }))] } : {}),
-        ...(before.type !== after.type ? { lossy: true } : {}), ...(orphaned ? { orphaned } : {}), ...(migrated ? { snapshot: migrated.rows } : {}),
+        ...(before.type !== after.type || carried ? { lossy: true } : {}), ...(orphaned ? { orphaned } : {}), ...(migrated ? { snapshot: migrated.rows } : {}),
+        ...(carried ? { snapshot: carried } : {}), ...(link ? { shared: link.edit } : {}), ...(filtered.length ? { filters: filtered } : {}),
         ...(undo ?? {}), ...(restore && migrated ? migrated.counts : {}) }
       : null;
     this.save();
     if (logged) {
       this.#audit(undo ? 'field-config-undo' : 'field-config-updated', logged, [...touchedBefore, ...this.#spacesTouching(db, field)]);
-      if (migrated) this.#dropOlderSnapshots(field.id, logged.seq);
-    } else if (!db.system) this.#audit('field-updated', { table: db.name, name: field.name, patch: Object.keys(patch) }, changed.length ? [...touchedBefore, ...this.#spacesTouching(db, field)] : null);
+      if (migrated || carried) this.#dropOlderSnapshots(field.id, logged.seq);
+    } else if (!db.system && !(link && !changed.length)) this.#audit('field-updated', { table: db.name, name: field.name, patch: Object.keys(patch) }, changed.length ? [...touchedBefore, ...this.#spacesTouching(db, field)] : null);
     return { field, counts: migrated?.counts ?? null };
+  }
+
+  #renamePlan(db, field, name) {
+    if (field.system && db.system) throw new WeaveError(`Field '${field.name}' is part of the system registry`, 'invalid');
+    const holder = this.findField(db, name);
+    if (holder && holder !== field) throw new WeaveError(`Field '${name}' already exists`, 'conflict');
+    const rewritten = this.#formulaRenames(db, field, name);
+    const settings = this.#fieldSettings(field, name);
+    const rules = this.#ruleRenames(db, field, name);
+    const pathed = [...settings.filter((s) => s.paths).map((s) => `${s.t.name}.${s.f.name}`), ...rules.filter((r) => r.paths).map((r) => r.name)];
+    if (name.includes('.') && pathed.length) {
+      const one = pathed.length === 1;
+      throw new WeaveError(`A filter path splits on '.', so it cannot name a field '${name}': ${pathed.join(', ')} ${one ? 'reads' : 'read'} '${field.name}'. Pick a name without '.', or change ${one ? 'that filter' : 'those filters'} first`, 'invalid');
+    }
+    const placed = rules.filter((r) => r.placeholders).map((r) => r.name);
+    if (name.includes('}') && placed.length) {
+      const one = placed.length === 1;
+      throw new WeaveError(`A {{Field}} placeholder ends at '}', so it cannot name a field '${name}': ${placed.join(', ')} ${one ? 'reads' : 'read'} '${field.name}'. Pick a name without '}', or change ${one ? 'that automation' : 'those automations'} first`, 'invalid');
+    }
+    return { rewritten, settings, rules };
   }
 
   #setRequired(db, field, raw) {
@@ -7533,6 +7644,14 @@ export class Weave {
   }
 
   #rollbackCheck(row, rows) {
+    if (!row.detail.shared) return this.#fieldRollbackCheck(row, rows);
+    try { this.#sharedRollback(row, rows); return { ok: true }; } catch (err) {
+      if (!(err instanceof WeaveError)) throw err;
+      return { ok: false, code: err.code, reason: err.message };
+    }
+  }
+
+  #fieldRollbackCheck(row, rows) {
     const d = row.detail;
     const db = this.state.tables[d.tableId];
     if (!db || db.deletedAt) return { ok: false, code: 'conflict', reason: `The table ${d.table} is gone or in the trash, so ${d.field} cannot be rolled back.` };
@@ -7551,6 +7670,55 @@ export class Weave {
     return { ok: true };
   }
 
+  #sharedRollback(row, rows) {
+    const { edit, before, after } = row.detail.shared;
+    const id = (before ?? after).id;
+    this.#mayShape(row.detail.tableId);
+    if (this.state.sharedFields && own(this.state.sharedFields, id)) this.#mayShapeShared(id);
+    const each = rows.filter((r) => r.detail.shared?.edit === edit);
+    for (const r of each) {
+      this.#mayShape(r.detail.tableId);
+      const check = this.#fieldRollbackCheck(r, rows);
+      if (!check.ok) throw new WeaveError(check.reason, check.code);
+    }
+    if (canonicalJSON(sharedView(own(this.state.sharedFields, id))) !== canonicalJSON(after)) {
+      throw new WeaveError(`The shared field ${(after ?? before).name} has changed since this entry, so it cannot be rolled back.`, 'conflict');
+    }
+    const moved = new Set(each.map((r) => r.detail.fieldId));
+    const others = this.#sharedColumns(id).filter(({ field }) => !moved.has(field.id));
+    if (!before && others.length) throw new WeaveError(`Another table shares ${after.name} now, so the sharing cannot be rolled back. Stop sharing it there first.`, 'conflict');
+    const definition = before ?? after;
+    const changes = [
+      ...others.map((m) => ({ ...m, next: m.field.shared, patch: this.#sharedPatch(definition, m.field.shared) })),
+      ...each.map((r) => {
+        const db = this.state.tables[r.detail.tableId];
+        const field = db.fields[r.detail.fieldId];
+        const was = r.detail.before;
+        const config = structuredClone(was.config);
+        for (const k of Object.keys(fieldDefinition(field).config)) if (!(k in was.config)) config[k] = null;
+        return { db, field, next: was.shared ?? null, patch: { name: was.name, config }, of: r.id, restore: this.#auditDetail(r.id).snapshot ?? null, filters: r.detail.filters ?? null, scripts: this.#scriptPairs(r.detail.rewritten) };
+      }),
+    ];
+    for (const c of changes) c.names = this.#optionRenames(c.field.config.options, c.patch.config.options);
+    const stranded = this.#strandedChoices(changes, before ? { before: after, after: before } : null);
+    if (stranded.length) {
+      const [{ name, used }] = stranded;
+      throw new WeaveError(`Rolling this back would remove '${name}', which ${this.#usedWords(used)}. Change those records first.`, 'conflict');
+    }
+    return { before: after, after: before, changes };
+  }
+
+  #scriptPairs(rewritten = []) {
+    const out = new Map();
+    for (const { automation, before, after } of rewritten) if (automation) out.set(automation, { name: automation, before: out.get(automation)?.before ?? before, after });
+    return [...out.values()];
+  }
+
+  #auditDetail(rowId) {
+    const seq = Number(String(rowId).slice(String(rowId).lastIndexOf(':f') + 2));
+    return this.store.listAudit({ limit: -1, actions: Object.keys(FIELD_CONFIG_ACTIONS) }).find((r) => r.seq === seq)?.detail ?? {};
+  }
+
   rollbackFieldConfig(id, { table = null, field = null, via = 'rollback' } = {}) {
     const rows = this.#fieldConfigRows();
     const row = this.#fieldConfigRow(id, rows);
@@ -7558,6 +7726,10 @@ export class Weave {
     this.#mayShape(d.tableId);
     if (table != null && this.getTable(table).id !== d.tableId) throw new WeaveError(`Activity '${id}' belongs to ${d.table}, not ${table}`, 'invalid');
     if (field != null && this.getField(d.tableId, field).id !== d.fieldId) throw new WeaveError(`Activity '${id}' is a change to ${d.field}, not ${field}`, 'invalid');
+    if (d.shared) {
+      this.#applyShared({ ...this.#sharedRollback(row, rows), via: via === 'undo' ? 'undo' : 'rollback' });
+      return { field: this.state.tables[d.tableId].fields[d.fieldId], activity: this.#newestEntry(d.fieldId) };
+    }
     const check = this.#rollbackCheck(row, rows);
     if (!check.ok) throw new WeaveError(check.reason, check.code);
     const f = this.state.tables[d.tableId].fields[d.fieldId];
@@ -7568,13 +7740,494 @@ export class Weave {
     let restore = null;
     if (d.before.type !== f.type) {
       patch.type = d.before.type;
-      const auditSeq = Number(String(row.id).slice(String(row.id).lastIndexOf(':f') + 2));
-      restore = this.store.listAudit({ limit: -1, actions: Object.keys(FIELD_CONFIG_ACTIONS) }).find((r) => r.seq === auditSeq)?.detail?.snapshot ?? {};
+      restore = this.#auditDetail(row.id).snapshot ?? {};
     }
     const seq = this.state.meta.activitySeq ?? 0;
     const { counts } = this.#updateField(d.tableId, f.id, patch, { of: row.id, via: via === 'undo' ? 'undo' : 'rollback' }, restore);
     const made = this.#fieldConfigRows().find((r) => r.kind === 'undo' && r.seq > seq);
     return { field: f, activity: made?.id ?? null, ...(counts ?? {}) };
+  }
+
+  #newestEntry(fieldId) {
+    return this.#fieldConfigRows().find((r) => r.detail.fieldId === fieldId)?.id ?? null;
+  }
+
+  #sharedColumns(id) {
+    return Object.values(this.state.tables).flatMap((db) => Object.values(db.fields).filter((f) => f.shared?.id === id).map((field) => ({ db, field })));
+  }
+
+  #trashedColumns(id) {
+    return Object.values(this.state.tables).flatMap((db) => Object.values(db.trashedFields ?? {}).filter((b) => b.field.field.shared?.id === id).map((b) => ({ db, snap: b.field })));
+  }
+
+  #sharedLive(id) {
+    return this.#sharedColumns(id).filter(({ db }) => !db.deletedAt && !this.state.spaces[db.spaceId]?.deletedAt);
+  }
+
+  #sharedOut(field) {
+    const def = own(this.state.sharedFields, field.shared.id);
+    return {
+      id: def.id,
+      name: def.name,
+      ...(field.shared.label ? { label: true } : {}),
+      tables: this.#sharedLive(def.id).filter((m) => m.field !== field).map(({ db }) => this.#tableLabel(db)),
+    };
+  }
+
+  #tableLabel(db) {
+    return this.#tableHidden(db) ? LOCKED_NAME : this.qualifiedName(db);
+  }
+
+  #sharedSummary(def) {
+    return {
+      ...sharedView(def),
+      tables: this.#sharedLive(def.id).map(({ db, field }) => (this.#tableHidden(db) ? { table: LOCKED_NAME, locked: true }
+        : { table: this.qualifiedName(db), tableId: db.id, field: field.name, fieldId: field.id, ...(field.shared.label ? { label: true } : {}) })),
+    };
+  }
+
+  #sharedSeen() {
+    if (viewerOf(this)?.share) return [];
+    return Object.values(this.state.sharedFields ?? {}).filter((d) => !this.#hiddenSpaces()
+      || [...this.#sharedColumns(d.id), ...this.#trashedColumns(d.id)].some(({ db }) => !this.#tableHidden(db)));
+  }
+
+  #findShared(ref) {
+    const defs = this.#sharedSeen();
+    const exact = defs.find((d) => d.id === ref);
+    if (exact) return exact;
+    const named = defs.filter((d) => foldName(d.name) === foldName(ref));
+    if (named.length > 1) throw new WeaveError(`${named.length} shared fields are called '${ref}'; pass the id: ${named.map((d) => d.id).join(', ')}`, 'invalid');
+    return named[0] ?? null;
+  }
+
+  #getShared(ref) {
+    const def = this.#findShared(ref);
+    if (!def) throw new WeaveError(`Shared field '${ref}' not found`, 'not-found');
+    return def;
+  }
+
+  #sharedTarget(ref) {
+    const def = this.#findShared(ref);
+    if (def) return { def };
+    const parts = String(ref).split('.');
+    for (let i = 1; i < parts.length; i++) {
+      const db = this.findTable(parts.slice(0, i).join('.'));
+      if (!db || this.#tableHidden(db)) continue;
+      const field = this.findField(db, parts.slice(i).join('.'));
+      if (field) return field.shared ? { def: own(this.state.sharedFields, field.shared.id) } : { column: { db, field } };
+    }
+    throw new WeaveError(`Shared field '${ref}' not found: name a shared field, or a column as Space/Table.Field`, 'not-found');
+  }
+
+  #mayShapeShared(id) {
+    if (!viewerOf(this)) return;
+    const columns = this.#sharedColumns(id);
+    if (columns.some(({ db }) => this.#tableHidden(db))) {
+      throw new WeaveError('This field is also shared with a table in a space you cannot open, so only someone who can open it may change what they share', 'forbidden');
+    }
+    for (const { db } of columns) this.#mayShape(db.id);
+  }
+
+  sharedFields() {
+    return this.#sharedSeen().map((d) => this.#sharedSummary(d));
+  }
+
+  #newShared(db, field, name = null) {
+    if (db.system) throw new WeaveError(`${this.qualifiedName(db)} is part of the system registry and shares no fields`, 'invalid');
+    if (!SHAREABLE_TYPES.includes(field.type)) throw new WeaveError(`Only ${SHAREABLE_TYPES.join(' and ')} fields can be shared; '${field.name}' is a ${field.type} field`, 'invalid');
+    const called = String(name ?? field.name).trim() || field.name;
+    refuseReserved('field', called);
+    return sharedView({ id: uuid(), name: called, type: field.type, description: field.config.description, options: field.config.options });
+  }
+
+  #sharedLink(def, field) {
+    return { id: def.id, ...(field.name === def.name ? {} : { label: true }) };
+  }
+
+  #sharedPatch(def, link) {
+    return { ...(link?.label ? {} : { name: def.name }), config: { options: structuredClone(def.options), description: def.description ?? null } };
+  }
+
+  #optionRenames(from, to = []) {
+    const next = new Map(to.map((o) => [o.id, o.name]));
+    return new Map(from.filter((o) => next.has(o.id) && next.get(o.id) !== o.name).map((o) => [o.name, next.get(o.id)]));
+  }
+
+  shareField(dbRef, fieldRef, { to = null, map = null, add = false, name = null, dryRun = false } = {}) {
+    this.#mayShape(dbRef);
+    const db = this.getTable(dbRef);
+    const field = this.getField(db.id, fieldRef);
+    if (field.shared) throw new WeaveError(`'${field.name}' is already a shared field. Stop sharing it first`, 'conflict');
+    const plan = to == null || to === '' ? this.#sharePlan(db, field, name) : this.#joinPlan(db, field, to, { map, add, dryRun });
+    if (dryRun) return { dryRun: true, ...plan.preview };
+    this.#applyShared(plan);
+    return { field, shared: this.#sharedSummary(own(this.state.sharedFields, plan.after.id)), activity: this.#newestEntry(field.id) };
+  }
+
+  #sharePlan(db, field, name) {
+    const after = this.#newShared(db, field, name);
+    return {
+      before: null, after, changes: [{ db, field, next: this.#sharedLink(after, field), patch: {} }],
+      preview: { shared: { id: null, name: after.name }, options: after.options.map((o) => o.name), added: [], missing: [], gains: [], records: 0, tables: [this.qualifiedName(db)] },
+    };
+  }
+
+  #joinPlan(db, field, to, { map, add, dryRun }) {
+    const target = this.#sharedTarget(to);
+    const lead = target.column ?? null;
+    if (lead) this.#mayShape(lead.db.id);
+    if (lead?.field === field) throw new WeaveError(`'${field.name}' cannot share with itself; name another column, or leave to out`, 'invalid');
+    const def = lead ? this.#newShared(lead.db, lead.field) : sharedView(target.def);
+    this.#newShared(db, field);
+    if (field.type !== def.type) throw new WeaveError(`'${field.name}' is a ${field.type} field and '${def.name}' is a ${def.type} field: change its type first, then share it`, 'invalid');
+    const options = structuredClone(def.options);
+    const taken = new Set([...options.map((o) => o.id), ...Object.keys(target.def?.replaced ?? {})]);
+    const chosen = new Map();
+    for (const [from, onto] of Object.entries(map ?? {})) {
+      const src = optionFor(field.config.options, from);
+      const hit = optionFor(def.options, onto);
+      if (!src) throw new WeaveError(`'${from}' is not an option of ${this.qualifiedName(db)}.${field.name}`, 'invalid');
+      if (!hit) throw new WeaveError(`'${onto}' is not an option of the shared field ${def.name}`, 'invalid');
+      chosen.set(src.id, hit);
+    }
+    const wanted = add === true ? null : new Set(asChoices(add || null).map(foldName));
+    const remap = new Map();
+    const names = new Map();
+    const matched = new Set();
+    const added = [];
+    const missing = [];
+    for (const o of field.config.options) {
+      let hit = chosen.get(o.id) ?? optionNamed(options, o.name);
+      if (!hit && (add === true || wanted?.has(foldName(o.name)))) {
+        hit = { ...structuredClone(o), id: taken.has(o.id) ? freeOptionId(o.name, taken) : o.id };
+        taken.add(hit.id);
+        options.push(hit);
+        added.push(o.name);
+      }
+      if (!hit) { missing.push(o); continue; }
+      matched.add(hit.id);
+      if (hit.id !== o.id) remap.set(o.id, hit.id);
+      if (hit.name !== o.name) names.set(o.name, hit.name);
+    }
+    const uses = this.#choiceUses(db, field);
+    const lacks = missing.map((o) => ({ name: o.name, records: uses.get(o.id) ?? 0 }));
+    const gains = options.filter((o) => !matched.has(o.id)).map((o) => o.name);
+    if (lacks.length && !dryRun) {
+      throw new WeaveError(`The two lists differ: ${lacks.map((m) => `'${m.name}'`).join(', ')} ${lacks.length === 1 ? 'is' : 'are'} not in the shared field ${def.name}. Confirm the combined list with add, or map ${lacks.length === 1 ? 'it' : 'them'} to an option it has`, 'conflict');
+    }
+    if (added.length && target.def) this.#mayShapeShared(def.id);
+    const after = { ...def, options };
+    const next = { ...this.#sharedLink(after, field), ...(remap.size ? { since: nowISO() } : {}) };
+    const config = this.#sharedPatch(after, next).config;
+    const held = target.def ? this.#sharedColumns(def.id) : [];
+    return {
+      before: target.def ? def : null,
+      after,
+      changes: [
+        ...(added.length ? held.map((m) => ({ ...m, next: m.field.shared, patch: { config: structuredClone(config) } })) : []),
+        ...(lead ? [{ ...lead, next: this.#sharedLink(after, lead.field), patch: { config: structuredClone(config) } }] : []),
+        { db, field, next, patch: { config }, remap, names },
+      ],
+      preview: {
+        shared: { id: target.def ? def.id : null, name: def.name },
+        options: options.map((o) => o.name), added, missing: lacks, gains,
+        records: [...remap.keys()].reduce((n, id) => n + (uses.get(id) ?? 0), 0),
+        ...(next.label ? { label: field.name } : {}),
+        tables: [...(lead ? [lead] : target.def ? this.#sharedLive(def.id) : []), { db }].map((m) => this.#tableLabel(m.db)),
+      },
+    };
+  }
+
+  #choiceUses(db, field) {
+    const uses = new Map();
+    for (const e of this.listEntities(db.id, { includeDeleted: true })) for (const id of asChoices(e.values[field.id])) uses.set(id, (uses.get(id) ?? 0) + 1);
+    return uses;
+  }
+
+  #strandedChoices(changes, trashed = null) {
+    const out = new Map();
+    const count = (id, name, table, extra) => {
+      const used = out.get(id)?.used ?? [];
+      const at = used.find((u) => u.table === table && !!u.trashed === !!extra?.trashed);
+      if (at) at.records += 1; else used.push({ table, records: 1, ...extra });
+      out.set(id, { id, name, used });
+    };
+    for (const { db, field, patch, remap, restore } of changes) {
+      if (!patch.config?.options) continue;
+      const held = new Map(field.config.options.map((o) => [o.id, o.name]));
+      const kept = new Set(patch.config.options.map((o) => o.id));
+      for (const e of this.listEntities(db.id, { includeDeleted: true })) {
+        const next = this.#carried(e.values[field.id], { remap, pair: restore?.[e.id] });
+        for (const id of asChoices(next)) if (held.has(id) && !kept.has(id)) count(id, held.get(id), this.#tableLabel(db));
+      }
+    }
+    if (trashed) {
+      const held = new Map(trashed.before.options.map((o) => [o.id, o.name]));
+      const kept = new Set(trashed.after.options.map((o) => o.id));
+      const gone = own(this.state.sharedFields, trashed.before.id)?.replaced ?? {};
+      for (const { db, snap } of this.#trashedColumns(trashed.before.id)) {
+        for (const id of Object.values(snap.values).flatMap(asChoices).map((x) => own(gone, x) ?? x).map((x) => trashed.remap?.get(x) ?? x)) {
+          if (held.has(id) && !kept.has(id)) count(id, held.get(id), this.#tableLabel(db), { trashed: true });
+        }
+      }
+    }
+    return [...out.values()];
+  }
+
+  #usedWords(used) {
+    return used.map((u) => `${u.records} record${u.records === 1 ? '' : 's'} in ${u.table}${u.trashed ? ' (column in the trash)' : ''}`).join(' and ');
+  }
+
+  #carried(raw, { remap = null, pair = null }) {
+    if (pair) return canonicalJSON(raw ?? null) === canonicalJSON(pair[1] ?? null) ? pair[0] : raw;
+    if (!remap?.size || raw == null) return raw;
+    return Array.isArray(raw) ? [...new Set(raw.map((id) => remap.get(id) ?? id))] : remap.get(raw) ?? raw;
+  }
+
+  #undoneChoice(field, was, ts) {
+    if (field.shared.since > ts) return undefined;
+    const def = own(this.state.sharedFields, field.shared.id);
+    const next = this.#carried(was, { remap: new Map(Object.entries(def.replaced ?? {})) });
+    return asChoices(next).every((id) => def.options.some((o) => o.id === id)) ? next : undefined;
+  }
+
+  #carryChoices(db, field, { remap = null, restore = null }) {
+    if (!remap?.size && !restore) return null;
+    const rows = {};
+    for (const e of this.listEntities(db.id, { includeDeleted: true })) {
+      const raw = e.values[field.id];
+      const next = this.#carried(raw, { remap, pair: restore?.[e.id] });
+      if (canonicalJSON(next ?? null) === canonicalJSON(raw ?? null)) continue;
+      rows[e.id] = [structuredClone(raw ?? null), structuredClone(next ?? null)];
+      e.values[field.id] = structuredClone(next);
+      this.#mark(e);
+    }
+    return Object.keys(rows).length ? rows : null;
+  }
+
+  #viewValueRenames(db, field, { names = null, filters = null }) {
+    const out = [];
+    for (const v of db.tableViews ?? []) {
+      const before = v.filters?.[field.name];
+      if (!before) continue;
+      const due = filters?.find((f) => f.view === v.id && canonicalJSON(f.after) === canonicalJSON(before));
+      const after = due ? due.before : [...new Set(before.map((n) => names?.get(n) ?? n))];
+      if (canonicalJSON(after) === canonicalJSON(before)) continue;
+      v.filters[field.name] = [...after];
+      out.push({ view: v.id, before: [...before], after: [...after] });
+    }
+    return out;
+  }
+
+  #scriptsDue(scripts) {
+    if (!scripts?.length) return [];
+    const reg = this.#reg;
+    const script = reg.#wfField('Script');
+    return reg.#allRules().flatMap(({ row, owner }) => {
+      const due = owner === this ? scripts.find((s) => s.name === reg.entityName(row) && s.after === row.docs?.[script.id]) : null;
+      return due ? [() => {
+        reg.#stamp(row, () => { row.docs[script.id] = due.before; });
+        reg.#wfRules = null;
+        if (reg !== this) reg.save();
+      }] : [];
+    });
+  }
+
+  #applyShared({ before, after, changes, replaced = null, via = null }) {
+    const { id } = before ?? after;
+    for (const { db, field, patch } of changes) {
+      if (patch.name == null || patch.name === field.name) continue;
+      const holder = this.findField(db, patch.name);
+      if (holder && holder !== field) throw new WeaveError(`${this.qualifiedName(db)} already has a field called '${patch.name}', so nothing changed. Rename that field, or give this one its own label there first`, 'conflict');
+      this.#renamePlan(db, field, patch.name);
+    }
+    const edit = { edit: uuid(), before: structuredClone(before), after: structuredClone(after) };
+    this.#atomically(() => this.#oneSave(() => {
+      if (after) {
+        const gone = Object.fromEntries(Object.entries(own(this.state.sharedFields, id)?.replaced ?? {}).map(([from, to]) => [from, replaced?.get(to) ?? to]));
+        for (const [from, to] of replaced ?? []) gone[from] = to;
+        for (const o of after.options) delete gone[o.id];
+        (this.state.sharedFields ??= {})[id] = { ...structuredClone(after), ...(Object.keys(gone).length ? { replaced: gone } : {}) };
+      }
+      for (const { db, field, patch, next, of, ...carry } of changes) {
+        this.#updateField(db.id, field.id, patch, via ? { ...(of ? { of } : {}), via } : null, null, { next, edit, ...carry });
+      }
+      forgetIdleShared(this.state);
+    }));
+  }
+
+  #sharedEditPlan(def, { name, description, options, replace }, { dryRun = false } = {}) {
+    this.#mayShapeShared(def.id);
+    const before = sharedView(def);
+    const after = sharedView(def);
+    if (name != null) {
+      after.name = String(name).trim();
+      if (!after.name) throw new WeaveError('A shared field needs a name', 'invalid');
+      refuseReserved('field', after.name);
+    }
+    if (description !== undefined) {
+      const text = fieldDescriptionValue(description);
+      if (text) after.description = text; else delete after.description;
+    }
+    if (options != null) after.options = sharedOptions(def.options, options);
+    const names = this.#optionRenames(before.options, after.options);
+    const remap = new Map();
+    for (const [from, onto] of Object.entries(replace ?? {})) {
+      const src = optionFor(before.options, from);
+      if (!src) throw new WeaveError(`'${from}' is not an option of the shared field ${def.name}`, 'invalid');
+      if (after.options.some((o) => o.id === src.id)) throw new WeaveError(`'${from}' is still in the list; leave it out of options to replace it`, 'invalid');
+      const dst = optionFor(after.options, onto);
+      if (!dst) throw new WeaveError(`'${onto}' is not in the new list, so it cannot replace '${from}'`, 'invalid');
+      remap.set(src.id, dst.id);
+      names.set(src.name, dst.name);
+    }
+    const changes = this.#sharedColumns(def.id).map((m) => ({ ...m, next: m.field.shared, patch: this.#sharedPatch(after, m.field.shared), remap, names }));
+    const removed = before.options.filter((o) => !after.options.some((x) => x.id === o.id));
+    const usage = new Map(this.#strandedChoices(changes.map(({ remap: _, ...c }) => c), { before, after }).map((s) => [s.id, s.used]));
+    const lost = removed.filter((o) => usage.has(o.id) && !remap.has(o.id));
+    if (lost.length && !dryRun) {
+      throw new WeaveError(`${lost.map((o) => `'${o.name}' is used by ${this.#usedWords(usage.get(o.id))}`).join('; ')}. Say which option of the shared field takes its place: replace {"${lost[0].name}": "<option>"}`, 'conflict');
+    }
+    return {
+      before, after, changes, replaced: remap,
+      preview: {
+        shared: { id: def.id, name: after.name },
+        options: after.options.map((o) => o.name),
+        renamed: before.options.flatMap((o) => { const x = after.options.find((n) => n.id === o.id); return x && x.name !== o.name ? [{ from: o.name, to: x.name }] : []; }),
+        added: after.options.filter((o) => !before.options.some((x) => x.id === o.id)).map((o) => o.name),
+        removed: removed.map((o) => ({ name: o.name, used: usage.get(o.id) ?? [], replacement: after.options.find((x) => x.id === remap.get(o.id))?.name ?? null })),
+        tables: this.#sharedLive(def.id).map(({ db }) => this.#tableLabel(db)),
+      },
+    };
+  }
+
+  updateSharedField(ref, patch = {}, { dryRun = false } = {}) {
+    const def = this.#getShared(ref);
+    const plan = this.#sharedEditPlan(def, patch, { dryRun });
+    if (dryRun) return { dryRun: true, ...plan.preview };
+    if (canonicalJSON(plan.before) === canonicalJSON(plan.after)) return { shared: this.#sharedSummary(def), activity: null };
+    const seq = this.state.meta.activitySeq ?? 0;
+    this.#applyShared(plan);
+    const entry = this.#fieldConfigRows().find((r) => r.seq > seq && r.detail.shared);
+    return { shared: this.#sharedSummary(own(this.state.sharedFields, def.id)), activity: entry?.id ?? null };
+  }
+
+  #updateSharedColumn(db, field, { type, name, label, replace, config }) {
+    const def = own(this.state.sharedFields, field.shared.id);
+    if (type != null && type !== field.type) throw new WeaveError(`'${field.name}' is a shared field, so its type is the same in every table. Stop sharing it here before you change its type`, 'invalid');
+    const { options, description, ...local } = config ?? {};
+    const next = { ...field.shared };
+    let here = null;
+    let everywhere = name;
+    if (label !== undefined) {
+      const own = String(label ?? '').trim();
+      if (own) { next.label = true; here = own; } else delete next.label;
+    } else if (name != null && next.label) {
+      here = String(name).trim();
+      everywhere = undefined;
+    }
+    const sent = {
+      ...(everywhere != null && everywhere !== def.name ? { name: everywhere } : {}),
+      ...(description !== undefined && (fieldDescriptionValue(description) || '') !== (def.description ?? '') ? { description } : {}),
+      ...(options != null && canonicalJSON(sharedOptions(def.options, options)) !== canonicalJSON(def.options.map((o) => normaliseOption(o))) ? { options } : {}),
+      ...(replace != null ? { replace } : {}),
+    };
+    const same = sharedView(def);
+    const plan = Object.keys(sent).length ? this.#sharedEditPlan(def, sent)
+      : { before: same, after: same, changes: [{ db, field, next, patch: {} }] };
+    const mine = plan.changes.find((c) => c.field === field);
+    const patch = { ...mine.patch, ...(next.label ? {} : { name: plan.after.name }), ...(here ? { name: here } : {}) };
+    if (Object.keys(local).length || patch.config) patch.config = { ...local, ...patch.config };
+    if (!Object.keys(sent).length && canonicalJSON(next) === canonicalJSON({ ...field.shared })) return this.#updateField(db.id, field.id, patch, null).field;
+    this.#applyShared({ ...plan, changes: [...plan.changes.filter((c) => c !== mine), { ...mine, next, patch }] });
+    return this.state.tables[db.id].fields[field.id];
+  }
+
+  #addSharedColumn(dbRef, { name, type = null, config }) {
+    this.#mayShape(dbRef);
+    const { shared, options, description, ...rest } = config;
+    if (options != null) throw new WeaveError('A shared column takes its options from the shared field; leave options out', 'invalid');
+    const target = this.#sharedTarget(shared);
+    const kind = target.def?.type ?? target.column.field.type;
+    if (type != null && type !== kind) throw new WeaveError(`The shared field '${target.def?.name ?? target.column.field.name}' is a ${kind} field, not ${type}`, 'invalid');
+    return this.#atomically(() => {
+      const id = target.def?.id ?? this.shareField(target.column.db.id, target.column.field.id).shared.id;
+      const def = own(this.state.sharedFields, id);
+      const called = String(name ?? def.name);
+      return this.#addField(dbRef, {
+        name: called, type: def.type, shared: this.#sharedLink(def, { name: called }),
+        config: { ...rest, options: structuredClone(def.options), ...(def.description ? { description: def.description } : {}) },
+      });
+    });
+  }
+
+  unshareField(dbRef, fieldRef) {
+    this.#mayShape(dbRef);
+    const db = this.getTable(dbRef);
+    const field = this.getField(db.id, fieldRef);
+    if (!field.shared) throw new WeaveError(`'${field.name}' is not a shared field`, 'invalid');
+    const { id } = field.shared;
+    const before = sharedView(own(this.state.sharedFields, id));
+    const left = this.#sharedColumns(id).length > 1 || this.#trashedColumns(id).length > 0;
+    this.#applyShared({ before, after: left ? before : null, changes: [{ db, field, next: null, patch: {} }] });
+    return { field, activity: this.#newestEntry(field.id) };
+  }
+
+  deleteSharedField(ref) {
+    const def = this.#getShared(ref);
+    this.#mayShapeShared(def.id);
+    const columns = this.#sharedColumns(def.id);
+    const going = new Set(columns.map(({ field }) => field.id));
+    const readers = columns.flatMap(({ db, field }) => this.#fieldReaders(db, field, going));
+    if (readers.length) {
+      const one = readers.length === 1;
+      throw new WeaveError(`Cannot delete the shared field '${def.name}': ${readers.join(', ')} read${one ? 's' : ''} it. Change or delete ${one ? 'that' : 'those'} first`, 'invalid');
+    }
+    const tables = this.#sharedLive(def.id).map(({ db }) => this.qualifiedName(db));
+    const together = uuid();
+    this.#atomically(() => this.#oneSave(() => { for (const { db, field } of columns) this.deleteField(db.id, field.id, { going, together }); }));
+    return { id: def.id, name: def.name, tables, deleted: true };
+  }
+
+  #rejoinTrashed(binned) {
+    const snap = binned.field;
+    const f = snap.field;
+    if (!f.shared) return;
+    const def = own(this.state.sharedFields, f.shared.id);
+    if (!def || def.type !== f.type) { delete f.shared; return; }
+    const remap = new Map(Object.entries(def.replaced ?? {}));
+    const names = new Map(f.config.options.map((o) => [o.name, def.options.find((x) => x.id === (remap.get(o.id) ?? o.id))?.name ?? o.name]));
+    for (const id of Object.keys(snap.values)) snap.values[id] = this.#carried(snap.values[id], { remap });
+    if (f.config.default != null) f.config.default = this.#carried(f.config.default, { remap });
+    f.config.options = structuredClone(def.options);
+    if (def.description) f.config.description = def.description; else delete f.config.description;
+    if (!f.shared.label) f.name = def.name;
+    for (const place of snap.views) {
+      if (place.filter) place.filter = [...new Set(place.filter.map((n) => names.get(n) ?? n))];
+      for (const [, s] of place.sort ?? []) s.field = f.name;
+    }
+  }
+
+  #applySharing(wanted, act) {
+    const made = new Map();
+    for (const spDoc of wanted) {
+      for (const tDoc of spDoc.tables ?? []) {
+        for (const fDoc of tDoc.fields ?? []) {
+          if (!('shared' in fDoc) || !SHAREABLE_TYPES.includes(fDoc.type)) continue;
+          const db = this.findTable(`${spDoc.space}/${tDoc.name}`);
+          const field = db && this.findField(db, fDoc.name);
+          if (!field) continue;
+          const want = fDoc.shared?.id ?? null;
+          const held = made.get(want) ?? (want && own(this.state.sharedFields, want) ? want : null);
+          if (want ? held && field.shared?.id === held : !field.shared) continue;
+          act(want ? 'share-field' : 'unshare-field', `${spDoc.space}/${tDoc.name}.${fDoc.name}`, () => {
+            if (field.shared) this.unshareField(db.id, field.id);
+            if (want) made.set(want, this.shareField(db.id, field.id, held ? { to: held } : { name: fDoc.shared.name }).shared.id);
+          });
+        }
+      }
+    }
   }
 
   #formulaCycle(db, fieldId, fieldName, expression) {
@@ -7808,7 +8461,7 @@ export class Weave {
     return { rows: snapshot, counts };
   }
 
-  deleteField(dbRef, fieldRef, { hard = false, going = null } = {}) {
+  deleteField(dbRef, fieldRef, { hard = false, going = null, together = null } = {}) {
     this.#mayShape(dbRef);
     const db = this.getTable(dbRef);
     const binned = this.findField(db, fieldRef) ? null : this.#trashedField(db, fieldRef);
@@ -7843,6 +8496,7 @@ export class Weave {
     for (const id of dependents) this.#removeFieldRaw(db, id);
     this.#removeFieldRaw(db, field.id);
     if (entry) {
+      if (together) entry.together = together;
       (db.trashedFields ??= {})[field.id] = entry;
       for (const id of [field.id, ...dependents]) this.#trashSysRow('fields', id);
     } else {
@@ -7854,6 +8508,7 @@ export class Weave {
       const far = this.state.tables[field.config.targetDb];
       if (far) this.#syncTableRow(far);
     }
+    forgetIdleShared(this.state);
     this.save();
     if (!db.system) this.#audit(entry ? 'field-trashed' : 'field-deleted', { table: db.name, name: field.name }, touched);
     return { id: field.id, name: field.name, db: this.qualifiedName(db), deleted: true };
@@ -7862,10 +8517,22 @@ export class Weave {
   restoreField(dbRef, fieldRef) {
     this.#mayShape(dbRef);
     const db = this.getTable(dbRef);
-    const binned = this.#trashedField(db, fieldRef);
+    const together = this.#trashedField(db, fieldRef)?.together;
+    if (!together) return this.#restoreField(db, fieldRef);
+    const id = this.#trashedField(db, fieldRef).field.field.id;
+    const batch = Object.values(this.state.tables).flatMap((t) => Object.values(t.trashedFields ?? {})
+      .filter((b) => b.together === together).map((b) => ({ t, id: b.field.field.id })));
+    for (const { t } of batch) this.#mayShape(t.id);
+    this.#atomically(() => this.#oneSave(() => { for (const b of batch) this.#restoreField(b.t, b.id); }));
+    return this.state.tables[db.id].fields[id];
+  }
+
+  #restoreField(db, fieldRef) {
+    const binned = structuredClone(this.#trashedField(db, fieldRef));
     if (!binned) throw new WeaveError(`Field '${fieldRef}' not found in the trash of '${db.name}'`, 'not-found');
     const sp = this.state.spaces[db.spaceId];
     if (db.deletedAt || sp?.deletedAt) throw new WeaveError(`Table '${db.name}' is in the trash — restore the table first`, 'invalid');
+    this.#rejoinTrashed(binned);
     const main = binned.field.field;
     const clash = (table, name) => Object.values(table.fields).find((f) => f.name.toLowerCase() === name.toLowerCase());
     if (clash(db, main.name)) throw new WeaveError(`A live field already holds the name '${db.name}.${main.name}' — rename it first`, 'conflict');
@@ -7917,6 +8584,7 @@ export class Weave {
     if (!Object.keys(db.trashedFields).length) delete db.trashedFields;
     this.#dropFieldRow(main.id);
     for (const dep of binned.dependents) this.#dropFieldRow(dep.field.id);
+    forgetIdleShared(this.state);
     this.save();
     if (!db.system) this.#audit('field-deleted', { table: db.name, name: main.name }, db.spaceId);
   }
@@ -13394,6 +14062,10 @@ export class Weave {
         const named = (id) => c.options?.find((o) => o.id === id)?.name ?? id;
         parts.push(`default ${f.type === 'select' || f.type === 'multiselect' ? [].concat(c.default).map(named).join(', ') : JSON.stringify(c.default)}`);
       }
+      if (f.shared && !viewerOf(this)?.share) {
+        const { name, label, tables } = this.#sharedOut(f);
+        parts.push(`${label ? `shared field ${name}` : 'shared'}${tables.length ? ` with ${tables.join(', ')}` : ''}`);
+      }
       lines.push(`- ${f.name}: ${parts.join('; ')}${c.description ? `. ${c.description}` : ''}${c.fill ? `${c.description && /[.!?]$/.test(c.description) ? ' ' : '. '}Fill rule: ${describeFill(c.fill)}` : ''}`);
     }
     return lines.join('\n');
@@ -13482,6 +14154,7 @@ export class Weave {
             const rt = this.#ratingOf(db, f);
             if (rt) out.rating = rt;
           }
+          if (f.shared && !viewerOf(this)?.share) out.shared = this.#sharedOut(f);
           if (f.id === db.descriptionFieldId) out.role = 'description';
           if (f.id === db.nameFieldId) out.role = 'name';
           if (f.config?.default !== undefined) out.default = f.config.default;
@@ -13568,7 +14241,7 @@ export class Weave {
     if (remote) state = this.#scopeImport(state, prior, ids.filter((id) => id !== undefined));
     const tables = { ...state.tables };
     const maps = [state.spaces, tables, state.entities, state.automations, state.meta?.views, state.meta?.accounts,
-      ...Object.values(tables).map((t) => t?.fields)];
+      state.sharedFields, ...Object.values(tables).map((t) => t?.fields)];
     for (const m of maps) for (const k of Object.keys(m ?? {})) refuseReserved('row id', k);
     this.state = JSON.parse(JSON.stringify(state));
     this.#migrate();
