@@ -1,0 +1,1 @@
+- On a phone the Phone row sheet keeps its scroll bar clear of the Off slot, so Off takes a tap across its full 44 px after the sheet has been scrolled ([[Issue#1185]]).

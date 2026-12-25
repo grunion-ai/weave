@@ -1,0 +1,1 @@
+- In Safari, a gallery or board that is narrowed by the Compare panel or an open record lays its cards out again at their new height, so a card no longer covers the title of the one above it ([[Issue#1370]]).
