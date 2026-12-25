@@ -154,6 +154,10 @@ function writtenWall(raw) {
   const iso = `${String(y).padStart(4, '0')}-${two(m + 1)}-${two(day)}`;
   return /\d:\d{2}|\d\s*[ap]\.?m\b/i.test(text) ? `${iso}T${two(h)}:${two(mi)}` : iso;
 }
+function plainDay(config, raw) {
+  if (typeof raw !== 'string' || config.grain != null || config.zone === 'instant' || DG.partsOf(raw) || Number.isNaN(Date.parse(raw))) return raw;
+  return writtenWall(raw);
+}
 const shownValue = (raw) => (typeof raw === 'string' ? `'${raw}'` : JSON.stringify(raw) ?? String(raw));
 function notFound(message, kind, given, names) {
   const near = nearestNames(given, names);
@@ -7551,6 +7555,7 @@ export class Weave {
     const rows = this.#fieldConfigRows();
     const row = this.#fieldConfigRow(id, rows);
     const d = row.detail;
+    this.#mayShape(d.tableId);
     if (table != null && this.getTable(table).id !== d.tableId) throw new WeaveError(`Activity '${id}' belongs to ${d.table}, not ${table}`, 'invalid');
     if (field != null && this.getField(d.tableId, field).id !== d.fieldId) throw new WeaveError(`Activity '${id}' is a change to ${d.field}, not ${field}`, 'invalid');
     const check = this.#rollbackCheck(row, rows);
@@ -10086,7 +10091,7 @@ export class Weave {
         if (isLast) {
           const bare = undressed || numbers;
           results.push(bare && typeof resolved === 'number' ? resolved
-            : bare && this.#storesDate(cdb, f, resolved) ? resolved
+            : bare && this.#storesDate(cdb, f, resolved) ? (f.type === 'date' ? plainDay(f.config, resolved) : resolved)
             : bare && f.type === 'daterange' ? DG.rangeKey(resolved)
             : undressed && (f.type === 'select' || f.type === 'workflow') ? this.#definitionRank(f, resolved)
             : this.#displayValue(cdb, f, resolved, ce));

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { tempDir } from './lib/temp.mjs';
 process.env.WEAVE_KEYSTORE = join(tempDir('weave-ks-'), 'keystore.json');
 const { Weave } = await import('../src/engine.js');
+const { dispatchTool } = await import('../src/mcp.js');
 const { createWorkspaceHub } = await import('../src/server.js');
 const { client } = await import('./lib/fixtures.mjs');
 
@@ -302,4 +303,23 @@ test('agent tokens: every write a scoped token makes lands in the audit log', as
   assert.equal(made.status, 201);
   const audit = w.listAudit({ limit: 20 });
   assert.ok(audit.some((r) => r.action === 'token-write' && r.actor === 'bot'), 'the scoped write is audited');
+});
+
+test('a field roll back needs the design rights of the space it changes (Issue #2089)', () => {
+  const w = new Weave();
+  for (const name of ['Ops', 'Fin']) {
+    w.createSpace({ name });
+    w.createTable({ space: name, name: `${name} table` });
+    w.addField(`${name}/${name} table`, { name: 'P', type: 'select', config: { options: ['A'] } });
+    w.updateField(`${name}/${name} table`, 'P', { config: { options: ['A', 'B'] } });
+  }
+  const mia = w.createAccount({ name: 'mia', role: 'observer' }).account;
+  w.setSpaceMember('Ops', 'mia', { role: 'architect' });
+  const entry = (table) => w.activityFeed({ kinds: ['field-config-updated'] }).items.find((a) => a.detail.table === table).id;
+  const caller = { tier: 'architect', workspaceTier: 'observer', role: 'observer' };
+  const rollBack = (table) => w.asAccount(mia, () => dispatchTool(w, 'weave_rollback_field', { activity: entry(table) }, { caller }));
+  assert.throws(() => rollBack('Fin/Fin table'), (err) => err.code === 'forbidden' && /architect of that space/.test(err.message));
+  assert.equal(w.getField('Fin/Fin table', 'P').config.options.length, 2);
+  rollBack('Ops/Ops table');
+  assert.equal(w.getField('Ops/Ops table', 'P').config.options.length, 1);
 });
