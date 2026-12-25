@@ -75,6 +75,7 @@ if (s) {
     assert.equal(s.w.getTable('Tasks').repeats.at, '06:30');
     assert.equal(s.w.getTable('Tasks').repeats.zone, ZONE);
     await menu();
+    await page.locator('.repeat-tray input[name="at"]').fill('');
     await page.locator('.repeat-tray .repeat-switch').first().click();
     assert.equal(await page.locator('.repeat-tray input[name="at"]').isVisible(), false);
     await page.locator('.repeat-tray button[type=submit]').click();
@@ -191,6 +192,44 @@ if (s) {
     await toastSays(page, 'Every month on the first Monday and the third Monday');
     assert.equal(s.w.listRepeats({ record: id })[0].rule, r.rule);
     assert.equal(s.w.listRepeats({ record: id })[0].lead, 1);
+    await page.close();
+  });
+
+  test('saving another change leaves the rule and its dates as they were', async () => {
+    const id = s.add('Month end', plus(0));
+    const r = s.w.setRepeat({ record: id, rule: 'FREQ=MONTHLY', start: plus(3) });
+    const page = await open(`/entity/${id}`);
+    await openPanel(page);
+    await page.locator('.repeat-tray input[aria-label="Days early"]').fill('4');
+    await page.locator('.repeat-tray button[type=submit]').click();
+    await toastSays(page, 'Every month');
+    assert.equal(repeatOf(id).rule, r.rule);
+    assert.equal(repeatOf(id).lead, 4);
+    await page.close();
+  });
+
+  test('moving the first date back says how many dates it adds before anything is saved', async () => {
+    const id = s.add('Backdated', plus(5));
+    s.w.setRepeat({ record: id, rule: 'FREQ=DAILY', start: plus(5) });
+    const page = await open(`/entity/${id}`);
+    await openPanel(page);
+    await page.locator('.repeat-tray input[type=date]').fill(plus(-4));
+    await page.waitForFunction(() => /4 missed dates are added too/.test(document.querySelector('.repeat-next')?.textContent));
+    await page.keyboard.press('Escape');
+    await page.close();
+  });
+
+  test('a repeat that cannot be read says so instead of offering a new one', async () => {
+    const id = s.add('Unread', today);
+    s.w.setRepeat({ record: id, rule: 'FREQ=DAILY' });
+    const page = await open(`/entity/${id}`);
+    await page.waitForFunction(() => document.querySelector('.repeat-face-words')?.textContent === 'Every day');
+    await page.route('**/api/repeats?**', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"no answer"}' }));
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForFunction(() => document.querySelector('.repeat-face-words')?.textContent === 'Could not read the repeat');
+    await face(page).click();
+    await toastSays(page, 'no answer');
+    assert.equal(await page.locator('.repeat-tray').count(), 0);
     await page.close();
   });
 

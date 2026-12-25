@@ -37,7 +37,7 @@ function repeatSettingsTray(db) {
     repeatLine('Due date', date, `The date each new ${one} is due`), repeatLine('Status', status, `Says which ${many} are open and which are done`),
     repeatLine('Time of day', at, `A ${one} appears on its day at this time`), repeatLine('Time zone', zone));
   let on = true;
-  const box = switchControl({ key: 'repeats', label: `Repeating ${many}`, class: 'repeat-switch', on, onFlip: (next) => { on = next; more.hidden = !on; off.hidden = on || !now; } }, el('span', {}, `Repeating ${many}`));
+  const box = switchControl({ key: 'repeats', label: `Repeating ${many}`, class: 'repeat-switch', on, onFlip: (next) => { on = next; more.hidden = !on; at.disabled = !on; off.hidden = on || !now; } }, el('span', {}, `Repeating ${many}`));
   const off = el('p', { class: 'repeat-note', hidden: '' }, `Repeats stop. The ${many} they made stay as they are.`);
   tray(`Repeating ${many}`, [
     el('p', { class: 'modal-note' }, `Open a ${one}, choose Repeat and pick the days. Each date then gets its own ${one}.`),
@@ -61,8 +61,9 @@ function repeatPanel(entity, db, { pattern = null, changed = () => {} } = {}) {
   const rawDue = entity.raw?.[table.repeats.date];
   const due = !rawDue ? null : dueField?.zone === 'instant' ? new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(rawDue)) : String(rawDue).slice(0, 10);
   const stateField = table.fields.find((f) => f.name === table.repeats.state);
-  const cancels = !!stateField?.states.some((s) => s.category === 'canceled');
+  const cancels = !!stateField?.states?.some((s) => s.category === 'canceled');
   const start = held?.start ?? (due && due >= repeatCore.addDays(today, -366) ? due : today);
+  let touched = !held;
   const S = {
     start, lead: held?.lead ?? 0, anchor: held?.anchor ?? 'date', missed: held?.missed ?? 'stack', notes: false,
     form: held ? repeatCore.formOf(held.rule, held.start) : { unit: 'week', every: 1, days: repeatCore.formOf('FREQ=WEEKLY', start).days, on: 'date' },
@@ -71,9 +72,9 @@ function repeatPanel(entity, db, { pattern = null, changed = () => {} } = {}) {
   const rules = el('div', { class: 'repeat-rules' });
   const whole = (input, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(input.value)) || lo));
   const preview = el('div', { class: 'repeat-next', role: 'status', 'aria-live': 'polite' });
-  const ruleNow = () => (S.form ? repeatCore.ruleOf(S.form, S.start, { anchor: S.anchor }) : held.rule);
+  const ruleNow = () => (S.form && touched ? repeatCore.ruleOf(S.form, S.start, { anchor: S.anchor }) : held.rule);
   const change = (patch) => { Object.assign(S, patch); draw(); };
-  const setForm = (patch) => change({ form: { ...S.form, ...patch } });
+  const setForm = (patch) => { touched = true; change({ form: { ...S.form, ...patch } }); };
 
   function drawPreview() {
     const rule = ruleNow();
@@ -82,24 +83,28 @@ function repeatPanel(entity, db, { pattern = null, changed = () => {} } = {}) {
         el('p', { class: 'repeat-note' }, `The next ${one} appears that long after you finish this one.`));
       return;
     }
-    const after = held && held.rule === rule && held.start === S.start ? held.through : due === S.start ? due : null;
-    const missed = held ? [] : repeatCore.dates(rule, { start: S.start, after, until: repeatCore.addDays(today, -1), limit: 400 });
-    const from = [after, repeatCore.addDays(today, -1)].filter(Boolean).sort().at(-1);
-    const next = repeatCore.upcoming(rule, { start: S.start, after: from, count: 5 });
+    const yesterday = repeatCore.addDays(today, -1);
+    const reset = held?.through && (held.rule !== rule || held.anchor !== 'date');
+    const after = reset ? [held.through, yesterday].sort()[1] : held ? held.through : due === S.start ? due : null;
+    const missed = repeatCore.dates(rule, { start: S.start, after, until: yesterday, limit: 400 }).length;
+    const now = repeatCore.dates(rule, { start: S.start, after: [after, yesterday].filter(Boolean).sort().at(-1), until: today }).length;
+    const next = repeatCore.upcoming(rule, { start: S.start, after: [after, yesterday].filter(Boolean).sort().at(-1), count: 5 });
+    const catchUp = !missed ? null : S.missed !== 'latest' ? `${missed} missed date${missed === 1 ? ' is' : 's are'} added too.` : now ? null : 'The newest missed date is added too.';
     preview.replaceChildren(...[el('p', { class: 'repeat-words' }, repeatCore.words(rule, S.start)),
       next.length ? el('ul', { class: 'repeat-dates', 'aria-label': 'Next dates' }, ...next.map((day) => el('li', {}, repeatDaySay(day)))) : el('p', { class: 'repeat-note' }, 'No more dates after this one.'),
       next.length ? el('p', { class: 'repeat-note' }, `At ${W.clockSay(hour)}, ${W.zoneSay(zone)} time${S.lead ? `, ${S.lead} day${S.lead === 1 ? '' : 's'} before` : ''}`) : null,
-      missed.length ? el('p', { class: 'repeat-note' }, S.missed === 'latest' ? `The newest of ${missed.length} missed date${missed.length === 1 ? '' : 's'} is added too.` : `${missed.length} missed date${missed.length === 1 ? ' is' : 's are'} added too.`) : null].filter(Boolean));
+      catchUp ? el('p', { class: 'repeat-note' }, catchUp) : null].filter(Boolean));
   }
 
   function ruleRows() {
     if (!S.form) {
       return [el('p', { class: 'repeat-note' }, 'This rule was written outside this panel.'),
-        el('button', { type: 'button', class: 'btn btn-sm', dataset: { k: 'replace' }, onclick: () => change({ form: { unit: 'week', every: 1, days: repeatCore.formOf('FREQ=WEEKLY', S.start).days, on: 'date' } }) }, 'Pick days instead')];
+        el('button', { type: 'button', class: 'btn btn-sm', dataset: { k: 'replace' }, onclick: () => { touched = true; change({ form: { unit: 'week', every: 1, days: repeatCore.formOf('FREQ=WEEKLY', S.start).days, on: 'date' } }); } }, 'Pick days instead')];
     }
     const f = S.form;
     const done = S.anchor === 'done';
     const every = el('input', { type: 'number', class: 'form-control repeat-every', min: '1', max: '1000', step: '1', inputmode: 'numeric', value: String(f.every), 'aria-label': 'Every', dataset: { k: 'every' }, onblur: () => { every.value = String(f.every); }, oninput: () => {
+      touched = true;
       f.every = whole(every, 1, 1000);
       for (const u of units) u.label = unitSay(u.id);
       unit.face.textContent = unitSay(f.unit);
@@ -133,6 +138,7 @@ function repeatPanel(entity, db, { pattern = null, changed = () => {} } = {}) {
     const at = body.contains(document.activeElement) ? document.activeElement.dataset.k : null;
     const first = el('input', { type: 'date', class: 'form-control', value: S.start, required: '', dataset: { k: 'start' }, oninput: () => {
       if (!repeatCore.isDay(first.value)) return;
+      touched = true;
       S.start = first.value;
       rules.replaceChildren(...ruleRows());
       drawPreview();
@@ -147,33 +153,36 @@ function repeatPanel(entity, db, { pattern = null, changed = () => {} } = {}) {
     rules.replaceChildren(...ruleRows());
     body.replaceChildren(...[
       held?.health === 'Failed' ? el('p', { class: 'repeat-failed', role: 'alert' }, held.reason) : null,
-      repeatGroup('Schedule', repeatSeg([{ id: 'date', label: 'Fixed dates' }, { id: 'done', label: 'After I finish' }], S.anchor, 'anchor', (anchor) => change({ anchor, ...(anchor === 'done' && S.form?.unit === 'once' ? { form: { ...S.form, unit: 'week' } } : {}), ...(S.form ? {} : { form: { unit: 'week', every: 1, days: repeatCore.formOf('FREQ=WEEKLY', S.start).days, on: 'date' } }) }))),
+      repeatGroup('Schedule', repeatSeg([{ id: 'date', label: 'Fixed dates' }, { id: 'done', label: 'After I finish' }], S.anchor, 'anchor', (anchor) => { touched = true; change({ anchor, ...(anchor === 'done' && S.form?.unit === 'once' ? { form: { ...S.form, unit: 'week' } } : {}), ...(S.form ? {} : { form: { unit: 'week', every: 1, days: repeatCore.formOf('FREQ=WEEKLY', S.start).days, on: 'date' } }) }); })),
       rules,
       S.anchor === 'done' ? null : repeatLine('First date', first),
       repeatGroup('Show it early', el('div', { class: 'repeat-pair' }, lead, aheadSay)),
       S.anchor === 'done' || S.form?.unit === 'once' ? null : repeatGroup('When I miss one', repeatSeg([{ id: 'stack', label: 'Stack them' }, { id: 'latest', label: 'Only the latest', disabled: !cancels }], S.missed, 'missed', (missed) => change({ missed })),
-        cancels ? (S.missed === 'latest' ? 'Older dates are marked canceled when a new one appears' : 'Every missed date stays open until you finish or skip it') : `Only the latest needs a canceled state on ${stateField?.name ?? 'the status field'}`),
+        cancels ? (S.missed === 'latest' ? 'Only the newest date that has come stays open. Older ones are marked canceled' : 'Every missed date stays open until you finish or skip it') : `Only the latest needs a canceled state on ${stateField?.name ?? 'the status field'}`),
       preview,
       held ? el('div', { class: 'repeat-held' },
-        switchControl({ key: 'repeat-notes', label: `Use this ${one}'s notes from now on`, class: 'repeat-switch', on: S.notes, onFlip: (notes) => { S.notes = notes; } }, el('span', {}, `Use this ${one}'s notes from now on`)).wrap,
+        switchControl({ key: 'repeat-notes', label: `Use this ${one}'s notes from now on`, class: 'repeat-switch', on: S.notes, onFlip: (notes) => { S.notes = notes; } },
+          el('span', {}, `Use this ${one}'s notes from now on`, el('small', { class: 'repeat-note' }, `Each new ${one} also takes its name and its other fields`))).wrap,
         el('button', { type: 'button', class: 'btn btn-sm btn-ghost-danger repeat-stop', dataset: { k: 'stop' }, onclick: stop }, 'Stop repeating')) : null,
     ].filter(Boolean));
     drawPreview();
     if (at) body.querySelector(`[data-k="${CSS.escape(at)}"]`)?.focus({ preventScroll: true });
   }
 
-  async function stop() {
+  async function stop(e) {
+    const button = e.currentTarget;
+    button.disabled = true;
     try {
       await api('POST', `/repeats/${held.id}/stop`, {});
       back.querySelector('.tray-close').click();
       toast(`Stopped. The ${many} it made stay as they are.`);
       await changed();
-    } catch (err) { toast(err.message, true); }
+    } catch (err) { button.disabled = false; toast(err.message, true); }
   }
 
   draw();
   const back = tray('Repeat', [body], async () => {
-    const want = { rule: ruleNow(), start: S.start, lead: S.lead, anchor: S.anchor, missed: S.missed };
+    const want = { rule: ruleNow(), ...(S.anchor === 'done' && !held ? {} : { start: S.start }), lead: S.lead, anchor: S.anchor, missed: S.missed };
     const made = held ? await api('PATCH', `/repeats/${held.id}`, { ...want, ...(S.notes ? { template: entity.id } : {}) })
       : await api('POST', '/repeats', { record: entity.id, ...want });
     toast(`Repeats: ${made.words}`);

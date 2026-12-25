@@ -421,17 +421,27 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   };
   const repeatRow = () => {
     let pattern = null;
-    const words = el('span', { class: 'repeat-face-words' }, 'Does not repeat');
+    let failed = null;
+    const words = el('span', { class: 'repeat-face-words' }, entity.series ? '…' : 'Does not repeat');
     const label = [lucideEl('refresh-cw'), words];
     const face = locked ? el('span', { class: 'repeat-face' }, ...label) : el('button', {
       type: 'button', class: 'btn btn-sm btn-ghost-secondary repeat-face', 'aria-label': 'Repeat: Does not repeat',
-      onclick: () => repeatView().then(() => repeatPanel(entity, db, { pattern, changed: refresh }), repeatViewMissing),
+      onclick: async () => {
+        try { await repeatView(); } catch { return repeatViewMissing(); }
+        if (failed) reading = read();
+        await reading;
+        if (failed) return toast(failed.message, true);
+        repeatPanel(entity, db, { pattern, changed: refresh });
+      },
     }, ...label);
     const row = el('div', { class: 'fieldrow fieldrow-system fieldrow-repeat' }, el('span', { class: 'opt-grip', 'aria-hidden': 'true' }),
       el('label', { class: 'fieldrow-label' }, el('span', { class: 'fieldrow-name' }, 'Repeat')), face);
     const read = async () => {
       if (!entity.series) return;
-      pattern = (await api('GET', `/repeats?record=${id}`).catch(() => []))[0] ?? null;
+      failed = null;
+      const got = await api('GET', `/repeats?record=${id}`).catch((err) => { failed = err; return []; });
+      if (failed) { words.textContent = 'Could not read the repeat'; return; }
+      pattern = got[0] ?? null;
       const say = pattern?.on ? pattern.words : 'Does not repeat';
       words.textContent = say;
       face.classList.toggle('is-on', !!pattern?.on);
@@ -439,8 +449,8 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
       face.title = pattern?.health === 'Failed' ? pattern.reason : '';
       if (!locked) face.setAttribute('aria-label', `Repeat: ${say}${pattern?.health === 'Failed' ? `, ${pattern.reason}` : ''}`);
     };
-    read();
-    if (later) fills.push(read);
+    let reading = read();
+    if (later) fills.push(() => { reading = read(); });
     return row;
   };
   for (const f of shown) {
