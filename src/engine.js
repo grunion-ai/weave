@@ -12673,7 +12673,7 @@ export class Weave {
     if (!r?.on || row.deletedAt || (own(this.state.tables, r.table) && !this.state.tables[r.table].repeats)) return false;
     try {
       const plan = this.#repeatPlan(r);
-      return !!this.#repeatDays(row, plan, now).length || !!missedBefore(r, { now, settings: plan });
+      return !!r.failure || !!this.#repeatDays(row, plan, now).length || !!missedBefore(r, { now, settings: plan });
     } catch (err) { return err.message !== r.failure; }
   }
 
