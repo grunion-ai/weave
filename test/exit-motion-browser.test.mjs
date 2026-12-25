@@ -1,34 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launch, engineOf, eventually } from './lib/browser.mjs';
+import { spyExits } from './lib/exits.mjs';
 
 const s = await launch('exit-motion', (weave) => {
   weave.createSpace({ name: 'S' });
   weave.createTable({ space: 'S', name: 'T' });
 });
 
-const PAINT = ['color', 'font-family', 'outline-offset', '--tblr-primary-lt', '--tblr-disabled-bg', 'background-color', 'border-top-color', 'border-top-width', 'border-top-left-radius', 'box-shadow', 'font-size', 'font-weight', 'line-height', 'padding-left', 'padding-top', 'display', 'width', 'height'];
-
-const spy = ({ paint }) => {
-  const attach = Element.prototype.attachShadow;
-  Element.prototype.attachShadow = function (init) {
-    const root = attach.call(this, init);
-    if (this.id === 'wv-exits') globalThis.exitRoot = root;
-    return root;
-  };
-  globalThis.exits = (kind) => [...(globalThis.exitRoot?.querySelectorAll(kind) ?? [])];
-  globalThis.exitsReady = () => { const links = exits('link'); return links.length > 0 && links.every((l) => l.sheet); };
-  globalThis.look = (node) => [node, ...node.querySelectorAll('*')].map((n) => {
-    const style = getComputedStyle(n);
-    const at = n.getBoundingClientRect();
-    return `${n.localName}.${(n.getAttribute('class') ?? '').replace(/ ?wv-exit$/, '')} ${Math.round(at.left)},${Math.round(at.top)} ${paint.map((p) => style.getPropertyValue(p)).join('|')}`;
-  });
-  globalThis.motion = (node) => node.getAnimations().map((a) => {
-    const { duration, fill } = a.effect.getTiming();
-    const last = a.effect.getKeyframes().at(-1);
-    return { duration, fill, easing: a.effect.getKeyframes()[0].easing, opacity: last.opacity ?? null, translate: last.translate ?? null };
-  });
-  globalThis.finishMotion = (node) => { for (const a of node.getAnimations({ subtree: true })) a.finish(); };
+const trayMaker = () => {
   globalThis.openTray = () => tray('New thing', [
     Object.assign(document.createElement('input'), { name: 'name', className: 'form-control' }),
     Object.assign(document.createElement('textarea'), { name: 'note', className: 'form-control' }),
@@ -39,7 +19,8 @@ if (s) {
   const { base, browser } = s;
   const open = async (options = {}, from = browser) => {
     const page = await from.newPage(options);
-    await page.addInitScript(spy, { paint: PAINT });
+    await spyExits(page);
+    await page.addInitScript(trayMaker);
     await page.goto(base, { waitUntil: 'networkidle' });
     return page;
   };
@@ -65,7 +46,7 @@ if (s) {
       });
       assert.equal(seen.live, 0, 'the page has no message as soon as it is dismissed');
       assert.equal(seen.up, 0);
-      assert.deepEqual(seen.move, [{ duration: 120, fill: 'both', easing: 'ease-out', opacity: '0', translate: '0px 6px' }]);
+      assert.deepEqual(seen.move, [{ duration: 120, fill: 'both', easing: 'ease-out', opacity: '0', translate: '0px 6px', scale: 'none' }]);
       assert.deepEqual(seen.after, seen.before, 'the leaving message looks like the one it replaces');
       assert.deepEqual([seen.inert, seen.hidden, seen.hit], [true, 'true', false], 'it takes no focus, no clicks and has no place in the accessibility tree');
       assert.equal(await eventually(() => page.evaluate(() => exits('.wv-toast').length), 0), 0);
