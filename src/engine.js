@@ -4823,7 +4823,7 @@ export class Weave {
     const named = (r) => ({ ...r, actor: this.actorName(r.actor), detail: this.#namedDetail(Weave.#publicDetail(r.detail)) });
     if (!hidden) return this.store.listAudit(opts).map(named);
     const { limit = 100, offset = 0, ...rest } = opts;
-    const seen = this.store.listAudit({ ...rest, limit: -1, offset: 0 }).filter((r) => !(r.detail?.spaces ?? []).some((id) => hidden.has(id)));
+    const seen = this.store.listAudit({ ...rest, limit: -1, offset: 0 }).filter((r) => !r.action.startsWith('space-group-') && !(r.detail?.spaces ?? []).some((id) => hidden.has(id)));
     return seen.slice(offset, limit < 0 ? undefined : offset + limit).map(named);
   }
 

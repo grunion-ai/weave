@@ -1194,6 +1194,13 @@ test('groups of spaces answer the same on CLI, MCP and HTTP, and a space joins o
     assert.deepEqual(await d.http('GET', '/api/space-groups'), none);
     const made = [cli(['group', 'create', 'Office']), d.mcp('weave_groups', { action: 'create', name: 'Office' }), await d.http('POST', '/api/space-groups', { name: 'Office' })];
     for (const g of made) assert.deepEqual(bare(g), { name: 'Office', spaces: [] });
+    const first = [cli(['group', 'create', 'First', '--position', '0']), d.mcp('weave_groups', { action: 'create', name: 'First', position: 0 }), await d.http('POST', '/api/space-groups', { name: 'First', position: 0 })];
+    assert.equal(first.length, 3);
+    const placed = [cli(['group', 'list']), d.mcp('weave_groups', { action: 'list' }), await d.http('GET', '/api/space-groups')];
+    for (const l of placed) assert.deepEqual(l.groups.map((g) => g.name), ['First', 'Office'], 'every door places a new group');
+    cli(['group', 'delete', 'First']);
+    d.mcp('weave_groups', { action: 'delete', group: 'First' });
+    await d.http('DELETE', '/api/space-groups/First');
     const joined = [cli(['space', 'update', 'Ops', '--group', 'Office']), d.mcp('weave_update_space', { space: 'Ops', group: 'Office' }), await d.http('PATCH', '/api/spaces/Ops', { group: 'Office' })];
     assert.equal(joined.length, 3);
     const listed = [cli(['group', 'list']), d.mcp('weave_groups', { action: 'list' }), await d.http('GET', '/api/space-groups')];

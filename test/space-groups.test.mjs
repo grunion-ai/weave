@@ -161,3 +161,15 @@ test('a person who is not an architect is not shown a group that holds nothing t
   assert.deepEqual(w.asAccount(ed, () => w.listSpaceGroups().map((g) => g.name)), ['Office']);
   assert.deepEqual(w.listSpaceGroups().map((g) => g.name), ['Office', 'Empty']);
 });
+
+test('the audit log shows no group names to a person who cannot see every space', () => {
+  const w = seed();
+  w.createAccount({ name: 'root', role: 'architect' });
+  const ed = w.createAccount({ name: 'ed', role: 'editor' }).account;
+  w.createSpaceGroup({ name: 'Merger' });
+  w.updateSpace('Money', { group: 'Merger', access: 'private' });
+  w.updateSpaceGroup('Merger', { name: 'Buyout' });
+  const rows = (log) => (log.items ?? log).filter((r) => /^space-group-/.test(r.action)).map((r) => r.detail.name);
+  assert.deepEqual(w.asAccount(ed, () => rows(w.listAudit({ limit: 50 }))), []);
+  assert.deepEqual(rows(w.listAudit({ limit: 50 })).sort(), ['Merger', 'Merger']);
+});

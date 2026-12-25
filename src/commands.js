@@ -2303,7 +2303,7 @@ export const COMMANDS = [
     writes: 'schema', minRole: 'architect', annotations: ADD,
     tool: SPACE_GROUPS_TOOL,
     action: 'create',
-    cli: { command: 'group', sub: 'create', positional: ['name'] },
+    cli: { command: 'group', sub: 'create', positional: ['name'], helpFlags: ['position', 'spaces'], args: (a, flags) => ({ name: a.name, position: cliNumber('position', flags.position, undefined), spaces: list(flags.spaces) }) },
     http: { method: 'POST', path: '/api/space-groups', status: 201 },
     run: (w, a) => w.createSpaceGroup(defined({ name: a.name, position: a.position, spaces: a.spaces })),
   },

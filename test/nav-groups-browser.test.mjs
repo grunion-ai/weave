@@ -195,6 +195,44 @@ if (s) {
     } finally { await page.close(); }
   });
 
+  test('Escape drops a typed group name, for a new group and for a rename', async () => {
+    reset();
+    const { page } = await open();
+    const typed = async (text) => {
+      const input = page.locator('#nav input.nav-inline-add');
+      await page.waitForFunction(() => document.activeElement?.matches('#nav input.nav-inline-add'));
+      await input.fill(text);
+      await input.press('Escape');
+      await input.waitFor({ state: 'detached' });
+      await page.waitForLoadState('networkidle');
+    };
+    try {
+      await page.locator('#nav .nav-new').click();
+      await menuRows(page).filter({ hasText: 'New group' }).click();
+      await typed('Off');
+      await rowOf(page, 'Office').hover();
+      await page.locator('#nav .nav-folder:has(> .nav-space-row .nav-space-name:text-is("Office")) > .nav-space-row .dots-btn').click();
+      await menuRows(page).filter({ hasText: 'Rename' }).click();
+      await typed('Offi');
+      await rowOf(page, 'Office').waitFor();
+      assert.deepEqual(weave.listSpaceGroups().map((g) => g.name), ['Office', 'Yard work']);
+    } finally { await page.close(); }
+  });
+
+  test('Ungroup on a group someone else removed says why, drops the row and offers no Try again', async () => {
+    reset();
+    const { page } = await open();
+    try {
+      await rowOf(page, 'Office').hover();
+      await page.locator('#nav .nav-folder:has(> .nav-space-row .nav-space-name:text-is("Office")) > .nav-space-row .dots-btn').click();
+      weave.deleteSpaceGroup('Office');
+      await menuRows(page).filter({ hasText: 'Ungroup' }).click();
+      await said(page, 'Office was not ungrouped.');
+      assert.equal(await page.locator('.wv-toast .wv-toast-action', { hasText: 'Try again' }).count(), 0);
+      await rowOf(page, 'Office').waitFor({ state: 'detached' });
+    } finally { await page.close(); }
+  });
+
   test('a drag moves a space into a group, between its spaces, and out again', async () => {
     reset();
     const { page } = await open(undefined, { init: allOpen() });

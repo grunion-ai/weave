@@ -1659,8 +1659,8 @@ async function moveSpace(space, to, { undo = true } = {}) {
     await api('PATCH', `/spaces/${space.spaceId}`, to);
   } catch (err) {
     await loadSchema().catch(() => renderNav());
-    const lasting = ['forbidden', 'not-found', 'invalid'].includes(err?.code);
-    toast(lasting ? `${space.space} was not moved. ${err.message}` : `${space.space} was not moved. The change could not be saved, so it is back in ${fromName ?? 'the list'}.`, true, lasting ? null : { label: 'Try again', run: () => moveSpace(space, to, { undo }) });
+    const refused = lasting(err);
+    toast(refused ? `${space.space} was not moved. ${err.message}` : `${space.space} was not moved. The change could not be saved, so it is back in ${fromName ?? 'the list'}.`, true, refused ? null : { label: 'Try again', run: () => moveSpace(space, to, { undo }) });
     return;
   }
   const regrouped = 'group' in to && (to.group ?? null) !== from.group;
@@ -1681,9 +1681,8 @@ function navNewGroup(space = null) {
     navFocusRow(made.id);
   };
   const input = inlineNameInput('New group name', create);
-  input.addEventListener('blur', () => {
-    const name = input.value.trim();
-    if (input.disabled || !input.isConnected || !name) return;
+  saveOnLeave(input, (name) => {
+    if (!name) return;
     input.disabled = true;
     create(name).catch((err) => { toast(err.message, true); renderNav(); });
   });
@@ -1699,9 +1698,7 @@ function renameNavGroup(g) {
   };
   const input = inlineNameInput('Group name', save);
   input.value = g.name;
-  input.addEventListener('blur', () => {
-    if (input.disabled || !input.isConnected) return;
-    const name = input.value.trim();
+  saveOnLeave(input, (name) => {
     if (!name || name === g.name) { input.remove(); renderNav(); return; }
     input.disabled = true;
     save(name).catch((err) => { toast(err.message, true); renderNav(); });
@@ -1715,7 +1712,12 @@ async function ungroupSpaces(g) {
   let gone;
   try {
     gone = await api('DELETE', `/space-groups/${g.id}`);
-  } catch {
+  } catch (err) {
+    if (lasting(err)) {
+      await loadSchema().catch(() => {});
+      toast(`${g.name} was not ungrouped. ${err.message}`, true);
+      return;
+    }
     toast(`${g.name} is still a group. The change could not be saved.`, true, { label: 'Try again', run: () => ungroupSpaces(g) });
     return;
   }
