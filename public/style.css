@@ -2471,7 +2471,7 @@ body:has(#fsv-back > .fsv-frame, #side:not([hidden]) > .wv-file-panel, #view-pan
 .table-sort-popover > :not(.table-sort-list) { flex: none; }
 .table-sort-popover > .table-sort-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .phone-row-popover { max-height: calc(100dvh - 96px); overflow-y: auto; }
-.phone-row-popover .phone-row-field { display: flex; align-items: center; gap: 8px; padding: 0 2px; }
+.phone-row-popover .phone-row-field { display: flex; align-items: center; gap: 8px; padding: 0 8px 0 2px; }
 .phone-row-popover .phone-row-field .eye-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .phone-row-popover .phone-row-nogrip, .phone-row-popover .field-reorder-handle { flex: 0 0 28px; }
 .phone-row-popover .field-reorder-handle { touch-action: none; }
