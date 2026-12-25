@@ -144,6 +144,23 @@ test('renamed options on System/Repeats never stop a repeat, a stop or the table
   assert.equal(w.updateTable('Tasks', { repeats: false }).repeats, undefined);
 });
 
+test('a repeat whose cause is fixed reads Healthy on the next tick, with nothing due', () => {
+  const w = make();
+  turnOn(w);
+  const r = daily(w, '2026-12-23');
+  tick(w, '2026-12-24T07:00:00Z');
+  const field = w.getField('Tasks', 'Due Date').id;
+  w.deleteField('Tasks', 'Due Date');
+  tick(w, '2026-12-24T08:00:00Z');
+  assert.equal(health(w, r.id)[0], 'Failed');
+  w.restoreField('Tasks', field);
+  assert.equal(tick(w, '2026-12-24T08:01:00Z'), 0);
+  assert.deepEqual(health(w, r.id), ['Healthy', null]);
+  const settled = JSON.stringify(w.state);
+  tick(w, '2026-12-24T08:02:00Z');
+  assert.equal(JSON.stringify(w.state), settled);
+});
+
 test('a trashed table waits, and a purged one never throws', () => {
   const w = make();
   turnOn(w);
