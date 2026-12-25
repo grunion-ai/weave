@@ -722,6 +722,7 @@ function externalLinksOpenInTabs(e) {
   a.rel = 'noopener';
 }
 addEventListener('click', externalLinksOpenInTabs, true);
+addEventListener('touchstart', () => {}, { passive: true });
 
 const NATIVE_CLICK_KEEPS = 'a[href], input, textarea, select, button, label, [contenteditable], .text-dressed';
 function openNativeClick(e) {
@@ -2091,8 +2092,16 @@ function swallowClick(ms = 600) {
   addEventListener('click', eat, true);
 }
 
+function restRect(node) {
+  const r = node.getBoundingClientRect();
+  const pressed = parseFloat(getComputedStyle(node).scale) || 1;
+  const width = r.width / pressed;
+  const height = r.height / pressed;
+  return new DOMRect(r.x - (width - r.width) / 2, r.y - (height - r.height) / 2, width, height);
+}
+
 function placeNear(pop, anchor, { gap = 4 } = {}) {
-  const r = anchor.getBoundingClientRect();
+  const r = restRect(anchor);
   const h = pop.offsetHeight;
   pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + 'px';
   pop.style.top = (r.bottom + gap + h > innerHeight ? Math.max(8, r.top - h - gap) : r.bottom + gap) + 'px';
@@ -3307,7 +3316,7 @@ function menu(items, { anchor = null, point = null, sheet = dockCoversScreen.mat
       left = fitX(point.x);
       top = point.y + h > innerHeight - 8 ? Math.max(8, point.y - h) : point.y;
     } else {
-      const a = anchor.getBoundingClientRect();
+      const a = restRect(anchor);
       const bounds = menuBounds(anchor);
       const side = menuSide({ anchorLeft: a.left, anchorRight: a.right, width: w, boundsLeft: bounds.left, boundsRight: bounds.right, prefer: align });
       left = fitX(side === 'right' ? a.right - w : a.left);
@@ -5440,7 +5449,7 @@ function tableControlPopover(anchor, db, className, rows, { selector = `.${[...a
   const home = anchor.closest('#main, #dock');
   const trigger = () => (home ?? document.querySelector('#main'))?.querySelector(selector) || anchor;
   const position = () => {
-    const r = trigger().getBoundingClientRect();
+    const r = restRect(trigger());
     if (['table-fields-popover', 'table-filter-popover', 'subtable-popover'].includes(className)) pop.style.maxHeight = `${dockCoversScreen.matches && className === 'table-filter-popover' ? innerHeight - 16 : Math.max(220, innerHeight - r.bottom - 22)}px`;
     pop.style.left = `${Math.max(8, Math.min(r.right - pop.offsetWidth, innerWidth - pop.offsetWidth - 8))}px`;
     pop.style.top = `${Math.max(8, Math.min(r.bottom + 6, innerHeight - pop.offsetHeight - 8))}px`;
@@ -6287,7 +6296,7 @@ function tableToolsButton(header, ref) {
   };
   btn.addEventListener('click', () => {
     if (row().classList.contains('tools-open')) return shut();
-    const r = btn.getBoundingClientRect();
+    const r = restRect(btn);
     row().style.setProperty('--tools-top', `${r.bottom + 8}px`);
     row().style.setProperty('--tools-right', `${document.documentElement.clientWidth - r.right}px`);
     row().classList.add('tools-open');
