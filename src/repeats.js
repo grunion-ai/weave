@@ -116,15 +116,19 @@ export function valueOfDay(field, day, { at, zone }) {
   return field.config.time ? `${day}T${at}` : day;
 }
 
+export const lastClosed = (rows) => rows.reduce((day, r) => laterDay(day, r.closed), null);
+
 export function dueDays(pattern, { now, settings, rows, limit = Infinity }) {
   const until = dueThrough(now, settings, pattern.lead);
   if (pattern.anchor === 'done') {
     if (rows.some((r) => r.open)) return [];
-    const made = rows.reduce((day, r) => laterDay(day, r.on), pattern.through);
-    const last = rows.reduce((day, r) => laterDay(day, r.closed), null) ?? pattern.through;
-    const wait = last == null ? pattern.start : R.afterDone(pattern.rule, last);
-    if (wait == null) return [];
-    const next = [wait, pattern.start, made && R.addDays(made, 1)].reduce(laterDay, null);
+    const last = lastClosed(rows) ?? pattern.through;
+    let next = last == null ? pattern.start : R.afterDone(pattern.rule, last);
+    if (next == null) return [];
+    next = laterDay(next, pattern.start);
+    if (pattern.through != null && last === pattern.closed) next = laterDay(next, R.addDays(pattern.through, 1));
+    const gone = new Set(rows.filter((r) => r.gone).map((r) => r.on));
+    while (gone.has(next)) next = R.addDays(next, 1);
     return next <= until ? [next] : [];
   }
   const latest = pattern.missed === 'latest';

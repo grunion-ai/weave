@@ -1,4 +1,4 @@
-import { REPEATS_DESCRIPTION, REPEAT_COLUMNS, repeatSettings, repeatInput, checkComes, openState, canceledState, todayIn, dayBefore, laterDay, dayOfValue, valueOfDay, dueDays, comingDays, ruleWords, maxBack, missedBefore, isStatus, fullDate } from './repeats.js';
+import { REPEATS_DESCRIPTION, REPEAT_COLUMNS, repeatSettings, repeatInput, checkComes, openState, canceledState, todayIn, dayBefore, laterDay, dayOfValue, valueOfDay, dueDays, comingDays, ruleWords, maxBack, missedBefore, lastClosed, isStatus, fullDate } from './repeats.js';
 import { RUN_COLUMNS, RUN_FIELD_KEYS, RUN_STATUSES, RUN_TERMINAL, RUN_MAIL_WINDOW_MS, RUN_MAIL_ATTEMPTS, RULE_RUNS_KEPT, RULE_RUN_SAMPLE, RULE_RUN_BY, LOST_RUN, DROPPED_RUN, TRY_SAMPLE, EMAIL_EVENTS, EMAIL_ROWS, RUN_MAIL_LACKS, RULE_MAIL_LACKS, runInput, runPatch, runOut } from './runs.js';
 import { runEmail, ruleEmail, ruleSubject, art } from './mail.js';
 import '../public/chip-core.js';
@@ -12432,7 +12432,7 @@ export class Weave {
   #seriesRows(plan, id) {
     return this.#rowsByKey(plan.db.id, 'series', id, (e) => e.series?.id).map((e) => {
       const open = !e.deletedAt && openState(plan.state, e.values[plan.state.id]);
-      return { e, on: e.series.on ?? null, open, closed: open ? null : this.#closedDay(e, plan) };
+      return { e, on: e.series.on ?? null, open, gone: !!e.deletedAt, closed: open ? null : this.#closedDay(e, plan) };
     });
   }
 
@@ -12498,7 +12498,7 @@ export class Weave {
   }
 
   #repeatOut(row) {
-    const { template, failure, dropped, ...r } = row.repeat;
+    const { template, failure, dropped, closed, ...r } = row.repeat;
     const table = own(this.state.tables, r.table);
     let open = null;
     try { open = this.#seriesRows(this.#repeatPlan(row.repeat), row.id).filter((x) => x.open).length; } catch {}
@@ -12530,7 +12530,7 @@ export class Weave {
       if (e.series && own(this.state.entities, e.series.id)?.repeat?.on) throw new WeaveError('This record already repeats: change or stop that repeat', 'conflict');
       const today = todayIn(this.now(), plan.zone);
       const due = dayOfValue(plan.date, e.values[plan.date.id], plan.zone);
-      pattern.start ??= due ?? today;
+      pattern.start ??= pattern.anchor === 'done' ? today : due ?? today;
       if (a.start == null && pattern.start < maxBack(today)) pattern.start = today;
       checkComes(pattern, today);
       pattern.template = this.#repeatTemplate(e, plan);
@@ -12655,7 +12655,9 @@ export class Weave {
     try {
       const plan = this.#repeatPlan(r);
       const has = new Set(r.anchor === 'done' ? [] : this.#seriesRows(plan, row.id).map((x) => x.on));
-      for (const day of this.#repeatDays(row, plan, now, budget)) {
+      const days = this.#repeatDays(row, plan, now, budget);
+      if (r.anchor === 'done' && days.length) r.closed = lastClosed(this.#seriesRows(plan, row.id)) ?? r.through;
+      for (const day of days) {
         if (!has.has(day)) {
           const { values, docs } = this.#repeatValues(r.template, plan);
           const e = this.createEntity(plan.db.id, { values: { ...values, [plan.date.id]: valueOfDay(plan.date, day, plan) }, docs });
@@ -12663,7 +12665,7 @@ export class Weave {
           this.#mark(e);
           made++;
         }
-        r.through = laterDay(r.through, day);
+        r.through = r.anchor === 'done' ? day : laterDay(r.through, day);
       }
       const passed = missedBefore(r, { now, settings: plan });
       if (passed) {
