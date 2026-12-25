@@ -1,1 +1,0 @@
-- On a phone, the first tap in a table's Share panel opened from the tools sheet now reaches its button: opening Share closes the tools sheet behind it (Issue #2090).

@@ -2,6 +2,12 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.261 (2026-12-24)
+
+- Saving a select or multi-select field in its settings tray keeps each option's icon, and an icon picked in the tray is saved (Issue #2087).
+- Renaming a select option or a workflow state rewrites it in every saved table view filter on that field, so the view keeps showing its records (Issue #2088).
+- On a phone, the first tap in a table's Share panel opened from the tools sheet now reaches its button: opening Share closes the tools sheet behind it (Issue #2090).
+
 ## v0.4.260 (2026-12-24)
 
 - A record, table or space link that carries no workspace, such as `/e/<id>`, moves to the workspace that holds it only for a caller who can open that workspace, or when the workspace is open to everyone or has Link preview before sign-in turned on. With a sign-in provider set up, everyone else signs in first and then lands on the record (Issue #2079).
