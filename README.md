@@ -303,7 +303,7 @@ set (`weave_ontology`, `weave_schema`, `weave_query`, `weave_get_entity`, `weave
 `weave_views`, `weave_automations`, `weave_activity` and the rest) in one line
 each; `weave_call {name: "help", args: {tool}}` returns a tool's full schema.
 Add `--tools all` to the `mcp` args, or set `WEAVE_MCP_TOOLS=all`, to list all
-66 directly. An agent designs a schema,
+67 directly. An agent designs a schema,
 fills it, and configures how it reads (icons, option colors, column widths and
 order, hidden columns, saved views) without a human opening the UI.
 
