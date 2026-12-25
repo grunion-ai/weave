@@ -92,6 +92,18 @@ test('a rule that never comes round is reported, not walked for ever', () => {
   assert.deepEqual(next('FREQ=DAILY;BYMONTH=2;BYMONTHDAY=31', '2026-12-24', 1), []);
 });
 
+test('a rare daily date is found however far off it is', () => {
+  assert.deepEqual(next('FREQ=DAILY;BYMONTH=2;BYMONTHDAY=29;BYDAY=MO', '2026-12-24', 1), ['2044-02-29']);
+});
+
+test('a window that is not made of calendar dates is refused, never walked', () => {
+  assert.throws(() => dates('FREQ=DAILY', '2026-12-24', '2026-12-30T07:00'), /'2026-12-30T07:00' is not a calendar date/);
+  assert.throws(() => dates('FREQ=DAILY;UNTIL=20261230', '2026-12-24', '2026-12-30T07:00'), /calendar date/);
+  assert.throws(() => next('FREQ=DAILY', '2026-12-24', 1, 'yesterday'), /calendar date/);
+  assert.throws(() => next('FREQ=DAILY', 'today', 1), /calendar date/);
+  assert.throws(() => R.afterDone('FREQ=DAILY', '2026-12-30T07:00'), /calendar date/);
+});
+
 const refusals = [
   ['', /needs a rule/],
   ['BYDAY=MO', /needs FREQ/],
@@ -104,6 +116,9 @@ const refusals = [
   ['FREQ=YEARLY;BYYEARDAY=3', /BYYEARDAY/],
   ['FREQ=MONTHLY;BYDAY=MO;BYSETPOS=2', /BYSETPOS=2/],
   ['FREQ=MONTHLY;BYSETPOS=-1', /BYSETPOS/],
+  ['FREQ=WEEKLY;BYDAY=MO,FR;BYSETPOS=-1', /BYSETPOS.*FREQ=MONTHLY/],
+  ['FREQ=YEARLY;BYDAY=FR;BYSETPOS=-1', /BYSETPOS.*one BYMONTH/],
+  ['FREQ=YEARLY;BYMONTH=3,9;BYDAY=FR;BYSETPOS=-1', /BYSETPOS.*one BYMONTH/],
   ['FREQ=DAILY;INTERVAL=0', /INTERVAL=0/],
   ['FREQ=DAILY;INTERVAL=1.5', /INTERVAL=1.5/],
   ['FREQ=DAILY;COUNT=0', /COUNT=0/],
@@ -158,6 +173,13 @@ test('words say the rule the way a person would', () => {
   assert.equal(say('FREQ=YEARLY'), 'Every year on December 24');
   assert.equal(say('FREQ=YEARLY;BYMONTH=11;BYDAY=4TH'), 'Every year on the fourth Thursday of November');
   assert.equal(say('FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1'), 'Every year on the later of the 28th and the 29th of February');
+  assert.equal(say('FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1'), 'Every month on the last weekday');
+  assert.equal(say('FREQ=MONTHLY;BYDAY=FR;BYSETPOS=-1'), 'Every month on the last Friday');
+  assert.equal(say('FREQ=MONTHLY;BYDAY=1MO,3MO;BYSETPOS=-1'), 'Every month on the later of the first Monday and the third Monday');
+  assert.equal(say('FREQ=MONTHLY;BYDAY=SA,SU,MO;BYSETPOS=-1'), 'Every month on the last of Monday, Saturday and Sunday');
+  assert.equal(say('FREQ=MONTHLY;BYMONTHDAY=-2'), 'Every month on the 2nd to last day');
+  assert.equal(say('FREQ=YEARLY;BYMONTH=2,3', '2027-01-31'), 'Every year on March 31');
+  assert.equal(say('FREQ=DAILY;COUNT=1;BYMONTH=2;BYMONTHDAY=30'), 'Never');
   assert.equal(say('FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=13'), 'Every month on Friday that falls on the 13th');
   assert.equal(say('FREQ=DAILY;COUNT=1'), 'Once, on December 24, 2026');
   assert.equal(say('FREQ=DAILY;COUNT=5'), 'Every day, 5 times');
@@ -179,6 +201,7 @@ test('after I finish adds the interval to the day it was finished', () => {
 test('words for after I finish name the wait', () => {
   assert.equal(R.words('FREQ=DAILY;INTERVAL=3', '2026-12-24', { anchor: 'done' }), '3 days after I finish');
   assert.equal(R.words('FREQ=WEEKLY', '2026-12-24', { anchor: 'done' }), '1 week after I finish');
+  assert.throws(() => R.words('FREQ=WEEKLY;COUNT=3', '2026-12-24', { anchor: 'done' }), /COUNT/);
 });
 
 test('dates are plain calendar days: arithmetic never meets a clock change', () => {

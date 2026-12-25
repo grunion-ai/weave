@@ -9,7 +9,7 @@
   const PILES = ['newest', 'oldest', 'off'];
   const LAST_DAYS = '28,29,30,31';
   const LAST_YEAR = 9999;
-  const EMPTY_RUN = 4000;
+  const EMPTY_RUN = { DAILY: 150_000, WEEKLY: 5000, MONTHLY: 5000, YEARLY: 5000 };
   const MAX_INTERVAL = 1000;
 
   const pad = (n, w = 2) => String(n).padStart(w, '0');
@@ -23,6 +23,10 @@
     if (typeof text !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
     const [y, m, d] = partsOf(text);
     return y >= 1000 && m >= 1 && m <= 12 && d >= 1 && d <= daysIn(y, m);
+  };
+  const asDay = (text) => {
+    if (!isDay(text)) throw new Error(`'${text}' is not a calendar date such as 2026-12-24`);
+    return numberOf(text);
   };
   const addDays = (text, n) => dayText(numberOf(text) + n);
 
@@ -80,7 +84,9 @@
     }
     if (given.BYSETPOS != null) {
       if (given.BYSETPOS !== '-1') throw new Error(`BYSETPOS=${given.BYSETPOS} is not supported; only BYSETPOS=-1, the last date of the set`);
-      if (freq === 'DAILY' || (!rule.days && !rule.monthDays)) throw new Error('BYSETPOS=-1 needs BYDAY or BYMONTHDAY to pick from');
+      if (!rule.days && !rule.monthDays) throw new Error('BYSETPOS=-1 needs BYDAY or BYMONTHDAY to pick from');
+      if (freq === 'DAILY' || freq === 'WEEKLY') throw new Error('BYSETPOS=-1 goes with FREQ=MONTHLY or FREQ=YEARLY');
+      if (freq === 'YEARLY' && rule.months?.length !== 1) throw new Error('BYSETPOS=-1 in a yearly repeat needs one BYMONTH');
       rule.last = true;
     }
     if (given.COUNT != null && given.UNTIL != null) throw new Error('COUNT and UNTIL do not go together; use one');
@@ -104,16 +110,17 @@
     return out.join(';');
   }
 
-  function inMonth(rule, y, m, startDay) {
+  function fits(rule, y, m, d, startDay) {
+    if (!rule.monthDays && !rule.days) return d === startDay;
     const size = daysIn(y, m);
-    const fits = (d) => {
-      const wd = weekdayOf(dayOf(y, m, d));
-      if (rule.monthDays && !rule.monthDays.some((x) => (x > 0 ? x : size + 1 + x) === d)) return false;
-      if (rule.days && !rule.days.some((x) => x.day === wd && (!x.n || (x.n > 0 ? Math.ceil(d / 7) === x.n : d > size - 7)))) return false;
-      return rule.monthDays || rule.days ? true : d === startDay;
-    };
+    if (rule.monthDays && !rule.monthDays.some((x) => (x > 0 ? x : size + 1 + x) === d)) return false;
+    const wd = weekdayOf(dayOf(y, m, d));
+    return !rule.days || rule.days.some((x) => x.day === wd && (!x.n || (x.n > 0 ? Math.ceil(d / 7) === x.n : d > size - 7)));
+  }
+
+  function inMonth(rule, y, m, startDay) {
     const out = [];
-    for (let d = 1; d <= size; d++) if (fits(d)) out.push(dayOf(y, m, d));
+    for (let d = 1, size = daysIn(y, m); d <= size; d++) if (fits(rule, y, m, d, startDay)) out.push(dayOf(y, m, d));
     return out;
   }
 
@@ -127,7 +134,7 @@
         at: (n) => Math.floor((n - first) / rule.interval),
         set: (k) => [first + k * rule.interval].filter((n) => {
           const [ny, nm, nd] = partsOf(dayText(n));
-          return (!rule.months || rule.months.includes(nm)) && (!(rule.days || rule.monthDays) || inMonth(rule, ny, nm, nd).includes(n));
+          return (!rule.months || rule.months.includes(nm)) && fits(rule, ny, nm, nd, nd);
         }),
       };
     }
@@ -136,7 +143,7 @@
       const days = rule.days ? rule.days.map((x) => x.day) : [weekdayOf(first)];
       return {
         at: (n) => Math.floor((n - monday) / (7 * rule.interval)),
-        set: (k) => lastOnly(days.map((x) => monday + 7 * rule.interval * k + x).filter((n) => !rule.months || rule.months.includes(month(n)))),
+        set: (k) => days.map((x) => monday + 7 * rule.interval * k + x).filter((n) => !rule.months || rule.months.includes(month(n))),
       };
     }
     if (rule.freq === 'MONTHLY') {
@@ -159,15 +166,14 @@
 
   function walk(given, { start, after = null, until = null, limit = Infinity }) {
     const rule = ruleOf(given);
-    if (!isDay(start)) throw new Error(`'${start}' is not a calendar date such as 2026-12-24`);
-    const from = numberOf(start);
-    const past = after == null ? from - 1 : numberOf(after);
-    const stops = [until, rule.until].filter((x) => x != null).map(numberOf);
+    const from = asDay(start);
+    const past = after == null ? from - 1 : asDay(after);
+    const stops = [until, rule.until].filter((x) => x != null).map(asDay);
     const end = Math.min(dayOf(LAST_YEAR, 12, 31), ...stops);
     const set = periods(rule, start);
     const out = [];
     let seen = 0;
-    for (let k = rule.count ? 0 : Math.max(0, set.at(Math.max(past, from))), empty = 0; empty < EMPTY_RUN; k++) {
+    for (let k = rule.count ? 0 : Math.max(0, set.at(Math.max(past, from))), empty = 0; empty < EMPTY_RUN[rule.freq]; k++) {
       const got = set.set(k).filter((n) => n >= from);
       empty = got.length ? 0 : empty + 1;
       for (const n of got) {
@@ -192,9 +198,10 @@
 
   function afterDone(given, closed) {
     const rule = checkDone(ruleOf(given));
+    const from = asDay(closed);
     const [y, m, d] = partsOf(closed);
     let next;
-    if (rule.freq === 'DAILY' || rule.freq === 'WEEKLY') next = numberOf(closed) + rule.interval * (rule.freq === 'WEEKLY' ? 7 : 1);
+    if (rule.freq === 'DAILY' || rule.freq === 'WEEKLY') next = from + rule.interval * (rule.freq === 'WEEKLY' ? 7 : 1);
     else {
       const at = y * 12 + m - 1 + rule.interval * (rule.freq === 'YEARLY' ? 12 : 1);
       const ny = Math.floor(at / 12), nm = (at % 12) + 1;
@@ -210,20 +217,29 @@
   function dayWords(rule, startDay) {
     if (rule.last && rule.monthDays?.join() === LAST_DAYS && !rule.days) return 'the 31st, or the last day';
     const each = [];
-    if (rule.days) each.push(and(rule.days.map((x) => (x.n ? `the ${ORDINALS[x.n]} ${DAY_NAMES[x.day]}` : `${rule.last ? 'the last ' : ''}${DAY_NAMES[x.day]}`))));
-    if (rule.monthDays) each.push(and(rule.monthDays.map((x) => (x > 0 ? `the ${ordinal(x)}` : x === -1 ? 'the last day' : `${-x} days from the end`))));
-    if (rule.last && !rule.days) each[0] = `the later of ${each[0]}`;
-    return each.length ? each.join(' that falls on ') : `the ${ordinal(startDay)}`;
+    if (rule.days) each.push(rule.days.map((x) => (x.n ? `the ${ORDINALS[x.n]} ${DAY_NAMES[x.day]}` : DAY_NAMES[x.day])));
+    if (rule.monthDays) each.push(rule.monthDays.map((x) => (x > 0 ? `the ${ordinal(x)}` : x === -1 ? 'the last day' : `the ${ordinal(-x)} to last day`)));
+    if (!each.length) return `the ${ordinal(startDay)}`;
+    const [first, ...rest] = each;
+    const one = rule.last && first.length === 1 && rule.days && !rule.days[0].n ? 'the last ' : '';
+    const pick = !rule.last || first.length < 2 ? one + and(first)
+      : rule.days?.map(dayCode).join() === 'MO,TU,WE,TH,FR' ? 'the last weekday'
+        : `the ${first.length === 2 ? 'later' : 'last'} of ${and(first)}`;
+    return [pick, ...rest.map(and)].join(' that falls on ');
   }
 
   function words(given, start, { anchor = 'date' } = {}) {
     const rule = ruleOf(given);
     const unit = FREQS[rule.freq];
     if (anchor === 'done') {
+      checkDone(rule);
       const tail = rule.until ? ` until ${longDay(rule.until)}` : '';
       return `${rule.interval} ${unit}${rule.interval === 1 ? '' : 's'} after I finish${tail}`;
     }
-    if (rule.count === 1) return `Once, on ${longDay(upcoming(rule, { start })[0] ?? start)}`;
+    if (rule.count === 1) {
+      const [only] = upcoming(rule, { start });
+      return only ? `Once, on ${longDay(only)}` : 'Never';
+    }
     const [, m, d] = partsOf(start);
     const every = rule.interval === 1 ? `Every ${unit}` : `Every ${rule.interval} ${unit}s`;
     const picked = rule.days?.map((x) => x.day).join() ?? '';
@@ -236,7 +252,8 @@
       out = (rule.interval === 1 ? all : `${every} on ${weekdays}`) + inMonths;
     } else if (rule.freq === 'MONTHLY') out = `${every} on ${dayWords(rule, d)}${inMonths}`;
     else {
-      const months = (rule.months ?? [m]).map((x) => MONTHS[x - 1]);
+      const holds = (x) => rule.days || rule.monthDays || d <= daysIn(2000, x);
+      const months = (rule.months ?? [m]).filter(holds).map((x) => MONTHS[x - 1]);
       const plain = !rule.days && !rule.last && (rule.monthDays ?? [d]).every((x) => x > 0);
       if (!rule.months && (rule.days || rule.monthDays)) out = `${every} on ${dayWords(rule, d)} of each month`;
       else if (plain) out = `${every} on ${and(months.flatMap((name) => (rule.monthDays ?? [d]).map((x) => `${name} ${x}`)))}`;
