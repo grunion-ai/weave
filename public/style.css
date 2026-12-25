@@ -1021,7 +1021,7 @@ a.wv-start-template { text-decoration: none; }
 .wv-bubble { display: flex; gap: var(--wv-space-2); --wv-nest-pad: var(--wv-space-2); --wv-radius-inner: max(var(--wv-radius-chip), calc(var(--wv-radius-surface) - var(--wv-nest-pad))); padding: var(--wv-nest-pad); background: var(--tblr-bg-surface); border: 1px solid var(--tblr-border-color); border-radius: var(--wv-radius-surface); box-shadow: var(--wv-shadow-2); z-index: var(--wv-z-bubble); }
 .wv-bubble-btn { border: 0; background: none; color: var(--tblr-body-color); font: 600 var(--fs-body)/1 var(--tblr-font-sans-serif); padding: var(--wv-space-8); border-radius: var(--wv-radius-inner); cursor: pointer; }
 .wv-bubble-btn:hover { background: var(--tblr-bg-surface-secondary); }
-.wv-bubble-btn.on { background: color-mix(in srgb, var(--tblr-primary) 14%, transparent); color: var(--tblr-primary); }
+.wv-bubble-btn.on { background: rgba(var(--tblr-primary-rgb), .10); color: var(--tblr-primary); }
 .wv-bubble-btn[data-mark="italic"] { font-style: italic; }
 .wv-bubble-btn[data-mark="strike"] { text-decoration: line-through; }
 .wv-bubble-link { width: 260px; border: 0; outline: none; background: none; color: var(--tblr-body-color); font: var(--fs-body) var(--tblr-font-sans-serif); padding: var(--wv-space-8); }

@@ -163,4 +163,37 @@ if (s) {
       } finally { await page.close(); }
     });
   }
+  for (const theme of ['light', 'dark']) {
+    test(`an active bubble toolbar button wears the picker's fill (${theme}, Issue #2069)`, async () => {
+      const e = weave.createEntity(tableRef, { name: `Bubble ${theme}` });
+      weave.setDoc(e.id, 'Make this **bold** now.', 'Description');
+      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await page.addInitScript(() => localStorage.setItem('weave.editor', 'tiptap'));
+        await page.goto(`${base}/#/entity/${e.id}`, { waitUntil: 'networkidle' });
+        await page.waitForSelector(SURFACE, { timeout: 30000 });
+        await page.evaluate((t) => document.documentElement.setAttribute('data-bs-theme', t), theme);
+        await page.click(`${SURFACE} p`);
+        await page.evaluate(() => {
+          const tt = [...window.__weaveEditors][0].tiptap;
+          let at = 0;
+          tt.state.doc.descendants((n, pos) => { if (n.isText && n.text === 'bold') at = pos; });
+          tt.chain().focus().setTextSelection({ from: at, to: at + 4 }).run();
+        });
+        await page.waitForSelector('.wv-bubble-btn.on', { state: 'visible', timeout: 5000 });
+        const paint = await page.evaluate(() => {
+          const probe = document.createElement('div');
+          probe.className = 'picker-row active';
+          document.body.append(probe);
+          const picker = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          const on = document.querySelector('.wv-bubble-btn.on');
+          on.style.transition = 'none';
+          return { picker, fill: getComputedStyle(on).backgroundColor };
+        });
+        assert.equal(paint.fill, paint.picker, 'the active button wears the fill a picker row wears');
+        assert.ok(!['rgba(0, 0, 0, 0)', 'transparent'].includes(paint.fill), 'and that fill can be seen');
+      } finally { await page.close(); }
+    });
+  }
 }

@@ -1,0 +1,1 @@
+- An active button on the Tiptap selection toolbar wears the same 10% primary fill as a selected picker row and slash menu row, in light and dark ([[Issue#2069]]).
