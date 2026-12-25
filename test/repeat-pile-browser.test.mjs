@@ -64,7 +64,7 @@ const open = async (table, { phone = false, view = null, theme = 'light' } = {})
 };
 const more = (page) => page.locator('#main .pile-more:visible').first();
 const skip = (page) => page.locator('#main .pile-skip:visible').first();
-const names = (page, phone = false) => page.$$eval('#main tr.entity-row', (rows, ph) => rows.map((r) => (ph ? r.querySelector('.list-name').textContent : r.querySelector('.name-cell').textContent.replace(/(\d+ more|Skip older|Fold)+$/, '')).trim()), phone);
+const names = (page, phone = false) => page.locator('#main tr.entity-row').evaluateAll((rows, ph) => rows.map((r) => (ph ? r.querySelector('.list-name').textContent : r.querySelector('.name-cell').textContent.replace(/(\d+ more|Skip older|Fold)+$/, '')).trim()), phone);
 const water = async (page, phone) => (await names(page, phone)).filter((n) => n.startsWith('Water')).length;
 const rowsAre = (page, n) => page.waitForFunction((want) => [...document.querySelectorAll('#main tr.entity-row')].filter((r) => /Water the plants/.test(r.textContent)).length === want, n);
 
