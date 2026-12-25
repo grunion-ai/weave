@@ -1,4 +1,4 @@
-:root, .wv-exits {
+.wv-exits, :root {
   --tblr-font-sans-serif: -apple-system, BlinkMacSystemFont, "San Francisco", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 :root {
