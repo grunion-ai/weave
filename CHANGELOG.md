@@ -2,6 +2,19 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.261 (2026-12-24)
+
+- Saving a select or multi-select field in its settings tray keeps each option's icon, and an icon picked in the tray is saved (Issue #2087).
+- Renaming a select option or a workflow state rewrites it in every saved table view filter on that field, so the view keeps showing its records (Issue #2088).
+- On a phone, the first tap in a table's Share panel opened from the tools sheet now reaches its button: opening Share closes the tools sheet behind it (Issue #2090).
+
+## v0.4.260 (2026-12-24)
+
+- A record, table or space link that carries no workspace, such as `/e/<id>`, moves to the workspace that holds it only for a caller who can open that workspace, or when the workspace is open to everyone or has Link preview before sign-in turned on. With a sign-in provider set up, everyone else signs in first and then lands on the record (Issue #2079).
+- A credential name belongs to its workspace. Two workspaces on one server can each keep a credential under the same name, and a name the workspace does not hold answers "not found" whether or not another workspace uses it. Credentials already stored keep their names and values, with nothing to run after the upgrade (Issue #2080).
+- The drag handle beside each block in the Tiptap editor is a 24 px square drawn from the small button step, with the control radius, so it matches the Buttons table and centres on the first line of a heading, paragraph, list or quote (Issue #2068).
+- Code blocks in the Tiptap editor colour keywords, strings and numbers from theme tokens set for each theme, so every colour reads at 4.5:1 or better on the code block in light and dark (Issue #2067).
+
 ## v0.4.259 (2026-12-24)
 
 - The date popover places itself again each time it redraws, so stepping from a five-row month to a six-row month, or switching between the days, months and years views, keeps it inside the window instead of pushing its last week row and footer past the bottom edge (Issue #2062).

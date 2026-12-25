@@ -7182,6 +7182,18 @@ export class Weave {
     return out;
   }
 
+  #viewFilterRenames(db, field, renames) {
+    if (!renames) return false;
+    let hit = false;
+    for (const v of db.tableViews ?? []) {
+      const was = v.filters?.[field.name];
+      if (!Array.isArray(was) || !was.some((n) => renames.has(n))) continue;
+      v.filters[field.name] = [...new Set(was.map((n) => renames.get(n) ?? n))];
+      hit = true;
+    }
+    return hit;
+  }
+
   #ruleRenames(db, field, to) {
     const reg = this.#reg;
     if (!reg.#sysTable('workflows')) return [];
@@ -7396,7 +7408,8 @@ export class Weave {
     }
     this.#syncFieldRow(db, field);
     for (const r of [...rewritten, ...settings]) this.#syncFieldRow(r.t ?? db, r.f);
-    if (renamed) this.#syncTableRow(db);
+    const refiltered = before.type === field.type && this.#viewFilterRenames(db, field, choiceRenames(namesBefore, field));
+    if (renamed || refiltered) this.#syncTableRow(db);
     const after = fieldDefinition(field);
     const changed = definitionChanges(before, after);
     const orphaned = before.type === after.type && choicesBefore ? this.#orphanedChoices(db, field, choicesBefore) : null;
