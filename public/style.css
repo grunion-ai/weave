@@ -1008,7 +1008,8 @@ a.wv-start-template { text-decoration: none; }
 .wv-tiptap .wv-raw-html-tag { flex: none; font-size: var(--fs-meta); font-weight: 600; letter-spacing: .04em; color: var(--tblr-secondary); }
 .wv-tiptap .wv-raw-html code { background: none; padding: 0; white-space: pre-wrap; word-break: break-all; }
 .wv-tiptap .wv-raw-html.ProseMirror-selectednode { border-color: var(--tblr-primary); }
-.wv-tiptap .wv-drag { display: flex; align-items: center; justify-content: center; width: 18px; height: 22px; border-radius: var(--wv-radius-chip); color: var(--tblr-secondary); fill: currentColor; cursor: grab; opacity: .7; }
+.wv-tiptap .wv-drag { display: flex; align-items: center; justify-content: center; width: var(--wv-btn-sm-h); height: var(--wv-btn-sm-h); border-radius: var(--wv-radius-control); color: var(--tblr-secondary); fill: currentColor; cursor: grab; opacity: .7; }
+.wv-tiptap .wv-drag svg { width: auto; height: var(--wv-btn-sm-icon); }
 @media (hover: hover) { .wv-tiptap .wv-drag:hover { background: var(--tblr-bg-surface-secondary); opacity: 1; } }
 .wv-bubble { display: flex; gap: var(--wv-space-2); --wv-nest-pad: var(--wv-space-2); --wv-radius-inner: max(var(--wv-radius-chip), calc(var(--wv-radius-surface) - var(--wv-nest-pad))); padding: var(--wv-nest-pad); background: var(--tblr-bg-surface); border: 1px solid var(--tblr-border-color); border-radius: var(--wv-radius-surface); box-shadow: var(--wv-shadow-2); z-index: var(--wv-z-bubble); }
 .wv-bubble-btn { border: 0; background: none; color: var(--tblr-body-color); font: 600 var(--fs-body)/1 var(--tblr-font-sans-serif); padding: var(--wv-space-8); border-radius: var(--wv-radius-inner); cursor: pointer; }
