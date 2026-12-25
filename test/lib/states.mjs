@@ -639,6 +639,7 @@ const OVERLAY_STATES = [
   { name: 'table-menu', route: 'table', cells: DESKTOP, root: '.wv-menu', act: (page, ctx, cell) => tap(page, '#main .dots-btn[title="Table actions"]', cell) },
   { name: 'share-table', seeds: [...MESSY, 'touch'], route: 'table', cells: BOTH, root: '#share-pane', act: toolsThen('#main .table-share-btn'), close: shareClose },
   { name: 'share-page', seeds: [...MESSY, 'touch'], route: 'table', cells: BOTH, root: '#tray-back', act: tableMenu('New share page') },
+  { name: 'repeat-settings', route: 'table', cells: BOTH, root: '#tray-back', act: tableMenu('Repeating records') },
   {
     name: 'name-field-editor', route: 'table', cells: DESKTOP, root: '#tray-back',
     async act(page, ctx, cell) {

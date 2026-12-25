@@ -1684,6 +1684,7 @@ function renderNav() {
   const people = registryTable('users');
   const links = registryTable('integrations');
   const runs = registryTable('runs');
+  const repeats = registryTable('repeats');
   const sysRow = (href, icon, label, on) => el('a', { class: 'nav-db' + (on ? ' active' : ''), href }, lucideEl(icon, 'wv-icon nav-icon'), label);
   const system = el('div', { class: 'nav-system', role: 'group', 'aria-label': 'System' },
     el('div', { class: 'nav-space-row nav-system-head' },
@@ -1699,6 +1700,7 @@ function renderNav() {
     ...(systemFolded ? [] : [
       sysRow(wfHref, 'workflow', 'Workflows', !!wf && state.route?.dbId === wf.id),
       ...(runs ? [sysRow(`#/table/${runs.id}`, 'activity', 'Runs', state.route?.dbId === runs.id)] : []),
+      ...(repeats ? [sysRow(`#/table/${repeats.id}`, 'refresh-cw', 'Repeats', state.route?.dbId === repeats.id)] : []),
       ...(people ? [sysRow(`#/table/${people.id}`, 'users', 'Users', state.route?.dbId === people.id)] : []),
       ...(links ? [sysRow(`#/table/${links.id}`, 'link', 'Integrations', state.route?.dbId === links.id)] : []),
       sysRow('#/activity', 'activity', 'Activity', state.route?.page === 'activity'),
@@ -3508,6 +3510,7 @@ const MENU_ROWS = {
       await showDatabase(db.id);
       $('#main .view-header')?.editDescription?.();
     } } : null,
+    repeats: db.system || !canRepeat(db) ? null : { label: `Repeating ${termOfTable(db.id).plural}…`, run: () => repeatView().then(() => repeatSettingsTray(db), repeatViewMissing) },
     'create-link': db.system ? null : { label: 'Copy create link', run: () => copyText(weavePrefill.link(prefillBase(db), filterSeed(db)), 'Create link copied') },
     trash: db.system ? null : OPEN_TRASH,
     export: globalThis.menuCore.exportSection({ name: db.name, serves: ['csv'], href: () => `${WS_PREFIX}/api/tables/${db.id}/export.csv` }),
@@ -4387,7 +4390,7 @@ async function saveValues(id, values, { paint = null, label = Object.keys(values
 function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked = false, panel = false, emptyLabel = null } = {}) {
   const id = item.id;
   const val = item.fields[f.name];
-  if (db?.system === 'runs') return readOnlyValue(f, val);
+  if (db?.system === 'runs' || db?.system === 'repeats') return readOnlyValue(f, val);
   if (locked && !READ_ONLY_KEEPS.has(f.type) && !READONLY_FIELD_TYPES.includes(f.type)) return readOnlyValue(f, val);
   const saved = async (written = null) => {
     const fresh = written?.id === id && written.affected ? written : await api('GET', `/entities/${id}`);
@@ -6317,7 +6320,7 @@ function newRecordButton(ref) {
     const text = `New ${ref.db.term?.singular ?? rowNoun(ref.db)}`;
     label.textContent = text;
     btn.title = text;
-    btn.hidden = ref.db.system === 'runs';
+    btn.hidden = ['runs', 'repeats'].includes(ref.db.system);
   };
   btn.label();
   return btn;
@@ -6417,7 +6420,7 @@ function drawDatabase(db, items, trashCount = 0, pager = null, list = null) {
     await pager.refresh();
     await keepScroll(() => drawDatabase(db, items, trashCount, pager));
   };
-  state.inlineAdd = db.system === 'runs' ? null : async () => {
+  state.inlineAdd = ['runs', 'repeats'].includes(db.system) ? null : async () => {
     if (searching) {
       await setTableSearch(db, '', { open: false });
       return state.inlineAdd();
@@ -8971,6 +8974,11 @@ const openTrash = (dbId) => settingsView(() => showTrash(dbId));
 const openSettings = () => settingsView(() => showSettings());
 const openDeleteWorkspace = (w, after) => settingsView(() => deleteWorkspaceDialog(w, after));
 const entityView = () => lazyScript('/entity-view.js').catch(() => { throw new Error('The record page did not load. Check the connection and try again.'); });
+const repeatView = () => Promise.all([lazyScript('/repeat-core.js'), lazyScript('/workflow-form-core.js')]).then(() => lazyScript('/repeat-view.js'));
+const repeatDates = (db) => db.fields.filter((f) => f.type === 'date' && !f.grain);
+const repeatStatuses = (db) => db.fields.filter((f) => f.type === 'workflow' && f.states?.some((s) => s.category === 'done'));
+const canRepeat = (db) => !!db.repeats || (repeatDates(db).length > 0 && repeatStatuses(db).length > 0);
+const repeatViewMissing = () => toast('The repeat settings did not load. Check the connection and try again.', true);
 const boardView = () => lazyScript('/board-view.js').catch(() => { throw new Error('The board did not load. Check the connection and try again.'); });
 function openFieldDialog(...args) {
   lazyScript('/field-dialog.js').then(() => fieldDialog(...args), () => toast('Field settings did not load. Check the connection and try again.', true));
@@ -11310,7 +11318,7 @@ function syncPhoneBar() {
   const text = `Search ${db?.name ?? (currentWsName() || 'weave')}`;
   parts.label.textContent = text;
   parts.search.setAttribute('aria-label', text);
-  parts.add.hidden = !db || db.system === 'runs';
+  parts.add.hidden = !db || ['runs', 'repeats'].includes(db.system);
   const noun = rowNoun(db);
   parts.add.title = `New ${noun}`;
   parts.add.setAttribute('aria-label', `New ${noun}`);

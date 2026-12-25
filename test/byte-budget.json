@@ -353,8 +353,12 @@
       "br": 1349
     },
     "/repeat-core.js": {
-      "gzip": 4709,
-      "br": 4302
+      "gzip": 5559,
+      "br": 5088
+    },
+    "/repeat-view.js": {
+      "gzip": 4517,
+      "br": 4032
     }
   },
   "raised": {
@@ -388,7 +392,8 @@
     "/menu-core.js": "Issue #1385 folds the record menu's export formats into one Export row: assemble wraps them as choices, plan drops the heading over a lone Export row and check accepts a row with choices; served gzip 1,605 past its 1,584 budget and br 1,407 past 1,384, budget set 5% above",
     "/settings-view.js": "Feature #390 (required fields) added the Required fields card and its per-browser switch",
     "/prefs-core.js": "One update button in the account row (Feature #408)",
-    "/update.js": "One update button in the account row (Feature #408)"
+    "/update.js": "One update button in the account row (Feature #408)",
+    "/repeat-core.js": "repeating records: the table setting, the Repeat line on a record and the pile rules"
   },
   "boot": {
     "gzip": 357084,
