@@ -73,4 +73,30 @@ if (s) {
     });
   }
 
+  {
+    const theme = 'light';
+    test(`the phone drawer close button draws one icon, the X (Issue #2092, ${theme})`, async () => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+      try {
+        await page.addInitScript((t) => localStorage.setItem('weave-theme', t), theme);
+        await page.goto(`${base}/#/table/${task.id}`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('#main .nav-menu');
+        await page.click('#main .nav-menu');
+        await page.waitForFunction(() => document.querySelector('#app').classList.contains('nav-held'));
+        const drawn = await page.$eval('#sidebar #nav-collapse', (b) => {
+          const own = [...b.querySelectorAll('svg')].filter((svg) => {
+            const r = svg.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && getComputedStyle(svg).visibility !== 'hidden';
+          }).length;
+          const before = getComputedStyle(b, '::before');
+          const x = before.content !== 'none' && parseFloat(before.width) > 0 ? 1 : 0;
+          return { own, x, button: Math.round(b.getBoundingClientRect().width) };
+        });
+        assert.equal(drawn.x, 1, `the close button draws the X: ${JSON.stringify(drawn)}`);
+        assert.equal(drawn.own, 0, `the close button hides its own sidebar icon: ${JSON.stringify(drawn)}`);
+        assert.equal(drawn.button, 44, `the close button keeps its 44px circle: ${JSON.stringify(drawn)}`);
+      } finally { await page.close(); }
+    });
+  }
+
 }

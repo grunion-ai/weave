@@ -1,0 +1,1 @@
+- The phone drawer close button draws only the X, with its own sidebar icon hidden beside it ([[Issue#2092]]).
