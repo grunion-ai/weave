@@ -904,7 +904,7 @@ const dockCoversScreen = matchMedia('(max-width: 719px)');
 const saves = WeaveSaveQueue.createSaveQueue({
   delay: globalThis.__weaveSaveDelay ?? WeaveSaveQueue.DEBOUNCE_MS,
   send: (j) => api('PATCH', `/entities/${j.entityId}`, { values: { [j.field]: j.value } }),
-  onFail: (err, j) => (j.onFail ? j.onFail(err) : toast(j.failText?.(err) ?? (err.code === 'offline' ? `${j.field} was not saved: could not reach the server` : err.message), true)),
+  onFail: (err, j) => (emptiedError(err, j.entityId) ? null : j.onFail ? j.onFail(err) : toast(j.failText?.(err) ?? (err.code === 'offline' ? `${j.field} was not saved: could not reach the server` : err.message), true)),
 });
 WeaveSaveQueue.bindPageHide(saves);
 WeaveSaveQueue.bindEscape(saves);
@@ -2647,8 +2647,50 @@ function requiredAsks(db, given = {}) {
   const name = nameFieldOf(db)?.name;
   return db.fields.filter((f) => f.required && f.name !== name && f.default == null && !(f.name in given) && !fieldDialogCore.REQUIRED_AFTER_CREATE.includes(f.type));
 }
-const requiredControls = (asks) => asks.map((f) => el('label', { class: 'new-row-field required-ask', dataset: { field: f.name } },
-  el('span', { class: 'new-row-label' }, fieldNameLabel(f)), prefillControl(f)));
+const requiredControls = (asks) => asks.map((f) => {
+  const box = el('label', { class: 'new-row-field required-ask', dataset: { field: f.name } },
+    el('span', { class: 'new-row-label' }, fieldNameLabel(f)), prefillControl(f));
+  const clear = () => { box.classList.remove('is-missing'); box.querySelector('.field-error')?.remove(); };
+  box.addEventListener('input', clear);
+  box.addEventListener('change', clear);
+  return box;
+});
+const shownError = () => Object.assign(new Error('required'), { shown: true });
+function requiredGaps(form, asks, given) {
+  const gaps = asks.filter((f) => !(f.name in given))
+    .map((f) => ({ f, box: form?.querySelector(`.required-ask[data-field="${CSS.escape(f.name)}"]`) })).filter((g) => g.box);
+  for (const { f, box } of gaps) {
+    box.querySelector('.field-error')?.remove();
+    box.classList.add('is-missing');
+    box.append(el('span', { class: 'field-error', role: 'alert' }, `${f.name} is required`));
+  }
+  gaps[0]?.box.querySelector('input, textarea, select, button, [tabindex]')?.focus();
+  return gaps.length > 0;
+}
+const EMPTIED = /^'(.+)' is required on .+ and cannot be emptied/;
+function emptiedError(err, id) {
+  const field = err?.code === 'invalid' ? EMPTIED.exec(err.message ?? '')?.[1] : null;
+  if (!field) return false;
+  const anchor = document.querySelector(`.wv-grid tr[data-eid="${id}"] > td[data-field="${CSS.escape(field)}"]`)
+    ?? [...document.querySelectorAll('.entity-fields .fieldrow')].find((row) => row.querySelector('.fieldrow-label')?.dataset.name === field);
+  if (!anchor) return false;
+  document.querySelector('.field-error-note')?.remove();
+  const note = el('div', { class: 'field-error-note', role: 'alert' }, `${field} is required`);
+  document.body.append(note);
+  const at = anchor.getBoundingClientRect();
+  note.style.left = `${Math.max(8, Math.min(at.left, innerWidth - note.offsetWidth - 8))}px`;
+  note.style.top = `${at.bottom + 4}px`;
+  anchor.classList.add('is-missing');
+  const kinds = ['pointerdown', 'keydown', 'wheel'];
+  const done = () => {
+    note.remove();
+    anchor.classList.remove('is-missing');
+    for (const kind of kinds) removeEventListener(kind, done, true);
+  };
+  setTimeout(() => { for (const kind of kinds) addEventListener(kind, done, true); }, 0);
+  (anchor.matches('[tabindex]') ? anchor : anchor.querySelector('[tabindex], input, button'))?.focus({ preventScroll: true });
+  return true;
+}
 
 const cutWatch = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => {
   for (const { target } of entries.filter(hasBox)) {
@@ -4380,7 +4422,7 @@ async function saveValues(id, values, { paint = null, label = Object.keys(values
         const fresh = await saveValues(id, values, { paint, label, gesture });
         if (fresh) await paint?.(fresh);
       });
-    } else if (!err.shown) toast(err.code === 'offline' ? `${label} was not saved: could not reach the server` : err.message, true);
+    } else if (!err.shown && !emptiedError(err, id)) toast(err.code === 'offline' ? `${label} was not saved: could not reach the server` : err.message, true);
     return null;
   }
 }
@@ -4401,6 +4443,7 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
     } catch (err) {
       if (err.code !== 'stale' || !err.entity) {
         paint?.(val);
+        if (emptiedError(err, id)) return;
         return toast(err.code === 'offline' ? `${f.name} was not saved: could not reach the server` : err.message, true);
       }
       const theirs = err.entity;
@@ -9932,6 +9975,7 @@ function quickCreate(db) {
     named ? el('input', { name: 'name', placeholder: 'Name', class: 'form-control' }) : null,
     ...requiredControls(asks),
   ], async (fd, form) => {
+    if (requiredGaps(form, asks, prefillValues(form, asks))) throw shownError();
     const e = await api('POST', `/tables/${db.id}/entities`, { ...(named ? { name: fd.get('name') } : {}), values: prefillValues(form, asks) });
     await loadSchema();
     openEntity(e.id);
@@ -10166,6 +10210,7 @@ async function relatedGrid(entity, f, onSaved) {
           ], async (fd, form) => {
             const name = fd.get('name').trim();
             if (!name) throw new Error(`Name the ${target.term.singular} first`);
+            if (requiredGaps(form, requiredAsks(target), prefillValues(form, requiredAsks(target)))) throw shownError();
             const made = await api('POST', `/tables/${target.id}/entities`, { values: { ...prefillValues(form, requiredAsks(target)), Name: name } });
             await link([made.id]);
             if (view.layout === 'board') { await dockEntity(target, made.id, { step: true }); $('#dock .name-edit')?.focus(); }
@@ -10516,6 +10561,7 @@ function linkSearch(f, { linked = [], commit }) {
         run: (q) => new Promise((resolve) => {
           tray(`New ${noun}`, [el('input', { name: 'name', placeholder: 'Name', class: 'form-control', value: q || '' }), ...requiredControls(requiredAsks(t))], async (fd, form) => {
             const name = (fd.get('name') ?? '').trim() || q || `New ${t.name}`;
+            if (requiredGaps(form, requiredAsks(t), prefillValues(form, requiredAsks(t)))) throw shownError();
             const made = await api('POST', `/tables/${t.id}/entities`, { values: { ...prefillValues(form, requiredAsks(t)), Name: name } });
             resolve({ kind: 'entity', id: made.id, publicId: made.publicId, name: made.name, db: made.db ?? t.qualified, url: `/e/${made.id}` });
           }, 'Create & link');
@@ -11225,7 +11271,7 @@ function newRowTray(start) {
     return db.fields.filter((f) => (f.type === 'select' || f.type === 'multiselect') && !asks.includes(f) && !hidden.has(f.name) && (f.options ?? []).length && f.options.length <= NEW_ROW_OPTIONS).slice(0, NEW_ROW_CHOICES);
   };
   const asked = () => prefillValues(fieldsBox.closest('form'), asks);
-  const ready = () => !!name.value.trim() && asks.every((f) => f.name in asked());
+  const ready = () => !!name.value.trim();
   const choiceEl = (f) => {
     const many = f.type === 'multiselect';
     const seg = !many && f.options.length <= 3;
@@ -11256,6 +11302,7 @@ function newRowTray(start) {
     const text = name.value.trim();
     if (!text) return;
     const target = db;
+    if (requiredGaps(fieldsBox.closest('form'), asks, asked())) throw shownError();
     const values = { ...filterSeed(target), ...asked() };
     for (const [k, v] of Object.entries(picked)) if (v !== undefined && !(Array.isArray(v) && !v.length)) values[k] = v;
     if (phone) {

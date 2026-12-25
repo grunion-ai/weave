@@ -725,6 +725,7 @@ code { font-size: inherit; }
   color: var(--tblr-secondary); cursor: pointer; opacity: 0; display: grid; place-items: center; }
 .url-dressed:focus-within .url-edit, .wv-grid tbody td[tabindex]:focus .url-edit { opacity: 1; }
 @media (hover: hover) { .url-dressed:hover .url-edit { opacity: 1; } }
+@media (hover: none) { .url-dressed .url-edit { opacity: 1; } }
 .url-dressed .url-edit .wv-icon { width: 14px; height: 14px; }
 .wv-grid tbody .url-dressed { padding-top: var(--wv-nudge); padding-bottom: var(--wv-nudge); }
 
@@ -1223,6 +1224,12 @@ body:has(#modal-back) #wv-toasts > .wv-toast:not(:last-child) { display: none; }
 .field-mark { display: inline-flex; align-items: center; vertical-align: middle; margin-left: 4px; font-size: var(--fs-meta); font-weight: 400; line-height: 1; color: var(--tblr-secondary); cursor: help; }
 .field-mark > .wv-icon, .field-mark > .wv-icon svg { width: var(--wv-icon-sm); height: var(--wv-icon-sm); }
 .field-mark.field-required { color: var(--tblr-danger); font-weight: 600; }
+.field-error { color: var(--tblr-danger); font-size: var(--fs-secondary); line-height: 16px; }
+.new-row-field.is-missing :is(.form-control, .picker-face) { border-color: var(--tblr-danger); }
+.field-error-note { position: fixed; z-index: var(--wv-z-hint); max-width: 280px; padding: 4px 8px; border: 1px solid var(--tblr-danger);
+  border-radius: var(--wv-radius-surface); background: var(--tblr-bg-surface); color: var(--tblr-danger); font-size: var(--fs-secondary);
+  line-height: 16px; box-shadow: var(--wv-shadow-2); pointer-events: none; }
+.wv-grid tbody td.is-missing, .entity-fields .fieldrow.is-missing { box-shadow: inset 0 0 0 1px var(--tblr-danger); }
 
 .doc-section { margin: 0 0 24px; position: relative; padding-left: 16px; }
 .doc-draft-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
