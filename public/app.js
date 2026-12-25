@@ -1596,9 +1596,16 @@ function wsHomeHref() {
   return (WS_PREFIX || '') + '/';
 }
 
+let starredAt = -Infinity;
+const starredNow = () => performance.now() - starredAt < 500;
+document.addEventListener('click', (e) => {
+  if (e.detail < 2 || !starredNow() || !e.target.closest?.('#nav')) return;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
 document.addEventListener('dblclick', (e) => {
   const row = e.target.closest?.('#nav .nav-db[data-db]');
-  if (!row || e.target.closest('.nav-db-menu')) return;
+  if (!row || starredNow() || e.target.closest('.nav-db-menu')) return;
   const db = allTables().find((d) => d.id === row.dataset.db);
   if (!db || db.system) return;
   e.preventDefault();
@@ -1624,37 +1631,47 @@ function navDrag(handle, source, { items, home, save, after = loadSchema, own = 
 let navLive = null;
 let favoriteQueue = Promise.resolve();
 let favoriteWrites = 0;
-function saveFavorites(next) {
+const lasting = (err) => ['forbidden', 'not-found', 'invalid'].includes(err?.code);
+const inOrder = (order) => (list) => [...order.filter((id) => list.includes(id)), ...list.filter((id) => !order.includes(id))];
+function sendFavorites(change) {
   const write = ++favoriteWrites;
-  state.favorites = next;
-  renderNav();
-  const sent = favoriteQueue.then(() => api('PUT', '/favorites', { tables: next }));
+  const sent = favoriteQueue.then(() => api('GET', '/favorites'))
+    .then((r) => api('PUT', '/favorites', { tables: change(r.tables.map((t) => t.id)) }));
   favoriteQueue = sent.then(() => {}, () => {});
   return sent.then((r) => {
     state.favoritesSaved = r.tables.map((t) => t.id);
-    if (write === favoriteWrites) { state.favorites = state.favoritesSaved; renderNav(); }
-    return true;
-  }, () => {
-    if (write === favoriteWrites) { state.favorites = state.favoritesSaved ?? []; renderNav(); }
-    return false;
+    if (write === favoriteWrites) state.favorites = state.favoritesSaved;
+  }, (err) => {
+    if (write === favoriteWrites) state.favorites = state.favoritesSaved ?? [];
+    throw err;
   });
+}
+function saveFavorites(change) {
+  state.favorites = change(state.favorites ?? []);
+  renderNav();
+  return sendFavorites(change).then(() => { renderNav(); return null; }, (err) => { renderNav(); return err; });
 }
 function navSay(text) {
   navLive ??= $('#sidebar').appendChild(el('span', { class: 'nav-hush nav-live', role: 'status' }));
   navLive.textContent = text;
 }
 async function setFavorite(db, on, { at = null, focus = null, undo = true } = {}) {
-  const now = (state.favorites ?? []).filter((id) => id !== db.id);
   const was = (state.favorites ?? []).indexOf(db.id);
-  if (on) now.splice(at == null || at < 0 ? now.length : Math.min(at, now.length), 0, db.id);
-  const saving = saveFavorites(now);
+  const saving = saveFavorites((list) => {
+    const next = list.filter((id) => id !== db.id);
+    if (on) next.splice(at == null || at < 0 ? next.length : at, 0, db.id);
+    return next;
+  });
   focus?.();
-  if (await saving) {
+  const err = await saving;
+  if (!err) {
     toast(on ? `${db.name} is in your favorites.` : `${db.name} left your favorites.`, false, undo ? { label: 'Undo', run: () => setFavorite(db, !on, { at: was, undo: false }) } : null);
     return;
   }
   focus?.();
-  toast(`${db.name} was not ${on ? 'added to' : 'removed from'} your favorites. The change could not be saved.`, true, { label: 'Try again', run: () => setFavorite(db, on, { at, undo }) });
+  const refused = lasting(err);
+  if (refused) await loadSchema().catch(() => {});
+  toast(`${db.name} was not ${on ? 'added to' : 'removed from'} your favorites. ${refused ? err.message : 'The change could not be saved.'}`, true, refused ? null : { label: 'Try again', run: () => setFavorite(db, on, { at, undo }) });
 }
 function toggleFavorite(db, from = null) {
   const on = !(state.favorites ?? []).includes(db.id);
@@ -1683,10 +1700,10 @@ async function moveFavorite(id, step) {
   [next[a], next[b]] = [next[b], next[a]];
   const name = allTables().find((d) => d.id === id)?.name ?? '';
   const focus = () => document.querySelector(`#nav .nav-favs a.nav-db[data-fav="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
-  const saving = saveFavorites(next);
+  const saving = saveFavorites(inOrder(next));
   focus();
   navSay(`${name} moved to place ${i + step + 1} of ${rows.length}.`);
-  if (await saving) { focus(); return; }
+  if (!(await saving)) { focus(); return; }
   focus();
   navSay(`${name} is back at place ${i + 1} of ${rows.length}.`);
   toast(`${name} was not moved. The change could not be saved.`, true);
@@ -1780,7 +1797,7 @@ function renderNav() {
     const btn = el('button', {
       class: 'btn btn-sm btn-icon btn-ghost-secondary wv-btn-sm nav-star', type: 'button', title: label,
       'aria-label': label, 'aria-pressed': String(on), dataset: { star: db.id },
-      onclick: (e) => { e.preventDefault(); e.stopPropagation(); toggleFavorite(db, btn); },
+      onclick: (e) => { e.preventDefault(); e.stopPropagation(); starredAt = performance.now(); toggleFavorite(db, btn); },
     }, iconEl('lucide:star', 'wv-icon'));
     return btn;
   };
@@ -1806,15 +1823,7 @@ function renderNav() {
     kindContext(row, 'table', db);
     navDrag(row, row, {
       own: true, items: favRows, home: () => favBox, after: renderNav, failed: () => 'Your favorites were not reordered. The change could not be saved.',
-      save: () => {
-        const write = ++favoriteWrites;
-        const sent = favoriteQueue.then(() => api('PUT', '/favorites', { tables: favRows().map((r) => r.dataset.fav) }));
-        favoriteQueue = sent.then(() => {}, () => {});
-        return sent.then((r) => {
-          state.favoritesSaved = r.tables.map((t) => t.id);
-          if (write === favoriteWrites) state.favorites = state.favoritesSaved;
-        });
-      },
+      save: () => sendFavorites(inOrder(favRows().map((r) => r.dataset.fav))),
     });
     favBox.append(row);
   }
