@@ -331,4 +331,30 @@ if (s) {
     } finally { await page.close(); }
   });
 
+  test('Escape, or a redraw while someone types, drops a rename instead of saving the half-typed name', async () => {
+    const { page } = await open();
+    const writes = [];
+    page.on('request', (r) => { if (r.method() !== 'GET') writes.push(`${r.method()} ${new URL(r.url()).pathname}`); });
+    const rename = async (typed) => {
+      await spaceRow(page, 'Sales').hover();
+      await page.locator('#nav .nav-group:has(.nav-space-name:text-is("Sales")) .nav-space-menu .dots-btn').click();
+      await page.locator('.wv-menu [role="menuitem"]', { hasText: 'Rename' }).click();
+      const input = page.locator('#nav input.nav-inline-add');
+      await page.waitForFunction(() => document.activeElement?.matches('#nav input.nav-inline-add'));
+      await input.fill(typed);
+      return input;
+    };
+    try {
+      const input = await rename('Sal');
+      await input.press('Escape');
+      await spaceRow(page, 'Sales').waitFor();
+      await rename('Sale');
+      await page.evaluate(() => renderNav());
+      await spaceRow(page, 'Sales').waitFor();
+      await page.waitForLoadState('networkidle');
+      assert.deepEqual(writes.filter((w) => w.includes('/spaces')), [], 'nothing is saved');
+      assert.equal(await spaceRow(page, 'Sales').count(), 1);
+    } finally { await page.close(); }
+  });
+
 }

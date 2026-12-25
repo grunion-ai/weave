@@ -1154,6 +1154,11 @@ function inlineNameInput(placeholder, onCommit) {
   requestAnimationFrame(() => input.focus());
   return input;
 }
+function saveOnLeave(input, save) {
+  input.addEventListener('blur', () => queueMicrotask(() => {
+    if (!input.disabled && input.isConnected) save(input.value.trim());
+  }));
+}
 
 function navTableMenu(db) {
   const wrap = kindDots('table', db, () => ({}), { title: `${db.name} actions`, extraClass: 'nav-db-menu', head: true });
@@ -3471,9 +3476,7 @@ function renameNavSpace(space) {
   };
   const input = inlineNameInput('Space name', save);
   input.value = space.space;
-  input.addEventListener('blur', () => {
-    if (input.disabled || !input.isConnected) return;
-    const name = input.value.trim();
+  saveOnLeave(input, (name) => {
     if (!name || name === space.space) { input.remove(); renderNav(); return; }
     input.disabled = true;
     save(name).catch((err) => { toast(err.message, true); renderNav(); });
