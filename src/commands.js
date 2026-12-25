@@ -394,6 +394,18 @@ const WORKSPACE_TOOL = {
     properties: { action: { type: 'string' }, name: { type: 'string' }, description: { type: 'string' }, linkPreview: { type: 'boolean' }, contentBase64: { type: 'string' }, position: { type: 'number' } },
   },
 };
+const SPACE_GROUPS_TOOL = {
+  name: 'weave_groups',
+  description: [
+    'The named groups that hold spaces in the left navigation; they are the same for everyone in the workspace. list (the default) reads them in order, each with its space ids.',
+    'create: name, with an optional position and spaces (space ids to put in it). update: group, with name to rename it or position to move it (0 first). delete: group; its spaces stay in the workspace, ungrouped.',
+    'To put a space in a group or take it out, call weave_update_space with group (a group name or id, or an empty string for none).',
+  ].join(' '),
+  inputSchema: {
+    type: 'object',
+    properties: { action: { type: 'string' }, group: { type: 'string', description: 'A group name or id' }, name: { type: 'string' }, position: { type: 'number', description: 'Its place among the groups: 0 is the first' }, spaces: { type: 'array', items: { type: 'string' }, description: 'create only: ids of the spaces to put in the new group' } },
+  },
+};
 const FAVORITES_TOOL = {
   name: 'weave_favorites',
   description: [
@@ -636,6 +648,7 @@ export const COMMANDS = [
         type: 'object',
         properties: {
           space: { type: 'string' }, name: { type: 'string' }, description: { type: 'string' }, icon: { type: 'string' }, template: { type: 'boolean' }, position: { type: 'number', description: 'Its place in the sidebar: 0 is the first space' },
+          group: { type: 'string', description: 'The group of spaces it sits in, by name or id (weave_groups lists them); an empty string takes it out of its group' },
           access: { type: 'string', enum: ['open', 'private'], description: 'open: every account reads it at its workspace role. private: only its members and the workspace architects see it' },
           member: { type: 'string', description: 'An account to add as a member, or whose space role to change' },
           role: { type: 'string', description: 'The member\'s role in this space (observer, editor or architect); it overrides the workspace role. Omit to keep the workspace role' },
@@ -644,7 +657,7 @@ export const COMMANDS = [
         required: ['space'],
       },
     },
-    cli: { command: 'space', sub: 'update', positional: ['space'], flags: ['name', 'description', 'icon', 'position', 'access', 'template'], args: (a) => ({ ...a, ...(a.template != null ? { template: truthy(a.template) } : {}), ...(a.position != null ? { position: Number(a.position) } : {}) }) },
+    cli: { command: 'space', sub: 'update', positional: ['space'], flags: ['name', 'description', 'icon', 'position', 'access', 'template', 'group'], args: (a) => ({ ...a, ...(a.template != null ? { template: truthy(a.template) } : {}), ...(a.position != null ? { position: Number(a.position) } : {}) }) },
     http: { method: 'PATCH', path: '/api/spaces/:space' },
     run: spaceUpdate,
   },
@@ -2272,6 +2285,47 @@ export const COMMANDS = [
       }
       return ctx.withHub((hub) => hub.move(a.name, a.position, { workspace: w }));
     },
+  },
+  {
+    name: 'space.group.list',
+    engine: ['listSpaceGroups'],
+    writes: 'none', minRole: 'observer', annotations: READ,
+    tool: SPACE_GROUPS_TOOL,
+    action: 'list',
+    toolDefault: 'absent',
+    cli: { command: 'group', sub: 'list', default: true },
+    http: { method: 'GET', path: '/api/space-groups' },
+    run: (w) => ({ groups: w.listSpaceGroups() }),
+  },
+  {
+    name: 'space.group.create',
+    engine: ['createSpaceGroup'],
+    writes: 'schema', minRole: 'architect', annotations: ADD,
+    tool: SPACE_GROUPS_TOOL,
+    action: 'create',
+    cli: { command: 'group', sub: 'create', positional: ['name'], helpFlags: ['position', 'spaces'], args: (a, flags) => ({ name: a.name, position: cliNumber('position', flags.position, undefined), spaces: list(flags.spaces) }) },
+    http: { method: 'POST', path: '/api/space-groups', status: 201 },
+    run: (w, a) => w.createSpaceGroup(defined({ name: a.name, position: a.position, spaces: a.spaces })),
+  },
+  {
+    name: 'space.group.update',
+    engine: ['updateSpaceGroup'],
+    writes: 'schema', minRole: 'architect', annotations: EDIT,
+    tool: SPACE_GROUPS_TOOL,
+    action: 'update',
+    cli: { command: 'group', sub: 'update', positional: ['group'], helpFlags: ['name', 'position'], args: (a, flags) => ({ group: a.group, name: typeof flags.name === 'string' ? flags.name : undefined, position: cliNumber('position', flags.position, undefined) }) },
+    http: { method: 'PATCH', path: '/api/space-groups/:group' },
+    run: (w, a) => w.updateSpaceGroup(a.group, defined({ name: a.name, position: a.position })),
+  },
+  {
+    name: 'space.group.delete',
+    engine: ['deleteSpaceGroup'],
+    writes: 'schema', minRole: 'architect', annotations: REMOVE,
+    tool: SPACE_GROUPS_TOOL,
+    action: 'delete',
+    cli: { command: 'group', sub: 'delete', positional: ['group'] },
+    http: { method: 'DELETE', path: '/api/space-groups/:group' },
+    run: (w, a) => w.deleteSpaceGroup(a.group),
   },
   {
     name: 'favorite.list',

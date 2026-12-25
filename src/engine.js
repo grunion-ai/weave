@@ -420,6 +420,7 @@ export const accountActor = (id) => `account:${id}`;
 const REMOVED_ACCOUNT = 'removed account';
 const FIELD_CONFIG_ACTIONS = { 'field-config-updated': 'field-config-updated', 'field-config-undo': 'undo' };
 const SCHEMA_AUDIT_ACTIONS = ['space-created', 'space-updated', 'space-trashed', 'space-deleted', 'space-restored', 'space-from-template',
+  'space-group-created', 'space-group-updated', 'space-group-deleted',
   'table-created', 'table-updated', 'table-moved', 'table-duplicated', 'table-trashed', 'table-deleted', 'table-restored',
   'field-added', 'field-updated', 'field-config-updated', 'field-config-undo', 'field-migrated', 'field-trashed', 'field-deleted', 'field-restored', 'relation-added'];
 const UNTAGGED_SCHEMA_ACTIONS = new Set(SCHEMA_AUDIT_ACTIONS.filter((a) => a !== 'field-updated' && a !== 'table-updated'));
@@ -2591,16 +2592,108 @@ export class Weave {
     if (patch.template != null && typeof patch.template !== 'boolean') throw new WeaveError(`A space's template is true or false, got ${JSON.stringify(patch.template)}`, 'invalid');
     if (patch.access != null && !SPACE_ACCESS.includes(patch.access)) throw new WeaveError(`A space is open or private, got ${JSON.stringify(patch.access)}`, 'invalid');
     if (patch.access != null && s.system) throw new WeaveError(`Space '${s.name}' is the workspace's own system space and stays open`, 'invalid');
+    if (patch.group != null && patch.group !== '' && s.system) throw new WeaveError(`Space '${s.name}' is the workspace's own system space and joins no group`, 'invalid');
+    if ('group' in patch) this.#mayGroup();
+    const group = patch.group != null && patch.group !== '' ? this.getSpaceGroup(patch.group) : null;
     this.#audit('space-updated', { name: s.name, patch: Object.keys(patch) }, s.id);
     if (patch.name != null) s.name = patch.name;
     if (patch.description != null) s.description = patch.description;
     if (patch.icon != null) { const v = iconValue(patch.icon); if (v) s.icon = v; else delete s.icon; }
     if (patch.template != null) { if (patch.template) s.template = true; else delete s.template; }
     if (patch.access != null) { if (patch.access === 'private') s.access = 'private'; else delete s.access; }
+    if (group) s.groupId = group.id;
+    else if ('group' in patch) delete s.groupId;
     if (patch.position != null) this.#placeSpace(s, patch.position);
     this.#syncSpaceRow(s);
     this.save();
     return s;
+  }
+
+  #mayGroup() {
+    const v = viewerOf(this);
+    if (v && workspaceRole(this, v) !== 'architect') throw new WeaveError('Changing the groups of spaces needs an architect of this workspace', 'forbidden');
+  }
+
+  #groupOut(g) {
+    return { id: g.id, name: g.name, spaces: this.listSpaces().filter((s) => s.groupId === g.id).map((s) => s.id) };
+  }
+
+  #groupNamed(name, except = null) {
+    if (typeof name !== 'string') return undefined;
+    return (this.state.meta.spaceGroups ?? []).find((g) => g !== except && String(g.name ?? '').toLowerCase() === name.toLowerCase());
+  }
+
+  #groupLabel(name) {
+    const label = typeof name === 'string' ? name.trim() : '';
+    if (!label) throw new WeaveError('Group name is required', 'invalid');
+    if (label.length > 80) throw new WeaveError('A group name is at most 80 characters', 'invalid');
+    return label;
+  }
+
+  listSpaceGroups() {
+    const v = viewerOf(this);
+    const all = (this.state.meta.spaceGroups ?? []).map((g) => this.#groupOut(g));
+    return v && workspaceRole(this, v) !== 'architect' ? all.filter((g) => g.spaces.length) : all;
+  }
+
+  findSpaceGroup(ref) {
+    if (ref == null) return undefined;
+    if (typeof ref === 'object') ref = ref.id;
+    const groups = this.state.meta.spaceGroups ?? [];
+    return groups.find((g) => g.id === ref) ?? this.#groupNamed(ref);
+  }
+
+  getSpaceGroup(ref) {
+    const g = this.findSpaceGroup(ref);
+    if (!g) throw new WeaveError(`Group '${ref}' not found`, 'not-found');
+    return g;
+  }
+
+  createSpaceGroup({ name, position = null, spaces = null } = {}) {
+    this.#mayGroup();
+    const label = this.#groupLabel(name);
+    const taken = this.#groupNamed(label);
+    if (taken) throw new WeaveError(`Weave already has a group called ${taken.name}.`, 'conflict');
+    if (position != null) checkPosition(position);
+    if (spaces != null && !(Array.isArray(spaces) && spaces.every((id) => typeof id === 'string'))) throw new WeaveError('spaces is a list of space ids', 'invalid');
+    const g = { id: uuid(), name: label, createdAt: nowISO() };
+    const groups = (this.state.meta.spaceGroups ??= []);
+    groups.splice(position == null ? groups.length : Math.min(position, groups.length), 0, g);
+    const joined = (spaces ?? []).map((id) => own(this.state.spaces, id)).filter((s) => s && !s.system);
+    for (const s of joined) s.groupId = g.id;
+    this.save();
+    this.#audit('space-group-created', { name: g.name, ...(joined.length ? { count: joined.length } : {}) }, joined.map((s) => s.id));
+    return this.#groupOut(g);
+  }
+
+  updateSpaceGroup(ref, patch = {}) {
+    this.#mayGroup();
+    const g = this.getSpaceGroup(ref);
+    const groups = this.state.meta.spaceGroups;
+    if (patch.name != null) {
+      const taken = this.#groupNamed(this.#groupLabel(patch.name), g);
+      if (taken) throw new WeaveError(`Weave already has a group called ${taken.name}.`, 'conflict');
+    }
+    if (patch.position != null && (!Number.isInteger(patch.position) || patch.position < 0)) throw new WeaveError(`A group's position is a whole number from 0, got ${JSON.stringify(patch.position)}`, 'invalid');
+    this.#audit('space-group-updated', { name: g.name, patch: Object.keys(patch) });
+    if (patch.name != null) g.name = patch.name.trim();
+    if (patch.position != null) {
+      groups.splice(groups.indexOf(g), 1);
+      groups.splice(Math.min(patch.position, groups.length), 0, g);
+    }
+    this.save();
+    return this.#groupOut(g);
+  }
+
+  deleteSpaceGroup(ref) {
+    this.#mayGroup();
+    const g = this.getSpaceGroup(ref);
+    const held = Object.values(this.state.spaces).filter((s) => s.groupId === g.id);
+    for (const s of held) delete s.groupId;
+    this.state.meta.spaceGroups = this.state.meta.spaceGroups.filter((x) => x !== g);
+    this.save();
+    this.#audit('space-group-deleted', { name: g.name, count: held.length }, held.map((s) => s.id));
+    return { id: g.id, name: g.name, deleted: true, spaces: held.map((s) => s.id) };
   }
 
   deleteSpace(ref, { hard = false } = {}) {
@@ -4730,7 +4823,7 @@ export class Weave {
     const named = (r) => ({ ...r, actor: this.actorName(r.actor), detail: this.#namedDetail(Weave.#publicDetail(r.detail)) });
     if (!hidden) return this.store.listAudit(opts).map(named);
     const { limit = 100, offset = 0, ...rest } = opts;
-    const seen = this.store.listAudit({ ...rest, limit: -1, offset: 0 }).filter((r) => !(r.detail?.spaces ?? []).some((id) => hidden.has(id)));
+    const seen = this.store.listAudit({ ...rest, limit: -1, offset: 0 }).filter((r) => !r.action.startsWith('space-group-') && !(r.detail?.spaces ?? []).some((id) => hidden.has(id)));
     return seen.slice(offset, limit < 0 ? undefined : offset + limit).map(named);
   }
 
@@ -13445,6 +13538,7 @@ export class Weave {
       ...(sp.system ? { system: sp.system } : {}),
       ...(sp.icon ? { icon: sp.icon } : {}),
       ...(sp.template ? { template: true } : {}),
+      ...(this.findSpaceGroup(sp.groupId) ? { group: this.findSpaceGroup(sp.groupId).name, groupId: sp.groupId } : {}),
       tables: this.listTables(sp.id).map((db) => ({
         id: db.id,
         name: db.name,

@@ -1180,6 +1180,65 @@ test('accounts, identity links and invites answer on CLI, MCP and HTTP, each doo
   } finally { delete process.env.WEAVE_OIDC_ISSUER; d.close(); }
 });
 
+test('groups of spaces answer the same on CLI, MCP and HTTP, and a space joins one through space update (Feature #421)', async () => {
+  const d = await threeDoors('weave-registry-space-groups-');
+  try {
+    assert.equal(matchRoute('GET', '/api/space-groups').cmd.name, 'space.group.list');
+    assert.equal(matchRoute('POST', '/api/space-groups').cmd.name, 'space.group.create');
+    assert.equal(matchRoute('PATCH', '/api/space-groups/x').cmd.name, 'space.group.update');
+    assert.equal(matchRoute('DELETE', '/api/space-groups/x').cmd.name, 'space.group.delete');
+    const { cli } = d;
+    const none = { groups: [] };
+    assert.deepEqual(cli(['group']), none, 'a bare weave group lists');
+    assert.deepEqual(d.mcp('weave_groups', {}), none, 'no action reads');
+    assert.deepEqual(await d.http('GET', '/api/space-groups'), none);
+    const made = [cli(['group', 'create', 'Office']), d.mcp('weave_groups', { action: 'create', name: 'Office' }), await d.http('POST', '/api/space-groups', { name: 'Office' })];
+    for (const g of made) assert.deepEqual(bare(g), { name: 'Office', spaces: [] });
+    const first = [cli(['group', 'create', 'First', '--position', '0']), d.mcp('weave_groups', { action: 'create', name: 'First', position: 0 }), await d.http('POST', '/api/space-groups', { name: 'First', position: 0 })];
+    assert.equal(first.length, 3);
+    const placed = [cli(['group', 'list']), d.mcp('weave_groups', { action: 'list' }), await d.http('GET', '/api/space-groups')];
+    for (const l of placed) assert.deepEqual(l.groups.map((g) => g.name), ['First', 'Office'], 'every door places a new group');
+    cli(['group', 'delete', 'First']);
+    d.mcp('weave_groups', { action: 'delete', group: 'First' });
+    await d.http('DELETE', '/api/space-groups/First');
+    const joined = [cli(['space', 'update', 'Ops', '--group', 'Office']), d.mcp('weave_update_space', { space: 'Ops', group: 'Office' }), await d.http('PATCH', '/api/spaces/Ops', { group: 'Office' })];
+    assert.equal(joined.length, 3);
+    const listed = [cli(['group', 'list']), d.mcp('weave_groups', { action: 'list' }), await d.http('GET', '/api/space-groups')];
+    for (const l of listed) assert.deepEqual(l.groups.map((g) => [g.name, g.spaces.length]), [['Office', 1]]);
+    assert.equal((await d.http('GET', '/api/schema')).find((sp) => sp.space === 'Ops').group, 'Office', 'the schema names the group');
+    const renamed = [cli(['group', 'update', 'Office', '--name', 'Desk']), d.mcp('weave_groups', { action: 'update', group: 'Office', name: 'Desk' }), await d.http('PATCH', '/api/space-groups/Office', { name: 'Desk' })];
+    for (const g of renamed) assert.equal(g.name, 'Desk');
+    assert.equal((await d.raw('POST', '/api/space-groups', { name: 'desk' })).status, 409, 'a second group of the same name is a conflict');
+    await d.http('POST', '/api/space-groups', { name: 'Other' });
+    assert.equal((await d.raw('PATCH', '/api/space-groups/Other', { name: 'Desk' })).status, 409, 'and so is a rename onto it');
+    await d.http('DELETE', '/api/space-groups/Other');
+    await d.http('PATCH', '/api/spaces/Ops', { group: null });
+    assert.deepEqual((await d.http('GET', '/api/space-groups')).groups.map((g) => g.spaces.length), [0], 'null takes the space out over HTTP');
+    d.mcp('weave_update_space', { space: 'Ops', group: '' });
+    assert.deepEqual(d.mcp('weave_groups', {}).groups.map((g) => g.spaces.length), [0], 'an empty string does over MCP');
+    const viaDoor = await d.http('POST', '/api/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'weave_groups', arguments: {} } });
+    assert.deepEqual(JSON.parse(unwrapData(viaDoor.result.content[0].text)).groups.map((g) => g.name), ['Desk'], 'the MCP door over HTTP lists the same groups');
+    const gone = [cli(['group', 'delete', 'Desk']), d.mcp('weave_groups', { action: 'delete', group: 'Desk' }), await d.http('DELETE', '/api/space-groups/Desk')];
+    for (const g of gone) assert.equal(g.deleted, true);
+    assert.equal(gone[0].spaces.length, 1, 'the CLI group still held Ops, and says which spaces it let go');
+    assert.ok((await d.http('GET', '/api/spaces')).some((sp) => sp.name === 'Ops'), 'the space outlives its group');
+    assert.equal((await d.raw('DELETE', '/api/space-groups/Desk')).status, 404);
+
+    const arch = { authorization: `Bearer ${d.httpWeave.createAccount({ name: 'root', role: 'architect' }).token}` };
+    const ed = { authorization: `Bearer ${d.httpWeave.createAccount({ name: 'ed', role: 'editor' }).token}` };
+    assert.equal((await d.raw('POST', '/api/space-groups', { name: 'Mine' }, ed)).status, 403, 'an editor makes no group');
+    assert.equal((await d.raw('POST', '/api/space-groups', { name: 'Ours' }, arch)).status, 201);
+    assert.equal((await d.raw('PATCH', '/api/space-groups/Ours', { name: 'Mine' }, ed)).status, 403, 'renames none');
+    assert.equal((await d.raw('DELETE', '/api/space-groups/Ours', undefined, ed)).status, 403, 'deletes none');
+    assert.equal((await d.raw('PATCH', '/api/spaces/Ops', { group: 'Ours' }, ed)).status, 403, 'and moves no space');
+    const viaMcp = await d.http('POST', '/api/mcp', { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'weave_groups', arguments: { action: 'create', name: 'Theirs' } } }, ed);
+    assert.ok(viaMcp.result?.isError || viaMcp.error, 'the MCP door refuses the editor too');
+    assert.equal((await d.raw('GET', '/api/space-groups', undefined, { authorization: 'Bearer nope' })).status, 401, 'a bad token reads nothing');
+    await d.http('PATCH', '/api/spaces/Ops', { group: 'Ours' }, arch);
+    assert.deepEqual((await d.http('GET', '/api/space-groups', undefined, ed)).groups.map((g) => g.name), ['Ours'], 'and reads the ones that hold a space it can see');
+  } finally { d.close(); }
+});
+
 test('favorites answer the same on CLI, MCP and HTTP, and each account keeps its own list (Feature #420)', async () => {
   const d = await threeDoors('weave-registry-favorites-');
   try {

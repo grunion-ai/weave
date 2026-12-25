@@ -158,6 +158,11 @@ html:has(> body > #app), body:has(> #app) { height: 100%; overflow: hidden; }
 .nav-sec-title { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-secondary); line-height: 16px; font-weight: 600; letter-spacing: 0; color: var(--wv-canvas-muted); }
 .nav-sec .nav-new { margin-right: 4px; }
 .nav-favs + .nav-sec { margin-top: 12px; }
+.nav-folder-row .nav-space-name { font-size: var(--fs-grid); font-weight: 600; }
+.nav-folder-end, .nav-loose-end { height: 0; }
+.nav-folder-row.nav-into { background: var(--wv-pill-active); }
+.nav-space-row.nav-folder-row:has(.nav-acts):focus-within button.nav-space:not(:focus-visible) .nav-space-name { margin-right: 32px; }
+@media (hover: hover) { .nav-space-row.nav-folder-row:has(.nav-acts):hover .nav-space-name { margin-right: 32px; } }
 #sidebar .nav-favs .nav-db { padding-left: 24px; }
 .nav-db .nav-star { flex: none; margin-left: auto; opacity: 0; }
 .nav-db .nav-star + .nav-db-menu { margin-left: 0; }
@@ -312,6 +317,8 @@ body.nav-resizing { cursor: col-resize; user-select: none; }
   #sidebar .ws-wordmark { padding: 4px 0; }
   .nav-add-table, .nav-space-menu { opacity: 1; }
   #sidebar .nav-add-table, #sidebar .nav-star { display: none; }
+  #sidebar .nav-folder-row .nav-space-name { font-size: var(--fs-body); }
+  #sidebar .nav-hint { font-size: var(--fs-body); line-height: 20px; }
   #sidebar .nav-space-row { height: auto; min-height: max(32px, var(--wv-hit)); }
   #sidebar .nav-space-row:has(.nav-acts) .nav-space-name { margin-right: 48px; }
   #sidebar .nav-sec { height: auto; min-height: max(24px, var(--wv-hit)); margin: 4px 0 0; }
