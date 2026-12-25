@@ -15,10 +15,15 @@ function repeatSeg(options, value, key, onPick) {
   return seg;
 }
 
+function repeatSelect(name, label, options, value, onPick = null) {
+  const pick = el('select', { class: 'form-select', name, 'aria-label': label, dataset: { k: name }, onchange: () => onPick?.(pick.value) },
+    ...options.map((o) => el('option', { value: o.id }, o.label)));
+  pick.value = value ?? '';
+  return pick;
+}
+
 function repeatZones(current) {
-  let zones = [];
-  try { zones = Intl.supportedValuesOf('timeZone'); } catch {}
-  return [...new Set([current, LOCAL_ZONE, 'UTC', ...zones])].map((id) => ({ id, label: id.replaceAll('_', ' ') }));
+  return [...new Set([current, LOCAL_ZONE, 'UTC', ...Intl.supportedValuesOf?.('timeZone') ?? []])].map((id) => ({ id, label: id.replaceAll('_', ' ') }));
 }
 
 function repeatSettingsTray(db) {
@@ -29,10 +34,10 @@ function repeatSettingsTray(db) {
   const now = table.repeats ?? null;
   const named = (fields) => fields.map((f) => ({ id: f.name, label: f.name }));
   const due = dates.find((f) => /\bdue\b/i.test(f.name)) ?? dates[0];
-  const date = pickerSelect({ name: 'date', title: 'Due date', value: now?.date ?? due?.name ?? null, options: named(dates) });
-  const status = pickerSelect({ name: 'state', title: 'Status', value: now?.state ?? statuses[0]?.name ?? null, options: named(statuses) });
+  const date = repeatSelect('date', 'Due date', named(dates), now?.date ?? due?.name);
+  const status = repeatSelect('state', 'Status', named(statuses), now?.state ?? statuses[0]?.name);
   const at = el('input', { type: 'time', class: 'form-control', name: 'at', value: now?.at ?? '07:00', required: '' });
-  const zone = pickerSelect({ name: 'zone', title: 'Time zone', value: now?.zone ?? LOCAL_ZONE, options: repeatZones(now?.zone ?? LOCAL_ZONE) });
+  const zone = repeatSelect('zone', 'Time zone', repeatZones(now?.zone ?? LOCAL_ZONE), now?.zone ?? LOCAL_ZONE);
   const more = el('div', { class: 'repeat-form' },
     repeatLine('Due date', date, `The date each new ${one} is due`), repeatLine('Status', status, `Says which ${many} are open and which are done`),
     repeatLine('Time of day', at, `A ${one} appears on its day at this time`), repeatLine('Time zone', zone));
@@ -43,7 +48,7 @@ function repeatSettingsTray(db) {
     el('p', { class: 'modal-note' }, `Open a ${one}, choose Repeat and pick the days. Each date then gets its own ${one}.`),
     box.wrap, off, more,
   ], async () => {
-    await api('PATCH', `/tables/${table.id}`, { repeats: on ? { date: date.input.value, state: status.input.value, at: at.value, zone: zone.input.value } : false });
+    await api('PATCH', `/tables/${table.id}`, { repeats: on ? { date: date.value, state: status.value, at: at.value, zone: zone.value } : false });
     await loadSchema();
     if (state.route) await route();
     toast(on ? `${table.name} can repeat. Open a ${one} and choose Repeat.` : `Repeats are off for ${table.name}`);
@@ -106,16 +111,12 @@ function repeatPanel(entity, db, { pattern = null, changed = () => {} } = {}) {
     const every = el('input', { type: 'number', class: 'form-control repeat-every', min: '1', max: '1000', step: '1', inputmode: 'numeric', value: String(f.every), 'aria-label': 'Every', dataset: { k: 'every' }, onblur: () => { every.value = String(f.every); }, oninput: () => {
       touched = true;
       f.every = whole(every, 1, 1000);
-      for (const u of units) u.label = unitSay(u.id);
-      unit.face.textContent = unitSay(f.unit);
+      for (const o of unit.options) o.textContent = unitSay(o.value);
       drawPreview();
     } });
     const unitSay = (id) => (id === 'once' ? 'Once' : f.every > 1 ? `${id}s` : id);
     const units = [...(done ? [] : ['once']), 'day', 'week', 'month', 'year'].map((id) => ({ id, label: unitSay(id) }));
-    const unit = pickerSelect({ name: 'unit', title: 'Every', value: f.unit, options: units });
-    unit.face.dataset.k = 'unit';
-    unit.face.setAttribute('aria-label', 'Unit');
-    unit.input.addEventListener('change', () => setForm({ unit: unit.input.value, ...(unit.input.value === 'once' ? { every: 1 } : {}) }));
+    const unit = repeatSelect('unit', 'Unit', units, f.unit, (id) => setForm({ unit: id, ...(id === 'once' ? { every: 1 } : {}) }));
     const out = [repeatGroup(f.unit === 'once' ? 'Repeat' : done ? 'Wait' : 'Every', el('div', { class: 'repeat-pair' }, f.unit === 'once' ? null : every, unit))];
     if (!done && f.unit === 'week') {
       out.push(el('div', { class: 'wf-days', role: 'group', 'aria-label': 'Days' }, ...repeatCore.DAYS.map((_, day) => {
@@ -126,9 +127,7 @@ function repeatPanel(entity, db, { pattern = null, changed = () => {} } = {}) {
     }
     if (!done && f.unit === 'month') {
       const choices = repeatCore.monthChoices(S.start);
-      const on = pickerSelect({ name: 'on', title: 'On', value: choices.some((c) => c.id === f.on) ? f.on : 'date', options: choices.map((c) => ({ id: c.id, label: WeaveTerm.cap(c.words) })) });
-      on.face.dataset.k = 'on';
-      on.input.addEventListener('change', () => setForm({ on: on.input.value }));
+      const on = repeatSelect('on', 'On', choices.map((c) => ({ id: c.id, label: WeaveTerm.cap(c.words) })), choices.some((c) => c.id === f.on) ? f.on : 'date', (id) => setForm({ on: id }));
       out.push(repeatLine('On', on));
     }
     return out;

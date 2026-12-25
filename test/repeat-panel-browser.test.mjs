@@ -36,10 +36,7 @@ const openPanel = async (page, how = (x) => x.click()) => {
   await how(face(page));
   await page.waitForSelector('.repeat-tray .repeat-next .repeat-words');
 };
-const pick = async (page, name, label) => {
-  await page.locator(`.repeat-tray input[name="${name}"] + .picker-face`).click();
-  await page.locator('.picker-pop .picker-row', { hasText: label }).first().click();
-};
+const pick = (page, name, value) => page.locator(`.repeat-tray select[name="${name}"]`).selectOption(value);
 const said = (page) => page.locator('.repeat-next .repeat-words').textContent();
 const toastSays = (page, text) => page.locator('.wv-toast', { hasText: text }).last().waitFor();
 const repeatOf = (id) => s.w.listRepeats({ record: id })[0] ?? null;
@@ -64,10 +61,10 @@ if (s) {
       await page.waitForSelector('.repeat-tray');
     };
     await menu();
-    assert.equal(await page.locator('.repeat-tray input[name="date"]').inputValue(), 'Due Date');
-    assert.equal(await page.locator('.repeat-tray input[name="state"]').inputValue(), 'State');
+    assert.equal(await page.locator('.repeat-tray select[name="date"]').inputValue(), 'Due Date');
+    assert.equal(await page.locator('.repeat-tray select[name="state"]').inputValue(), 'State');
     assert.equal(await page.locator('.repeat-tray input[name="at"]').inputValue(), '07:00');
-    assert.equal(await page.locator('.repeat-tray input[name="zone"]').inputValue(), ZONE);
+    assert.equal(await page.locator('.repeat-tray select[name="zone"]').inputValue(), ZONE);
     assert.equal(s.w.getTable('Tasks').repeats, undefined, 'nothing is written before Save');
     await page.locator('.repeat-tray input[name="at"]').fill('06:30');
     await page.locator('.repeat-tray button[type=submit]').click();
@@ -113,7 +110,7 @@ if (s) {
     await openPanel(page);
     assert.equal(await said(page), words, 'the panel opens on what is set');
     await pick(page, 'unit', 'month');
-    await pick(page, 'on', 'The ');
+    await pick(page, 'on', 'date');
     await page.locator('.repeat-tray input[aria-label="Every"]').fill('3');
     await page.locator('.repeat-tray input[aria-label="Days early"]').fill('2');
     await page.keyboard.press('Tab');
@@ -145,11 +142,8 @@ if (s) {
     assert.equal(s.w.getEntity(id).series, undefined);
     assert.equal(await face(page).evaluate((n) => n === document.activeElement), true, 'focus goes back to the Repeat line');
     await openPanel(page, byKey);
-    await page.locator('.repeat-tray input[name="unit"] + .picker-face').focus();
-    await page.keyboard.press('Enter');
-    await page.waitForSelector('.picker-pop .picker-row');
-    await page.keyboard.type('day');
-    await page.keyboard.press('Enter');
+    await page.locator('.repeat-tray select[name="unit"]').focus();
+    await page.keyboard.press('d');
     await page.waitForFunction(() => document.querySelector('.repeat-next .repeat-words')?.textContent === 'Every day');
     assert.match(await page.locator('.repeat-next').textContent(), /2 missed dates are added too/);
     await page.locator('.repeat-tray button[type=submit]').focus();
@@ -168,7 +162,7 @@ if (s) {
     assert.equal(await page.locator('.repeat-tray .wf-days, .repeat-tray input[type=date]').count(), 0);
     assert.equal(await said(page), '1 week after I finish');
     await page.locator('.repeat-tray .seg-opt', { hasText: 'Fixed dates' }).click();
-    await pick(page, 'unit', 'Once');
+    await pick(page, 'unit', 'once');
     assert.equal(await page.locator('.repeat-tray input[aria-label="Every"]').count(), 0);
     await page.locator('.repeat-tray input[type=date]').fill(plus(20));
     await page.waitForFunction(() => /^Once, on /.test(document.querySelector('.repeat-next .repeat-words')?.textContent));
@@ -252,7 +246,7 @@ if (s) {
       const page = await open(`/entity/${id}`, { theme, phone: true });
       await openPanel(page, (x) => x.tap());
       await settled(page.locator('#tray'));
-      const small = await page.$$eval('.repeat-tray :is(.seg-opt, .wf-days button, .form-control, .picker-face, .tray-actions .btn)', (nodes) => nodes.filter((n) => n.getClientRects().length && n.getBoundingClientRect().height < 43.5).map((n) => `${n.className} ${n.textContent}`));
+      const small = await page.$$eval('.repeat-tray :is(.seg-opt, .wf-days button, .form-control, .form-select, .tray-actions .btn)', (nodes) => nodes.filter((n) => n.getClientRects().length && n.getBoundingClientRect().height < 43.5).map((n) => `${n.className} ${n.textContent}`));
       assert.deepEqual(small, []);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing runs off the side');
       const [ink, paper] = await page.$eval('.repeat-next .repeat-words', (n) => [getComputedStyle(n).color, getComputedStyle(document.querySelector('#tray')).backgroundColor]);
