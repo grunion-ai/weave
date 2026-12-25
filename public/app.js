@@ -6299,6 +6299,7 @@ function tableToolsButton(header, ref) {
     });
     addEventListener('keydown', esc, true);
   });
+  sheet()?.querySelector('.table-share-btn')?.addEventListener('click', shut);
   return btn;
 }
 
