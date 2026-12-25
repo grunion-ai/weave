@@ -11,7 +11,7 @@ const s = await launch('repeat piles', (w) => {
   w.now = () => NOW;
   w.createSpace({ name: 'Home' });
   const made = {};
-  const table = (name, { extra = 0, on = true } = {}) => {
+  const table = (name, { extra = 0, on = true, from = '2026-12-18' } = {}) => {
     const t = w.createTable({ space: 'Home', name });
     w.updateTable(name, { noun: 'task' });
     w.addField(name, { name: 'Due Date', type: 'date' });
@@ -20,12 +20,13 @@ const s = await launch('repeat piles', (w) => {
     const add = (n, due, Area = 'Home') => w.createEntity(name, { name: n, values: { 'Due Date': due, Area } }).id;
     for (let i = 0; i < extra; i++) add(`Filler ${i}`, '2027-02-01', 'Work');
     add('Book the dentist', '2026-12-26');
-    const water = add('Water the plants', '2026-12-18');
+    const water = add('Water the plants', from);
     const post = add('Post the parcel', '2026-12-10', 'Work');
     const ids = { id: t.id, water, post };
     if (on) {
       w.updateTable(name, { repeats: { zone: ZONE } });
       ids.series = w.setRepeat({ record: water, rule: 'FREQ=DAILY' }).id;
+      w.runRepeats();
       w.runRepeats();
     }
     w.tableView(`${name}/Standard`, { sort: [{ field: 'Due Date', dir: 'desc' }] });
@@ -40,6 +41,9 @@ const s = await launch('repeat piles', (w) => {
   table('Long', { extra: FILLER });
   table('Plain', { on: false });
   table('Display');
+  table('Stale');
+  table('Pick');
+  table('Huge', { from: '2026-04-20' });
   return { w, made };
 });
 
@@ -176,6 +180,80 @@ if (s) {
     await more(page).click();
     await page.waitForFunction(() => document.querySelectorAll('#main tr.pile-under').length === 6);
     assert.deepEqual(page.failures, []);
+    await page.close();
+  });
+
+  test('opening a pile far down keeps the place, the pages already read and the focus', async () => {
+    const page = await open('Long');
+    const at = () => page.locator('#main .table-wrap').evaluate((n) => (n.classList.contains('wv-grid-scroll') ? n : n.closest('#main')).scrollTop);
+    for (let i = 0; i < 40 && !(await page.locator('#main .pile-more').count()); i++) {
+      await page.locator('#main .table-wrap').evaluate((n) => { const box = n.classList.contains('wv-grid-scroll') ? n : n.closest('#main'); box.scrollTop = box.scrollHeight; });
+      await page.waitForTimeout(100);
+    }
+    await more(page).scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    const before = await at();
+    await more(page).click();
+    await page.waitForFunction(() => document.querySelectorAll('#main tr.pile-under').length > 0);
+    assert.ok(Math.abs((await at()) - before) < 60, `scrolled from ${before} to ${await at()}`);
+    await page.waitForFunction(() => document.activeElement?.textContent === 'Fold');
+    await page.close();
+  });
+
+  test('skip leaves alone a date that was finished or trashed since the pile was drawn', async () => {
+    const page = await open('Stale');
+    await more(page).click();
+    await rowsAre(page, 7);
+    const rows = s.w.listEntities(s.made.Stale.id).filter((e) => e.series);
+    const on = (day) => rows.find((e) => e.series.on === day).id;
+    s.w.setState(on('2026-12-20'), 'State', 'Done');
+    s.w.deleteEntity(on('2026-12-21'));
+    await skip(page).click();
+    await page.locator('.wv-toast', { hasText: 'Skipped 4 tasks' }).waitFor();
+    assert.equal(s.w.readEntity(on('2026-12-20')).fields.State, 'Done');
+    assert.equal(s.w.readEntity(on('2026-12-21')).fields.State, 'Open');
+    assert.deepEqual(openOnes('Stale'), ['2026-12-24']);
+    await page.close();
+  });
+
+  test('undo puts back a pile larger than the undo log holds', async () => {
+    const page = await open('Huge');
+    const n = openOnes('Huge').length;
+    assert.ok(n > 230, `${n} open`);
+    await more(page).click();
+    await page.waitForFunction(() => document.querySelectorAll('#main tr.pile-under').length > 0);
+    await page.locator('#main .table-wrap').evaluate((x) => { const box = x.classList.contains('wv-grid-scroll') ? x : x.closest('#main'); box.scrollTop = 0; });
+    await skip(page).click();
+    await page.locator('.wv-toast', { hasText: `Skipped ${n - 1} tasks` }).waitFor({ timeout: 60000 });
+    assert.equal(openOnes('Huge').length, 1);
+    await page.locator('.wv-toast .wv-toast-action', { hasText: 'Undo' }).last().click();
+    await page.locator('.wv-toast', { hasText: 'Restored' }).waitFor({ timeout: 60000 });
+    assert.equal(openOnes('Huge').length, n);
+    await page.close();
+  });
+
+  test('select all leaves out the folded dates, and folding drops them from the selection', async () => {
+    const page = await open('Pick', { view: 'grouped' });
+    const chosen = () => page.locator('.sel-puck .sel-count').textContent();
+    await page.locator('#main thead .sel-box').click();
+    assert.match(await chosen(), /^3 /);
+    await page.locator('#main thead .sel-box').click();
+    await more(page).click();
+    await rowsAre(page, 7);
+    await page.locator('#main thead .sel-box').click();
+    assert.match(await chosen(), /^9 /);
+    await more(page).click();
+    await rowsAre(page, 1);
+    assert.match(await chosen(), /^3 /);
+    await page.close();
+  });
+
+  test('a view that starts with a system column still shows its piles', async () => {
+    s.w.tableView('Pick/Dates first', { from: 'blank', fields: ['Created At', 'Name', 'State'] });
+    const id = s.w.getTable('Pick').tableViews.find((v) => v.name === 'Dates first').id;
+    s.made.Pick.dates = id;
+    const page = await open('Pick', { view: 'dates' });
+    assert.equal(await page.locator('#main .pile-more:visible').count(), 1);
     await page.close();
   });
 
