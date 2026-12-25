@@ -34,7 +34,8 @@ const CLOSED = ['done', 'canceled'];
 export const openState = (stateField, stateId) => !CLOSED.includes(stateField?.config.states.find((s) => s.id === stateId)?.category);
 export const canceledState = (stateField) => stateField?.config.states.find((s) => s.category === 'canceled') ?? null;
 
-const fullDate = (f) => f?.type === 'date' && f.config.grain == null;
+export const isStatus = (f) => f?.type === 'workflow' && Array.isArray(f.config.states);
+export const fullDate = (f) => f?.type === 'date' && f.config.grain == null;
 
 export function repeatSettings(db, patch, { was = null, zone = 'UTC' } = {}) {
   if (patch === null || patch === false) return null;
@@ -56,7 +57,7 @@ export function repeatSettings(db, patch, { was = null, zone = 'UTC' } = {}) {
     return f.id;
   };
   const date = pick('date', fullDate, 'a date field that holds a full day');
-  const state = pick('state', (f) => f.type === 'workflow' && f.config.states.some((s) => s.category === 'done'), 'a workflow field with a done state');
+  const state = pick('state', (f) => isStatus(f) && f.config.states.some((s) => s.category === 'done'), 'a workflow field with a done state');
   const at = given.at ?? was?.at ?? DEFAULT_REPEAT_TIME;
   if (typeof at !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(at)) refuse(`repeats.at is a 24-hour time such as 07:00, not ${JSON.stringify(at)}`);
   const place = given.zone ?? was?.zone ?? zone;
@@ -98,7 +99,8 @@ export const maxBack = (today) => R.addDays(today, -MAX_BACK);
 
 export function checkComes(pattern, today, heldStart = null) {
   if (pattern.start !== heldStart && pattern.start < maxBack(today)) refuse(`start is more than ${MAX_BACK} days ago, so it would make a task for every date since; pick a later one`);
-  if (pattern.anchor === 'date' && !R.upcoming(pattern.rule, { start: pattern.start }).length) refuse(`${pattern.rule} never comes round from ${pattern.start}`);
+  if (pattern.anchor !== 'date' || R.upcoming(pattern.rule, { start: pattern.start, after: pattern.through }).length) return;
+  refuse(pattern.through == null ? `${pattern.rule} never comes round from ${pattern.start}` : `${pattern.rule} has no date left after ${pattern.through}: stop the repeat instead`);
 }
 
 const wallIn = (now, zone) => DG.fromInstant(now.toISOString(), zone) ?? now.toISOString().slice(0, 16);
@@ -124,15 +126,23 @@ export function dueDays(pattern, { now, settings, rows, limit = Infinity }) {
   const until = dueThrough(now, settings, pattern.lead);
   if (pattern.anchor === 'done') {
     if (rows.some((r) => r.open)) return [];
+    const made = rows.reduce((day, r) => laterDay(day, r.on), pattern.through);
     const last = rows.reduce((day, r) => laterDay(day, r.closed), null) ?? pattern.through;
     const wait = last == null ? pattern.start : R.afterDone(pattern.rule, last);
     if (wait == null) return [];
-    const next = laterDay(wait, pattern.start);
+    const next = [wait, pattern.start, made && R.addDays(made, 1)].reduce(laterDay, null);
     return next <= until ? [next] : [];
   }
   const latest = pattern.missed === 'latest';
   const days = R.dates(pattern.rule, { start: pattern.start, after: pattern.through, until, limit: latest ? Infinity : limit });
-  return latest ? days.slice(-1) : days;
+  if (!latest) return days;
+  const today = dueThrough(now, settings);
+  return [...days.filter((day) => day <= today).slice(-1), ...days.filter((day) => day > today)].slice(0, limit);
+}
+
+export function missedBefore(pattern, { now, settings }) {
+  if (pattern.missed !== 'latest' || pattern.anchor !== 'date') return null;
+  return R.dates(pattern.rule, { start: pattern.start, after: pattern.dropped ?? null, until: dueThrough(now, settings) }).at(-1) ?? null;
 }
 
 export function comingDays(pattern, count) {
