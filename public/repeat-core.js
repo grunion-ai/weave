@@ -7,7 +7,6 @@
   const ORDINALS = { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth', '-1': 'last' };
   const PARTS = ['FREQ', 'INTERVAL', 'BYMONTH', 'BYMONTHDAY', 'BYDAY', 'BYSETPOS', 'COUNT', 'UNTIL'];
   const PILES = ['newest', 'oldest', 'off'];
-  const LAST_DAYS = '28,29,30,31';
   const LAST_YEAR = 9999;
   const EMPTY_RUN = { DAILY: 150_000, WEEKLY: 5000, MONTHLY: 5000, YEARLY: 5000 };
   const MAX_INTERVAL = 1000;
@@ -215,7 +214,7 @@
   const longDay = (day) => { const [y, m, d] = partsOf(day); return `${MONTHS[m - 1]} ${d}, ${y}`; };
 
   function dayWords(rule, startDay) {
-    if (rule.last && rule.monthDays?.join() === LAST_DAYS && !rule.days) return 'the 31st, or the last day';
+    if (rule.last && !rule.days && rule.monthDays.every((x, i) => x === 28 + i)) return `the ${ordinal(rule.monthDays.at(-1))}, or the last day`;
     const each = [];
     if (rule.days) each.push(rule.days.map((x) => (x.n ? `the ${ORDINALS[x.n]} ${DAY_NAMES[x.day]}` : DAY_NAMES[x.day])));
     if (rule.monthDays) each.push(rule.monthDays.map((x) => (x > 0 ? `the ${ordinal(x)}` : x === -1 ? 'the last day' : `the ${ordinal(-x)} to last day`)));
@@ -262,6 +261,50 @@
     return out + (rule.count ? `, ${rule.count} times` : '') + (rule.until ? ` until ${longDay(rule.until)}` : '');
   }
 
+  const UNITS = { once: 'DAILY', day: 'DAILY', week: 'WEEKLY', month: 'MONTHLY', year: 'YEARLY' };
+  const daysUpTo = (d) => (d > 28 ? { monthDays: Array.from({ length: d - 27 }, (_, i) => 28 + i), last: true } : { monthDays: [d] });
+
+  function monthRules(start) {
+    const [y, m, d] = partsOf(start);
+    const day = weekdayOf(numberOf(start));
+    const nth = Math.ceil(d / 7);
+    return {
+      date: daysUpTo(d),
+      ...(nth < 5 ? { nth: { days: [{ n: nth, day }] } } : {}),
+      ...(d > daysIn(y, m) - 7 ? { last: { days: [{ n: -1, day }] } } : {}),
+    };
+  }
+
+  function monthChoices(start) {
+    return Object.entries(monthRules(start)).map(([id, by]) => ({ id, words: dayWords(by, 1) }));
+  }
+
+  function ruleOfForm(form, start, { anchor = 'date' } = {}) {
+    const rule = { freq: UNITS[form.unit], interval: form.unit === 'once' ? 1 : form.every ?? 1 };
+    if (form.unit === 'once') return text({ ...rule, count: 1 });
+    if (anchor === 'done') return text({ ...rule, ...(form.until ? { until: form.until } : {}) });
+    const [, m, d] = partsOf(start);
+    if (form.unit === 'week') rule.days = [...form.days].sort((a, b) => a - b).map((day) => ({ n: 0, day }));
+    if (form.unit === 'month') { const by = monthRules(start); Object.assign(rule, by[form.on] ?? by.date); }
+    if (form.unit === 'year') Object.assign(rule, { months: [m] }, m === 2 && d === 29 ? daysUpTo(d) : { monthDays: [d] });
+    return text({ ...rule, ...(form.count ? { count: form.count } : {}), ...(form.until ? { until: form.until } : {}) });
+  }
+
+  function formOf(given, start) {
+    const rule = ruleOf(given);
+    const same = text(rule);
+    const day = weekdayOf(numberOf(start));
+    const base = { every: rule.interval, days: [day], on: 'date', ...(rule.count ? { count: rule.count } : {}), ...(rule.until ? { until: rule.until } : {}) };
+    if (same === 'FREQ=DAILY;COUNT=1') return { unit: 'once', every: 1, days: [day], on: 'date' };
+    if (rule.count === 1) return null;
+    const unit = FREQS[rule.freq];
+    const bare = !rule.days && !rule.monthDays && !rule.months;
+    if (bare) return { unit, ...base };
+    if (unit === 'week' && !rule.months) return { unit, ...base, days: rule.days.map((x) => x.day) };
+    const tries = unit === 'month' ? ['date', 'nth', 'last'].map((on) => ({ unit, ...base, on })) : unit === 'year' ? [{ unit, ...base }] : [];
+    return tries.find((form) => (form.on === 'date' || monthRules(start)[form.on]) && ruleOfForm(form, start) === same) ?? null;
+  }
+
   function fold(rows, { piles = 'newest', open = [] } = {}) {
     if (piles === 'off') return rows.map((row) => ({ row }));
     const held = new Map();
@@ -289,5 +332,5 @@
 
   const older = (top, more, piles) => (piles === 'oldest' ? [top, ...more].slice(0, -1) : [...more]);
 
-  root.weaveRepeatCore = { PILES, DAYS, isDay, addDays, parse, text, words, dates, upcoming, checkDone, afterDone, fold, older };
+  root.weaveRepeatCore = { PILES, DAYS, isDay, addDays, parse, text, words, dates, upcoming, checkDone, afterDone, monthChoices, ruleOf: ruleOfForm, formOf, fold, older };
 })(typeof window !== 'undefined' ? window : globalThis);

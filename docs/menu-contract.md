@@ -25,7 +25,7 @@ One builder draws every action menu, and each object kind has exactly one menu d
 Sections run in a fixed order with a thin separator between them. Only Export shows a label.
 
 1. **About**: What's new and Check for updates, in the account menu alone (Feature #408).
-2. **Settings**: one row, `<Kind> settings…`, only for a kind whose settings live in a dialog with no inline surface. Today that is the field (column header), whose row is **Field settings…**. The table's Settings rows fill a blank instead: **Add description…** while the table has no description, and **Add icon…** on a phone while it has no icon.
+2. **Settings**: one row, `<Kind> settings…`, only for a kind whose settings live in a dialog with no inline surface. Today that is the field (column header), whose row is **Field settings…**. The table's Settings rows fill a blank instead: **Add description…** while the table has no description, and **Add icon…** on a phone while it has no icon. **Repeating records…** opens a dialog, because repeats have no inline surface on the table page; it shows only on a table that can repeat.
 3. **Organize**: Move, Duplicate, Insert.
 4. **Share**: links, share pages and workspace link settings.
 5. **Export**: formats from the registry.
@@ -35,7 +35,7 @@ Sections run in a fixed order with a thin separator between them. Only Export sh
 
 | Kind | Settings | Organize | Share | Export | Delete |
 | --- | --- | --- | --- | --- | --- |
-| Table | Add description… (no description yet), Add icon… (phone, no icon yet) | Move to space…, Duplicate, Open trash | New share page…, Forms… (architects), Copy create link | CSV | Move to trash |
+| Table | Add description… (no description yet), Add icon… (phone, no icon yet), Repeating records… (a date field and a status with a done state) | Move to space…, Duplicate, Open trash | New share page…, Forms… (architects), Copy create link | CSV | Move to trash |
 | Record (decks too) | | Dock beside table (the full page, with its `⌘⇧E` hint), Duplicate | | Export, one row that opens Markdown, HTML, PDF (Issue #1385) | Move to trash |
 | Document section | | | | Markdown, Mermaid, HTML, PDF | |
 | Space | | Open trash | | | Move to trash |

@@ -172,7 +172,7 @@ test('words say the rule the way a person would', () => {
   assert.equal(say('FREQ=MONTHLY;BYMONTHDAY=-1'), 'Every month on the last day');
   assert.equal(say('FREQ=YEARLY'), 'Every year on December 24');
   assert.equal(say('FREQ=YEARLY;BYMONTH=11;BYDAY=4TH'), 'Every year on the fourth Thursday of November');
-  assert.equal(say('FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1'), 'Every year on the later of the 28th and the 29th of February');
+  assert.equal(say('FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1'), 'Every year on the 29th, or the last day of February');
   assert.equal(say('FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1'), 'Every month on the last weekday');
   assert.equal(say('FREQ=MONTHLY;BYDAY=FR;BYSETPOS=-1'), 'Every month on the last Friday');
   assert.equal(say('FREQ=MONTHLY;BYDAY=1MO,3MO;BYSETPOS=-1'), 'Every month on the later of the first Monday and the third Monday');
@@ -213,6 +213,56 @@ test('dates are plain calendar days: arithmetic never meets a clock change', () 
   assert.equal(R.isDay('2027-02-29'), false);
   assert.equal(R.isDay('2028-02-29'), true);
   assert.equal(R.isDay('2028-2-29'), false);
+});
+
+test('the panel writes a rule from its choices, and reads the same choices back', () => {
+  for (const [form, rule, start = '2026-12-24'] of [
+    [{ unit: 'once' }, 'FREQ=DAILY;COUNT=1'],
+    [{ unit: 'day', every: 3 }, 'FREQ=DAILY;INTERVAL=3'],
+    [{ unit: 'week', every: 1, days: [3, 0] }, 'FREQ=WEEKLY;BYDAY=MO,TH'],
+    [{ unit: 'week', every: 2, days: [4] }, 'FREQ=WEEKLY;INTERVAL=2;BYDAY=FR'],
+    [{ unit: 'month', every: 1, on: 'date' }, 'FREQ=MONTHLY;BYMONTHDAY=24'],
+    [{ unit: 'month', every: 3, on: 'nth' }, 'FREQ=MONTHLY;INTERVAL=3;BYDAY=4TH'],
+    [{ unit: 'month', every: 1, on: 'last' }, 'FREQ=MONTHLY;BYDAY=-1TH', '2026-12-31'],
+    [{ unit: 'year', every: 1 }, 'FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=24'],
+  ]) {
+    assert.equal(R.ruleOf(form, start), rule);
+    assert.equal(R.text(R.parse(rule)), rule);
+    assert.deepEqual(R.ruleOf(R.formOf(rule, start), start), rule);
+    assert.equal(R.formOf(rule, start).unit, form.unit);
+  }
+  assert.deepEqual(R.formOf('FREQ=WEEKLY', '2026-12-24'), { unit: 'week', every: 1, days: [3], on: 'date' });
+  assert.deepEqual(R.formOf('FREQ=MONTHLY', '2026-12-24'), { unit: 'month', every: 1, days: [3], on: 'date' });
+});
+
+test('a day late in the month keeps the last day of a shorter one', () => {
+  for (const [start, rule, next2] of [
+    ['2026-12-31', 'FREQ=MONTHLY;BYMONTHDAY=28,29,30,31;BYSETPOS=-1', ['2027-01-31', '2027-02-28']],
+    ['2026-12-30', 'FREQ=MONTHLY;BYMONTHDAY=28,29,30;BYSETPOS=-1', ['2027-01-30', '2027-02-28']],
+    ['2026-12-29', 'FREQ=MONTHLY;BYMONTHDAY=28,29;BYSETPOS=-1', ['2027-01-29', '2027-02-28']],
+  ]) {
+    assert.equal(R.ruleOf({ unit: 'month', every: 1, on: 'date' }, start), rule);
+    assert.deepEqual(next(rule, start, 2, start), next2);
+    assert.equal(R.ruleOf(R.formOf(rule, start), start), rule);
+  }
+  assert.equal(R.words('FREQ=MONTHLY;BYMONTHDAY=28,29,30;BYSETPOS=-1', '2026-12-30'), 'Every month on the 30th, or the last day');
+  assert.equal(R.ruleOf({ unit: 'year', every: 1 }, '2028-02-29'), 'FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1');
+  assert.equal(R.ruleOf(R.formOf('FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1', '2028-02-29'), '2028-02-29'), 'FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1');
+});
+
+test('a start in the last week of a month offers its weekday both ways', () => {
+  assert.deepEqual(R.monthChoices('2026-12-24').map((x) => [x.id, x.words]), [['date', 'the 24th'], ['nth', 'the fourth Thursday']]);
+  assert.deepEqual(R.monthChoices('2026-12-31').map((x) => [x.id, x.words]), [['date', 'the 31st, or the last day'], ['last', 'the last Thursday']]);
+  assert.deepEqual(R.monthChoices('2027-02-22').map((x) => x.id), ['date', 'nth', 'last']);
+});
+
+test('an end the panel does not show stays on the rule, and a rule it cannot show is left alone', () => {
+  const form = R.formOf('FREQ=WEEKLY;BYDAY=MO;UNTIL=20271231', '2026-12-24');
+  assert.equal(R.ruleOf({ ...form, days: [1] }, '2026-12-24'), 'FREQ=WEEKLY;BYDAY=TU;UNTIL=20271231');
+  assert.equal(R.ruleOf(R.formOf('FREQ=DAILY;COUNT=5', '2026-12-24'), '2026-12-24'), 'FREQ=DAILY;COUNT=5');
+  for (const rule of ['FREQ=DAILY;BYDAY=MO', 'FREQ=MONTHLY;BYDAY=1MO,3MO', 'FREQ=MONTHLY;BYMONTHDAY=5', 'FREQ=YEARLY;BYMONTH=3,9', 'FREQ=MONTHLY;BYDAY=1MO', 'FREQ=DAILY;INTERVAL=2;COUNT=1']) {
+    assert.equal(R.formOf(rule, '2026-12-24'), null, rule);
+  }
 });
 
 const row = (id, series = null, on = null, open = true) => ({ id, series: series && { id: series, on }, open });

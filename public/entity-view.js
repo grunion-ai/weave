@@ -419,6 +419,30 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     });
     return node;
   };
+  const repeatRow = () => {
+    let pattern = null;
+    const words = el('span', { class: 'repeat-face-words' }, 'Does not repeat');
+    const label = [lucideEl('refresh-cw'), words];
+    const face = locked ? el('span', { class: 'repeat-face' }, ...label) : el('button', {
+      type: 'button', class: 'btn btn-sm btn-ghost-secondary repeat-face', 'aria-label': 'Repeat: Does not repeat',
+      onclick: () => repeatView().then(() => repeatPanel(entity, db, { pattern, changed: refresh }), repeatViewMissing),
+    }, ...label);
+    const row = el('div', { class: 'fieldrow fieldrow-system fieldrow-repeat' }, el('span', { class: 'opt-grip', 'aria-hidden': 'true' }),
+      el('label', { class: 'fieldrow-label' }, el('span', { class: 'fieldrow-name' }, 'Repeat')), face);
+    const read = async () => {
+      if (!entity.series) return;
+      pattern = (await api('GET', `/repeats?record=${id}`).catch(() => []))[0] ?? null;
+      const say = pattern?.on ? pattern.words : 'Does not repeat';
+      words.textContent = say;
+      face.classList.toggle('is-on', !!pattern?.on);
+      face.classList.toggle('is-failed', pattern?.health === 'Failed');
+      face.title = pattern?.health === 'Failed' ? pattern.reason : '';
+      if (!locked) face.setAttribute('aria-label', `Repeat: ${say}${pattern?.health === 'Failed' ? `, ${pattern.reason}` : ''}`);
+    };
+    read();
+    if (later) fills.push(read);
+    return row;
+  };
   for (const f of shown) {
     if (f.type === 'relation' && f.many && !f.targetDbIds) continue;
     if (f.type === 'document') {
@@ -459,7 +483,9 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
       });
     }
     values.append(dragRow(node, f));
+    if (f.name === db.repeats?.date) values.append(repeatRow());
   }
+  if (db.repeats && !values.querySelector(':scope > .fieldrow-repeat')) values.append(repeatRow());
   for (const n of (db.systemFields ?? [])) {
     if (!SYSTEM_COLS[n]) continue;
     const value = el('span', { class: 'fieldrow-value' }, SYSTEM_COLS[n](entity));
