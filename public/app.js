@@ -411,6 +411,49 @@ const TOAST_LIMIT = 3;
 const TOAST_ICON = { info: 'lucide:info', success: 'lucide:check', warn: 'lucide:triangle-alert', err: 'lucide:circle-alert', automation: 'lucide:workflow' };
 const toastsUp = [];
 
+const EXIT_MS = 200;
+const EXIT_LOOK = ['opacity', 'transform', 'color', 'background-color', 'border-color', 'box-shadow', 'outline', 'outline-offset', 'text-decoration'];
+let exitStage = null;
+
+function clearExits(kind) {
+  if (!exitStage) {
+    const host = el('div', { id: 'wv-exits' });
+    exitStage = host.attachShadow({ mode: 'closed' });
+    exitStage.append(...[...document.querySelectorAll('link[rel="stylesheet"]')].map((l) => l.cloneNode()), el('div', { class: 'wv-exits', inert: '', 'aria-hidden': 'true' }));
+    document.body.append(host);
+  }
+  for (const n of exitStage.querySelectorAll(kind)) n.remove();
+}
+
+function drawExit(node) {
+  const styled = exitStage && [...exitStage.querySelectorAll('link')].every((l) => l.sheet);
+  if (!styled || document.hidden || !node.getClientRects().length) return;
+  const twin = node.cloneNode(true);
+  const from = [node, ...node.querySelectorAll('*')];
+  const to = [twin, ...twin.querySelectorAll('*')];
+  const moving = new Set(node.getAnimations({ subtree: true }).map((a) => a.effect.target));
+  from.forEach((n, i) => {
+    if (!moving.has(n) && !n.matches(':hover, :focus')) return;
+    const now = getComputedStyle(n);
+    for (const p of EXIT_LOOK) to[i].style.setProperty(p, now.getPropertyValue(p));
+  });
+  if (node.matches('.wv-toast')) {
+    const { width, transform } = getComputedStyle(node);
+    const { left, top } = node.getBoundingClientRect();
+    Object.assign(twin.style, { position: 'fixed', left: `${left}px`, top: `${top - new DOMMatrix(transform).f}px`, width });
+  }
+  twin.style.zIndex = getComputedStyle(node.closest('#wv-toasts') ?? node).zIndex;
+  twin.classList.add('wv-exit');
+  const stage = exitStage.lastElementChild;
+  for (const n of [exitStage.host, stage]) n.dataset.bsTheme = document.documentElement.dataset.bsTheme;
+  stage.append(twin);
+  from.forEach((n, i) => {
+    if (n.scrollTop || n.scrollLeft) Object.assign(to[i], { scrollTop: n.scrollTop, scrollLeft: n.scrollLeft });
+    if (n.localName === 'select') to[i].selectedIndex = n.selectedIndex;
+  });
+  setTimeout(() => twin.remove(), EXIT_MS);
+}
+
 function toastLayer() {
   let layer = document.querySelector('#wv-toasts');
   if (layer) return layer;
@@ -467,6 +510,7 @@ function toast(msg, isErr = false, action = null, { kind, key = null, mono = nul
   toastsUp.push(item);
   layer.append(node);
   while (toastsUp.length > TOAST_LIMIT) dropToast(toastsUp.find((t) => t.kind !== 'err' && t.kind !== 'warn') ?? toastsUp[0]);
+  clearExits('.wv-toast');
   const live = layer.querySelector(kind === 'err' ? '#wv-live-alert' : '#wv-live-status');
   live.textContent = '';
   setTimeout(() => { live.textContent = text; }, 50);
@@ -478,6 +522,7 @@ function dropToast(item) {
   const i = toastsUp.indexOf(item);
   if (i === -1) return;
   toastsUp.splice(i, 1);
+  if (!i) drawExit(item.node);
   item.node.remove();
 }
 
@@ -616,10 +661,12 @@ function modal(title, bodyNodes, onSubmit, submitLabel = 'Create', submitClass =
 function tray(title, bodyNodes, onSubmit, submitLabel = 'Create', { stay = false, autofocus = true } = {}) {
   document.querySelector('#tray-back')?.remove();
   document.querySelector('#modal-back')?.remove();
+  clearExits('#tray-back');
   const opener = document.activeElement;
   const close = () => {
     const at = document.activeElement;
     const held = !at || at === document.body || back.contains(at);
+    drawExit(back);
     back.remove();
     releasePage();
     if (held && opener?.isConnected) opener.focus();

@@ -1,6 +1,8 @@
+.wv-exits, :root {
+  --tblr-font-sans-serif: -apple-system, BlinkMacSystemFont, "San Francisco", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
 :root {
   --fs-meta: 11px; --fs-secondary: 12px; --fs-grid: 13px; --fs-body: 14px; --fs-doc: 16px; --fs-h2: 18px; --fs-h1: 20px; --fs-title: 24px;
-  --tblr-font-sans-serif: -apple-system, BlinkMacSystemFont, "San Francisco", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --wv-grid-font: var(--wv-chip-font);
   --wv-grid-line: 20px;
   
@@ -1129,6 +1131,11 @@ body:has(#modal-back) #wv-toasts > .wv-toast:not(:last-child) { display: none; }
 @keyframes wv-toast-in { from { opacity: 0; transform: translateY(6px); } }
 @keyframes wv-toast-fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wv-toast { animation: wv-toast-fade .12s linear; } }
+#wv-exits { display: contents; font-size: inherit; }
+.wv-exit.wv-exit { animation: wv-exit .12s ease-out both; }
+.wv-exit.wv-toast { --wv-exit-to: 0 6px; }
+@keyframes wv-exit { to { opacity: 0; translate: var(--wv-exit-to, none); } }
+@media (prefers-reduced-motion: reduce) { .wv-exit.wv-exit { --wv-exit-to: none; animation-timing-function: linear; } }
 
 .empty-note { padding: 16px; color: var(--tblr-secondary); }
 .wv-grid td.trash-when { color: var(--tblr-secondary); font-size: var(--fs-grid); }
@@ -1900,7 +1907,9 @@ body.dock-resizing { user-select: none; cursor: col-resize; }
 body:has(#cmdk-back) #tray-back { z-index: var(--wv-z-tray-over-cmdk); }
 #tray { position: fixed; top: 0; right: 0; bottom: 0; width: min(480px, 94vw); background: var(--tblr-bg-surface); border-left: 1px solid var(--tblr-border-color); box-shadow: -8px 0 24px rgba(0,0,0,.12); display: flex; flex-direction: column; animation: wv-tray-in .18s ease-out; }
 @keyframes wv-tray-in { from { transform: translateX(var(--wv-tray-from, 24px)); } }
-@media (prefers-reduced-motion: reduce) { #tray { animation: none; } }
+.wv-exit > #tray { animation: wv-tray-out .12s ease-out both; }
+@keyframes wv-tray-out { to { translate: var(--wv-tray-from, 24px); } }
+@media (prefers-reduced-motion: reduce) { #tray, .wv-exit > #tray { animation: none; } }
 #tray:focus { outline: none; }
 @media (max-width: 719px) {
   #tray { --wv-tray-from: 100%; width: 100%; bottom: var(--wv-keyboard, 0px); border-left: 0; box-shadow: none; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
