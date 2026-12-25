@@ -15,6 +15,7 @@ export const PUBLIC_GLOBALS = {
   weaveMarkIcons: 'mark-icons.js',
   weaveNumberCore: 'number-core.js',
   weavePhoneRow: 'phone-row.js',
+  weaveRepeatCore: 'repeat-core.js',
   weaveViewPane: 'view-pane-core.js',
 };
 
