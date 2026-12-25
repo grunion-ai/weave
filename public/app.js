@@ -412,7 +412,7 @@ const TOAST_ICON = { info: 'lucide:info', success: 'lucide:check', warn: 'lucide
 const toastsUp = [];
 
 const EXIT_MS = 200;
-const EXIT_LOOK = ['opacity', 'transform', 'color', 'background-color', 'border-color', 'box-shadow', 'outline', 'text-decoration'];
+const EXIT_LOOK = ['opacity', 'transform', 'color', 'background-color', 'border-color', 'box-shadow', 'outline', 'outline-offset', 'text-decoration'];
 let exitStage = null;
 
 function clearExits(kind) {
@@ -445,10 +445,10 @@ function drawExit(node) {
   twin.style.zIndex = getComputedStyle(node.closest('#wv-toasts') ?? node).zIndex;
   twin.classList.add('wv-exit');
   const stage = exitStage.lastElementChild;
-  stage.dataset.bsTheme = document.documentElement.dataset.bsTheme;
+  for (const n of [exitStage.host, stage]) n.dataset.bsTheme = document.documentElement.dataset.bsTheme;
   stage.append(twin);
   from.forEach((n, i) => {
-    if (n.scrollTop) to[i].scrollTop = n.scrollTop;
+    if (n.scrollTop || n.scrollLeft) Object.assign(to[i], { scrollTop: n.scrollTop, scrollLeft: n.scrollLeft });
     if (n.localName === 'select') to[i].selectedIndex = n.selectedIndex;
   });
   setTimeout(() => twin.remove(), EXIT_MS);
@@ -522,7 +522,7 @@ function dropToast(item) {
   const i = toastsUp.indexOf(item);
   if (i === -1) return;
   toastsUp.splice(i, 1);
-  drawExit(item.node);
+  if (!i) drawExit(item.node);
   item.node.remove();
 }
 

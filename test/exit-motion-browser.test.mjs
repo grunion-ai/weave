@@ -7,7 +7,7 @@ const s = await launch('exit-motion', (weave) => {
   weave.createTable({ space: 'S', name: 'T' });
 });
 
-const PAINT = ['color', 'font-family', 'background-color', 'border-top-color', 'border-top-width', 'border-top-left-radius', 'box-shadow', 'font-size', 'font-weight', 'line-height', 'padding-left', 'padding-top', 'display', 'width', 'height'];
+const PAINT = ['color', 'font-family', 'outline-offset', '--tblr-primary-lt', '--tblr-disabled-bg', 'background-color', 'border-top-color', 'border-top-width', 'border-top-left-radius', 'box-shadow', 'font-size', 'font-weight', 'line-height', 'padding-left', 'padding-top', 'display', 'width', 'height'];
 
 const spy = ({ paint }) => {
   const attach = Element.prototype.attachShadow;
@@ -76,7 +76,8 @@ if (s) {
       const page = await open({ colorScheme });
       await page.evaluate(() => { document.querySelector('#search-btn').focus(); openTray(); });
       await page.fill('#tray input[name="name"]', 'Venue visit');
-      await page.fill('#tray textarea', 'Bring the plans');
+      await page.fill('#tray textarea', 'Bring the plans\n'.repeat(20).trim());
+      await page.evaluate(() => { document.querySelector('#tray textarea').scrollTop = 30; });
       await page.waitForFunction(() => exitsReady());
       const seen = await page.evaluate(() => {
         const back = document.querySelector('#tray-back');
@@ -88,7 +89,7 @@ if (s) {
         const move = { back: motion(twin), box: motion(box) };
         for (const a of twin.getAnimations({ subtree: true })) { a.pause(); a.currentTime = 0; }
         return { live: document.querySelectorAll('#tray-back, #tray, [role="dialog"]').length, focus: document.activeElement.id, held: document.querySelector('#app').inert, move,
-          before, after: look(twin), text: [...twin.querySelectorAll('input, textarea')].map((n) => n.value) };
+          before, after: look(twin), text: [...twin.querySelectorAll('input, textarea')].map((n) => n.value), scrolled: twin.querySelector('textarea').scrollTop };
       });
       assert.equal(seen.live, 0, 'the page has no tray as soon as it closes');
       assert.equal(seen.focus, 'search-btn', 'focus is back on the opener as the exit starts');
@@ -98,7 +99,8 @@ if (s) {
       assert.deepEqual([back.duration, back.easing, back.opacity], [120, 'ease-out', '0']);
       assert.deepEqual([box.duration, box.easing, box.opacity, box.translate], [120, 'ease-out', null, '24px']);
       assert.deepEqual(seen.after, seen.before, 'the leaving tray looks like the one it replaces');
-      assert.deepEqual(seen.text, ['Venue visit', 'Bring the plans']);
+      assert.deepEqual(seen.text, ['Venue visit', 'Bring the plans\n'.repeat(20).trim()]);
+      assert.equal(seen.scrolled, 30);
       assert.equal(await eventually(() => page.evaluate(() => exits('#tray-back').length), 0), 0);
       await page.close();
     });
@@ -148,6 +150,21 @@ if (s) {
       return { leaving, afterToast, afterTray, full: count(), up: document.querySelectorAll('.wv-toast').length };
     });
     assert.deepEqual(seen, { leaving: [1, 1], afterToast: [0, 1], afterTray: [0, 0], full: [0, 0], up: 3 });
+    await page.close();
+  });
+
+  test('a message leaves in one frame when another moves into its place', async () => {
+    const page = await open();
+    await page.evaluate(() => { toast('Older'); toast('Newer'); });
+    await page.waitForFunction(() => exitsReady());
+    const seen = await page.evaluate(() => {
+      const names = () => exits('.wv-toast').map((n) => n.querySelector('.wv-toast-msg').textContent);
+      dropToast(toastsUp[1]);
+      const newer = names();
+      dropToast(toastsUp[0]);
+      return { newer, older: names() };
+    });
+    assert.deepEqual(seen, { newer: [], older: ['Older'] });
     await page.close();
   });
 
