@@ -85,10 +85,12 @@ if (s) {
     const group = page.locator('#probe');
     const middleOne = group.locator('.btn').nth(1);
     const slots = () => group.evaluate((n) => [...n.querySelectorAll('.btn')].map((b) => [b.offsetLeft, b.offsetWidth, b.offsetHeight]));
+    const box = await middleOne.boundingBox();
+    const clip = { x: Math.ceil(box.x) + 6, y: Math.ceil(box.y) + 6, width: Math.floor(box.width) - 13, height: Math.floor(box.height) - 13 };
     const still = async () => {
-      let last = await group.screenshot();
+      let last = await page.screenshot({ clip });
       for (let i = 0; i < 40; i++) {
-        const next = await group.screenshot();
+        const next = await page.screenshot({ clip });
         if (next.equals(last)) return next;
         last = next;
       }
@@ -150,25 +152,36 @@ if (s) {
 
   for (const engine of ['chromium', 'webkit']) {
     test(`a slow press on the very edge still clicks, in ${engine}`, async () => {
-      const page = await open({}, await engineOf(engine));
-      const wide = await page.evaluate(() => {
-        const b = Object.assign(document.createElement('button'), { className: 'btn btn-primary', textContent: 'Wide' });
-        b.style.cssText = 'position: fixed; left: 40px; top: 300px; width: 400px; z-index: 99999';
-        b.onclick = () => { globalThis.clicks = (globalThis.clicks ?? 0) + 1; };
-        document.body.append(b);
-        const r = b.getBoundingClientRect();
-        return { left: r.left, right: r.right, top: r.top, y: r.top + r.height / 2, x: r.left + r.width / 2 };
-      });
-      const button = page.locator('.btn', { hasText: 'Wide' });
-      const spots = [[wide.left + 1, wide.y], [wide.right - 1, wide.y], [wide.x, wide.top + 0.2]];
-      for (const at of spots) {
-        await page.mouse.move(...at);
-        await page.mouse.down();
-        await styleOf(button, 'scale', '0.97');
-        await page.mouse.up();
-        await styleOf(button, 'scale', 'none');
+      const page = await open({ viewport: { width: 700, height: 800 } }, await engineOf(engine));
+      const lost = [];
+      for (const [name, css, className = 'btn btn-primary'] of [['wide', 'left: 40px; width: 400px'], ['narrow', 'left: 40.47px; width: 62.3px'], ['square', 'left: 40.5px', 'btn btn-sm btn-icon'], ['fab', 'width: 202px', 'btn next-state-fab']]) {
+        const spots = await page.evaluate(([style, cls]) => {
+          document.querySelector('#edge')?.remove();
+          const bar = Object.assign(document.createElement('div'), { id: 'edge', className: cls.includes('fab') ? 'phone-bar' : '' });
+          bar.style.cssText = 'position: fixed; display: block; left: 0; top: 300.4px; z-index: 99999';
+          const b = Object.assign(document.createElement('button'), { className: cls, textContent: 'Go' });
+          b.style.cssText = `${cls.includes('fab') ? '' : 'position: absolute;'} ${style}`;
+          b.onclick = () => { globalThis.clicked = true; };
+          bar.append(b);
+          document.body.append(bar);
+          const r = b.getBoundingClientRect();
+          const y = r.top + r.height / 2;
+          const x = r.left + r.width / 2;
+          return [[Math.round(r.left), y], [Math.round(r.right) - 1, y], [x, Math.round(r.top)], [x, Math.round(r.bottom) - 1]].filter((at) => document.elementFromPoint(...at) === b);
+        }, [css, className]);
+        assert.ok(spots.length >= 3, `${name} has ${spots.length} edges to press`);
+        const button = page.locator('#edge .btn');
+        for (const at of spots) {
+          await page.evaluate(() => { globalThis.clicked = false; });
+          await page.mouse.move(...at);
+          await page.mouse.down();
+          assert.equal(await styleOf(button, 'scale', '0.97'), '0.97', name);
+          await page.mouse.up();
+          await styleOf(button, 'scale', 'none');
+          if (!await page.evaluate(() => globalThis.clicked)) lost.push(`${name} at ${at}`);
+        }
       }
-      assert.equal(await page.evaluate(() => globalThis.clicks), spots.length);
+      assert.deepEqual(lost, []);
       await page.close();
     });
   }
