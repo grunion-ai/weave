@@ -343,6 +343,10 @@
     "/workflow-form.js": {
       "gzip": 11285,
       "br": 10176
+    },
+    "/entity-view.js": {
+      "gzip": 9467,
+      "br": 8469
     }
   },
   "raised": {
@@ -379,8 +383,7 @@
     "/update.js": "One update button in the account row (Feature #408)"
   },
   "boot": {
-    "gzip": 359500,
-    "br": 297500,
-    "why": "Groups of spaces in the left navigation (Feature #421): group rows, Move to group, New group and the move notices add about 1 KB to app.js, which every page reads at boot"
+    "gzip": 357084,
+    "br": 296077
   }
 }

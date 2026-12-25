@@ -101,7 +101,9 @@ commit subject or a changelog fragment names.
    directly to main. Read the complete diff, including lifecycle, undo, CLI, API
    and MCP parity. Check both themes for UI changes and update the Handbook
    where behavior changes.
-3. Self-review, then arm auto-merge: `gh pr merge --auto --squash`.
+3. Self-review, list each finding in the pull request body with its mark
+   (`- [fixed] …`, `- [skipped] …`, `- [filed #n] …`, `- [after-merge] …`, the
+   template's Review findings section), then arm auto-merge: `gh pr merge --auto --squash`.
    [Required checks](#required-checks) has what each one runs and its local
    command.
 4. Fix a red check by pushing again; a new push cancels the superseded run. A
@@ -980,6 +982,7 @@ Issue rows it explains.
 ```bash
 node scripts/quality-scorecard.mjs                         # this week's row
 node scripts/quality-scorecard.mjs --issues issues.json    # plus the probe answers on those Issue rows
+node scripts/quality-scorecard.mjs --prs prs.json          # plus the review resolution of those pull requests
 ```
 
 | Field | Read from | Direction |
@@ -996,6 +999,7 @@ node scripts/quality-scorecard.mjs --issues issues.json    # plus the probe answ
 | Probe answers none extended | None answers whose text after `none` names the probe the fix extended: a `test/lib/` module, a `*-baseline.json` or `*-budget.json`, `test/flicker-fixed.json` or a static source gate (Issue #1463) | Rises |
 | Escapes | Issue rows created in the window by the in-app bug report (`createdBy` is `bug-report` or `reporter: <name>`): defects a person met after merge that no gate caught | Falls |
 | Reopens | Issue rows whose activity moves Status from Fixed to Open in the window | Falls |
+| Review findings, Review resolution rate, Review findings after merge, Review unmeasured PRs | Marked finding lines in the bodies of pull requests merged in the window. The rate is fixed over fixed plus skipped; filed and after-merge findings stay out of it, and a body with no marks counts as unmeasured, never as zero findings (Issue #1468) | Rate rises; after merge and unmeasured fall |
 
 The class-wide test reads file paths, and the repeat classes read subject
 keywords, so small counts are approximate.
@@ -1004,8 +1008,10 @@ keywords, so small counts are approximate.
 (`[{ "number": n, "body": "…", "comments": [{ "body": "…" }] }]`, a `gh api`
 export) and prints each repeat class from the scorecard's `RULE_CLASSES` that
 two or more of them name in the body or a review comment, with the PR numbers,
-ranked by PR count (Issue #1467). Fetching the export and filing a probe or lint
-row for a class that repeats is a routine step outside weave.
+ranked by PR count (Issue #1467). Once any body carries marked findings it adds
+a `resolution` line: the share fixed, the counts per mark, the Issues the filed
+findings name and the PRs with no marks (Issue #1468). Fetching the export and
+filing a probe or lint row for a class that repeats is a routine step outside weave.
 
 ## Flicker loop
 

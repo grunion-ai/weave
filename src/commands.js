@@ -1766,7 +1766,7 @@ export const COMMANDS = [
       },
     },
     http: { method: 'POST', path: '/api/import', args: (a, body) => ({ state: body }) },
-    run: (w, a) => ({ ok: true, ...w.importJSON(a.state) }),
+    run: (w, a, ctx) => ({ ok: true, ...w.importJSON(a.state, { remote: ['mcp', 'http'].includes(ctx?.door) }) }),
   },
   {
     name: 'view.list',

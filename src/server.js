@@ -510,7 +510,10 @@ export function createWorkspaceHub(defaultWeave, { workspaces = {}, walled = fal
         throw new WeaveError(`This archive's workspace is already here as '${twin[0]}'`, 'conflict');
       }
       w.state.meta.name = name;
-      if (from) { delete w.state.meta.title; w.state.meta.deletedAt = null; }
+      if (from) {
+        for (const key of ['title', 'aliases', 'billing', 'signup']) delete w.state.meta[key];
+        w.state.meta.deletedAt = null;
+      }
       if (title !== name) w.state.meta.title = title;
       w.save();
       if (walled) w.setRequireAuth(true);
@@ -535,8 +538,16 @@ export function createWorkspaceHub(defaultWeave, { workspaces = {}, walled = fal
         }
         const from = join(landed, pick);
         const refs = inspectDb(from).refs.map((f) => f.id);
-        const w = this.create(asked == null || asked === '' ? pick.slice(0, -3) : asked, { slug, from, actor });
         const blobs = join(dataDir, 'files');
+        for (const id of new Set(refs)) {
+          const here = join(blobs, id);
+          const carried = join(landed, 'files', id);
+          if (existsSync(here) && !(existsSync(carried) && readFileSync(carried).equals(readFileSync(here)))) {
+            throw new WeaveError(`The archive names the file ${id} without its own bytes for it, so it cannot be migrated here`, 'conflict');
+          }
+        }
+        const w = this.create(asked == null || asked === '' ? pick.slice(0, -3) : asked, { slug, from, actor });
+        w.reissueAccountIds();
         for (const id of new Set(refs)) {
           const src = join(landed, 'files', id);
           if (!existsSync(src) || existsSync(join(blobs, id))) continue;

@@ -429,3 +429,23 @@ test('a writer token cannot change a view: it was table config before, and the g
     assert.equal((await patch(admin)).status, 200);
   } finally { server.close(); }
 });
+
+test('renaming an option or a state rewrites it in a saved view filter, swaps swap, and rolling the change back puts it back (Issue #2088)', () => {
+  const w = fresh();
+  w.addField('Task', { name: 'P', type: 'select', config: { options: [{ name: 'Low' }, { name: 'High' }] } });
+  w.createEntity('Task', { name: 'hot', values: { P: 'High' } });
+  w.tableView('Task/Hot', { filters: { P: ['High'], State: ['Open', 'Done'] } });
+  const count = () => w.query('Task', { view: 'Hot' }).total;
+  assert.equal(count(), 1);
+  const p = w.getField('Task', 'P');
+  w.updateField('Task', 'P', { config: { options: p.config.options.map((o) => (o.name === 'High' ? { ...o, name: 'Top' } : o)) } });
+  assert.deepEqual(w.tableView('Task/Hot').filters.P, ['Top']);
+  assert.equal(count(), 1, 'the view still shows the record');
+  assert.match(w.query('System/Views', {}).items.find((e) => e.name === 'Hot').fields.Filter, /P: Top/, 'the Views row follows');
+  w.rollbackFieldConfig(w.fieldChangeSince('Task', p.id, 0).id, { via: 'undo' });
+  assert.deepEqual(w.tableView('Task/Hot').filters.P, ['High']);
+  assert.equal(count(), 1);
+  const swap = { Open: 'Done', Done: 'Open' };
+  w.updateField('Task', 'State', { config: { states: w.getField('Task', 'State').config.states.map((s) => ({ ...s, name: swap[s.name] ?? s.name })) } });
+  assert.deepEqual(w.tableView('Task/Hot').filters.State, ['Done', 'Open']);
+});
