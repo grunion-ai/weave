@@ -33,6 +33,8 @@ test('a read that does not ask gets every row, and nothing new in the answer', a
   assert.ok(plain.items.every((it) => !('pile' in it)));
   assert.equal(dispatchTool(w, 'weave_query', { db: 'Tasks' }).total, 13);
   assert.ok(dispatchTool(w, 'weave_query', { db: 'Tasks' }).items.every((it) => !('pile' in it) && !('series' in it)));
+  const asked = dispatchTool(w, 'weave_query', { db: 'Tasks', sort: ['-Due Date'], piles: 'newest' });
+  assert.deepEqual([asked.total, asked.rowTotal, asked.items[0].pile.count], [5, 13, 7], 'an agent may ask');
   assert.deepEqual(w.query('Tasks', { sort: SORT, piles: 'off' }), plain);
   assert.deepEqual(w.query('Tasks', { sort: SORT, piles: null }), plain);
 });

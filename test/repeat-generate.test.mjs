@@ -89,8 +89,21 @@ test('after I finish still comes round when it is finished before its own date',
   const e = add(w, 'A', '2026-12-27');
   w.setRepeat({ record: e.id, rule: 'FREQ=DAILY;INTERVAL=3', anchor: 'done' });
   w.setState(e.id, 'State', 'Done');
-  assert.equal(tick(w, '2026-12-27T07:00:00Z'), 0, 'that date was already made');
-  assert.equal(tick(w, '2026-12-28T07:00:00Z'), 1);
+  assert.equal(tick(w, '2026-12-26T07:00:00Z'), 0);
+  assert.equal(tick(w, '2026-12-27T07:00:00Z'), 1, 'three days after it was finished, whatever its own date was');
+});
+
+test('after I finish counts from an early finish, and the start of a new one is today', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: T('2026-12-24T15:00:00Z') });
+  const w = make();
+  w.now = () => new Date();
+  turnOn(w);
+  const e = add(w, 'A', '2026-12-30');
+  const r = w.setRepeat({ record: e.id, rule: 'FREQ=DAILY;INTERVAL=3', anchor: 'done' });
+  assert.equal(r.start, '2026-12-24');
+  w.setState(e.id, 'State', 'Done');
+  assert.equal(tick(w, '2026-12-27T07:00:00Z'), 1);
+  assert.deepEqual(dues(w, r.id), ['2026-12-30', '2026-12-27']);
 });
 
 test('after I finish never makes one date twice, however early it shows', (t) => {
@@ -110,6 +123,23 @@ test('after I finish never makes one date twice, however early it shows', (t) =>
   assert.equal(w.runRepeats(), 1);
   w.deleteEntity(rows(w, r.id).at(-1).id);
   assert.equal(w.runRepeats(), 0, 'a deleted date stays deleted');
+  t.mock.timers.setTime(T('2026-12-26T15:00:00Z').getTime());
+  assert.equal(w.runRepeats(), 1);
+  assert.equal(new Set(dues(w, r.id)).size, dues(w, r.id).length);
+});
+
+test('a rule that finishes every new task at once cannot make one a minute', () => {
+  const w = make();
+  turnOn(w);
+  const e = add(w, 'A', '2026-12-24');
+  const r = w.setRepeat({ record: e.id, rule: 'FREQ=DAILY', anchor: 'done', lead: 2 });
+  w.createAutomation('Tasks', { trigger: { type: 'entity-created' }, actions: [{ type: 'set-field', field: 'State', value: 'Done' }] });
+  w.setState(e.id, 'State', 'Done');
+  const day = new Date();
+  let made = 0;
+  for (let i = 0; i < 20; i++) made += w.runRepeats({ now: day });
+  assert.ok(made <= 3, `${made} made`);
+  assert.equal(new Set(dues(w, r.id)).size, dues(w, r.id).length);
 });
 
 test('an after I finish repeat turned on again starts from today', (t) => {
