@@ -764,6 +764,10 @@ const TOUCH_STATES = [
     await p.click('#share-pane .share-add');
     await p.waitForSelector('#share-pane .share-editor form');
   } },
+  { name: 'invite dialog', route: 'home', open: 'overlay', layout: null, ready: '#main .wv-invite-btn', root: '#modal-back', roots: ['#modal'], async act(p) {
+    await p.click('#main .wv-invite-btn');
+    await p.waitForSelector('#modal .wv-invite-form');
+  } },
 ].map((s) => ({ ...s, cells: PHONE, seeds: TOUCH }));
 
 const SHARED_STATES = [

@@ -1,0 +1,1 @@
+- On a phone the Invite people dialog keeps its email field, seat picker, sign-in link and every button at 44 px, and a pending invite puts the "invited by" text on a second line so the whole Revoke button stays inside the dialog ([[Issue#1225]], [[Issue#2065]]).
