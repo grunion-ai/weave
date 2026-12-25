@@ -4812,7 +4812,7 @@ function systemDefault(db, view = null) {
     filters: {}, sort: [], search: '',
     ...(view ? { widths: Object.fromEntries(Object.keys(view.widths || {}).map((n) => [n, null])) } : {}),
     frozen: 0, density: 'comfortable', deleted: false, rollups: false, subtotals: null,
-    layout: null, groups: null, picture: null, fit: null, frame: null, flow: null, group: null, completedBy: null, collapsed: null, hideEmpty: null, order: null, phoneRow: null,
+    layout: null, groups: null, picture: null, fit: null, frame: null, flow: null, group: null, completedBy: null, collapsed: null, hideEmpty: null, order: null, phoneRow: null, ...(table.repeats ? { piles: null } : {}),
   };
 }
 function nextViewName(db, base = 'View') {
@@ -5283,6 +5283,44 @@ function tableGroup(db) {
 function serverSums(result) {
   return { sums: new Map((result.groups ?? []).map((g) => [g.path.map((p) => p.value).join(listCore.SEP), g])), grand: result.groupTotal ?? null };
 }
+const pilesOpen = new Map();
+const pileKey = (db) => `${db.id}/${db.view?.id ?? ''}`;
+const pileOrder = (db) => (db.view && !db.view.blank && db.view.piles) || 'newest';
+const openPilesOf = (db) => [...(pilesOpen.get(pileKey(db)) ?? [])];
+const foldsPiles = (db) => !!db.repeats && pileOrder(db) !== 'off';
+const pileQuery = (db) => (foldsPiles(db) ? { piles: pileOrder(db), openPiles: openPilesOf(db) } : {});
+const pileRules = (db) => (foldsPiles(db) ? lazyScript('/repeat-core.js').catch(repeatViewMissing) : null);
+async function togglePile(db, series, on) {
+  const open = pilesOpen.get(pileKey(db)) ?? new Set();
+  if (on) open.add(series); else open.delete(series);
+  pilesOpen.set(pileKey(db), open);
+  await keepScroll(() => showDatabase(db.id, db.view?.id));
+  [...document.querySelectorAll(`#main .pile-more[data-pile="${CSS.escape(series)}"]`)].find((n) => n.getClientRects().length)?.focus({ preventScroll: true });
+}
+function skipState(db) {
+  const f = db.fields.find((x) => x.name === db.repeats?.state);
+  const to = f?.states?.find((s) => s.category === 'canceled');
+  return to ? { [f.name]: to.name } : null;
+}
+async function skipOlder(db, item, pile) {
+  const gesture = newGesture('update');
+  try {
+    const ids = globalThis.weaveRepeatCore.older(item.id, pile.more, pileOrder(db));
+    const result = await api('POST', '/bulk', { ids, op: 'set', values: skipState(db) }, { gesture });
+    const failed = result.failed?.length ?? 0;
+    toast(`Skipped ${WeaveSelection.countLabel(ids.length - failed, db.term)}${failed ? `, ${failed} failed` : ''}`, failed > 0, gesture.ids.length ? { label: 'Undo', run: () => undoGesture(gesture) } : null);
+    pilesOpen.get(pileKey(db))?.delete(pile.series);
+  } catch (err) { toast(err.message, true); }
+  await keepScroll(() => showDatabase(db.id, db.view?.id));
+}
+function pileEl(db, item, pile) {
+  if (!pile || pile.under || !pile.more?.length) return null;
+  const n = pile.more.length;
+  const say = item.name || `#${item.publicId}`;
+  return el('span', { class: 'pile-box' },
+    pile.open && !item.readOnly && skipState(db) ? el('button', { class: 'pile-btn pile-skip', type: 'button', title: 'Cancel every open date but the newest', 'aria-label': `Skip the older dates of ${say}`, onclick: () => skipOlder(db, item, pile) }, el('span', {}, 'Skip older')) : null,
+    el('button', { class: 'pile-btn pile-more', type: 'button', 'aria-expanded': String(!!pile.open), dataset: { pile: pile.series }, 'aria-label': pile.open ? `Fold ${say}` : `${n} more open date${n === 1 ? '' : 's'} of ${say}`, onclick: () => togglePile(db, pile.series, !pile.open) }, el('span', {}, pile.open ? 'Fold' : `${n} more`)));
+}
 async function readAndDrawTable(db, dbId, search, cold = false, gen = navDraw) {
   if (isBoardLayout(db)) return readAndDrawBoard(db, dbId, search, gen);
   await workflowCells(db);
@@ -5299,17 +5337,19 @@ async function readAndDrawTable(db, dbId, search, cold = false, gen = navDraw) {
     includeDeleted: showDeleted,
     fields: gridFields(db),
     relations: 'chip',
+    ...pileQuery(db),
   };
+  const rulesReady = pileRules(db);
   const paint = (result, domains) => {
     if (!navOwns(gen)) return;
     tableSearch.only = search && result.total === 1 ? result.items[0]?.id ?? null : null;
     const items = result.items;
-    setFilterTotal(db, showDeleted ? (result.liveTotal ?? result.total) : result.total, result.all);
+    setFilterTotal(db, showDeleted ? (result.liveTotal ?? result.total) : (result.rowTotal ?? result.total), result.all);
     const drawn = group ? {
       ...db,
       grouping: {
         levels: VP.levelsFor(group, db.fields, { domains: domains ?? [], items }),
-        collapsed: db.view.collapsed ?? [], rollups: showsRollups(db), subtotals: db.view.subtotals ?? 'all', ...serverSums(result),
+        collapsed: db.view.collapsed ?? [], rollups: showsRollups(db), subtotals: db.view.subtotals ?? 'all', ...pileQuery(db), ...serverSums(result),
       },
     } : db;
     drawDatabase(drawn, items, result.trashCount ?? 0, whole ? null : gridPager(db, query, result));
@@ -5321,6 +5361,7 @@ async function readAndDrawTable(db, dbId, search, cold = false, gen = navDraw) {
     api('POST', `/tables/${db.id}/query`, { ...query, trashCount: true, countAll: true }).then((res) => graftChips(db, res)),
     group ? Promise.all(group.map((l) => { const f = db.fields.find((x) => x.name === l.field); return f?.type === 'relation' && f.targetDbId ? listTargetRows(f).catch(() => []) : null; })) : null,
   ]);
+  await rulesReady;
   if (tableSearch.dbId === dbId && tableSearch.text.trim() !== search) return;
   if (!whole) rememberFirstPage(pageKey, result);
   if (cached && globalThis.WeaveGridWindow.samePage(cached, result, query.fields)) return;
@@ -5339,6 +5380,7 @@ function gridMoves(db, field) {
   const sort = gridSort(db) ?? [];
   const filtered = Object.keys(tableFilters(db) ?? {});
   if (tableSearchText(db)) return true;
+  if (foldsPiles(db) && (!field || field === db.repeats.state || field === db.repeats.date)) return true;
   if (!field) return sort.length > 0 || filtered.length > 0;
   if (sort.some((s) => s.field === field || s.field === 'Modified At' || s.field === 'Modified By')) return true;
   return filtered.includes(field);
@@ -5911,6 +5953,11 @@ function displayBlock(db, save) {
     ...(isBoardLayout(db) ? boardControls(db, save) : []),
   ];
   if (db.system) return out;
+  if (db.repeats) {
+    out.push(el('div', { class: 'vp-line vp-piles' }, el('span', { class: 'view-layout-label' }, 'Repeats'),
+      keyedSeg(segCtl([{ id: 'newest', label: 'Newest on top', title: 'One line per repeat, the newest open date showing' }, { id: 'oldest', label: 'Oldest on top', title: 'One line per repeat, the oldest open date showing' },
+        { id: 'off', label: 'Every date', title: 'Each open date on its own line' }], pileOrder(db), (next) => save({ piles: next })), 'piles')));
+  }
   if (isBoardLayout(db)) {
     out.push(el('hr'), el('p', { class: 'vp-hint' }, 'Σ Rollups show in the Table layout.'));
     return out;
@@ -6023,7 +6070,7 @@ function paneChanged(db, key) {
   if (key === 'sort') return !!gridSort(db);
   if (key === 'group') return !!v.group?.length;
   if (key === 'fields') return JSON.stringify(visibleCols(db)) !== JSON.stringify(systemDefault(db).fields);
-  return v.layout === 'board' || gridDensity(db) !== 'comfortable' || showsRollups(db);
+  return v.layout === 'board' || gridDensity(db) !== 'comfortable' || showsRollups(db) || (!!db.repeats && pileOrder(db) !== 'newest');
 }
 function paneFilters(db) {
   const same = viewPane.strip && viewPane.strip.wvKey === `${db.id}|${db.view?.id}`;
@@ -7176,10 +7223,11 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
       ? fileDropZone(td, (files) => td.querySelector('.k-attach')?.dropFiles?.(files))
       : td;
   };
-  const buildRow = (item) => {
+  const withPile = (td, item, pile) => { const box = pileEl(db, item, pile); if (box) td.firstChild.append(box); return td; };
+  const buildRow = (item, pile = item.pile) => {
     holdRow(item);
     const row = el('tr', {
-      class: 'entity-row' + (item.deleted ? ' row-deleted' : ''),
+      class: 'entity-row' + (item.deleted ? ' row-deleted' : '') + (pile?.under ? ' pile-under' : pile?.open ? ' pile-open' : ''),
       dataset: { eid: item.id, href: registryHref(db, item) ?? `#/entity/${item.id}` },
       onclick: (e) => {
         if (e.target.closest('a, button, input, select, textarea, label')) return;
@@ -7200,8 +7248,8 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
           href: registryHref(db, item) ?? `#/entity/${item.id}`,
           title: db.system === 'tables' ? 'Open table' : db.system === 'spaces' ? 'Open space' : keyHint(`Open ${db.term.singular} beside the table — ⌘-click for a new tab`),
         }, `#${item.publicId} ↗`),
-        el('span', { class: 'list-name' }, item.name ?? ''))),
-      ...cols.map((c) => (isSysCol(c) ? sysCell(c, item) : fieldCell(db.fields.find((x) => x.name === c), item, c === cols[0] ? ' name-cell' : ''))),
+        el('span', { class: 'list-name' }, item.name ?? ''), pileEl(db, item, pile))),
+      ...cols.map((c) => (isSysCol(c) ? sysCell(c, item) : c === cols[0] ? withPile(fieldCell(db.fields.find((x) => x.name === c), item, ' name-cell'), item, pile) : fieldCell(db.fields.find((x) => x.name === c), item, ''))),
       ...sysTail.map((n) => sysCell(n, item)),
       ...phone.chips.filter((n) => !cols.includes(n)).map((n) => fieldCell(db.fields.find((x) => x.name === n), item, ' phone-only')));
     const lead = phone.lead && db.fields.find((x) => x.name === phone.lead);
@@ -7216,7 +7264,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
       }
     }
     for (const td of row.querySelectorAll(':scope > td[data-field]:not(.cell-nostop, .phone-only)')) td.tabIndex = 0;
-    for (const n of row.querySelectorAll(`:scope > td:not([data-field]) :is(${CELL_CONTROLS})`)) n.tabIndex = -1;
+    for (const n of row.querySelectorAll(`:scope > td:not([data-field]) :is(${CELL_CONTROLS})`)) if (!n.classList.contains('pile-btn')) n.tabIndex = -1;
     return row;
   };
 
@@ -7235,7 +7283,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     return VP.isEmpty(shown) ? null : String(fieldValueCell(shown));
   };
   const groupSlots = () => VP.model(VP.rowsFor(sortedItems, grouping.levels), {
-    levels: grouping.levels, collapsed: grouping.collapsed, rollups: grouping.rollups, subtotals: grouping.subtotals,
+    levels: grouping.levels, collapsed: grouping.collapsed, rollups: grouping.rollups, subtotals: grouping.subtotals, piles: grouping.piles, openPiles: grouping.openPiles,
   }).slots;
   const rowSlotNear = (to, dir) => {
     for (const d of [dir, -dir]) for (let k = to.r; k >= 0 && k < slots.length; k += d) if (slots[k].kind === 'row') return { ...to, r: k };
@@ -7282,7 +7330,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
   };
   const buildSlot = (s) => {
     if (s.kind === 'head') return buildGroupHead(s);
-    if (s.kind === 'row') { const tr = buildRow(s.row.item); tr.dataset.group = s.node?.key ?? ''; return tr; }
+    if (s.kind === 'row') { const tr = buildRow(s.row.item, s.pile); tr.dataset.group = s.node?.key ?? ''; return tr; }
     return buildSumRow(s);
   };
 
@@ -7858,6 +7906,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
       const shown = (r) => JSON.stringify([r.fields?.[f.name] ?? null, db.system === 'integrations' && f.type === 'key' ? r.fields?.['Key Hint'] ?? null : null]);
       if (was && shown(was) === shown(item)) continue;
       td.replaceChildren(cellBox(labeledEditorFor(f, item, db, onSaved, { compact: true, fit: true, tabStop: false })));
+      if (td.classList.contains('name-cell')) withPile(td, item, item.pile);
     }
     for (const td of tr.querySelectorAll(':scope > td.sys-cell')) td.replaceChildren(cellBox(sysValue(td.dataset.sys, item)));
     const listName = tr.querySelector(':scope > td.pid-cell .list-name');
@@ -7884,6 +7933,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
       const i = at(item.id);
       if (i < 0) continue;
       const was = arr[i];
+      if (was.pile) item.pile = was.pile;
       arr[i] = holdRow(item);
       const j = items.findIndex((r) => r && r.id === item.id);
       if (j >= 0) items[j] = item;
@@ -8109,6 +8159,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     }
   };
   wrap.addEventListener('keydown', (e) => {
+    if (e.target.closest?.('.pile-btn') && [' ', 'Enter'].includes(e.key)) return;
     if (e.isComposing) return;
     const at = e.target;
     const td = at?.closest?.('tbody tr.entity-row > td[tabindex="0"]');
@@ -8337,7 +8388,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     const td = input.closest('tbody tr.entity-row > td[tabindex="0"]');
     if (td && wrap.contains(td) && spillsRight(td) && (td.classList.contains('clipped') || overflowsX(input))) spillEditor(td, input);
   });
-  const listRow = (e) => (listRows() && !nativeClick(e) ? e.target?.closest?.('tbody tr.entity-row') : null);
+  const listRow = (e) => (listRows() && !nativeClick(e) && !e.target?.closest?.('.pile-btn') ? e.target?.closest?.('tbody tr.entity-row') : null);
   let press = null;
   wrap.addEventListener('pointerdown', (e) => {
     press = listRows() && e.pointerType !== 'mouse' ? { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId, tap: false } : null;
