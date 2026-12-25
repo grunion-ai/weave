@@ -516,7 +516,8 @@ weave_table_view {view: "Issue/Open bugs", move: {field: "Status", before: "Name
   draw a Σ row when `rollups` is on (Feature #340).
 - `piles` (`newest`, `oldest` or `off`; newest when the view has none) says how
   a table whose records repeat folds the open dates of one repeat in the grid.
-  Only the app asks for it: `weave_query` always answers every record.
+  `weave_query` answers every record unless it asks too (`piles`, `openPiles`;
+  `weave query --piles newest`): `total` then counts lines, `rowTotal` records.
 - `weave_query` with a grouped view returns `groups`: one entry per group at
   every level, in display order, each with `path` (`[{field, value}]`, `No
   value` for an empty one), `count` (live records, a multi-select record once) and
