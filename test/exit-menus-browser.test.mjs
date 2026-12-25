@@ -10,7 +10,7 @@ const s = await launch('exit-menus', (weave) => {
 
 const PHONE = { viewport: { width: 390, height: 844 } };
 const kinds = {
-  menu: () => menu([{ section: 'organize', label: 'Rename', run: () => {} }, { section: 'organize', label: 'Move', run: () => {} }], { anchor: trigger }),
+  menu: () => menu([{ section: 'organize', label: 'Rename', icon: 'lucide:pencil', hint: 'R', run: () => {} }, { section: 'organize', label: 'Move', run: () => {} }], { anchor: trigger }),
   popover: () => showPopover(trigger, [Object.assign(document.createElement('button'), { className: 'chip-pop-row', textContent: 'One' })]),
   picker: () => searchPicker({ anchor: trigger, title: 'Space', options: Array.from({ length: 30 }, (_, i) => ({ id: `o${i}`, label: `Option ${i}` })), currentId: 'o2', onPick: () => {} }),
   multi: () => searchPicker({ anchor: trigger, title: 'People', options: Array.from({ length: 12 }, (_, i) => ({ id: `o${i}`, label: `Person ${i}` })), onPick: () => {}, multi: { selected: [], onCommit: () => {} } }),
@@ -108,6 +108,21 @@ if (s) {
       return steps;
     });
     assert.deepEqual(seen, [[1, 0], [0, 1], [1, 0], [1, 0], [1, 0], [1, 0], [0, 1]]);
+    await page.close();
+  });
+
+  test('a picker opened from a table popover leaves over it, not under it', async () => {
+    const page = await open();
+    await ready(page);
+    const seen = await page.evaluate(() => {
+      make.controls();
+      const popover = document.querySelector('.table-control-popover');
+      searchPicker({ anchor: popover.querySelector('button'), options: [{ id: 'a', label: 'One' }], onPick: () => {} });
+      document.querySelector('.picker-pop').remove();
+      const [twin] = exits('.picker-pop');
+      return { stays: popover.isConnected, over: Number(getComputedStyle(twin).zIndex) > Number(getComputedStyle(popover).zIndex) };
+    });
+    assert.deepEqual(seen, { stays: true, over: true });
     await page.close();
   });
 

@@ -1,4 +1,4 @@
-const PAINT = ['color', 'font-family', 'outline-offset', '--tblr-primary-lt', '--tblr-disabled-bg', 'background-color', 'border-top-color', 'border-top-width', 'border-top-left-radius', 'box-shadow', 'font-size', 'font-weight', 'line-height', 'padding-left', 'padding-top', 'display', 'width', 'height'];
+const PAINT = ['color', 'opacity', 'font-family', 'outline-offset', '--tblr-primary-lt', '--tblr-disabled-bg', 'background-color', 'border-top-color', 'border-top-width', 'border-top-left-radius', 'box-shadow', 'font-size', 'font-weight', 'line-height', 'padding-left', 'padding-top', 'display', 'width', 'height'];
 
 const spy = ({ paint }) => {
   const attach = Element.prototype.attachShadow;

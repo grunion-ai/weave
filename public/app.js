@@ -433,7 +433,7 @@ function drawExit(node) {
   const to = [twin, ...twin.querySelectorAll('*')];
   const moving = new Set(node.getAnimations({ subtree: true }).map((a) => a.effect.target));
   from.forEach((n, i) => {
-    if (!moving.has(n) && !n.matches(':hover, :focus-within')) return;
+    if (!moving.has(n) && !n.matches(':hover, :focus-within, :is(:hover, :focus-within) > *')) return;
     const now = getComputedStyle(n);
     for (const p of EXIT_LOOK) to[i].style.setProperty(p, now.getPropertyValue(p));
   });
@@ -442,7 +442,7 @@ function drawExit(node) {
     const { left, top } = node.getBoundingClientRect();
     Object.assign(twin.style, { position: 'fixed', left: `${left}px`, top: `${top - new DOMMatrix(transform).f}px`, width });
   }
-  twin.style.zIndex = getComputedStyle(node.closest('#wv-toasts') ?? node).zIndex;
+  twin.style.zIndex = Number(getComputedStyle(node.closest('#wv-toasts') ?? node).zIndex) + 1;
   twin.classList.add('wv-exit');
   const stage = exitStage.lastElementChild;
   for (const n of [exitStage.host, stage]) n.dataset.bsTheme = document.documentElement.dataset.bsTheme;
