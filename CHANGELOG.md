@@ -2,6 +2,17 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.262 (2026-12-24)
+
+- In Safari, a gallery or board that is narrowed by the Compare panel or an open record lays its cards out again at their new height, so a card no longer covers the title of the one above it ([[Issue#1370]]).
+- An active button on the Tiptap selection toolbar wears the same 10% primary fill as a selected picker row and slash menu row, in light and dark ([[Issue#2069]]).
+- A field roll back needs the same design rights as the edit it reverses, whichever way it is asked for (Issue #2089).
+- On a phone the Invite people dialog keeps its email field, seat picker, sign-in link and every button at 44 px, and a pending invite puts the "invited by" text on a second line so the whole Revoke button stays inside the dialog ([[Issue#1225]], [[Issue#2065]]).
+- A plain date stored as typed text before Issue #2058, such as `Dec 20, 2026`, now filters and sorts as the day it names; the stored text is left as it was (Issue #2085).
+- The three-step welcome in an empty workspace loads from its own file, `onboarding.js`, only when a person has not finished it, so every other page load downloads less code ([[Issue#1041]]).
+- On a phone the Phone row sheet keeps its scroll bar clear of the Off slot, so Off takes a tap across its full 44 px after the sheet has been scrolled ([[Issue#1185]]).
+- On a phone the Add link form in the Share panel keeps its Purpose, Name and Expires fields at 44 px tall, for a table and for a record, and the edit form of a link follows the same rule ([[Issue#1188]]).
+
 ## v0.4.261 (2026-12-24)
 
 - Saving a select or multi-select field in its settings tray keeps each option's icon, and an icon picked in the tray is saved (Issue #2087).

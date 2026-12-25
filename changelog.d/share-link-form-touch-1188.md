@@ -1,1 +1,0 @@
-- On a phone the Add link form in the Share panel keeps its Purpose, Name and Expires fields at 44 px tall, for a table and for a record, and the edit form of a link follows the same rule ([[Issue#1188]]).

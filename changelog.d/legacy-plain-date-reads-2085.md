@@ -1,1 +1,0 @@
-- A plain date stored as typed text before Issue #2058, such as `Dec 20, 2026`, now filters and sorts as the day it names; the stored text is left as it was (Issue #2085).
