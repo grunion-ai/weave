@@ -1,4 +1,4 @@
-import { REPEATS_DESCRIPTION, REPEAT_COLUMNS, repeatSettings, repeatInput, checkComes, openState, canceledState, todayIn, dayBefore, laterDay, dayOfValue, valueOfDay, dueDays, comingDays, ruleWords, maxBack } from './repeats.js';
+import { REPEATS_DESCRIPTION, REPEAT_COLUMNS, repeatSettings, repeatInput, checkComes, openState, canceledState, todayIn, dayBefore, laterDay, dayOfValue, valueOfDay, dueDays, comingDays, ruleWords, maxBack, pilesValue } from './repeats.js';
 import { RUN_COLUMNS, RUN_FIELD_KEYS, RUN_STATUSES, RUN_TERMINAL, RUN_MAIL_WINDOW_MS, RUN_MAIL_ATTEMPTS, RULE_RUNS_KEPT, RULE_RUN_SAMPLE, RULE_RUN_BY, LOST_RUN, DROPPED_RUN, TRY_SAMPLE, EMAIL_EVENTS, EMAIL_ROWS, RUN_MAIL_LACKS, RULE_MAIL_LACKS, runInput, runPatch, runOut } from './runs.js';
 import { runEmail, ruleEmail, ruleSubject, art } from './mail.js';
 import '../public/chip-core.js';
@@ -9,6 +9,7 @@ import '../public/icon-registry.js';
 import '../public/mark-icons.js';
 import '../public/editor-lib.js';
 import '../public/list-core.js';
+import '../public/repeat-core.js';
 import '../public/view-pane-core.js';
 import '../public/board-core.js';
 import '../public/phone-row.js';
@@ -53,6 +54,7 @@ const ChipCore = sharedGlobal('chipCore');
 const Term = sharedGlobal('WeaveTerm');
 const ListCore = sharedGlobal('weaveListCore');
 const ViewPane = sharedGlobal('weaveViewPane');
+const RepeatCore = sharedGlobal('weaveRepeatCore');
 const BoardCore = sharedGlobal('weaveBoardCore');
 const LAYOUTS = ['table', 'board'];
 const PhoneRow = sharedGlobal('weavePhoneRow');
@@ -3252,6 +3254,7 @@ export class Weave {
     if (v.picture) out.picture = v.picture;
     for (const k of ['fit', 'frame', 'flow']) if (v[k]) out[k] = v[k];
     if (ViewPane.SUBTOTALS.includes(v.subtotals)) out.subtotals = v.subtotals;
+    if (RepeatCore.PILES.includes(v.piles)) out.piles = v.piles;
     const group = (v.group ?? []).filter((l) => db.fields[l.field]).map((l) => ({ field: db.fields[l.field].name, ...ListCore.compactLevel(db.fields[l.field].type, l) }));
     if (group.length) out.group = group;
     if (db.fields[v.completedBy]) out.completedBy = db.fields[v.completedBy].name;
@@ -3360,6 +3363,10 @@ export class Weave {
       else if (ViewPane.SUBTOTALS.includes(patch.subtotals)) next.subtotals = patch.subtotals;
       else throw new WeaveError(`subtotals is all, top or none: which group levels carry a Σ row — got ${JSON.stringify(patch.subtotals)}`, 'invalid');
     }
+    if (patch.piles !== undefined) {
+      const piles = pilesValue(patch.piles === '' ? null : patch.piles);
+      if (piles == null || piles === 'newest') delete next.piles; else next.piles = piles;
+    }
     if (patch.group !== undefined) {
       const before = ListCore.groupSig(next.group);
       const g = patch.group == null ? [] : this.#checkGroup(db, patch.group);
@@ -3406,7 +3413,7 @@ export class Weave {
   }
 
   #writeView(db, name, patch) {
-    const KNOWN = ['name', 'fields', 'show', 'hide', 'move', 'filters', 'sort', 'search', 'default', 'position', 'from', 'delete', 'widths', 'frozen', 'density', 'deleted', 'rollups', 'subtotals', 'layout', 'groups', 'picture', 'fit', 'frame', 'flow', 'group', 'completedBy', 'collapsed', 'hideEmpty', 'showEmptyFields', 'order', 'phoneRow'];
+    const KNOWN = ['name', 'fields', 'show', 'hide', 'move', 'filters', 'sort', 'search', 'default', 'position', 'from', 'delete', 'widths', 'frozen', 'density', 'deleted', 'rollups', 'subtotals', 'layout', 'groups', 'picture', 'fit', 'frame', 'flow', 'group', 'completedBy', 'collapsed', 'hideEmpty', 'showEmptyFields', 'order', 'phoneRow', 'piles'];
     const unknown = Object.keys(patch).filter((k) => patch[k] !== undefined && !KNOWN.includes(k));
     if (unknown.length) throw new WeaveError(`Unknown view key${unknown.length > 1 ? 's' : ''} ${unknown.join(', ')} — a view takes ${KNOWN.join(', ')}`, 'invalid');
     const views = db.tableViews;
@@ -4388,7 +4395,7 @@ export class Weave {
       if (typeof vDoc.rollups === 'boolean') out.rollups = vDoc.rollups;
       if (vDoc.hideEmpty) out.hideEmpty = true;
       if (vDoc.showEmptyFields) out.showEmptyFields = true;
-      for (const k of ['layout', 'groups', 'picture', 'fit', 'frame', 'flow', 'subtotals']) if (vDoc[k]) out[k] = vDoc[k];
+      for (const k of ['layout', 'groups', 'picture', 'fit', 'frame', 'flow', 'subtotals', 'piles']) if (vDoc[k]) out[k] = vDoc[k];
       if (Array.isArray(vDoc.group)) out.group = vDoc.group.filter((l) => has(typeof l === 'string' ? l : l?.field));
       if (vDoc.completedBy && has(vDoc.completedBy)) out.completedBy = vDoc.completedBy;
       const pr = vDoc.phoneRow;
@@ -4422,7 +4429,7 @@ export class Weave {
       if ((vDoc.rollups ?? null) !== (have?.rollups ?? null)) patch.rollups = vDoc.rollups ?? null;
       if (!!vDoc.hideEmpty !== !!have?.hideEmpty) patch.hideEmpty = !!vDoc.hideEmpty;
       if (!!vDoc.showEmptyFields !== !!have?.showEmptyFields) patch.showEmptyFields = !!vDoc.showEmptyFields;
-      for (const k of ['layout', 'groups', 'picture', 'fit', 'frame', 'flow', 'subtotals']) if ((vDoc[k] ?? null) !== (have?.[k] ?? null)) patch[k] = vDoc[k] ?? null;
+      for (const k of ['layout', 'groups', 'picture', 'fit', 'frame', 'flow', 'subtotals', 'piles']) if ((vDoc[k] ?? null) !== (have?.[k] ?? null)) patch[k] = vDoc[k] ?? null;
       if (JSON.stringify(vDoc.group ?? []) !== JSON.stringify(have?.group ?? [])) patch.group = vDoc.group ?? null;
       if ((vDoc.completedBy ?? null) !== (have?.completedBy ?? null)) patch.completedBy = vDoc.completedBy ?? null;
       if (JSON.stringify(vDoc.phoneRow ?? null) !== JSON.stringify(have?.phoneRow ?? null)) {
@@ -9828,8 +9835,10 @@ export class Weave {
     return this.#framed(() => this.#queryIn(dbRef, opts, workspace));
   }
 
-  #queryIn(dbRef, { where = [], sort = [], limit = null, offset = 0, select = null, fields = null, relations = 'full', includeDeleted = null, trashCount = false, countAll = false, search = '', view = null, groupBy = null, shape = 'full' } = {}, workspace = null, now = this.now()) {
+  #queryIn(dbRef, { where = [], sort = [], limit = null, offset = 0, select = null, fields = null, relations = 'full', includeDeleted = null, trashCount = false, countAll = false, search = '', view = null, groupBy = null, shape = 'full', piles = null, openPiles = null } = {}, workspace = null, now = this.now()) {
     checkQueryDocs(where, sort);
+    piles = pilesValue(piles);
+    if (openPiles != null && (!Array.isArray(openPiles) || openPiles.some((id) => typeof id !== 'string'))) throw new WeaveError('openPiles is a list of repeat ids', 'invalid');
     sort = sort ?? [];
     limit = limit == null ? null : pageNumber('limit', limit, { negative: true });
     offset = offset == null ? 0 : pageNumber('offset', offset);
@@ -9914,23 +9923,29 @@ export class Weave {
       }
       if (orderKey) this.#remember(this.#rowIndex().sortOrders, orderKey, rows);
     }
-    const total = rows.length;
+    const folds = db.repeats && piles && piles !== 'off' ? this.#pileMarks(db, rows) : null;
+    const rowTotal = rows.length;
     const liveTotal = includeDeleted ? rows.reduce((n, e) => n + (e.deletedAt ? 0 : 1), 0) : null;
-    const groups = grouped ? this.#viewGroups(db, grouped, rows) : null;
+    const groups = grouped ? this.#viewGroups(db, grouped, rows, folds && { marks: folds, piles, openPiles: openPiles ?? [] }) : null;
+    const lines = folds && !grouped ? new Map(RepeatCore.fold(rows.map((e) => ({ id: e.id, e, series: folds.get(e.id), open: folds.has(e.id) })), { piles, open: openPiles ?? [] }).map(({ row, pile }) => [row.e, pile])) : null;
+    if (lines) rows = [...lines.keys()];
+    const total = rows.length;
     rows = rows.slice(offset, limit == null || limit < 0 ? undefined : offset + limit);
     const nextOffset = rows.length && offset + rows.length < total ? offset + rows.length : null;
     const asked = new Set(fields ?? []);
     const items = rows.map((e) => {
       if (!select) {
         const row = this.#readEntityIn(e.id, { pick, chips });
-        if (shape === 'board') return boardRow(row, asked);
-        return shape === 'row' ? leanRow(row) : row;
+        const pile = lines?.get(e);
+        const mark = pile ? { pile } : grouped && folds?.has(e.id) ? { series: { ...folds.get(e.id), open: true } } : null;
+        const out = shape === 'board' ? boardRow(row, asked) : shape === 'row' ? leanRow(row) : row;
+        return mark ? { ...out, ...mark } : out;
       }
       const out = { id: e.id, publicId: e.publicId, name: this.entityName(e) };
       for (const path of select) out[path] = this.#pathValue(e, db, path);
       return out;
     });
-    return { total, ...(liveTotal != null ? { liveTotal } : {}), ...(nextOffset != null ? { nextOffset } : {}), items, ...(chips ? { chips } : {}), ...(trashCount ? { trashCount: trashed } : {}), ...(countAll ? { all } : {}), ...(groups ?? {}) };
+    return { total, ...(folds ? { rowTotal } : {}), ...(liveTotal != null ? { liveTotal } : {}), ...(nextOffset != null ? { nextOffset } : {}), items, ...(chips ? { chips } : {}), ...(trashCount ? { trashCount: trashed } : {}), ...(countAll ? { all } : {}), ...(groups ?? {}) };
   }
 
   #groupFieldShape(f) {
@@ -9956,13 +9971,26 @@ export class Weave {
     return rows.map((r) => ({ id: r.id, publicId: r.publicId, name: r.name }));
   }
 
-  #viewGroups(db, v, rows) {
+  #pileMarks(db, rows) {
+    const state = own(db.fields, db.repeats.state);
+    const on = new Map();
+    const marks = new Map();
+    for (const e of rows) {
+      const id = e.series?.id;
+      if (!id || e.deletedAt || !openState(state, e.values[state?.id])) continue;
+      if (!on.has(id)) on.set(id, !!own(this.state.entities, id)?.repeat?.on);
+      if (on.get(id)) marks.set(e.id, { id, on: e.series.on });
+    }
+    return marks;
+  }
+
+  #viewGroups(db, v, rows, folds = null) {
     const ids = (v.group ?? []).map((l) => l.field).filter((id) => db.fields[id]);
     const group = (v.group ?? []).filter((l) => db.fields[l.field]).map((l) => ({ ...l, field: db.fields[l.field].name }));
     const shapes = ids.map((id) => this.#groupFieldShape(db.fields[id]));
     const pick = { ids: new Set(ids) };
     const byId = new Map(rows.map((e) => [e.id, e]));
-    const items = rows.map((e) => ({ ...this.#readEntityIn(e.id, { pick, chips: Object.create(null) }), deleted: !!e.deletedAt }));
+    const items = rows.map((e) => ({ ...this.#readEntityIn(e.id, { pick, chips: Object.create(null) }), deleted: !!e.deletedAt, series: folds?.marks.has(e.id) ? { ...folds.marks.get(e.id), open: true } : null }));
     const levels = ViewPane.levelsFor(group, shapes, { domains: ids.map((id) => this.#groupTargets(db.fields[id])), items });
     const m = ViewPane.model(ViewPane.rowsFor(items, levels), { levels });
     const live = (list) => ViewPane.liveRows(list).map((r) => byId.get(r.id)).filter(Boolean);
@@ -9970,6 +9998,7 @@ export class Weave {
       groups: m.nodes.map((n) => ({
         path: n.path.map((p, i) => ({ field: levels[i].f.name, value: p.label })),
         count: n.count,
+        ...(folds && !n.groups ? { lines: ViewPane.rowSlots(n.items, n, folds).length } : {}),
         rollups: this.#rollupsOver(db, live(n.rows)),
       })),
       groupTotal: { count: ViewPane.liveRows(items).length, rollups: this.#rollupsOver(db, rows.filter((e) => !e.deletedAt)) },

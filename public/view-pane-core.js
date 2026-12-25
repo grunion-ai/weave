@@ -167,7 +167,16 @@
     return !!rollups && (subtotals === 'all' || (subtotals === 'top' && level === 0));
   }
 
-  function model(rows, { levels = [], collapsed = null, rollups = false, subtotals = 'all' } = {}) {
+  function rowSlots(items, node, { piles, openPiles }) {
+    const at = node ? node.key : '';
+    const slot = (it, pile) => ({ kind: 'row', row: it.row, node, key: `r:${at}:${it.row.id}`, ...(pile ? { pile } : {}) });
+    const repeat = piles && root.weaveRepeatCore;
+    if (!repeat || !items.some((it) => it.row.item?.series)) return items.map((it) => slot(it));
+    return repeat.fold(items.map((it) => ({ id: it.row.id, series: it.row.item?.series, open: !!it.row.item?.series?.open, it })), { piles, open: openPiles })
+      .map(({ row, pile }) => slot(row.it, pile));
+  }
+
+  function model(rows, { levels = [], collapsed = null, rollups = false, subtotals = 'all', piles = null, openPiles = [] } = {}) {
     const arranged = core().arrange(rows, { levels });
     const slots = [];
     const nodes = [];
@@ -179,13 +188,13 @@
         slots.push({ kind: 'head', node: n, key: `h:${n.key}` });
         if (!shut.has(n.key)) {
           if (n.groups) walk(n.groups);
-          else for (const it of n.items) slots.push({ kind: 'row', row: it.row, node: n, key: `r:${n.key}:${it.row.id}` });
+          else slots.push(...rowSlots(n.items, n, { piles, openPiles }));
         }
         if (subtotalAt(n.level, { rollups, subtotals })) slots.push({ kind: 'sum', node: n, rows: n.rows, key: `s:${n.key}` });
       }
     };
     if (arranged.groups) { every(arranged.groups); walk(arranged.groups); }
-    else for (const it of arranged.items) slots.push({ kind: 'row', row: it.row, node: null, key: `r::${it.row.id}` });
+    else slots.push(...rowSlots(arranged.items, null, { piles, openPiles }));
     if (rollups) slots.push({ kind: 'grand', rows, key: 'g' });
     return { arranged, slots, nodes, leaves };
   }
@@ -207,7 +216,7 @@
   root.weaveViewPane = {
     SORT_CAP, GROUP_CAP, SUBTOTALS, SUBTOTAL_LABELS, SORT_LEVELS, SECTIONS,
     isEmpty, normalize, comparator, groupKeys, groupDomain, boolKey, levelsFor, rowsFor, passes, filterLabels, liveRows,
-    countText, nodeCount, keptCollapsed, crumbs, crumbText, breakdownField, breakdown, subtotalAt, model, activeFilters, directionWords,
+    countText, nodeCount, keptCollapsed, crumbs, crumbText, breakdownField, breakdown, subtotalAt, model, activeFilters, directionWords, rowSlots,
     get NO_VALUE() { return NO_VALUE(); },
   };
 })(typeof window !== 'undefined' ? window : globalThis);

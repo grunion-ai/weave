@@ -122,7 +122,7 @@ function viewPatch(flags, json) {
   if (flags.move != null) patch.move = { field: flags.move, ...(flags.before != null ? { before: flags.before } : { after: flags.after }) };
   for (const k of ['filters', 'sort', 'widths']) if (flags[k] != null) patch[k] = json(k);
   if (flags.frozen != null) patch.frozen = Number(flags.frozen);
-  for (const k of ['density', 'layout', 'subtotals', 'groups', 'picture', 'search']) if (flags[k] != null) patch[k] = flags[k] === true ? '' : String(flags[k]);
+  for (const k of ['density', 'layout', 'subtotals', 'groups', 'picture', 'search', 'piles']) if (flags[k] != null) patch[k] = flags[k] === true ? '' : String(flags[k]);
   if (flags.group != null) patch.group = String(flags.group).trim().startsWith('[') ? json('group') : String(flags.group);
   if (flags['completed-by'] != null) patch.completedBy = flags['completed-by'] === 'none' ? null : flags['completed-by'];
   if (flags.collapsed != null) patch.collapsed = json('collapsed');
@@ -803,7 +803,7 @@ export const COMMANDS = [
       name: 'weave_table_view',
       description: [
         'A table\'s views, in order; the first (Standard) opens with the table. view "Task" lists them, "Task/Open" reads one, "Task/blank" is the raw table. Other keys write; a new name creates one (from: copy). fields: columns. show, hide. move: {field, before|after}.',
-        'filters: {Field: [options]}. sort: [{field, dir}] ≤3. search. position: 0 first. widths: {field: px}. frozen. density: compact|comfortable|spacious. deleted: trash. rollups: Σ row. subtotals: all|top|none.',
+        'filters: {Field: [options]}. sort: [{field, dir}] ≤3. search. position: 0 first. widths: {field: px}. frozen. density: compact|comfortable|spacious. deleted: trash. rollups: Σ row. subtotals: all|top|none. piles: newest|oldest|off, how open dates of one repeat fold.',
         'layout: table|board; a board takes groups: stacked|side, picture: off|small|medium|large (gallery: stacked + picture, kanban: side), fit: crop|fit|original|capped, frame: 4:3|1:1|3:4|16:9, flow: masonry|rows.',
         'group: ≤5 levels, field or {field, heading: label|chip, order: option|table|az, dir, grain}. completedBy: checkbox. collapsed: paths. hideEmpty: no empty groups. showEmptyFields: unfolds empties. order: #ids. phoneRow: {lead, chips, labels, wrap}. null clears; name renames; delete: true.',
       ].join(' '),
@@ -814,7 +814,7 @@ export const COMMANDS = [
           move: { type: 'object' }, filters: { type: 'object' }, sort: { type: 'array' }, search: {},
           position: { type: 'number' }, name: { type: 'string' }, from: { type: 'string' }, delete: { type: 'boolean' }, default: { type: 'boolean' },
           widths: { type: 'object' }, frozen: { type: 'number' }, density: { type: 'string' }, deleted: { type: 'boolean' }, rollups: { type: ['boolean', 'null'] },
-          layout: { type: 'string' }, subtotals: {}, groups: {}, picture: {}, fit: {}, frame: {}, flow: {}, group: {}, completedBy: {}, collapsed: {}, hideEmpty: {}, showEmptyFields: {}, order: {}, phoneRow: {},
+          layout: { type: 'string' }, subtotals: {}, groups: {}, picture: {}, fit: {}, frame: {}, flow: {}, group: {}, completedBy: {}, collapsed: {}, hideEmpty: {}, showEmptyFields: {}, order: {}, phoneRow: {}, piles: {},
         },
         required: ['view'],
       },

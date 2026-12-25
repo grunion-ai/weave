@@ -57,6 +57,10 @@ has no cap, because it holds one number per displayed field.
 search, the filter and the sort, then cuts the page. Two queries that differ
 only in `limit`, `offset` or the fields they ask for share every entry.
 
+A read that sends `piles` folds after the sort and before the page is cut: the
+open rows of one repeat become a single line, `total` counts lines and
+`rowTotal` counts rows. It reads the cached order and never writes to it.
+
 `#framed` adds a shorter-lived memo, `#query`, for one read call. It holds
 computed values and rollup rows so that a formula shared by many cells runs
 once. It ends with the call, so no write has to clear it.
