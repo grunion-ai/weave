@@ -1,0 +1,1 @@
+- A field roll back needs the same design rights as the edit it reverses, whichever way it is asked for (Issue #2089).
