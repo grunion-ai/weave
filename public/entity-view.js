@@ -426,13 +426,12 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     const label = [lucideEl('refresh-cw'), words];
     const face = locked ? el('span', { class: 'repeat-face' }, ...label) : el('button', {
       type: 'button', class: 'btn btn-sm btn-ghost-secondary repeat-face', 'aria-label': 'Repeat: Does not repeat',
-      onclick: async () => {
-        try { await repeatView(); } catch { return repeatViewMissing(); }
+      onclick: () => repeatView().then(async () => {
         if (failed) reading = read();
         await reading;
         if (failed) return toast(failed.message, true);
         repeatPanel(entity, db, { pattern, changed: refresh });
-      },
+      }, repeatViewMissing),
     }, ...label);
     const row = el('div', { class: 'fieldrow fieldrow-system fieldrow-repeat' }, el('span', { class: 'opt-grip', 'aria-hidden': 'true' }),
       el('label', { class: 'fieldrow-label' }, el('span', { class: 'fieldrow-name' }, 'Repeat')), face);
