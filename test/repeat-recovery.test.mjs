@@ -86,6 +86,64 @@ test('a deleted date field fails that pattern alone, keeps its cursor, and resto
   assert.deepEqual(health(w, r.id), ['Healthy', null]);
 });
 
+function twoTables(w) {
+  turnOn(w);
+  w.createTable({ space: 'Home', name: 'Chores' });
+  w.addField('Chores', { name: 'When', type: 'date' });
+  w.addField('Chores', { name: 'State', type: 'workflow', config: { states: STATES } });
+  turnOn(w, 'Chores');
+  const task = daily(w, '2026-12-23');
+  const chore = w.setRepeat({ record: w.createEntity('Chores', { name: 'C', values: { When: '2026-12-23' } }).id, rule: 'FREQ=DAILY' });
+  return { task, chore };
+}
+
+test('a status or date field that changed its type fails that pattern by name, and the others go on', () => {
+  for (const [field, patch, say] of [['State', { type: 'select' }, /no longer a status/], ['Due Date', { config: { grain: ['year', 'month'] } }, /full day/]]) {
+    const w = make();
+    const { task, chore } = twoTables(w);
+    w.updateField('Tasks', field, patch);
+    assert.equal(tick(w, '2026-12-24T07:00:00Z'), 1, field);
+    assert.match(health(w, task.id)[1], say);
+    assert.deepEqual(health(w, chore.id), ['Healthy', null]);
+    assert.throws(() => w.skipRepeat(task.id), say);
+    assert.equal(w.stopRepeat(task.id).on, false);
+  }
+});
+
+test('an unexpected error in one pattern is stamped once and does not reach the others', () => {
+  for (const path of [null, file()]) {
+    const w = make({ path });
+    const { task, chore } = twoTables(w);
+    w.getEntity(task.id).repeat.template.values = null;
+    w.updateRepeat(task.id, { missed: 'stack' });
+    const said = console.error;
+    const lines = [];
+    console.error = (x) => lines.push(x);
+    try {
+      assert.equal(tick(w, '2026-12-24T07:00:00Z'), 1);
+      assert.equal(tick(w, '2026-12-24T07:01:00Z'), 0);
+    } finally { console.error = said; }
+    assert.match(health(w, task.id)[1], /stopped on an error/);
+    assert.equal(lines.length, 1);
+    assert.equal(health(w, chore.id)[0], 'Healthy');
+    w.store.close?.();
+  }
+});
+
+test('renamed options on System/Repeats never stop a repeat, a stop or the table switch', () => {
+  const w = make();
+  turnOn(w);
+  const r = daily(w, '2026-12-23');
+  for (const [field, was] of [['Missed', 'Stack'], ['Health', 'Healthy']]) {
+    const options = w.getField('System/Repeats', field).config.options.map((o) => ({ ...o, name: o.name === was ? `${was} (renamed)` : o.name }));
+    w.updateField('System/Repeats', field, { config: { options } });
+  }
+  assert.equal(tick(w, '2026-12-24T07:00:00Z'), 1);
+  assert.equal(w.readEntity(r.id).fields.Missed, 'Stack (renamed)');
+  assert.equal(w.stopRepeat(r.id).on, false);
+  assert.equal(w.updateTable('Tasks', { repeats: false }).repeats, undefined);
+});
+
 test('a trashed table waits, and a purged one never throws', () => {
   const w = make();
   turnOn(w);

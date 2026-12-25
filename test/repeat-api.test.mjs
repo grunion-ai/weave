@@ -117,12 +117,25 @@ test('a pattern in a private space is hidden from everyone who cannot see the sp
   assert.equal(as(w, insider, () => w.listRepeats()).length, 1);
   assert.deepEqual(as(w, editor, () => w.listRepeats()), []);
   for (const verb of [() => w.getEntity(r.id), () => w.updateRepeat(r.id, { lead: 1 }), () => w.stopRepeat(r.id), () => w.skipRepeat(r.id), () => w.setRepeat({ record: e.id, rule: 'FREQ=DAILY' })]) refused(() => as(w, editor, verb), 'not-found');
+  for (const ref of ['Merger call', '#1', 'System/Repeats#1']) assert.throws(() => as(w, editor, () => w.stopRepeat(ref)), (err) => err.code === 'not-found' && !/Space/.test(err.message));
   assert.equal(as(w, editor, () => w.query('System/Repeats')).total, 0);
   assert.deepEqual(as(w, editor, () => w.search('Merger')), []);
   tick(w, '2026-12-22T07:00:00Z');
   assert.equal(rows(w, r.id, 'Secrets').length, 3, 'the clock still makes its dates');
   w.deleteTable('Secrets', { hard: true });
   assert.deepEqual(as(w, editor, () => w.listRepeats()), [], 'and still when its table is gone');
+});
+
+test('a repeat never carries a link the person setting it cannot see', () => {
+  const { w, editor } = walled();
+  w.addRelation('Tasks', { name: 'About', targetDb: 'Secrets', cardinality: 'many-to-many', inverseName: 'Tasks' });
+  turnOn(w);
+  const secret = add(w, 'Merger call', null, {}, 'Secrets');
+  const e = add(w, 'A', '2026-12-20', { About: [secret.id] });
+  const before = JSON.stringify(w.getEntity(secret.id));
+  as(w, editor, () => w.setRepeat({ record: e.id, rule: 'FREQ=DAILY' }));
+  tick(w, '2026-12-24T07:00:00Z');
+  assert.equal(JSON.stringify(w.getEntity(secret.id)), before);
 });
 
 test('REST holds an observer and an anonymous caller to reading', async () => {

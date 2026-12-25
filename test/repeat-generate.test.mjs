@@ -89,7 +89,74 @@ test('after I finish still comes round when it is finished before its own date',
   const e = add(w, 'A', '2026-12-27');
   w.setRepeat({ record: e.id, rule: 'FREQ=DAILY;INTERVAL=3', anchor: 'done' });
   w.setState(e.id, 'State', 'Done');
-  assert.equal(tick(w, '2026-12-27T07:00:00Z'), 1);
+  assert.equal(tick(w, '2026-12-27T07:00:00Z'), 0, 'that date was already made');
+  assert.equal(tick(w, '2026-12-28T07:00:00Z'), 1);
+});
+
+test('after I finish never makes one date twice, however early it shows', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: T('2026-12-24T15:00:00Z') });
+  const w = make();
+  w.now = () => new Date();
+  turnOn(w);
+  const e = add(w, 'A', '2026-12-24');
+  const r = w.setRepeat({ record: e.id, rule: 'FREQ=DAILY', anchor: 'done', lead: 1 });
+  const finish = () => { for (const x of rows(w, r.id)) if (x.state === 'Open') w.setState(x.id, 'State', 'Done'); };
+  finish();
+  assert.equal(w.runRepeats(), 1);
+  finish();
+  for (let i = 0; i < 5; i++) assert.equal(w.runRepeats(), 0);
+  assert.deepEqual(dues(w, r.id), ['2026-12-24', '2026-12-25']);
+  t.mock.timers.setTime(T('2026-12-25T15:00:00Z').getTime());
+  assert.equal(w.runRepeats(), 1);
+  w.deleteEntity(rows(w, r.id).at(-1).id);
+  assert.equal(w.runRepeats(), 0, 'a deleted date stays deleted');
+});
+
+test('an after I finish repeat turned on again starts from today', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: T('2026-12-01T15:00:00Z') });
+  const w = make();
+  w.now = () => new Date();
+  turnOn(w);
+  const e = add(w, 'A', '2026-12-01');
+  const r = w.setRepeat({ record: e.id, rule: 'FREQ=DAILY', anchor: 'done' });
+  w.setState(e.id, 'State', 'Done');
+  w.stopRepeat(r.id);
+  t.mock.timers.setTime(T('2026-12-24T15:00:00Z').getTime());
+  w.updateRepeat(r.id, { on: true });
+  assert.equal(w.runRepeats(), 1);
+  assert.deepEqual(dues(w, r.id), ['2026-12-01', '2026-12-24']);
+});
+
+test('the day a task was closed holds through a rename and a later edit', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: T('2026-12-01T15:00:00Z') });
+  const w = make();
+  w.now = () => new Date();
+  turnOn(w);
+  const e = add(w, 'A', '2026-12-01');
+  const r = w.setRepeat({ record: e.id, rule: 'FREQ=WEEKLY', anchor: 'done' });
+  w.setState(e.id, 'State', 'Done');
+  w.updateField('Tasks', 'State', { name: 'Stage' });
+  t.mock.timers.setTime(T('2026-12-07T15:00:00Z').getTime());
+  w.updateEntity(e.id, { Name: 'Renamed' });
+  t.mock.timers.setTime(T('2026-12-08T15:00:00Z').getTime());
+  assert.equal(w.runRepeats(), 1);
+  assert.equal(w.listEntities(w.getTable('Tasks').id).filter((x) => x.series?.id === r.id).at(-1).series.on, '2026-12-08');
+});
+
+test('latest mode with heads-up days keeps what is still ahead and cancels only what has passed', () => {
+  const w = make();
+  const { r } = daily(w, { missed: 'latest', lead: 3 }, '2026-12-24');
+  const open = () => rows(w, r.id).filter((x) => x.state === 'Open').map((x) => x.due);
+  assert.equal(tick(w, '2026-12-24T07:00:00Z'), 3);
+  assert.deepEqual(open(), ['2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27']);
+  assert.equal(tick(w, '2026-12-25T06:00:00Z'), 0);
+  assert.equal(open().length, 4);
+  assert.equal(tick(w, '2026-12-25T07:00:00Z'), 1);
+  assert.deepEqual(open(), ['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28']);
+  const dropped = rows(w, r.id)[0];
+  w.setState(dropped.id, 'State', 'Open');
+  tick(w, '2026-12-25T08:00:00Z');
+  assert.ok(open().includes('2026-12-24'), 'one put back by hand stays back');
 });
 
 test('latest mode makes only the newest missed date and cancels the older open ones', () => {
@@ -148,11 +215,12 @@ test('a task carries the pattern: values and documents, never its state, files o
   w.addField('Tasks', { name: 'Priority', type: 'select', config: { options: [{ name: 'P1' }, { name: 'P2' }] } });
   w.addField('Tasks', { name: 'Minutes', type: 'number' });
   w.addField('Tasks', { name: 'Added', type: 'date', config: { default: 'today()' } });
+  w.addField('Tasks', { name: 'Urgent', type: 'checkbox', config: { default: true } });
   w.addField('Tasks', { name: 'Notes', type: 'document' });
   w.addField('Tasks', { name: 'Proof', type: 'attachments' });
   w.addField('Tasks', { name: 'Stage', type: 'workflow', config: { states: STATES } });
   turnOn(w);
-  const e = w.createEntity('Tasks', { name: 'Send the numbers', values: { 'Due Date': '2026-12-23', State: 'Doing', Stage: 'Done', Priority: 'P1', Minutes: 15, Added: '2026-01-01' }, docs: { Notes: 'Use the **template**.' } });
+  const e = w.createEntity('Tasks', { name: 'Send the numbers', values: { 'Due Date': '2026-12-23', State: 'Doing', Stage: 'Done', Priority: 'P1', Minutes: 15, Urgent: false, Added: '2026-01-01' }, docs: { Notes: 'Use the **template**.' } });
   w.attachToField(e.id, 'Proof', { name: 'a.txt', bytes: Buffer.from('x') });
   const r = w.setRepeat({ record: e.id, rule: 'FREQ=DAILY' });
   w.updateEntity(e.id, { Minutes: 99 });
@@ -161,6 +229,7 @@ test('a task carries the pattern: values and documents, never its state, files o
   assert.equal(made.fields.Priority, 'P1');
   assert.equal(made.fields.Minutes, 15, 'the pattern is what the task held when Repeat was set');
   assert.equal(made.docs.Notes, 'Use the **template**.');
+  assert.equal(made.raw.Urgent, false, 'an unticked box stays unticked');
   assert.equal(made.fields.State, 'Open');
   assert.equal(made.fields.Stage, 'Open');
   assert.notEqual(made.raw.Added, '2026-01-01');
@@ -214,6 +283,14 @@ test('a changed rule applies from today and does not fill the days before it', (
   w.updateRepeat(r.id, { rule: 'FREQ=DAILY' });
   assert.equal(tick(w, '2026-12-24T15:00:00Z'), 1);
   assert.deepEqual(dues(w, r.id), ['2026-12-21', '2026-12-24']);
+});
+
+test('a change that leaves no date is refused', () => {
+  const w = make();
+  const { r } = daily(w);
+  tick(w, '2026-12-24T07:00:00Z');
+  refused(() => w.updateRepeat(r.id, { rule: 'FREQ=DAILY;COUNT=3' }), /no date left/);
+  assert.equal(w.getEntity(r.id).repeat.rule, 'FREQ=DAILY');
 });
 
 test('skip cancels every open date but the newest, and undo puts them back', () => {
