@@ -123,7 +123,13 @@ Issue #1653), `PR gate` (the `pr` workflow: the planned
 unit and browser shards, ten to twenty minutes, longest when the diff touches
 a monolith or a `test/lib/` helper) and `security scan` (the `security`
 workflow: the secret, workflow, Dockerfile and code scanners, about a minute).
-`Dev gate` and `PR gate` skip draft pull requests. The branch does not have
+`Dev gate` and `PR gate` fail on a draft pull request in their first step,
+naming the draft, and run again when it is marked ready for review; a draft
+plans and runs no test shards. GitHub counts a skipped required check as
+passing, so a skip let a draft marked ready merge before its gates ran
+(Issue #1954). `security scan` runs on drafts as on any pull request. Open a
+pull request ready unless the work is unfinished, and expect two red checks on
+it while it is a draft. The branch does not have
 to be up to date with main. Reproduce each check locally before pushing:
 
 - `Dev gate`: `find bin src scripts \( -name '*.js' -o -name '*.mjs' \) -exec node --check {} \;`,
