@@ -144,6 +144,14 @@ test('a stopped pattern, and a table turned off, leave ordinary rows', () => {
   assert.ok(off.items.every((it) => !it.pile));
 });
 
+test('a status field that is gone or retyped answers every row instead of failing the read', () => {
+  for (const change of [(w) => w.updateField('Tasks', 'State', { type: 'select' }), (w) => w.deleteField('Tasks', 'State')]) {
+    const { w } = seeded();
+    change(w);
+    assert.equal(read(w).total, 13);
+  }
+});
+
 test('a table that never had repeats answers a folded read as a plain one', () => {
   const w = make();
   add(w, 'A', '2026-12-20');

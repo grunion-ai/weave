@@ -9973,11 +9973,12 @@ export class Weave {
 
   #pileMarks(db, rows) {
     const state = own(db.fields, db.repeats.state);
+    if (!isStatus(state)) return null;
     const on = new Map();
     const marks = new Map();
     for (const e of rows) {
       const id = e.series?.id;
-      if (!id || e.deletedAt || !openState(state, e.values[state?.id])) continue;
+      if (!id || e.deletedAt || !openState(state, e.values[state.id])) continue;
       if (!on.has(id)) on.set(id, !!own(this.state.entities, id)?.repeat?.on);
       if (on.get(id)) marks.set(e.id, { id, on: e.series.on });
     }
