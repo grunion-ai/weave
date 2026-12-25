@@ -1814,13 +1814,26 @@ function tiptapRawHtml(T) {
     parseHTML: () => [{ tag: 'div[data-raw-html]', getAttrs: (d) => ({ html: d.getAttribute('data-raw-html') }) }],
     renderHTML: ({ node }) => ['div', { 'data-raw-html': node.attrs.html, class: 'wv-raw-html' }, ['span', { class: 'wv-raw-html-tag' }, 'HTML'], ['code', {}, node.attrs.html]],
     markdownTokenName: 'html',
-    parseMarkdown: (token) => {
-      const raw = String(token.raw ?? token.text ?? '');
-      if (token.block) return { type: 'rawHtml', attrs: { html: raw.replace(/\s+$/, '') } };
-      if (/^<br\s*\/?>$/i.test(raw.trim())) return { type: 'hardBreak' };
-      return { type: 'text', text: raw };
-    },
+    parseMarkdown: tiptapHtmlToken,
     renderMarkdown: (node) => node.attrs.html,
+  });
+}
+
+function tiptapHtmlToken(token) {
+  const raw = String(token.raw ?? token.text ?? '');
+  if (token.block) return { type: 'rawHtml', attrs: { html: raw.replace(/\s+$/, '') } };
+  if (/^<br\s*\/?>$/i.test(raw.trim())) return { type: 'hardBreak' };
+  return { type: 'text', text: raw, marks: [{ type: 'rawInline' }] };
+}
+
+function tiptapRawInline(T) {
+  return T.Mark.create({
+    name: 'rawInline',
+    code: true,
+    inclusive: false,
+    parseHTML: () => [{ tag: 'span[data-raw-inline]' }],
+    renderHTML: () => ['span', { 'data-raw-inline': '' }, 0],
+    renderMarkdown: (node, helpers) => helpers.renderChildren(node.content),
   });
 }
 
@@ -1888,47 +1901,174 @@ function tiptapGrip() {
   return grip;
 }
 
-function tiptapSourceKeeper(tt, source) {
-  const trimmed = (list) => {
-    const out = [...list];
-    while (out.length && out.at(-1).type === 'paragraph' && !out.at(-1).content?.length) out.pop();
+const tiptapBlock = (node) => (node.type === 'image' ? { type: 'paragraph', content: [node] }
+  : node.content && !/^(paragraph|heading)$/.test(node.type) ? { ...node, content: node.content.map(tiptapBlock) } : node);
+
+function tiptapUnits(md, source) {
+  const tokens = md.instance.lexer(source);
+  const defs = tokens.filter((t) => t.type === 'def' && !t.raw.trimStart().startsWith('[^')).map((t) => t.raw.trim()).join('\n');
+  const units = [];
+  let at = 0;
+  for (const t of tokens) {
+    const raw = t.raw.replace(/\s+$/, '');
+    if (t.type !== 'space' && raw) {
+      const nodes = t.type === 'def' ? [{ type: 'paragraph', content: [{ type: 'text', text: raw }] }]
+        : md.parse(defs ? `${raw}\n\n${defs}` : raw).content ?? [];
+      while (nodes.length && nodes.at(-1).type === 'paragraph' && !nodes.at(-1).content?.length) nodes.pop();
+      if (!nodes.length) nodes.push({ type: 'rawHtml', attrs: { html: raw } });
+      units.push({ from: at, to: at + raw.length, nodes: nodes.map(tiptapBlock) });
+    }
+    at += t.raw.length;
+  }
+  return units;
+}
+
+const tiptapInline = (name, opens, whole, type) => ({
+  name,
+  level: 'inline',
+  start: (src) => { const at = src.indexOf(opens); return at < 0 ? undefined : at; },
+  tokenizer: (src) => { const raw = src.match(whole)?.[0]; return raw ? { type, raw, text: raw } : undefined; },
+});
+const TIPTAP_REF = /\[\[[^[\]\n]+\]\]/;
+const TIPTAP_MATH = /\$\$[^]+?\$\$|\$(?![\s\d$])(?:[^$\\\n]|\\.)*?(?<!\s)\$(?!\d)/;
+const TIPTAP_AS_TYPED = new RegExp(`(${TIPTAP_REF.source}|${TIPTAP_MATH.source})`);
+const TIPTAP_INLINE = [
+  tiptapInline('weaveReference', '[[', new RegExp(`^${TIPTAP_REF.source}`), 'text'),
+  tiptapInline('weaveMath', '$', new RegExp(`^(?:${TIPTAP_MATH.source})`), 'html'),
+];
+
+function tiptapReader(md) {
+  md.instance.setOptions({ extensions: undefined });
+  md.instance.use({ extensions: TIPTAP_INLINE });
+  md.registerTokenizer(md.extensions.find((e) => e.name === 'table').config.markdownTokenizer);
+  md.parseHTMLToken = tiptapHtmlToken;
+  md.parseListToken = (list) => {
+    const groups = [];
+    for (const item of list.items) {
+      const bare = item.task ? null : item.tokens[0]?.text?.match(/^\[([ xX])\]\s*$/);
+      const checked = bare ? bare[1] !== ' ' : !!item.checked;
+      const task = !list.ordered && (!!item.task || !!bare);
+      if (groups.at(-1)?.task !== task) groups.push({ task, items: [] });
+      const content = item.tokens.slice(task && bare ? 1 : 0).flatMap((t) => (t.type === 'text' ? { type: 'paragraph', content: md.parseInlineTokens(t.tokens ?? [t]) }
+        : t.type === 'checkbox' || t.type === 'space' ? [] : md.parseTokens([t], true)));
+      if (content[0]?.type !== 'paragraph') content.unshift({ type: 'paragraph', content: [] });
+      if (list.ordered && item.task) content[0].content = [{ type: 'text', text: `[${checked ? 'x' : ' '}] ` }, ...content[0].content];
+      groups.at(-1).items.push(task ? { type: 'taskItem', attrs: { checked }, content } : { type: 'listItem', content });
+    }
+    return groups.map(({ task, items }) => (task ? { type: 'taskList', content: items }
+      : list.ordered ? { type: 'orderedList', attrs: { start: Number(list.start) }, content: items }
+        : { type: 'bulletList', content: items }));
+  };
+}
+
+const tiptapEntity = (m, name) => ({ gt: '>', lt: '<', amp: '&' })[name];
+const TIPTAP_PLAIN = [
+  [/\\([\\_~[\]*`])/g, (m, mark) => mark, 0],
+  [/\\([\\~[\]]|(?<=[A-Za-z0-9]\\)_(?=[A-Za-z0-9]))/g, (m, mark) => mark],
+  [/&(gt|lt|amp);/g, tiptapEntity],
+  [/\[((?:https?:\/\/|mailto:)?)([^\]\s]+)\]\((?:https?:\/\/|mailto:)?\2\)/g, (m, scheme, rest) => scheme + rest],
+  [/(?<=^ *(?:[-*+]|\d+[.)])(?: \[[ x]\])? )&nbsp;$/gm, () => ''],
+  [/^\|[ :|-]+\|$/gm, (row) => row.replace(/-{4,}/g, '---')],
+  [/(?<=\S) {2,}(?=\|)/g, () => ' '],
+];
+const tiptapJoinItem = (text) => text.replace(/(?<=^ *(?:[-*+]|\d+\.)(?: \[[ x]\])? )\n+ +(?=\S)/gm, '');
+
+function tiptapPlainer(text, same, [pattern, plain, tries = 60]) {
+  const all = text.replace(pattern, plain);
+  if (all === text || same(all)) return all;
+  let out = text;
+  for (const m of [...text.matchAll(pattern)].slice(0, tries).reverse()) {
+    const next = out.slice(0, m.index) + plain(...m) + out.slice(m.index + m[0].length);
+    if (same(next)) out = next;
+  }
+  return out;
+}
+
+function tiptapWrapped(list) {
+  return (list.content ?? []).map((item, i) => {
+    const pad = ' '.repeat(list.type === 'orderedList' ? `${(list.attrs?.start ?? 1) + i}. `.length : 2);
+    const [lead, ...rest] = item.content;
+    return { ...item, content: [{ ...lead, content: lead.content?.map((n) => (n.type === 'text' ? { ...n, text: n.text.replace(/\n/g, `\n${pad}`) } : n)) }, ...rest] };
+  });
+}
+
+function tiptapVerbatim(node) {
+  if (node.type === 'bulletList' || node.type === 'orderedList') return { ...node, content: tiptapWrapped(node).map(tiptapVerbatim) };
+  if (node.type === 'codeBlock') {
+    const code = node.content?.[0]?.text ?? '';
+    const fence = '`'.repeat(Math.max(3, ...(code.match(/`+/g) ?? []).map((run) => run.length + 1)));
+    return { type: 'rawHtml', attrs: { html: `${fence}${node.attrs?.language ?? ''}\n${code}\n${fence}` } };
+  }
+  if (node.type === 'text' && node.marks?.some((m) => m.type === 'code')) {
+    const runs = new Set((node.text.match(/`+/g) ?? []).map((run) => run.length));
+    let ticks = 1;
+    while (runs.has(ticks)) ticks++;
+    const fence = '`'.repeat(ticks);
+    const pad = /^`|`$/.test(node.text) || (/^ [^]* $/.test(node.text) && node.text.trim()) ? ' ' : '';
+    return { ...node, text: fence + pad + node.text + pad + fence, marks: node.marks.map((m) => (m.type === 'code' ? { type: 'rawInline' } : m)) };
+  }
+  if (node.type === 'text' && !node.marks?.some((m) => m.type === 'rawInline')) {
+    return node.text.split(TIPTAP_AS_TYPED).filter(Boolean).map((text) => (text.match(TIPTAP_AS_TYPED)?.[0] === text
+      ? { ...node, text, marks: [...node.marks ?? [], { type: 'rawInline' }] } : { ...node, text }));
+  }
+  return node.content && node.type !== 'codeBlock' ? { ...node, content: node.content.flatMap(tiptapVerbatim) } : node;
+}
+
+function tiptapNodeText(md, clean) {
+  const kept = new WeakMap();
+  const read = (text) => tiptapUnits(md, text).flatMap((u) => u.nodes);
+  const reads = (text, node) => {
+    const [only, more] = read(text);
+    try { return !more && !!only && node.type.schema.nodeFromJSON(only).eq(node); } catch { return false; }
+  };
+  return (node) => {
+    if (kept.has(node)) return kept.get(node);
+    let out = clean(md.serialize({ type: 'doc', content: [tiptapVerbatim(node.toJSON())] })).replace(/^\n+|\n+$/g, '');
+    if (node.type.name === 'heading' && node.attrs.level < 3 && out.includes('\n')) out = `${out.replace(/^#+ /, '')}\n${node.attrs.level === 1 ? '===' : '---'}`;
+    if (node.type.name !== 'codeBlock' && node.type.name !== 'rawHtml') {
+      const joined = tiptapJoinItem(out);
+      if (joined !== out && reads(joined, node)) out = joined;
+      const exact = reads(out, node);
+      const want = exact ? null : JSON.stringify(read(out));
+      const same = (next) => (exact ? reads(next, node) : JSON.stringify(read(next)) === want);
+      for (const rule of TIPTAP_PLAIN) out = tiptapPlainer(out, same, rule);
+    }
+    kept.set(node, out);
     return out;
   };
+}
+
+function tiptapSourceKeeper(tt, source, parsed, textOf) {
   const blocksOf = (doc) => {
     const out = [];
     doc.forEach((n) => out.push(n));
     while (out.length && out.at(-1).type.name === 'paragraph' && !out.at(-1).content.size) out.pop();
     return out;
   };
-  const units = [];
-  let at = 0;
-  for (const t of tt.markdown.instance.lexer(source)) {
-    if (t.type !== 'space' && t.type !== 'def') {
-      const count = trimmed(tt.markdown.parse(t.raw).content ?? []).length;
-      if (count) units.push({ from: at, to: at + t.raw.replace(/\s+$/, '').length, count });
-    }
-    at += t.raw.length;
-  }
+  const text = source.replace(/\r\n|\r/g, '\n');
   const was = blocksOf(tt.state.doc);
-  if (units.reduce((n, u) => n + u.count, 0) !== was.length) return () => null;
-  const text = (nodes) => tt.markdown.serialize({ type: 'doc', content: nodes.map((n) => n.toJSON()) });
-  const owner = [];
-  units.forEach((u, k) => { for (let c = 0; c < u.count; c++) owner.push(k); });
-  const wasText = [];
-  const alike = (a, i, b, j) => a[i].eq(b[j]) || (a[i].type === b[j].type && (wasText[i] ??= text([a[i]])) === text([b[j]]));
-  return (next, clean) => {
+  const units = parsed.reduce((n, u) => n + u.nodes.length, 0) === was.length ? parsed : [];
+  const alike = (a, b) => a.eq(b) || (a.type === b.type && textOf(a) === textOf(b));
+  return (next) => {
     const now = blocksOf(next);
-    const n = was.length;
-    const m = now.length;
+    let head = 0;
+    while (head < was.length && head < now.length && alike(was[head], now[head])) head++;
+    let tail = 0;
+    while (tail < was.length - head && tail < now.length - head && alike(was[was.length - 1 - tail], now[now.length - 1 - tail])) tail++;
+    if (head === was.length && head === now.length) return source;
+    const n = was.length - head - tail;
+    const m = now.length - head - tail;
     const lcs = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
     for (let i = n - 1; i >= 0; i--) {
       for (let j = m - 1; j >= 0; j--) {
-        lcs[i][j] = alike(was, i, now, j) ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+        lcs[i][j] = alike(was[head + i], now[head + j]) ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
       }
     }
-    const matchOf = new Int32Array(n).fill(-1);
+    const matchOf = new Int32Array(was.length).fill(-1);
+    for (let i = 0; i < head; i++) matchOf[i] = i;
+    for (let i = 1; i <= tail; i++) matchOf[was.length - i] = now.length - i;
     for (let i = 0, j = 0; i < n && j < m;) {
-      if (alike(was, i, now, j) && lcs[i][j] === lcs[i + 1][j + 1] + 1) { matchOf[i] = j; i++; j++; }
+      if (alike(was[head + i], now[head + j]) && lcs[i][j] === lcs[i + 1][j + 1] + 1) { matchOf[head + i] = head + j; i++; j++; }
       else if (lcs[i + 1][j] >= lcs[i][j + 1]) i++;
       else j++;
     }
@@ -1937,36 +2077,40 @@ function tiptapSourceKeeper(tt, source) {
     units.forEach((u, k) => {
       const start = matchOf[first];
       let whole = start >= 0;
-      for (let c = 1; whole && c < u.count; c++) whole = matchOf[first + c] === start + c;
+      for (let c = 1; whole && c < u.nodes.length; c++) whole = matchOf[first + c] === start + c;
       if (whole) keptAt.set(start, k);
-      first += u.count;
+      first += u.nodes.length;
     });
-    if (keptAt.size === units.length && m === n) return source;
     const pieces = [];
-    let run = [];
-    const flush = () => {
-      if (!run.length) return;
-      pieces.push({ text: clean(text(run)).replace(/\n+$/, '') });
-      run = [];
-    };
-    for (let j = 0; j < m;) {
+    for (let j = 0; j < now.length;) {
       const k = keptAt.get(j);
-      if (k === undefined) { run.push(now[j]); j++; continue; }
-      flush();
-      pieces.push({ unit: k, text: source.slice(units[k].from, units[k].to) });
-      j += units[k].count;
+      const piece = k === undefined ? textOf(now[j]) : text.slice(units[k].from, units[k].to);
+      if (piece) pieces.push({ unit: k, text: piece });
+      j += k === undefined ? 1 : units[k].nodes.length;
     }
-    flush();
     let out = '';
     pieces.forEach((p, i) => {
       const prev = pieces[i - 1];
-      if (i) out += prev.unit !== undefined && p.unit === prev.unit + 1 ? source.slice(units[prev.unit].to, units[p.unit].from) : '\n\n';
-      else if (p.unit === 0) out += source.slice(0, units[0].from);
+      if (i) out += prev.unit !== undefined && p.unit === prev.unit + 1 ? text.slice(units[prev.unit].to, units[p.unit].from) : '\n\n';
+      else if (p.unit === 0) out += text.slice(0, units[0].from);
       out += p.text;
     });
     const last = pieces.at(-1);
-    return out + (last?.unit === units.length - 1 ? source.slice(units.at(-1).to) || '\n' : '\n');
+    if (!last) return '';
+    return out + (last.unit === units.length - 1 ? text.slice(units.at(-1).to) || '\n' : '\n');
   };
+}
+
+const TIPTAP_STOCK = { code: { excludes: '' }, paragraph: { whitespace: 'pre' }, heading: { whitespace: 'pre' } };
+
+function tiptapJoinLines(html) {
+  if (html.includes('data-pm-slice')) return html;
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    if (!walker.currentNode.parentElement.closest('pre, textarea')) walker.currentNode.nodeValue = walker.currentNode.nodeValue.replace(/[ \t\r\n]+/g, ' ');
+  }
+  return body.innerHTML;
 }
 
 function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, onBlur, autoFocus, readOnly = false }) {
@@ -1977,8 +2121,9 @@ function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, 
   host.append(root);
   const marksKey = new T.PluginKey('weave-block-marks');
   const bubble = tiptapBubble();
-  let handed = stored(value ?? '');
-  let keep = () => null;
+  let handed = value ?? '';
+  let units = [];
+  let keep = null;
   let editor = null;
   const pickFiles = () => {
     const input = el('input', { type: 'file', multiple: true, hidden: true });
@@ -1990,18 +2135,21 @@ function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, 
     element: root,
     editable: !readOnly,
     injectCSS: false,
-    content: value ?? '',
-    contentType: 'markdown',
+    editorProps: { transformPastedHTML: tiptapJoinLines },
+    content: '',
     extensions: [
-      T.StarterKit.configure({ codeBlock: false, link: { openOnClick: false, autolink: true } }),
+      T.StarterKit.extend({
+        addExtensions() { return this.parent().map((e) => (TIPTAP_STOCK[e.name] ? e.extend(TIPTAP_STOCK[e.name]) : e)); },
+      }).configure({ codeBlock: false, link: { openOnClick: false, autolink: true } }),
       T.CodeBlockLowlight.configure({ lowlight: T.createLowlight(T.common) }),
       T.TaskList,
       T.TaskItem.configure({ nested: true }),
       T.TableKit.configure({ table: { resizable: false } }),
-      T.Image,
+      T.Image.configure({ inline: true }),
       T.Placeholder.configure({ placeholder: placeholder ?? '' }),
       T.Markdown,
       tiptapRawHtml(T),
+      tiptapRawInline(T),
       T.BubbleMenu.configure({
         element: bubble.el,
         shouldShow: ({ editor: ed, state }) => ed.isEditable && !state.selection.empty && !state.selection.node,
@@ -2010,13 +2158,19 @@ function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, 
       tiptapSlash(T, pickFiles),
       T.Extension.create({
         name: 'weavePlugins',
+        onBeforeCreate() {
+          tiptapReader(this.editor.markdown);
+          units = tiptapUnits(this.editor.markdown, handed);
+          this.editor.options.content = { type: 'doc', content: units.flatMap((u) => u.nodes) };
+        },
         addProseMirrorPlugins: () => [referencesPlugin(T), blockMarksPlugin(T, marksKey), holdScrollPlugin(T, host)],
       }),
     ],
   });
   bubble.bind(tt);
-  keep = tiptapSourceKeeper(tt, value ?? '');
-  const current = () => keep(tt.state.doc, stored) ?? stored(tt.getMarkdown());
+  const textOf = tiptapNodeText(tt.markdown, stored);
+  keep = tiptapSourceKeeper(tt, handed, units, textOf);
+  const current = () => keep(tt.state.doc);
   const push = () => {
     const v = current();
     if (v !== handed) { handed = v; hand(v); }
@@ -2027,12 +2181,13 @@ function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, 
     tiptap: tt,
     getValue: current,
     setValue: (md) => {
-      handed = stored(md);
-      tt.commands.setContent(md, { contentType: 'markdown', emitUpdate: false });
-      keep = tiptapSourceKeeper(tt, md);
+      handed = md;
+      units = tiptapUnits(tt.markdown, md);
+      tt.commands.setContent({ type: 'doc', content: units.flatMap((u) => u.nodes) }, { emitUpdate: false });
+      keep = tiptapSourceKeeper(tt, md, units, textOf);
     },
     insertValue: (md) => {
-      tt.chain().focus().insertContent(md, { contentType: 'markdown' }).run();
+      tt.chain().focus().insertContent(tiptapUnits(tt.markdown, md).flatMap((u) => u.nodes)).run();
       const { selection, doc } = tt.state;
       if (selection.node) tt.view.dispatch(tt.state.tr.setSelection(T.TextSelection.near(doc.resolve(selection.to))));
     },
