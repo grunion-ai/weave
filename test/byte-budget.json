@@ -347,6 +347,10 @@
     "/entity-view.js": {
       "gzip": 9467,
       "br": 8469
+    },
+    "/repeat-core.js": {
+      "gzip": 4709,
+      "br": 4302
     }
   },
   "raised": {
