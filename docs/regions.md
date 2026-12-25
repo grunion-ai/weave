@@ -1,8 +1,8 @@
 # Region index
 
-`public/app.js` (12,083 lines) and `src/engine.js` (13,649 lines) are too long to read whole. This page cuts each one into regions of at most 200 lines along its declarations and names what every region declares, so a change opens the right 200 lines first. The first table places each behaviour of the [grid map](grid.md) by line.
+`public/app.js` (12,084 lines) and `src/engine.js` (13,662 lines) are too long to read whole. This page cuts each one into regions of at most 200 lines along its declarations and names what every region declares, so a change opens the right 200 lines first. The first table places each behaviour of the [grid map](grid.md) by line.
 
-`node scripts/region-index.mjs` generates this page at commit [`b5e39a3`](https://github.com/grunion-ai/weave/tree/b5e39a3c3e86a99cc15b690fc73bac7194e06df3), the commit the [architecture map](architecture/README.md) pins, so every line number is a line at that commit, and `node scripts/architecture.mjs` rewrites the page each time it re-pins the map. Code merged since the pin can shift a range by a few lines: `node scripts/region-index.mjs --now` prints these tables for your checkout. `test/region-index.test.mjs` fails when this page differs from what the script renders at the pin.
+`node scripts/region-index.mjs` generates this page at commit [`f268e3e`](https://github.com/grunion-ai/weave/tree/f268e3e9e9577e37542a4f8e0ef1a56d33ae1262), the commit the [architecture map](architecture/README.md) pins, so every line number is a line at that commit, and `node scripts/architecture.mjs` rewrites the page each time it re-pins the map. Code merged since the pin can shift a range by a few lines: `node scripts/region-index.mjs --now` prints these tables for your checkout. `test/region-index.test.mjs` fails when this page differs from what the script renders at the pin.
 
 ## Grid behaviours
 
@@ -10,34 +10,34 @@ A name with no file is in `public/app.js`, and "in" names the function a declara
 
 | Behaviour | Lines |
 | --- | --- |
-| A table route opens and the chrome paints | `showDatabase` 5246-5267, `tableChrome` 6188-6260, `paintTableChrome` 6325-6334, `tableChromeOn` 6183-6187 |
-| Rows are read and the grid is drawn | `readAndDrawTable` 5283-5325, `drawDatabase` 6339-6460, `renderTable` 6898-8374 (1,477 lines, 8 regions below) |
-| The grid a redraw replaces is torn down | `teardownGrid` 6336-6338, `destroy` 8371-8371 in `renderTable`, `renderTable` 6898-8374 (1,477 lines, 8 regions below) |
-| A board layout takes the same route | `public/board-core.js` 1-116, `public/board-view.js` 1-381, `readAndDrawBoard` 6496-6521 |
-| Which columns are drawn | `visibleCols` 6891-6895, `gridFields` 5344-5353, `fieldVisibilityPopover` 6674-6871, `dropDrawnColumn` 6873-6882 |
-| Only the rows near the viewport are in the DOM | `public/grid-window.js` 1-55, `rewindow` 7816-7827 in `renderTable`, `paint` 7781-7815 in `renderTable`, `renderTable` 6898-8374 (1,477 lines, 8 regions below) |
+| A table route opens and the chrome paints | `showDatabase` 5246-5267, `tableChrome` 6188-6260, `paintTableChrome` 6326-6335, `tableChromeOn` 6183-6187 |
+| Rows are read and the grid is drawn | `readAndDrawTable` 5283-5325, `drawDatabase` 6340-6461, `renderTable` 6899-8375 (1,477 lines, 8 regions below) |
+| The grid a redraw replaces is torn down | `teardownGrid` 6337-6339, `destroy` 8372-8372 in `renderTable`, `renderTable` 6899-8375 (1,477 lines, 8 regions below) |
+| A board layout takes the same route | `public/board-core.js` 1-116, `public/board-view.js` 1-381, `readAndDrawBoard` 6497-6522 |
+| Which columns are drawn | `visibleCols` 6892-6896, `gridFields` 5344-5353, `fieldVisibilityPopover` 6675-6872, `dropDrawnColumn` 6874-6883 |
+| Only the rows near the viewport are in the DOM | `public/grid-window.js` 1-55, `rewindow` 7817-7828 in `renderTable`, `paint` 7782-7816 in `renderTable`, `renderTable` 6899-8375 (1,477 lines, 8 regions below) |
 | The next page is fetched as the reader scrolls | `gridPager` 5382-5428, `WeaveGridWindow.feedFor` public/grid-window.js 26-31 |
-| The loading state | `gridHold` 11005-11010, `paintGridWait` 11016-11031, `showGridLoader` 11048-11062, `hideGridLoader` 11063-11067, `resetGridWait` 11068-11074 |
+| The loading state | `gridHold` 11006-11011, `paintGridWait` 11017-11032, `showGridLoader` 11049-11063, `hideGridLoader` 11064-11068, `resetGridWait` 11069-11075 |
 | A cell rests, opens and commits | `activateCell` 2696-2716, `openCellPicker` 2687-2694, `editorFor` 4387-4738 (352 lines, 2 regions below) |
-| A commit writes and the grid catches up | `renderTable` 6898-8374 (1,477 lines, 8 regions below), `patchRows` 7863-7891 in `renderTable`, `refreshView` 10773-10778, `undoPatch` 10748-10753, `bulkPatch` 5329-5333 |
+| A commit writes and the grid catches up | `renderTable` 6899-8375 (1,477 lines, 8 regions below), `patchRows` 7864-7892 in `renderTable`, `refreshView` 10774-10779, `undoPatch` 10749-10754, `bulkPatch` 5329-5333 |
 | A write in the docked pane reaches the row behind it | `public/entity-view.js` 1-632 |
-| A new row is added and takes focus | `newRowTray` 11288-11386, `focusNewRow` 2777-2799, `focusGridRow` 10780-10784 |
-| Focus and scroll survive a redraw | `rememberGridFocus` 2210-2219, `restoreGridFocus` 2221-2235, `keepScroll` 9007-9026 |
+| A new row is added and takes focus | `newRowTray` 11289-11387, `focusNewRow` 2777-2799, `focusGridRow` 10781-10785 |
+| Focus and scroll survive a redraw | `rememberGridFocus` 2210-2219, `restoreGridFocus` 2221-2235, `keepScroll` 9008-9027 |
 | The keyboard moves the cursor | `public/grid-keymap.js` 1-106, `gridMoves` 5335-5342 |
-| A range is selected, copied and filled | `public/grid-range.js` 1-192, `public/selection-core.js` 1-62, `repaintRange` 6929-6929 in `renderTable`, `paintSelection` 6941-6960 in `renderTable` |
+| A range is selected, copied and filled | `public/grid-range.js` 1-192, `public/selection-core.js` 1-62, `repaintRange` 6930-6930 in `renderTable`, `paintSelection` 6942-6961 in `renderTable` |
 | Column widths and the resize handle | `public/column-resize.js` 1-157 |
 | Frozen leading columns | `WeaveColumnResize.frozenFit` public/column-resize.js 69-77, `canFreeze` public/column-resize.js 78-79 |
-| The grid decides whether it fits its pane | `refit` 6912-6924 in `renderTable`, `renderTable` 6898-8374 (1,477 lines, 8 regions below), `fitGridScroller` 2720-2726 |
+| The grid decides whether it fits its pane | `refit` 6913-6925 in `renderTable`, `renderTable` 6899-8375 (1,477 lines, 8 regions below), `fitGridScroller` 2720-2726 |
 | Sideways scroll state | no declaration to place: `scroll` |
 | A clipped cell says so, and spills on hover | `markClippedCells` 3064-3094, `fitChips` 2967-2988, `showCellPop` 2831-2886, `hideCellPop` 2893-2895, `gridRightEdge` 2824-2830 |
-| Row height | `public/style.css` 1-3384, `gridDensity` 3099-3103, `saveGridDensity` 3104-3111, `checkRowPitch` 2991-3000, `rowH` 7729-7734 in `renderTable` |
+| Row height | `public/style.css` 1-3384, `gridDensity` 3099-3103, `saveGridDensity` 3104-3111, `checkRowPitch` 2991-3000, `rowH` 7730-7735 in `renderTable` |
 | Sort, filter, group and search | `public/list-core.js` 1-203, `gridSort` 5377-5380, `filterWhere` 5080-5082, `tableGroup` 5275-5279, `setTableSearch` 5196-5203 |
 | The view pane that configures all four | `renderViewPane` 6088-6157, `paneFilters` 6025-6045, `paneWrite` 5755-5766 |
 | Footer totals | `rollupCells` 5884-5886, `footStatLists` 5933-5960, `footRollupWrite` 5973-5998 |
 | A row becomes a card on a phone | `public/phone-row.js` 1-101, `phoneRowOf` 3004-3009, `phoneLeadEl` 3010-3021, `fitPhoneChipLines` 3030-3063 |
-| The phone action bar | `installPhoneBar` 11213-11226, `syncPhoneBar` 11387-11398 |
+| The phone action bar | `installPhoneBar` 11214-11227, `syncPhoneBar` 11388-11399 |
 | Which fields the card shows | `phoneRowPopover` 5651-5724 |
-| A related table on a record page | `relatedGrid` 10179-10304, `subtableOf` 10306-10314, `subtableChips` 10317-10325, `subtablePopover` 10327-10361 |
+| A related table on a record page | `relatedGrid` 10180-10305, `subtableOf` 10307-10315, `subtableChips` 10318-10326, `subtablePopover` 10328-10362 |
 
 ## public/app.js
 
@@ -78,40 +78,40 @@ A name with no file is in `public/app.js`, and "in" names the function a declara
 | 5755-5932 | `paneWrite`, `levelsBlock`, `listRowPrefs`, `drawnGroupKeys`, `rollupCells`, `keyedSeg`, `displayBlock` |
 | 5933-6087 | `footStatLists`, `footDefaultCount`, `footRollupWrite`, `paneValue`, `fieldsCount`, `paneChanged`, `paneFilters`, `paneFields`, `paneBody`, `paneEl`, `paneWanted`, `setPaneOpen`, `paneSync` |
 | 6088-6261 | `renderViewPane`, `closeSharePanel`, `sharePanelOwner`, `sharePanelButton`, `tableChromeSig`, `tableChromeOn`, `tableChrome` |
-| 6262-6461 | `tableToolsButton`, `newRecordButton`, `paintTableChrome`, `teardownGrid`, `drawDatabase` |
-| 6462-6654 | `listCore`, `boardCore`, `isBoardLayout`, `listSetup`, `listKeys`, `listDomain`, `listTargetRows`, `readAndDrawBoard`, `listWrites`, `listViewWrite`, `listLevelValue`, `listPathValues`, `listHeadingEl`, `groupCrumbEl`, `breakdownFields`, `groupSummaryEl`, `drawnPast`, `cappedEls`, `boardCardFields`, `PICTURE_LABELS`, `FIT_OPTIONS`, `boardControls`, `groupFieldOptions`, `tableGroupButton` |
-| 6655-6673 | `eyeGlyph`, `eyeWrites`, `eyeTails`, `eyeGestures`, `eyeGesture`, `REFERENCE_PANELS`, `showsRefPanel` |
-| 6674-6872 | `fieldVisibilityPopover` |
-| 6873-6897 | `dropDrawnColumn`, `drawnMatches`, `visibleCols`, `GRID_SEQ` |
-| 6898-7094 | in `renderTable`: `isSysCol`, `cellBox`, `sysValue`, `sysCell`, `refit`, `SEL`, `repaintRange`, `chosen`, `anchor`, `setAnchor`, `drawnIds`, `ordered`, `total`, `itemAt`, `itemOf`, `loadedIds`, `paintSelection`, `setChosen`, `clearChosen`, `onBox`, `runOnSelection`, `dropRows`, `trashChosen`, `runBulk`, `relations`, `otherTables`, `nRows`, `picker`, `setField`, `setValue`, `relationPicker`, `linkTo` |
-| 7095-7294 | in `renderTable`: `more`, `moreCmds`, `holdAct`, `drawPuck`, `fieldCell`, `buildRow`, `clientSortValue`, `groupSlots`, `rowSlotNear`, `foldGroup`, `buildGroupHead`, `buildSumRow`, `buildSlot`, `GW` |
-| 7295-7492 | in `renderTable`: `canFreezeHere`, `storedFrozen`, `storedWidth`, `widestOf`, `emptyDoc`, `widthOf`, `headOf`, `leadCount`, `refreeze`, `layoutCss`, `paintLayout`, `sizePidColumn`, `settle` |
-| 7493-7676 | in `renderTable`: `blocked`, `commitWidth`, `flip`, `applyOrder`, `columnDrag` |
-| 7677-7862 | in `renderTable`: `headPointerDown`, `headKey`, `listRows`, `rowH`, `spacer`, `setPad`, `reach`, `paintLoadMore`, `rowFor`, `scroller`, `geometry`, `pinFor`, `paint`, `rewindow`, `schedule`, `onScroll`, `scrollToRow`, `ensureRow`, `repaintRow` |
-| 7863-8047 | in `renderTable`: `patchRows`, `topEdge`, `topRow`, `setDensity`, `draw`, `KM`, `stops`, `rowsOf`, `openerOf`, `cellAt`, `landOn` |
-| 8048-8246 | in `renderTable`: `apply`, `RG`, `rangeCols`, `refOfCell`, `coordOfCell`, `coordOfRef`, `refAtCoord`, `sameCell`, `rangeRect`, `cellOfNode`, `cursorCell`, `rangeOrCursor`, `paintRange`, `setRange`, `clearRange`, `fieldNamed`, `typeOf`, `optionsOf`, `labelOf`, `valueAt`, `relationRows`, `runRange`, `openControl`, `clipboardTarget`, `cellOfEvent`, `onGrid` |
-| 8247-8376 | in `renderTable`: `cellUnder`, `endDrag`, `dropCellPop`, `listRow`, `destroy` |
-| 8377-8568 | `TAP_SLOP`, `TAP_MS`, `phoneChipAt`, `editPhoneField`, `SYSTEM_COLS`, `stampEl`, `usersCache`, `flushUsers`, `workspaceUsers`, `actorChipEl`, `commentAuthorText`, `workflowRows`, `workflowRow`, `PULSE`, `automationSeen` |
-| 8569-8767 | `noteAutomationWrites`, `pulseTargets`, `pulseCells`, `colField`, `MIN_COLUMN_WIDTH`, `cellFitProbe`, `fitColumnWidth`, `clearSelection`, `columnResizeGrip`, `FIELD_MENU_ICONS`, `hideGridColumn`, `lookupTargetOf` |
-| 8768-8965 | `sortLabelsFor`, `fieldMenuButton`, `measureCtx`, `textWidth`, `dateControl`, `dateStoreFns`, `rangeControl`, `calendarGlyph`, `segCtl`, `lazyScripts`, `workflowCells`, `workflowForm`, `lazyScript`, `datePickerReady`, `warmDatePicker`, `withDatePicker`, `openForms`, `openInvite` |
-| 8966-9149 | `settingsView`, `openTrash`, `openSettings`, `openDeleteWorkspace`, `entityView`, `boardView`, `openFieldDialog`, `fieldConfigToast`, `rolledBackText`, `SCROLL_PANES`, `keepScroll`, `editFieldDialog`, `reorderBlocks`, `reorderField`, `addFieldMenuButton`, `FOOT_LABELS`, `FOOT_NUMERIC`, `footPickerLabel`, `footAggregatesFor`, `spaceRollupName`, `RATING_SCALE_FOOT`, `spaceRollupEntry`, `renderFooter`, `footStatsPath` |
-| 9150-9329 | `fillFooter`, `footerPicker`, `spaceStatTiles`, `showSpace`, `appendSpaceDetails`, `systemSpaceNote`, `useTemplateButton` |
-| 9330-9515 | `useTemplateDialog`, `spaceTablesCard`, `relationMap`, `relationMapCard`, `liveEditors`, `pendingDocSaves`, `docPulls`, `vditorTheme`, `editorBase`, `vditorLoading`, `loadVditorFiles`, `loadVditor`, `VDITOR_ICON_SCRIPT`, `vditorIconUrl`, `vditorIconsLoading`, `loadVditorIcons`, `crepeLoading`, `loadCrepe`, `tiptapLoading`, `loadTiptap`, `docEditorKind`, `loadDocEditor`, `preloadDocEditor`, `docBubbles`, `REF_CHIP_DEBOUNCE`, `refChipLayers`, `docCodeAuto`, `docCodeRaw`, `scrollRest`, `scrollMoved`, `resizeFrame`, `DASH_READING_LINE`, `docRails` |
-| 9516-9708 | `attachDashRail`, `DOC_BLOCK_ROOT`, `headText`, `sectionTexts`, `docBlocks`, `titleEchoOf`, `refreshDashRail`, `docFolds`, `DOC_DECOR`, `docFoldState`, `attachHeadingFolds`, `refreshHeadingFolds`, `__weaveEditors`, `__weaveDocSaves`, `__weaveFlushDocSaves`, `retheme`, `docBases`, `docBaseOf`, `noteDocBase` |
-| 9709-9899 | `sendDoc`, `docConflict`, `scheduleDocSave`, `flushDocSave`, `whenEl`, `flushDocSaves`, `leaveDocs`, `teardownDocEditors`, `dropDecor`, `appearsAsPanel`, `showEntity`, `nextStateButton`, `nextStateFor`, `pageGo`, `entityHop`, `entityRefs`, `panelViewOf`, `FILLED_WHEN_OFF`, `blankValue`, `emptyFieldsOpen`, `foldEmptyFields` |
-| 9900-10061 | `activityPanel`, `quickCreate`, `newUserDialog`, `tableTray`, `runStarter`, `emptyWorkspace`, `onboardingAsked`, `maybeOnboard` |
-| 10062-10178 | `onboard`, `SCHEMA_OPEN_KEY`, `schemaDisclosure`, `fieldTray`, `addFieldDialog` |
-| 10179-10369 | `relatedGrid`, `subtableOf`, `chipTriple`, `subtableChips`, `subtableWrites`, `subtablePopover`, `ACTIVITY_PAGE`, `openActivityLog` |
-| 10370-10561 | `showView`, `homeReads`, `bootHomeReads`, `workspaceSystemCard`, `savedPagesCard`, `showHome`, `appendWorkspaceDetails`, `ROLE_LABELS`, `currentWsName`, `RECENT_KEY`, `RECENT_KEEP`, `readRecents`, `noteRecent`, `noteEntityRecent`, `marked`, `wireSearchButton`, `paletteShell` |
-| 10562-10754 | `openPalette`, `relationTargets`, `linkSearch`, `gestures`, `GESTURE_CAP`, `UNDO_WINDOW`, `CLAIM_CAP`, `UNDO_REFUSED`, `keptLine`, `undoToast`, `undoKey`, `pendingClaims`, `looseIds`, `ENTITY_UNDO`, `BULK_UNDO`, `undoEntriesOf`, `newGesture`, `noteWrite`, `pinClaims`, `claimOwn`, `undoQueue`, `undoOwn`, `stepBackOwn`, `unlinkWithUndo`, `undoPatch` |
-| 10755-10954 | `undoGesture`, `refreshView`, `focusGridRow`, `KEY_SHEET_ANYWHERE`, `KEY_SHEET_TABLE`, `openKeySheet`, `LOADER_CYCLE_MS`, `LOADER_SHOW_AFTER_MS`, `LOADER_POSE_FROM`, `LOADER_POSE_TO`, `LOADER_EXIT_RATE`, `LOADER_HOLD_MS`, `LOADER_FADE_MS`, `SKELETON_SHOW_AFTER_MS`, `LOADER_CAPTION_AFTER_MS`, `LOADER_RETRY_AFTER_MS`, `LOADER_CAPTION_TEXT`, `LOADER_RETRY_LABEL`, `loading`, `initPageLoader`, `showPageLoader`, `paintLoaderWait`, `paintLoaderRetry`, `clearLoaderWait`, `hidePageLoader`, `stillLoader`, `ropeAnimations`, `settleLoader` |
-| 10955-11147 | `keepLoader`, `withPageLoader`, `gridWait`, `gridHold`, `markGridWait`, `paintGridWait`, `gridLoaderNode`, `placeGridLoader`, `showGridLoader`, `hideGridLoader`, `resetGridWait`, `paintSkeleton`, `skeleton`, `scheduleSkeleton`, `cancelSkeleton`, `syncDocTitle`, `renderRoute`, `rememberRoute`, `navDraw`, `navOwns` |
-| 11148-11287 | `dispatchRoute`, `paintRouteError`, `renderRouteSafely`, `installPhoneBar`, `phoneBarAction`, `NEW_ROW_CHOICES`, `NEW_ROW_OPTIONS`, `rowNoun`, `sheetGrip` |
-| 11288-11444 | `newRowTray`, `syncPhoneBar`, `ensureNavMenu`, `route`, `redock` |
-| 11445-11612 | `buildWsRail`, `wsSpec`, `servesBareRoot`, `bareRootWs`, `wsHref`, `wsApiPrefix`, `wsApi`, `wsLogoButton`, `uploadWorkspaceLogo`, `removeWorkspaceLogo`, `wireWsNew`, `tightShell`, `navPeekDwell`, `closeNavPeek`, `showNavCollapsed`, `setNavCollapsed` |
-| 11613-11802 | `wireNavCollapse`, `NAV_WIDTH`, `wireNavResize`, `NAV_KEY_OWNERS`, `wireNavHold`, `labelNavMenu` |
-| 11803-11950 | `navMenuButton`, `wireSkipLink`, `THEME_ICONS`, `THEME_LABELS`, `THEME_MEDIA`, `themePref`, `applyTheme`, `cycleTheme`, `wireTheme`, `syncSchema`, `bugGlyph`, `bugRecorder`, `bugDraft`, `installBugReporter`, `bugTrigger`, `closeBugPanel` |
-| 11951-12083 | `openBugPanel` |
+| 6262-6339 | `tableToolsButton`, `newRecordButton`, `paintTableChrome`, `teardownGrid` |
+| 6340-6528 | `drawDatabase`, `listCore`, `boardCore`, `isBoardLayout`, `listSetup`, `listKeys`, `listDomain`, `listTargetRows`, `readAndDrawBoard`, `listWrites`, `listViewWrite` |
+| 6529-6674 | `listLevelValue`, `listPathValues`, `listHeadingEl`, `groupCrumbEl`, `breakdownFields`, `groupSummaryEl`, `drawnPast`, `cappedEls`, `boardCardFields`, `PICTURE_LABELS`, `FIT_OPTIONS`, `boardControls`, `groupFieldOptions`, `tableGroupButton`, `eyeGlyph`, `eyeWrites`, `eyeTails`, `eyeGestures`, `eyeGesture`, `REFERENCE_PANELS`, `showsRefPanel` |
+| 6675-6873 | `fieldVisibilityPopover` |
+| 6874-6898 | `dropDrawnColumn`, `drawnMatches`, `visibleCols`, `GRID_SEQ` |
+| 6899-7095 | in `renderTable`: `isSysCol`, `cellBox`, `sysValue`, `sysCell`, `refit`, `SEL`, `repaintRange`, `chosen`, `anchor`, `setAnchor`, `drawnIds`, `ordered`, `total`, `itemAt`, `itemOf`, `loadedIds`, `paintSelection`, `setChosen`, `clearChosen`, `onBox`, `runOnSelection`, `dropRows`, `trashChosen`, `runBulk`, `relations`, `otherTables`, `nRows`, `picker`, `setField`, `setValue`, `relationPicker`, `linkTo` |
+| 7096-7295 | in `renderTable`: `more`, `moreCmds`, `holdAct`, `drawPuck`, `fieldCell`, `buildRow`, `clientSortValue`, `groupSlots`, `rowSlotNear`, `foldGroup`, `buildGroupHead`, `buildSumRow`, `buildSlot`, `GW` |
+| 7296-7493 | in `renderTable`: `canFreezeHere`, `storedFrozen`, `storedWidth`, `widestOf`, `emptyDoc`, `widthOf`, `headOf`, `leadCount`, `refreeze`, `layoutCss`, `paintLayout`, `sizePidColumn`, `settle` |
+| 7494-7677 | in `renderTable`: `blocked`, `commitWidth`, `flip`, `applyOrder`, `columnDrag` |
+| 7678-7863 | in `renderTable`: `headPointerDown`, `headKey`, `listRows`, `rowH`, `spacer`, `setPad`, `reach`, `paintLoadMore`, `rowFor`, `scroller`, `geometry`, `pinFor`, `paint`, `rewindow`, `schedule`, `onScroll`, `scrollToRow`, `ensureRow`, `repaintRow` |
+| 7864-8048 | in `renderTable`: `patchRows`, `topEdge`, `topRow`, `setDensity`, `draw`, `KM`, `stops`, `rowsOf`, `openerOf`, `cellAt`, `landOn` |
+| 8049-8247 | in `renderTable`: `apply`, `RG`, `rangeCols`, `refOfCell`, `coordOfCell`, `coordOfRef`, `refAtCoord`, `sameCell`, `rangeRect`, `cellOfNode`, `cursorCell`, `rangeOrCursor`, `paintRange`, `setRange`, `clearRange`, `fieldNamed`, `typeOf`, `optionsOf`, `labelOf`, `valueAt`, `relationRows`, `runRange`, `openControl`, `clipboardTarget`, `cellOfEvent`, `onGrid` |
+| 8248-8377 | in `renderTable`: `cellUnder`, `endDrag`, `dropCellPop`, `listRow`, `destroy` |
+| 8378-8569 | `TAP_SLOP`, `TAP_MS`, `phoneChipAt`, `editPhoneField`, `SYSTEM_COLS`, `stampEl`, `usersCache`, `flushUsers`, `workspaceUsers`, `actorChipEl`, `commentAuthorText`, `workflowRows`, `workflowRow`, `PULSE`, `automationSeen` |
+| 8570-8768 | `noteAutomationWrites`, `pulseTargets`, `pulseCells`, `colField`, `MIN_COLUMN_WIDTH`, `cellFitProbe`, `fitColumnWidth`, `clearSelection`, `columnResizeGrip`, `FIELD_MENU_ICONS`, `hideGridColumn`, `lookupTargetOf` |
+| 8769-8966 | `sortLabelsFor`, `fieldMenuButton`, `measureCtx`, `textWidth`, `dateControl`, `dateStoreFns`, `rangeControl`, `calendarGlyph`, `segCtl`, `lazyScripts`, `workflowCells`, `workflowForm`, `lazyScript`, `datePickerReady`, `warmDatePicker`, `withDatePicker`, `openForms`, `openInvite` |
+| 8967-9150 | `settingsView`, `openTrash`, `openSettings`, `openDeleteWorkspace`, `entityView`, `boardView`, `openFieldDialog`, `fieldConfigToast`, `rolledBackText`, `SCROLL_PANES`, `keepScroll`, `editFieldDialog`, `reorderBlocks`, `reorderField`, `addFieldMenuButton`, `FOOT_LABELS`, `FOOT_NUMERIC`, `footPickerLabel`, `footAggregatesFor`, `spaceRollupName`, `RATING_SCALE_FOOT`, `spaceRollupEntry`, `renderFooter`, `footStatsPath` |
+| 9151-9330 | `fillFooter`, `footerPicker`, `spaceStatTiles`, `showSpace`, `appendSpaceDetails`, `systemSpaceNote`, `useTemplateButton` |
+| 9331-9516 | `useTemplateDialog`, `spaceTablesCard`, `relationMap`, `relationMapCard`, `liveEditors`, `pendingDocSaves`, `docPulls`, `vditorTheme`, `editorBase`, `vditorLoading`, `loadVditorFiles`, `loadVditor`, `VDITOR_ICON_SCRIPT`, `vditorIconUrl`, `vditorIconsLoading`, `loadVditorIcons`, `crepeLoading`, `loadCrepe`, `tiptapLoading`, `loadTiptap`, `docEditorKind`, `loadDocEditor`, `preloadDocEditor`, `docBubbles`, `REF_CHIP_DEBOUNCE`, `refChipLayers`, `docCodeAuto`, `docCodeRaw`, `scrollRest`, `scrollMoved`, `resizeFrame`, `DASH_READING_LINE`, `docRails` |
+| 9517-9709 | `attachDashRail`, `DOC_BLOCK_ROOT`, `headText`, `sectionTexts`, `docBlocks`, `titleEchoOf`, `refreshDashRail`, `docFolds`, `DOC_DECOR`, `docFoldState`, `attachHeadingFolds`, `refreshHeadingFolds`, `__weaveEditors`, `__weaveDocSaves`, `__weaveFlushDocSaves`, `retheme`, `docBases`, `docBaseOf`, `noteDocBase` |
+| 9710-9900 | `sendDoc`, `docConflict`, `scheduleDocSave`, `flushDocSave`, `whenEl`, `flushDocSaves`, `leaveDocs`, `teardownDocEditors`, `dropDecor`, `appearsAsPanel`, `showEntity`, `nextStateButton`, `nextStateFor`, `pageGo`, `entityHop`, `entityRefs`, `panelViewOf`, `FILLED_WHEN_OFF`, `blankValue`, `emptyFieldsOpen`, `foldEmptyFields` |
+| 9901-10062 | `activityPanel`, `quickCreate`, `newUserDialog`, `tableTray`, `runStarter`, `emptyWorkspace`, `onboardingAsked`, `maybeOnboard` |
+| 10063-10179 | `onboard`, `SCHEMA_OPEN_KEY`, `schemaDisclosure`, `fieldTray`, `addFieldDialog` |
+| 10180-10370 | `relatedGrid`, `subtableOf`, `chipTriple`, `subtableChips`, `subtableWrites`, `subtablePopover`, `ACTIVITY_PAGE`, `openActivityLog` |
+| 10371-10562 | `showView`, `homeReads`, `bootHomeReads`, `workspaceSystemCard`, `savedPagesCard`, `showHome`, `appendWorkspaceDetails`, `ROLE_LABELS`, `currentWsName`, `RECENT_KEY`, `RECENT_KEEP`, `readRecents`, `noteRecent`, `noteEntityRecent`, `marked`, `wireSearchButton`, `paletteShell` |
+| 10563-10755 | `openPalette`, `relationTargets`, `linkSearch`, `gestures`, `GESTURE_CAP`, `UNDO_WINDOW`, `CLAIM_CAP`, `UNDO_REFUSED`, `keptLine`, `undoToast`, `undoKey`, `pendingClaims`, `looseIds`, `ENTITY_UNDO`, `BULK_UNDO`, `undoEntriesOf`, `newGesture`, `noteWrite`, `pinClaims`, `claimOwn`, `undoQueue`, `undoOwn`, `stepBackOwn`, `unlinkWithUndo`, `undoPatch` |
+| 10756-10955 | `undoGesture`, `refreshView`, `focusGridRow`, `KEY_SHEET_ANYWHERE`, `KEY_SHEET_TABLE`, `openKeySheet`, `LOADER_CYCLE_MS`, `LOADER_SHOW_AFTER_MS`, `LOADER_POSE_FROM`, `LOADER_POSE_TO`, `LOADER_EXIT_RATE`, `LOADER_HOLD_MS`, `LOADER_FADE_MS`, `SKELETON_SHOW_AFTER_MS`, `LOADER_CAPTION_AFTER_MS`, `LOADER_RETRY_AFTER_MS`, `LOADER_CAPTION_TEXT`, `LOADER_RETRY_LABEL`, `loading`, `initPageLoader`, `showPageLoader`, `paintLoaderWait`, `paintLoaderRetry`, `clearLoaderWait`, `hidePageLoader`, `stillLoader`, `ropeAnimations`, `settleLoader` |
+| 10956-11148 | `keepLoader`, `withPageLoader`, `gridWait`, `gridHold`, `markGridWait`, `paintGridWait`, `gridLoaderNode`, `placeGridLoader`, `showGridLoader`, `hideGridLoader`, `resetGridWait`, `paintSkeleton`, `skeleton`, `scheduleSkeleton`, `cancelSkeleton`, `syncDocTitle`, `renderRoute`, `rememberRoute`, `navDraw`, `navOwns` |
+| 11149-11288 | `dispatchRoute`, `paintRouteError`, `renderRouteSafely`, `installPhoneBar`, `phoneBarAction`, `NEW_ROW_CHOICES`, `NEW_ROW_OPTIONS`, `rowNoun`, `sheetGrip` |
+| 11289-11445 | `newRowTray`, `syncPhoneBar`, `ensureNavMenu`, `route`, `redock` |
+| 11446-11613 | `buildWsRail`, `wsSpec`, `servesBareRoot`, `bareRootWs`, `wsHref`, `wsApiPrefix`, `wsApi`, `wsLogoButton`, `uploadWorkspaceLogo`, `removeWorkspaceLogo`, `wireWsNew`, `tightShell`, `navPeekDwell`, `closeNavPeek`, `showNavCollapsed`, `setNavCollapsed` |
+| 11614-11803 | `wireNavCollapse`, `NAV_WIDTH`, `wireNavResize`, `NAV_KEY_OWNERS`, `wireNavHold`, `labelNavMenu` |
+| 11804-11951 | `navMenuButton`, `wireSkipLink`, `THEME_ICONS`, `THEME_LABELS`, `THEME_MEDIA`, `themePref`, `applyTheme`, `cycleTheme`, `wireTheme`, `syncSchema`, `bugGlyph`, `bugRecorder`, `bugDraft`, `installBugReporter`, `bugTrigger`, `closeBugPanel` |
+| 11952-12084 | `openBugPanel` |
 
 ## src/engine.js
 
@@ -161,39 +161,39 @@ A name with no file is in `public/app.js`, and "in" names the function a declara
 | 6638-6805 | in `Weave`: `#interceptCreate`, `#interceptUpdate` |
 | 6806-6978 | in `Weave`: `#viewRowPatch`, `#interceptDelete`, `findField`, `getField`, `materializeField`, `addField`, `#addField`, `addRelation` |
 | 6979-7168 | in `Weave`: `#addRelation`, `bodyBlocks`, `#recipe`, `#refuseSpaceRepoint`, `#repoint`, `#formulasBroken`, `#formulaHealth`, `#formulaRenames`, `#wherePaths`, `#whereValues` |
-| 7169-7285 | in `Weave`: `#ruleValueRenames`, `#ruleRenames`, `#applyRuleRenames`, `#fieldSettings`, `#fieldReaders`, `updateField`, `fieldChangeSince` |
-| 7286-7482 | in `Weave`: `#updateField`, `#setRequired`, `#orphanedChoices`, `#subtableConfig`, `#dropOlderSnapshots`, `#publicDetail`, `#fieldLogQuiet` |
-| 7483-7625 | in `Weave`: `#withoutFieldLog`, `#fieldConfigRows`, `#fieldConfigRow`, `#rollbackCheck`, `rollbackFieldConfig`, `#formulaCycle`, `#refuseFormulaCycle`, `checkFormula` |
-| 7626-7792 | in `Weave`: `#migrateFieldType`, `#textToRelation`, `#relationToText` |
-| 7793-7985 | in `Weave`: `deleteField`, `restoreField`, `#trashedField`, `#trashedFieldAnywhere`, `#purgeTrashedField`, `#fieldTrashEntry`, `#fieldSnapshot`, `#reinstateField` |
-| 7986-8180 | in `Weave`: `#targetFieldReaders`, `#removeFieldRaw`, `documentFields`, `#resolveDocField`, `listEntities`, `#rowIndex`, `#derived`, `#forgetDerived`, `#derivedKey`, `#joinedKey`, `#remember`, `#sortKeys`, `#indexRow`, `#unindexRow`, `#rekeyRow`, `#rowsByKey`, `#tableRows`, `#rowsByPublicId`, `#liveRowCounts` |
-| 8181-8362 | in `Weave`: `listTrash`, `#present`, `#liveEntity`, `#lockedEntity`, `#hiddenSpaces`, `#hiddenKey`, `#tableHidden`, `#rowHidden`, `#sysRowHidden`, `#framed`, `#mayChange`, `#readOnlyFor`, `#guarded`, `#belowArchitect`, `#withheld`, `#mayWriteRow`, `#mayWriteTable`, `#mayShape`, `canSee`, `asAccount`, `permalink`, `getEntity` |
-| 8363-8559 | in `Weave`: `findEntity`, `#firstNamed`, `entityName`, `createEntity`, `#claimPublicId`, `#insertEntity`, `#seedDefaults`, `#missingOnCreate`, `updateEntity`, `#requiredWaived`, `waivingRequired`, `#holdsRequired`, `requiredMissing`, `#requiredGaps`, `#requiredValue`, `#lacksRequired`, `#requiredFields` |
-| 8560-8730 | in `Weave`: `#keepRequired`, `#checkValues`, `#applyValues`, `#holdRows`, `#restoreRows`, `#writeValues`, `#validateDefault`, `now`, `#resolveDefault`, `#coerceDate` |
-| 8731-8922 | in `Weave`: `#validateValue`, `#findOption`, `relationTargetDbIds`, `#normalizeRelationInput`, `#relationMiss`, `#setRelationValue`, `#logInverse`, `#relationIds`, `#pluck`, `link` |
-| 8923-9097 | in `Weave`: `unlink`, `setState`, `#setStateInternal`, `deleteEntity`, `bulk`, `#bulkRows`, `#portable`, `#moveEntity` |
-| 9098-9248 | in `Weave`: `restoreEntity`, `resolveField`, `#resolve`, `#chainPath`, `#rawName`, `#resolveValue` |
-| 9249-9447 | in `Weave`: `#displayValue`, `#lookupRelation`, `#rollupRows`, `#rollupFilter`, `#rollupTarget`, `#checkPath`, `#dateCostume`, `#isDateText`, `#checkCondition`, `#checkWhere` |
-| 9448-9634 | in `Weave`: `tableRollups`, `tableStats`, `entityRevision`, `conditionalWrite`, `#updateAtRevision`, `#adoptRolledBack`, `#inViewerZone`, `inZone`, `readEntity` |
-| 9635-9789 | in `Weave`: `#readEntityIn`, `#numberDisplay`, `#scaleOf`, `#ratingOf`, `#summary`, `#inWorkspace`, `query`, `#inQuery` |
-| 9790-9989 | in `Weave`: `#queryIn`, `#groupFieldShape`, `#groupTargets`, `#viewGroups`, `#rollupsOver`, `#matchNode`, `#today`, `#datedWhere` |
-| 9990-10185 | in `Weave`: `#filledWhere`, `#daysIn`, `#inDateWords`, `#matchCondition`, `#definitionRank`, `#looseEq`, `#storesDate`, `#pathValue`, `getDoc`, `#docText`, `setDoc`, `docBase`, `#setDocAtBase`, `appendDoc`, `#writeDoc`, `#docRevisionFresh`, `#restoring`, `#recordDocRevision`, `listDocRevisions` |
-| 10186-10349 | in `Weave`: `getDocRevision`, `#docRevision`, `restoreDocRevision`, `addComment`, `deleteComment`, `activityFeed`, `#activityFeed`, `getActivity`, `spaceHome`, `workspaceHome`, `#homeTables` |
-| 10350-10482 | in `Weave`: `#homeRuns`, `#nextSeq`, `#logActivity`, `#stamping`, `#wfQueue`, `#wfEpoch`, `#wfRows`, `#wfRules`, `#noWebhooks`, `#trialHosted`, `webhookTimeoutMs`, `deliveryAttempts`, `createAutomation`, `#asReg` |
-| 10483-10659 | in `Weave`: `#compileSpec`, `#compileEmail`, `#mailPerson`, `#emailOut`, `#ruleWhere`, `#compileListener`, `#compileUpsert` |
-| 10660-10846 | in `Weave`: `#compileHttpRequest`, `#checkFits`, `#renderSpec`, `#workflowRows`, `#workflowHome`, `#wfField`, `#wfOption`, `#workflowRule`, `#allRules`, `#rulesKey`, `#cacheRules`, `#settleWorkflows`, `#stampDirty`, `#stamp`, `#setOption`, `#settleWorkflow` |
-| 10847-11017 | in `Weave`: `#settleWorkflowAs`, `#watchSwitch`, `#stampRun`, `#stampPoll`, `#guardWorkflowOn`, `#ruleOut`, `#ruleDiffers`, `#myRules`, `listAutomations` |
-| 11018-11209 | in `Weave`: `describeAutomations`, `#ruleRow`, `#ruleRowOr404`, `#wholeRule`, `readAutomation`, `#patchedScript`, `updateAutomation`, `deleteAutomation`, `#migrating`, `#migrateAutomations`, `#runAccess`, `#runRow`, `#saveRun` |
-| 11210-11400 | in `Weave`: `startRun`, `updateRun`, `listRuns`, `#mailing`, `runMaintenance`, `#runLetter`, `#deliverMail`, `#ruleLetters`, `#ruleLetter` |
-| 11401-11599 | in `Weave`: `#keepMail`, `#queueMail`, `#mailKind`, `#ruleMessage`, `#mailCard`, `#mailSummary`, `#datePath`, `#rowDetail`, `#runAutomations`, `#runAutomationsIn`, `#admits`, `#dueRows`, `#orFailed`, `#fireRule`, `#openRuns`, `#runRecords`, `#logRun`, `#runItem`, `#giveUpRuns` |
-| 11600-11797 | in `Weave`: `#closeLostRuns`, `#ruleAt`, `automationRuns`, `#recordFor`, `#outside`, `#triggerEvent`, `runAutomation`, `#runByHand`, `#handRows`, `#refuseRecord`, `tryAutomation`, `#specRule`, `#halfRule`, `#tryRule`, `#triedEmail`, `#uncounted`, `#triedRecords`, `#asFired`, `#newestFor`, `#triedSteps`, `#untriedWords`, `#appendedDoc`, `#draftOf` |
-| 11798-11989 | in `Weave`: `#plainValue`, `#draftValue`, `#tryStep`, `#tryUpsert`, `#pendingRuns`, `automationsSettled`, `#liveRow`, `#stepRun`, `#chunkedRules`, `#yieldRun`, `#awaitStep`, `#finishRun`, `#inFlight` |
-| 11990-12185 | in `Weave`: `claimInbound`, `isEcho`, `#hookOf`, `#hookWords`, `#hookSecret`, `#hookRule`, `hookDeliveries`, `revealHookSecret`, `#hookRecord`, `receiveHook`, `#receiveHook`, `#rememberEcho`, `pendingDeliveries`, `#dropDelivery`, `#deliveryFailed`, `#runSnapshot` |
-| 12186-12363 | in `Weave`: `#deadLetter`, `#letterLanded`, `replayDelivery`, `#updateDeliveryRow`, `#reviveRun`, `runDeliveries`, `#scheduleSince`, `#scheduleArmed`, `#ticked`, `runSchedules`, `#polling`, `#pollState`, `#pollBudget` |
-| 12364-12549 | in `Weave`: `#runListeners`, `#poll`, `#pollWords`, `#pollLanded`, `#runAction`, `#httpRequest` |
-| 12550-12729 | in `Weave`: `#send`, `#httpLand`, `#upsertSource`, `#upsertMatch`, `#upsertRow`, `#signedHeaders`, `#template`, `search`, `#searchHits` |
-| 12730-12928 | in `Weave`: `universalSearch`, `#scopedSearch`, `capRows`, `previewFields`, `#stateLabel`, `referencesTo`, `referencesFrom`, `#fileBytes`, `storageStats`, `#blobPath`, `#hasBlob`, `#readBlob`, `#freedBlobs`, `#dropFreedBlobs`, `#dropBlob`, `#stagePath`, `#blobHead`, `filesOnDisk`, `stageBlob` |
-| 12929-13118 | in `Weave`: `streamBlob`, `dropStagedBlob`, `#adoptBlob`, `#writeBlob`, `attachFile`, `#checkUpload`, `#attaching`, `#storeUpload`, `attachToField`, `#fileHolders`, `#indexFiles`, `#fileHolder`, `readFileMeta`, `readFile`, `openFile`, `#fileMeta`, `readFileStorage`, `writeFileStorage` |
-| 13119-13301 | in `Weave`: `setWorkspaceLogo`, `getWorkspaceLogo`, `deleteWorkspaceLogo`, `deleteFile`, `importCSV`, `#importRows`, `spaceVersions`, `ontology`, `#schemaHistory`, `#ontologyLabel` |
-| 13302-13475 | in `Weave`: `#ontologyFields`, `#ontologyComputed`, `#ontologyConcept`, `describeSchema` |
-| 13476-13649 | in `Weave`: `exportJSON`, `#landBlobs`, `#keepSecrets`, `importJSON`, `reissueAccountIds`, `#heldBlobIds`, `#foreignBlob`, `#scopeImport`, `#fileLedger`, `exportCSV` |
+| 7169-7297 | in `Weave`: `#ruleValueRenames`, `#viewFilterRenames`, `#ruleRenames`, `#applyRuleRenames`, `#fieldSettings`, `#fieldReaders`, `updateField`, `fieldChangeSince` |
+| 7298-7495 | in `Weave`: `#updateField`, `#setRequired`, `#orphanedChoices`, `#subtableConfig`, `#dropOlderSnapshots`, `#publicDetail`, `#fieldLogQuiet` |
+| 7496-7638 | in `Weave`: `#withoutFieldLog`, `#fieldConfigRows`, `#fieldConfigRow`, `#rollbackCheck`, `rollbackFieldConfig`, `#formulaCycle`, `#refuseFormulaCycle`, `checkFormula` |
+| 7639-7805 | in `Weave`: `#migrateFieldType`, `#textToRelation`, `#relationToText` |
+| 7806-7998 | in `Weave`: `deleteField`, `restoreField`, `#trashedField`, `#trashedFieldAnywhere`, `#purgeTrashedField`, `#fieldTrashEntry`, `#fieldSnapshot`, `#reinstateField` |
+| 7999-8193 | in `Weave`: `#targetFieldReaders`, `#removeFieldRaw`, `documentFields`, `#resolveDocField`, `listEntities`, `#rowIndex`, `#derived`, `#forgetDerived`, `#derivedKey`, `#joinedKey`, `#remember`, `#sortKeys`, `#indexRow`, `#unindexRow`, `#rekeyRow`, `#rowsByKey`, `#tableRows`, `#rowsByPublicId`, `#liveRowCounts` |
+| 8194-8375 | in `Weave`: `listTrash`, `#present`, `#liveEntity`, `#lockedEntity`, `#hiddenSpaces`, `#hiddenKey`, `#tableHidden`, `#rowHidden`, `#sysRowHidden`, `#framed`, `#mayChange`, `#readOnlyFor`, `#guarded`, `#belowArchitect`, `#withheld`, `#mayWriteRow`, `#mayWriteTable`, `#mayShape`, `canSee`, `asAccount`, `permalink`, `getEntity` |
+| 8376-8572 | in `Weave`: `findEntity`, `#firstNamed`, `entityName`, `createEntity`, `#claimPublicId`, `#insertEntity`, `#seedDefaults`, `#missingOnCreate`, `updateEntity`, `#requiredWaived`, `waivingRequired`, `#holdsRequired`, `requiredMissing`, `#requiredGaps`, `#requiredValue`, `#lacksRequired`, `#requiredFields` |
+| 8573-8743 | in `Weave`: `#keepRequired`, `#checkValues`, `#applyValues`, `#holdRows`, `#restoreRows`, `#writeValues`, `#validateDefault`, `now`, `#resolveDefault`, `#coerceDate` |
+| 8744-8935 | in `Weave`: `#validateValue`, `#findOption`, `relationTargetDbIds`, `#normalizeRelationInput`, `#relationMiss`, `#setRelationValue`, `#logInverse`, `#relationIds`, `#pluck`, `link` |
+| 8936-9110 | in `Weave`: `unlink`, `setState`, `#setStateInternal`, `deleteEntity`, `bulk`, `#bulkRows`, `#portable`, `#moveEntity` |
+| 9111-9261 | in `Weave`: `restoreEntity`, `resolveField`, `#resolve`, `#chainPath`, `#rawName`, `#resolveValue` |
+| 9262-9460 | in `Weave`: `#displayValue`, `#lookupRelation`, `#rollupRows`, `#rollupFilter`, `#rollupTarget`, `#checkPath`, `#dateCostume`, `#isDateText`, `#checkCondition`, `#checkWhere` |
+| 9461-9647 | in `Weave`: `tableRollups`, `tableStats`, `entityRevision`, `conditionalWrite`, `#updateAtRevision`, `#adoptRolledBack`, `#inViewerZone`, `inZone`, `readEntity` |
+| 9648-9802 | in `Weave`: `#readEntityIn`, `#numberDisplay`, `#scaleOf`, `#ratingOf`, `#summary`, `#inWorkspace`, `query`, `#inQuery` |
+| 9803-10002 | in `Weave`: `#queryIn`, `#groupFieldShape`, `#groupTargets`, `#viewGroups`, `#rollupsOver`, `#matchNode`, `#today`, `#datedWhere` |
+| 10003-10198 | in `Weave`: `#filledWhere`, `#daysIn`, `#inDateWords`, `#matchCondition`, `#definitionRank`, `#looseEq`, `#storesDate`, `#pathValue`, `getDoc`, `#docText`, `setDoc`, `docBase`, `#setDocAtBase`, `appendDoc`, `#writeDoc`, `#docRevisionFresh`, `#restoring`, `#recordDocRevision`, `listDocRevisions` |
+| 10199-10362 | in `Weave`: `getDocRevision`, `#docRevision`, `restoreDocRevision`, `addComment`, `deleteComment`, `activityFeed`, `#activityFeed`, `getActivity`, `spaceHome`, `workspaceHome`, `#homeTables` |
+| 10363-10495 | in `Weave`: `#homeRuns`, `#nextSeq`, `#logActivity`, `#stamping`, `#wfQueue`, `#wfEpoch`, `#wfRows`, `#wfRules`, `#noWebhooks`, `#trialHosted`, `webhookTimeoutMs`, `deliveryAttempts`, `createAutomation`, `#asReg` |
+| 10496-10672 | in `Weave`: `#compileSpec`, `#compileEmail`, `#mailPerson`, `#emailOut`, `#ruleWhere`, `#compileListener`, `#compileUpsert` |
+| 10673-10859 | in `Weave`: `#compileHttpRequest`, `#checkFits`, `#renderSpec`, `#workflowRows`, `#workflowHome`, `#wfField`, `#wfOption`, `#workflowRule`, `#allRules`, `#rulesKey`, `#cacheRules`, `#settleWorkflows`, `#stampDirty`, `#stamp`, `#setOption`, `#settleWorkflow` |
+| 10860-11030 | in `Weave`: `#settleWorkflowAs`, `#watchSwitch`, `#stampRun`, `#stampPoll`, `#guardWorkflowOn`, `#ruleOut`, `#ruleDiffers`, `#myRules`, `listAutomations` |
+| 11031-11222 | in `Weave`: `describeAutomations`, `#ruleRow`, `#ruleRowOr404`, `#wholeRule`, `readAutomation`, `#patchedScript`, `updateAutomation`, `deleteAutomation`, `#migrating`, `#migrateAutomations`, `#runAccess`, `#runRow`, `#saveRun` |
+| 11223-11413 | in `Weave`: `startRun`, `updateRun`, `listRuns`, `#mailing`, `runMaintenance`, `#runLetter`, `#deliverMail`, `#ruleLetters`, `#ruleLetter` |
+| 11414-11612 | in `Weave`: `#keepMail`, `#queueMail`, `#mailKind`, `#ruleMessage`, `#mailCard`, `#mailSummary`, `#datePath`, `#rowDetail`, `#runAutomations`, `#runAutomationsIn`, `#admits`, `#dueRows`, `#orFailed`, `#fireRule`, `#openRuns`, `#runRecords`, `#logRun`, `#runItem`, `#giveUpRuns` |
+| 11613-11810 | in `Weave`: `#closeLostRuns`, `#ruleAt`, `automationRuns`, `#recordFor`, `#outside`, `#triggerEvent`, `runAutomation`, `#runByHand`, `#handRows`, `#refuseRecord`, `tryAutomation`, `#specRule`, `#halfRule`, `#tryRule`, `#triedEmail`, `#uncounted`, `#triedRecords`, `#asFired`, `#newestFor`, `#triedSteps`, `#untriedWords`, `#appendedDoc`, `#draftOf` |
+| 11811-12002 | in `Weave`: `#plainValue`, `#draftValue`, `#tryStep`, `#tryUpsert`, `#pendingRuns`, `automationsSettled`, `#liveRow`, `#stepRun`, `#chunkedRules`, `#yieldRun`, `#awaitStep`, `#finishRun`, `#inFlight` |
+| 12003-12198 | in `Weave`: `claimInbound`, `isEcho`, `#hookOf`, `#hookWords`, `#hookSecret`, `#hookRule`, `hookDeliveries`, `revealHookSecret`, `#hookRecord`, `receiveHook`, `#receiveHook`, `#rememberEcho`, `pendingDeliveries`, `#dropDelivery`, `#deliveryFailed`, `#runSnapshot` |
+| 12199-12376 | in `Weave`: `#deadLetter`, `#letterLanded`, `replayDelivery`, `#updateDeliveryRow`, `#reviveRun`, `runDeliveries`, `#scheduleSince`, `#scheduleArmed`, `#ticked`, `runSchedules`, `#polling`, `#pollState`, `#pollBudget` |
+| 12377-12562 | in `Weave`: `#runListeners`, `#poll`, `#pollWords`, `#pollLanded`, `#runAction`, `#httpRequest` |
+| 12563-12742 | in `Weave`: `#send`, `#httpLand`, `#upsertSource`, `#upsertMatch`, `#upsertRow`, `#signedHeaders`, `#template`, `search`, `#searchHits` |
+| 12743-12941 | in `Weave`: `universalSearch`, `#scopedSearch`, `capRows`, `previewFields`, `#stateLabel`, `referencesTo`, `referencesFrom`, `#fileBytes`, `storageStats`, `#blobPath`, `#hasBlob`, `#readBlob`, `#freedBlobs`, `#dropFreedBlobs`, `#dropBlob`, `#stagePath`, `#blobHead`, `filesOnDisk`, `stageBlob` |
+| 12942-13131 | in `Weave`: `streamBlob`, `dropStagedBlob`, `#adoptBlob`, `#writeBlob`, `attachFile`, `#checkUpload`, `#attaching`, `#storeUpload`, `attachToField`, `#fileHolders`, `#indexFiles`, `#fileHolder`, `readFileMeta`, `readFile`, `openFile`, `#fileMeta`, `readFileStorage`, `writeFileStorage` |
+| 13132-13314 | in `Weave`: `setWorkspaceLogo`, `getWorkspaceLogo`, `deleteWorkspaceLogo`, `deleteFile`, `importCSV`, `#importRows`, `spaceVersions`, `ontology`, `#schemaHistory`, `#ontologyLabel` |
+| 13315-13488 | in `Weave`: `#ontologyFields`, `#ontologyComputed`, `#ontologyConcept`, `describeSchema` |
+| 13489-13662 | in `Weave`: `exportJSON`, `#landBlobs`, `#keepSecrets`, `importJSON`, `reissueAccountIds`, `#heldBlobIds`, `#foreignBlob`, `#scopeImport`, `#fileLedger`, `exportCSV` |
