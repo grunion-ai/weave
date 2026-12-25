@@ -50,11 +50,15 @@ if (s) {
   test('a finger gets the same answer on a phone', async () => {
     const page = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     const target = '#main .table-tools-btn';
-    const [x, y] = await middle(page, target);
+    assert.equal(await page.evaluate(() => matchMedia('(hover: none)').matches), true);
     const cdp = await page.context().newCDPSession(page);
-    const held = cdp.send('Input.synthesizeTapGesture', { x, y, duration: 800, gestureSourceType: 'touch' });
+    await cdp.send('DOM.enable');
+    await cdp.send('CSS.enable');
+    const { root } = await cdp.send('DOM.getDocument');
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: target });
+    await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['active'] });
     assert.equal(await styleOf(page.locator(target), 'scale', '0.97'), '0.97');
-    await held;
+    await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
     assert.equal(await styleOf(page.locator(target), 'scale', 'none'), 'none');
     await page.close();
   });

@@ -9853,7 +9853,7 @@ function nextStateFor(entity, f, named, refresh) {
         toast(named ? `Moved ${f.name} to ${next.name}` : `Moved to ${next.name}`, false, { label: 'Undo', run: () => move(was).catch((err) => toast(err.message, true)) });
       } catch (err) { btn.disabled = false; toast(err.message, true); }
     },
-  }, label);
+  }, el('span', { class: 'next-state-label' }, label));
 }
 
 function pageGo(next) {
