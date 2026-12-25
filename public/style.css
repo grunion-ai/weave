@@ -1132,10 +1132,12 @@ body:has(#modal-back) #wv-toasts > .wv-toast:not(:last-child) { display: none; }
 @keyframes wv-toast-fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wv-toast { animation: wv-toast-fade .12s linear; } }
 #wv-exits { display: contents; font-size: inherit; }
-.wv-exit.wv-exit { animation: wv-exit .12s ease-out both; }
+.wv-exit.wv-exit.wv-exit { animation: wv-exit .12s ease-out both; }
 .wv-exit.wv-toast { --wv-exit-to: 0 6px; }
-@keyframes wv-exit { to { opacity: 0; translate: var(--wv-exit-to, none); } }
-@media (prefers-reduced-motion: reduce) { .wv-exit.wv-exit { --wv-exit-to: none; animation-timing-function: linear; } }
+.wv-exit.chip-pop { --wv-exit-to: 0 -4px; --wv-exit-scale: .985; }
+@media (max-width: 719px) { .wv-exit:is(.picker-pop, .wv-menu-sheet, .table-group-popover) { --wv-exit-to: 0 24px; --wv-exit-scale: none; } }
+@keyframes wv-exit { to { opacity: 0; translate: var(--wv-exit-to, none); scale: var(--wv-exit-scale, none); } }
+@media (prefers-reduced-motion: reduce) { .wv-exit.wv-exit.wv-exit { --wv-exit-to: none; --wv-exit-scale: none; animation-timing-function: linear; } }
 
 .empty-note { padding: 16px; color: var(--tblr-secondary); }
 .wv-grid td.trash-when { color: var(--tblr-secondary); font-size: var(--fs-grid); }
