@@ -738,6 +738,8 @@ export function createServer(defaultWeave, { workspaces = {}, build = () => null
     for (const { name } of hub.list()) {
       try { hub.get(name)?.runSchedules(); }
       catch (err) { console.error(`weave: schedules on '${name}' failed: ${err?.message ?? err}`); }
+      try { hub.get(name)?.runRepeats(); }
+      catch (err) { console.error(`weave: repeats on '${name}' failed: ${err?.message ?? err}`); }
       try { hub.get(name)?.runMaintenance({ mail, origin }).catch((err) => console.error(`weave: run maintenance on '${name}' failed: ${err?.message ?? err}`)); }
       catch (err) { console.error(`weave: run maintenance on '${name}' failed: ${err?.message ?? err}`); }
     }

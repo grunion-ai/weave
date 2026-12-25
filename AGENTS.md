@@ -67,7 +67,7 @@ workspace file (see
 ### Tool map
 
 <!-- tool-map:start (generated from src/mcp.js by scripts/agent-docs.mjs) -->
-MCP server: 66 tools, 17 listed by default. `weave mcp --tools all` or `WEAVE_MCP_TOOLS=all` lists every one.
+MCP server: 67 tools, 17 listed by default. `weave mcp --tools all` or `WEAVE_MCP_TOOLS=all` lists every one.
 
 | Job | Tool | What it does |
 | --- | --- | --- |
@@ -89,7 +89,7 @@ MCP server: 66 tools, 17 listed by default. `weave mcp --tools all` or `WEAVE_MC
 | Look up allowed values | `weave_vocabulary` | allowed values; several sections and icon queries in one call |
 | Everything else | `weave_call` | run any other tool by name; help describes one |
 
-The other 49, through `weave_call {name, args}`:
+The other 50, through `weave_call {name, args}`:
 
 | Area | Tools |
 | --- | --- |
@@ -102,7 +102,7 @@ The other 49, through `weave_call {name, args}`:
 | Figures | `weave_stats` |
 | Import and export | `weave_export_csv`, `weave_export_json`, `weave_import_json` |
 | Files | `weave_attach_file`, `weave_files` |
-| Automations | `weave_create_automation`, `weave_automations`, `weave_runs` |
+| Automations | `weave_create_automation`, `weave_automations`, `weave_runs`, `weave_repeats` |
 | Share pages and forms | `weave_views`, `weave_shares`, `weave_forms` |
 | History | `weave_activity`, `weave_audit` |
 | Accounts and secrets | `weave_accounts`, `weave_keys` |
@@ -561,7 +561,7 @@ registry gives each tool its commands, grouped here by the
 | Figures | `weave stats` |
 | Import and export | `weave csv export`, `weave export`, `weave import` |
 | Files | `weave file attach`, `weave file read`, `weave file delete` |
-| Automations | `weave automation create`, `weave automation list`, `weave automation describe`, `weave automation get`, `weave automation update`, `weave automation delete`, `weave automation try`, `weave automation run`, `weave automation runs`, `weave automation replay`, `weave automation secret`, `weave run start`, `weave run update`, `weave run list` |
+| Automations | `weave automation create`, `weave automation list`, `weave automation describe`, `weave automation get`, `weave automation update`, `weave automation delete`, `weave automation try`, `weave automation run`, `weave automation runs`, `weave automation replay`, `weave automation secret`, `weave run start`, `weave run update`, `weave run list`, `weave repeat set`, `weave repeat list`, `weave repeat update`, `weave repeat stop`, `weave repeat skip` |
 | Share pages and forms | `weave view list`, `weave view get`, `weave view create`, `weave view delete`, `weave view restore`, `weave view share`, `weave view unshare`, `weave share list`, `weave share mint`, `weave share renew`, `weave share revoke`, `weave share update`, `weave share regenerate` |
 | History | `weave activity`, `weave audit` |
 | Accounts and secrets | `weave account list`, `weave account create`, `weave account set`, `weave account delete`, `weave workspace require-auth`, `weave account sessions`, `weave account revoke-session`, `weave account link`, `weave account unlink`, `weave invite`, `weave invite list`, `weave invite revoke`, `weave key list`, `weave key set`, `weave key reveal`, `weave key share`, `weave key unshare`, `weave key delete`, `weave key migrate` |
@@ -735,6 +735,8 @@ Notes that save round trips:
   `weave ontology --since`) answers only the spaces that moved, or one line when
   nothing did. An etag the workspace never issued answers the whole outline.
 
+Repeating records: an architect turns a table on with `weave table update <table> --repeats '{"date":"Due Date","state":"State","at":"07:00","zone":"America/New_York"}'` (`--repeats off` turns it off). Then `weave repeat set <record> --rule 'FREQ=WEEKLY;BYDAY=MO,TH'`, `weave repeat list --table <table>`, `weave repeat update <id> --missed latest`, `weave repeat skip <id>` and `weave repeat stop <id>`. The server's minute tick makes each date that came due; a table with repeats off is never touched.
+
 ### Self-documenting workspace
 
 A `weave` docs workspace is provisioned beside your data at `/w/weave/`. Its
@@ -783,7 +785,7 @@ Every file in `bin/`, `src/` and `public/` has a row. A file's tests usually car
 | `src/markdown.js`, `src/pdf.js`, `src/deck.js` | Document rendering to HTML, PDF and slide decks |
 | `src/forms.js`, `src/applet.js`, `src/bugreport.js`, `src/legal.js` | Workspace/Forms rows and one-row submissions, the passcode task applet at `/t`, bug reports, the legal pages |
 | `src/mail.js`, `src/mail-send.js`, `src/trial-mail.js`, `src/billing.js` | Invite and trial mail and its sender, the hourly trial-ending sweep, paid seats read from Clerk Billing |
-| `src/schedule.js`, `src/delivery.js`, `src/runs.js` | Cron triggers and the minute ticker, retries of failed outbound deliveries, external run states |
+| `src/schedule.js`, `src/delivery.js`, `src/runs.js`, `src/repeats.js` | Cron triggers and the minute ticker, retries of failed outbound deliveries, external run states, repeating records |
 | `src/backup.js` | Encrypted backup archives to S3, and restore |
 | `src/handbook.js`, `src/handbook/`, `src/documentation-presentation.js`, `src/weaver-seed.js`, `src/quality-mirror.js`, `src/env.js` | weave records itself: the Handbook from `src/handbook/`, the docs workspace covers and introductions, the Showcase and Development seeds, the Quality mirror of the test files, and the environment registry the Environment reference renders from. Read [docs/documentation-presentation.md](docs/documentation-presentation.md) first |
 | `src/service.js`, `src/update-check.js`, `src/supervisor.js` | The launchd service, the newer-release check, in-place release swaps |

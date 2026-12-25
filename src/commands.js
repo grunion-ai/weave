@@ -152,6 +152,36 @@ const RUNS_TOOL = {
   },
 };
 
+const REPEATS_TOOL = {
+  name: 'weave_repeats',
+  description: [
+    'Records that repeat, on a table whose repeats are on (an architect turns them on with weave_update_table repeats).',
+    'action set makes a record the pattern: its values and documents, without its state, date and files, start each new record; list reads the patterns with their next dates and health;',
+    'update changes the settings you name, template takes the pattern again from that record, on: true starts a stopped one from today;',
+    'stop ends future dates and keeps every record already made; skip cancels every open date but the newest.',
+    'rule is a part of RRULE: FREQ=DAILY, WEEKLY, MONTHLY or YEARLY with INTERVAL, BYDAY (MO,TH or 1MO, -1FR), BYMONTHDAY, BYMONTH, COUNT, UNTIL=20271231 and BYSETPOS=-1.',
+    'First Monday: FREQ=MONTHLY;BYDAY=1MO. The 31st or the last day: FREQ=MONTHLY;BYMONTHDAY=28,29,30,31;BYSETPOS=-1. Once: FREQ=DAILY;COUNT=1.',
+    'anchor date (default) keeps calendar dates; done waits until the last one is finished, then counts the interval. missed stack (default) keeps every missed date open; latest keeps the newest and cancels older ones.',
+    'lead makes a record that many days before its date. Dates missed while weave was off are filled in.',
+  ].join(' '),
+  inputSchema: {
+    type: 'object',
+    properties: {
+      action: { type: 'string', enum: ['set', 'list', 'update', 'stop', 'skip'] },
+      record: { type: 'string', description: 'set: the record to repeat. list: only the repeat of this record' },
+      repeat: { type: 'string', description: 'update, stop, skip: the id of the repeat, as set and list answer it' },
+      table: { type: 'string', description: 'list: only the repeats of this table' },
+      rule: { type: 'string' }, start: { type: 'string', description: 'The first date, YYYY-MM-DD; the date of the record by default' },
+      lead: { type: 'number' }, anchor: { type: 'string', enum: ['date', 'done'] }, missed: { type: 'string', enum: ['stack', 'latest'] },
+      template: { type: 'string', description: 'update: take the pattern again from this record' }, on: { type: 'boolean' },
+    },
+    required: ['action'],
+  },
+};
+const REPEAT_KEYS = ['rule', 'start', 'lead', 'anchor', 'missed'];
+const repeatPatch = (a, keys = [...REPEAT_KEYS, 'template', 'on']) => Object.fromEntries(keys.filter((k) => a[k] !== undefined).map((k) => [k, a[k]]));
+const repeatFlags = (flags) => defined({ rule: flags.rule, start: flags.start, lead: cliNumber('lead', flags.lead, undefined), anchor: flags.anchor, missed: flags.missed });
+
 const FILES_TOOL = {
   name: 'weave_files',
   description: 'Files already attached to an entity: action read (returns base64 content) | delete. Attach one with weave_attach_file.',
@@ -737,7 +767,8 @@ export const COMMANDS = [
         'icon (`lucide:<name>` from weave_vocabulary or a mark character; anything else is refused), noun (what one record is called — stored as the Name field\'s `term`;',
         '"invoice" makes the create action read "New invoice" and the puck count "3 invoices"), systemFields (Created At, Modified At, Created By, Modified By), fieldOrder (the schema order — every field exactly once;',
         'the grid\'s columns are per view, see weave_table_view), hideRollups (the Σ row of space rollups pinned under the field headers: off unless a table asks for it, so pass `false` to show it and `true` to put it away again), position (its place inside its space, 0 first;',
-        'weave_move_table changes the space).',
+        'weave_move_table changes the space),',
+        'repeats ({date, state, at: "07:00", zone}: lets the records of this table repeat, dated by that date field, open or done by that workflow field; {} picks the fields, false turns it off; weave_repeats sets one).',
       ].join(' '),
       inputSchema: {
         type: 'object',
@@ -750,11 +781,12 @@ export const COMMANDS = [
           hiddenFields: { type: 'array', items: { type: 'string' } },
           hideRollups: { type: 'boolean' },
           position: { type: 'number', description: 'Its place inside its space: 0 is the first table' },
+          repeats: { description: '{date, state, at, zone}, or false to turn repeats off' },
         },
         required: ['db'],
       },
     },
-    cli: { command: 'table', sub: 'update', positional: ['db'], flags: ['name', 'description', 'icon', 'noun', 'position'], args: (a, flags) => ({ ...a, ...(a.position != null ? { position: Number(a.position) } : {}), hiddenFields: list(flags.hidden), systemFields: list(flags.system), fieldOrder: list(flags.order), ...(flags['rollup-row'] != null ? { hideRollups: !['on', 'true', 'yes', '1', true].includes(flags['rollup-row']) } : {}) }) },
+    cli: { command: 'table', sub: 'update', positional: ['db'], flags: ['name', 'description', 'icon', 'noun', 'position'], args: (a, flags, { json }) => ({ ...a, ...(a.position != null ? { position: Number(a.position) } : {}), hiddenFields: list(flags.hidden), systemFields: list(flags.system), fieldOrder: list(flags.order), ...(flags['rollup-row'] != null ? { hideRollups: !['on', 'true', 'yes', '1', true].includes(flags['rollup-row']) } : {}), ...(flags.repeats != null ? { repeats: String(flags.repeats).trim().startsWith('{') ? json('repeats') : onFlag(flags.repeats) } : {}) }) },
     http: { method: 'PATCH', path: '/api/tables/:db' },
     run: (w, a, ctx) => {
       const { db, ...patch } = a;
@@ -883,6 +915,36 @@ export const COMMANDS = [
     cli: { command: 'run', sub: 'list', default: true, args: (a, flags) => ({ status: flags.status, limit: cliNumber('limit', flags.limit, undefined) }) },
     http: { method: 'GET', path: '/api/runs', query: ['status', 'limit'] },
     run: (w, a) => w.listRuns(defined({ status: a.status, limit: a.limit == null ? undefined : Number(a.limit) })),
+  },
+  {
+    name: 'repeat.set', engine: ['setRepeat'], writes: 'entity', minRole: 'editor', annotations: ADD, bound: true, tool: REPEATS_TOOL, action: 'set',
+    cli: { command: 'repeat', sub: 'set', positional: ['record'], helpFlags: ['rule', 'start', 'lead', 'anchor', 'missed'], args: (a, flags) => ({ record: a.record, ...repeatFlags(flags) }) },
+    http: { method: 'POST', path: '/api/repeats', status: 201, args: (a, body) => ({ input: body }) },
+    run: (w, a) => w.setRepeat(a.input ?? repeatPatch(a, ['record', ...REPEAT_KEYS])),
+  },
+  {
+    name: 'repeat.list', engine: ['listRepeats'], writes: 'none', minRole: 'observer', annotations: READ, tool: REPEATS_TOOL, action: 'list',
+    cli: { command: 'repeat', sub: 'list', default: true, helpFlags: ['table', 'record'], args: (a, flags) => ({ table: flags.table, record: flags.record }), result: (r) => r.repeats },
+    http: { method: 'GET', path: '/api/repeats', query: ['table', 'record'], result: (r) => r.repeats },
+    run: (w, a) => ({ repeats: w.listRepeats(defined({ table: a.table, record: a.record })) }),
+  },
+  {
+    name: 'repeat.update', engine: ['updateRepeat'], writes: 'entity', minRole: 'editor', annotations: EDIT, bound: true, tool: REPEATS_TOOL, action: 'update',
+    cli: { command: 'repeat', sub: 'update', positional: ['repeat'], helpFlags: ['rule', 'start', 'lead', 'anchor', 'missed', 'template', 'on'], args: (a, flags) => ({ repeat: a.repeat, patch: { ...repeatFlags(flags), ...defined({ template: flags.template, on: flags.on == null ? undefined : onFlag(flags.on) }) } }) },
+    http: { method: 'PATCH', path: '/api/repeats/:repeat', args: (a, body) => ({ repeat: a.repeat, patch: body }) },
+    run: (w, a) => w.updateRepeat(a.repeat, a.patch ?? repeatPatch(a)),
+  },
+  {
+    name: 'repeat.stop', engine: ['stopRepeat'], writes: 'entity', minRole: 'editor', annotations: EDIT, bound: true, tool: REPEATS_TOOL, action: 'stop',
+    cli: { command: 'repeat', sub: 'stop', positional: ['repeat'] },
+    http: { method: 'POST', path: '/api/repeats/:repeat/stop' },
+    run: (w, a) => w.stopRepeat(a.repeat),
+  },
+  {
+    name: 'repeat.skip', engine: ['skipRepeat'], writes: 'entity', minRole: 'editor', annotations: EDIT, bound: true, tool: REPEATS_TOOL, action: 'skip',
+    cli: { command: 'repeat', sub: 'skip', positional: ['repeat'] },
+    http: { method: 'POST', path: '/api/repeats/:repeat/skip' },
+    run: (w, a) => w.skipRepeat(a.repeat),
   },
   {
     name: 'automation.create',

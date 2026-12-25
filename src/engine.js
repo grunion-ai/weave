@@ -1,3 +1,4 @@
+import { REPEATS_DESCRIPTION, REPEAT_COLUMNS, repeatSettings, repeatInput, checkComes, openState, canceledState, todayIn, dayBefore, laterDay, dayOfValue, valueOfDay, dueDays, comingDays, ruleWords, maxBack } from './repeats.js';
 import { RUN_COLUMNS, RUN_FIELD_KEYS, RUN_STATUSES, RUN_TERMINAL, RUN_MAIL_WINDOW_MS, RUN_MAIL_ATTEMPTS, RULE_RUNS_KEPT, RULE_RUN_SAMPLE, RULE_RUN_BY, LOST_RUN, DROPPED_RUN, TRY_SAMPLE, EMAIL_EVENTS, EMAIL_ROWS, RUN_MAIL_LACKS, RULE_MAIL_LACKS, runInput, runPatch, runOut } from './runs.js';
 import { runEmail, ruleEmail, ruleSubject, art } from './mail.js';
 import '../public/chip-core.js';
@@ -1633,7 +1634,7 @@ export function templateDoc(spaceDoc, { name, rollups = [] } = {}) {
     space: to,
     tables: src.tables.map((t) => {
       const out = gone.get(t.name);
-      const table = without(t, ['id', 'url', 'entityCount', 'maxPublicId']);
+      const table = without(t, ['id', 'url', 'entityCount', 'maxPublicId', 'repeats']);
       if (table.qualified != null) table.qualified = move(table.qualified);
       table.fields = (t.fields ?? []).filter((f) => !out.has(f.name)).map((f) => {
         const field = without(f, ['id', 'targetDbId', 'targetDbIds', 'inverseFieldId', 'viaTableId']);
@@ -2723,11 +2724,21 @@ export class Weave {
   }
 
   updateTable(ref, patch) {
+    if (patch.repeats === undefined) return this.#updateTable(ref, patch);
+    return this.store.batch(() => {
+      this.maybeRefresh();
+      return this.#updateTable(ref, patch);
+    });
+  }
+
+  #updateTable(ref, patch) {
     this.#mayShape(ref);
     const db = this.getTable(ref);
     if (patch.name != null) refuseReserved('table', patch.name);
-    const shape = (t) => JSON.stringify([t.name, t.description ?? '', t.describe ?? null, t.fieldOrder, t.position]);
+    const shape = (t) => JSON.stringify([t.name, t.description ?? '', t.describe ?? null, t.fieldOrder, t.position, t.repeats ?? null]);
     if (patch.position != null) checkPosition(patch.position);
+    const repeats = patch.repeats === undefined ? undefined : repeatSettings(db, patch.repeats, { was: db.repeats ?? null, zone: this.viewerZone ?? 'UTC' });
+    if (repeats && (this.registryHost || this.state.meta.registry === 'hub')) throw new WeaveError('This workspace keeps its registry in another one, so its records cannot repeat', 'invalid');
     const was = shape(db);
     if (patch.name != null && db.system && patch.name !== db.name) throw new WeaveError(`Table '${db.name}' is part of the system registry and cannot be renamed`, 'invalid');
     if (patch.name != null) db.name = patch.name;
@@ -2790,6 +2801,7 @@ export class Weave {
       db.fieldOrder = ids;
     }
     if (patch.position != null) this.#place(this.#tablesOfSpace(db.spaceId), db, patch.position);
+    if (repeats !== undefined) this.#writeRepeats(db, repeats);
     this.#syncTableRow(db);
     this.save();
     if (!db.system && shape(db) !== was) this.#audit('table-updated', { name: db.name, patch: Object.keys(patch) }, this.#spacesTouching(db));
@@ -6111,6 +6123,12 @@ export class Weave {
     for (const [name, type, config] of RUN_COLUMNS) {
       if (!this.#sysField(runsT, name)) this.addField(runsT.id, { name, type, ...(config ? { config } : {}) }).system = true;
     }
+    if (this.#sysTable('repeats') || Object.values(s.tables).some((t) => t.repeats)) {
+      const repeatsT = this.#sysTable('repeats') ?? mkTable('Repeats', 'repeats', REPEATS_DESCRIPTION);
+      for (const [name, type, config] of REPEAT_COLUMNS) {
+        if (!this.#sysField(repeatsT, name)) this.addField(repeatsT.id, { name, type, ...(config ? { config } : {}) }).system = true;
+      }
+    }
     const usersT = this.#sysTable('users')
       ?? mkTable('Users', 'users', 'Every account and pending invite in this workspace, as a record. A record with an Email invites that person at its Role; a record with Kind Agent and no Email makes an agent account and shows its token once. Editing Role or Name changes the account; deleting the record revokes the invite or deletes the account.');
     for (const [n, type, config] of USER_COLUMNS) {
@@ -6639,6 +6657,7 @@ export class Weave {
     if (!db.system || this.#inMetaSync) return undefined;
     if (db.system === 'workspaces') throw new WeaveError('A workspace is created from the hub (POST /api/workspaces), not as a record', 'invalid');
     if (db.system === 'runs') throw new WeaveError('Use the run API (run start) to create a run', 'invalid');
+    if (db.system === 'repeats') throw new WeaveError('Use the repeat API (repeat set) to repeat a record', 'invalid');
     if (db.system === 'users') return this.#createUserRow(db, input);
     if (db.system === 'workflows') {
       const values = { ...Object.fromEntries(Object.entries(input ?? {}).filter(([k]) => !CREATE_INPUT_KEYS.has(k))), ...(input?.values ?? {}) };
@@ -6723,6 +6742,7 @@ export class Weave {
     }
     if (db.system === 'workflows') { this.#guardWorkflowOn(e, db, valuesByName); return undefined; }
     if (db.system === 'runs') throw new WeaveError('Use the run API (run update) to change a run', 'invalid');
+    if (db.system === 'repeats') throw new WeaveError('Use the repeat API (repeat update or repeat stop) to change a repeat', 'invalid');
     if (db.system === 'users') return this.#updateUserRow(e, db, valuesByName);
     if (db.system === 'integrations') return this.#updateIntegrationRow(e, db, valuesByName);
     if (db.system === 'deliveries') return this.#updateDeliveryRow(e, db, valuesByName);
@@ -6841,6 +6861,7 @@ export class Weave {
     if (!db.system || this.#inMetaSync) return undefined;
     if (db.system === 'workspaces') throw new WeaveError('A workspace is deleted from the hub (DELETE /api/workspaces/:id), not as a record', 'invalid');
     if (db.system === 'runs') throw new WeaveError('Run records cannot be deleted: they retain completion and mail deduplication state', 'invalid');
+    if (db.system === 'repeats') throw new WeaveError('A repeat is stopped (repeat stop), not deleted: its row holds the dates it already made', 'invalid');
     if (db.system === 'users') return this.#deleteUserRow(e);
     if (db.system === 'integrations') { this.#dropIntegrationKey(e, null); return undefined; }
     if (!['spaces', 'tables', 'fields', 'views'].includes(db.system)) return undefined;
@@ -8265,6 +8286,10 @@ export class Weave {
         const workflow = own(owner.state.entities, e.run?.workflow);
         return (!!record && hidden.has(owner.state.tables[record.dbId]?.spaceId)) || (!!workflow && owner.#sysRowHidden(workflow, owner.state.tables[workflow.dbId], depth + 1));
       }
+      case 'repeats': {
+        const table = own(owner.state.tables, e.repeat?.table);
+        return !table || hidden.has(table.spaceId);
+      }
       case 'users':
       case 'workspaces': return false;
       default: {
@@ -8297,7 +8322,7 @@ export class Weave {
   }
 
   #readOnlyFor(db) {
-    if (db.system === 'runs') return true;
+    if (db.system === 'runs' || db.system === 'repeats') return true;
     const v = viewerOf(this);
     if (!v || v === ANONYMOUS || !this.#guarded(db)) return false;
     const role = spaceRole(this, v, this.state.spaces[db.spaceId]);
@@ -8848,6 +8873,7 @@ export class Weave {
 
   #setRelationValue(e, db, field, newIds) {
     if (!this.#inMetaSync && (db.system === 'runs' || this.state.tables[field.config.targetDb]?.system === 'runs')) throw new WeaveError('Run records are read-only: use the run API', 'invalid');
+    if (!this.#inMetaSync && (db.system === 'repeats' || this.state.tables[field.config.targetDb]?.system === 'repeats')) throw new WeaveError('Repeat records are read-only: use the repeat API', 'invalid');
     if (!field.config.many && newIds.length > 1) {
       throw new WeaveError(`Field '${field.name}' holds a single entity`, 'invalid');
     }
@@ -9704,6 +9730,7 @@ export class Weave {
         deletedAt: e.deletedAt ?? null,
         url: this.permalink('entity', e.id),
         ...(face ? { avatar: face } : {}),
+        ...(e.series ? { series: { ...e.series } } : {}),
         ...(Object.keys(scales).length ? { scales } : {}),
         ...(e.sysId ? { sysId: e.sysId, sysWorkspaceId: this.#wsIdOfRow(e) } : {}),
         ...(this.#readOnlyFor(db) ? { readOnly: true } : {}),
@@ -9732,6 +9759,7 @@ export class Weave {
       modifiedBy: this.actorName(e.modifiedBy ?? null),
       deletedAt: e.deletedAt ?? null,
       url: this.permalink('entity', e.id),
+      ...(e.series ? { series: { ...e.series } } : {}),
       ...(Object.keys(scales).length ? { scales } : {}),
       ...(e.sysId ? { sysId: e.sysId, sysWorkspaceId: this.#wsIdOfRow(e) } : {}),
       ...(this.#readOnlyFor(db) ? { readOnly: true } : {}),
@@ -10145,7 +10173,9 @@ export class Weave {
   }
 
   #writeDoc(entityId, markdown, fieldRef, verb, kind, compute) {
-    if (this.state.tables[this.getEntity(entityId).dbId]?.system === 'runs') throw new WeaveError('Run records are read-only: use the run update API', 'invalid');
+    const system = this.state.tables[this.getEntity(entityId).dbId]?.system;
+    if (system === 'runs') throw new WeaveError('Run records are read-only: use the run update API', 'invalid');
+    if (system === 'repeats') throw new WeaveError('Repeat records are read-only: use the repeat API', 'invalid');
     this.#mayWriteRow(entityId);
     const e = this.getEntity(entityId);
     const text = this.#docText(markdown, verb);
@@ -10498,6 +10528,7 @@ export class Weave {
     if (spec.table == null || spec.table === '') throw new WeaveError('The Script names no table', 'invalid');
     const db = this.getTable(spec.table);
     if (db.system === 'runs') throw new WeaveError('Runs are read-only: bind the workflow to a job or event table and use run actions', 'invalid');
+    if (db.system === 'repeats') throw new WeaveError('Repeats are read-only: bind the workflow to the table whose records repeat', 'invalid');
     const { trigger, actions } = spec;
     if (!trigger?.type || !['entity-created', 'field-updated', 'state-changed', 'schedule', 'listener-changed', 'webhook-inbound'].includes(trigger.type)) {
       throw new WeaveError(`Invalid automation trigger`, 'invalid');
@@ -12357,6 +12388,277 @@ export class Weave {
     return fired;
   }
 
+  #writeRepeats(db, settings) {
+    const wasOn = !!db.repeats;
+    if (settings) db.repeats = settings; else delete db.repeats;
+    if (settings && !this.#sysTable('repeats')) {
+      unrestricted(() => this.#ensureMetaTables());
+      this.#settlePositions();
+    }
+    for (const row of this.#repeatRows()) {
+      if (row.repeat.table !== db.id) continue;
+      if (settings && !wasOn) this.#restartRepeat(row);
+      this.#saveRepeat(row);
+    }
+  }
+
+  #repeatRows() {
+    const t = this.registryHost ? null : this.#sysTable('repeats');
+    return t ? this.#tableRows(t.id).filter((e) => !e.deletedAt && e.repeat) : [];
+  }
+
+  #repeatRow(ref) {
+    const t = this.#sysTable('repeats');
+    const row = t ? this.findEntity(t.id, ref) : null;
+    if (!row?.repeat || row.dbId !== t.id || row.deletedAt) throw new WeaveError(`No repeat '${ref}'`, 'not-found');
+    return row;
+  }
+
+  #repeatPlan(repeat) {
+    const db = own(this.state.tables, repeat.table);
+    if (!db) throw new WeaveError('The table of this repeat was deleted', 'not-found');
+    if (db.deletedAt || this.state.spaces[db.spaceId]?.deletedAt) throw new WeaveError(`${db.name} is in the trash`, 'not-found');
+    if (!db.repeats) throw new WeaveError(`Repeats are off for ${this.qualifiedName(db)}: an architect of its space turns them on in the table settings`, 'invalid');
+    const date = own(db.fields, db.repeats.date);
+    const state = own(db.fields, db.repeats.state);
+    if (!date) throw new WeaveError(`The date field that repeats use on ${db.name} was deleted: pick another one in the table settings`, 'invalid');
+    if (!state) throw new WeaveError(`The status field that repeats use on ${db.name} was deleted: pick another one in the table settings`, 'invalid');
+    if (repeat.missed === 'latest' && !canceledState(state)) throw new WeaveError(`Keeping only the latest needs a canceled state on ${db.name}.${state.name}`, 'invalid');
+    return { db, date, state, at: db.repeats.at, zone: db.repeats.zone };
+  }
+
+  #seriesRows(plan, id) {
+    return this.#rowsByKey(plan.db.id, 'series', id, (e) => e.series?.id).map((e) => {
+      const open = !e.deletedAt && openState(plan.state, e.values[plan.state.id]);
+      return { e, on: e.series.on ?? null, open, closed: open ? null : this.#closedDay(e, plan) };
+    });
+  }
+
+  #closedDay(e, { state, zone }) {
+    const names = new Set(state.config.states.filter((s) => !openState(state, s.id)).map((s) => s.name));
+    const move = [...(e.activity ?? [])].reverse().find((a) => a.kind === 'state-changed' && a.detail?.field === state.name && names.has(a.detail.to));
+    return todayIn(new Date(move?.ts ?? e.deletedAt ?? e.updatedAt), zone);
+  }
+
+  #repeatCarries(db, f, plan) {
+    if (f.id === plan.date.id || COMPUTED_TYPES.includes(f.type) || isFileField(f) || f.type === 'workflow' || f.type === 'key') return false;
+    if (f.type === 'date' && DYNAMIC_DATE_DEFAULTS.includes(f.config.default)) return false;
+    if (f.type !== 'relation' || !f.config.inverseFieldId) return true;
+    const target = this.state.tables[f.config.targetDb];
+    return !!target?.fields[f.config.inverseFieldId]?.config.many && !['runs', 'repeats'].includes(target.system);
+  }
+
+  #repeatTemplate(e, plan) {
+    const out = { values: {}, docs: {} };
+    for (const f of Object.values(plan.db.fields)) {
+      if (!this.#repeatCarries(plan.db, f, plan)) continue;
+      const value = f.type === 'document' ? e.docs?.[f.id] : e.values[f.id];
+      if (blank(value) || value === false) continue;
+      out[f.type === 'document' ? 'docs' : 'values'][f.id] = structuredClone(value);
+    }
+    return out;
+  }
+
+  #repeatValues(template, plan) {
+    const values = {};
+    const keep = (id) => own(plan.db.fields, id) && this.#repeatCarries(plan.db, plan.db.fields[id], plan);
+    for (const [id, raw] of Object.entries(template.values)) {
+      if (!keep(id)) continue;
+      const f = plan.db.fields[id];
+      const holds = f.type === 'relation' ? (x) => !!this.#present(x) : f.config.options ? (x) => f.config.options.some((o) => o.id === x) : () => true;
+      const value = Array.isArray(raw) ? raw.filter(holds) : holds(raw) ? raw : null;
+      if (!blank(value)) values[id] = structuredClone(value);
+    }
+    return { values, docs: Object.fromEntries(Object.entries(template.docs).filter(([id]) => keep(id))) };
+  }
+
+  #saveRepeat(row, failure = undefined) {
+    const db = this.state.tables[row.dbId];
+    const r = row.repeat;
+    if (failure !== undefined) r.failure = failure;
+    const table = own(this.state.tables, r.table);
+    const next = {
+      Table: table ? this.qualifiedName(table) : null, On: r.on, Rule: ruleWords(r), Next: comingDays(r, 1)[0] ?? null, Through: r.through,
+      Missed: r.missed === 'latest' ? 'Latest only' : 'Stack', Health: r.failure ? 'Failed' : 'Healthy', 'Health Reason': r.failure ?? null,
+    };
+    this.#stamp(row, () => {
+      for (const [name, value] of Object.entries(next)) {
+        const f = this.#sysField(db, name);
+        if (f) row.values[f.id] = this.#validateValue(f, value);
+      }
+    });
+    this.save();
+    return this.#repeatOut(row);
+  }
+
+  #repeatOut(row) {
+    const { template, failure, ...r } = row.repeat;
+    const table = own(this.state.tables, r.table);
+    let open = null;
+    try { open = this.#seriesRows(this.#repeatPlan(row.repeat), row.id).filter((x) => x.open).length; } catch {}
+    return {
+      id: row.id, publicId: row.publicId, name: this.entityName(row), ...r, tableName: table ? this.qualifiedName(table) : null,
+      words: ruleWords(r), next: comingDays(r, 1)[0] ?? null, upcoming: comingDays(r, 5), open,
+      paused: !table?.repeats, health: failure ? 'Failed' : 'Healthy', reason: failure ?? null, url: this.permalink('entity', row.id),
+    };
+  }
+
+  #restartRepeat(row) {
+    const zone = own(this.state.tables, row.repeat.table)?.repeats?.zone ?? 'UTC';
+    row.repeat.through = laterDay(row.repeat.through, dayBefore(todayIn(this.now(), zone)));
+  }
+
+  setRepeat(input) {
+    const { record, ...rest } = input ?? {};
+    if (typeof record !== 'string' || !record) throw new WeaveError('A repeat needs the record it is set on', 'invalid');
+    const a = repeatInput(rest);
+    this.#mayWriteRow(record);
+    return this.store.batch(() => {
+      this.maybeRefresh();
+      const e = this.getEntity(record);
+      if (e.deletedAt) throw new WeaveError('This record is in the trash: restore it before it repeats', 'invalid');
+      if (this.state.tables[e.dbId].system) throw new WeaveError('A system record cannot repeat', 'invalid');
+      const pattern = { table: e.dbId, on: true, source: e.id, ...a, through: null };
+      const plan = this.#repeatPlan(pattern);
+      if (e.series && own(this.state.entities, e.series.id)?.repeat?.on) throw new WeaveError('This record already repeats: change or stop that repeat', 'conflict');
+      const today = todayIn(this.now(), plan.zone);
+      const due = dayOfValue(plan.date, e.values[plan.date.id], plan.zone);
+      pattern.start ??= due ?? today;
+      if (a.start == null && pattern.start < maxBack(today)) pattern.start = today;
+      checkComes(pattern, today);
+      pattern.template = this.#repeatTemplate(e, plan);
+      const row = this.#metaSync(() => this.createEntity(this.#sysTable('repeats').id, { Name: this.entityName(e) || `#${e.publicId}` }));
+      row.repeat = pattern;
+      e.series = { id: row.id, on: due };
+      this.#mark(e);
+      return this.#saveRepeat(row);
+    });
+  }
+
+  listRepeats({ table = null, record = null } = {}) {
+    this.maybeRefresh();
+    const tableId = table == null ? null : this.getTable(table).id;
+    const series = record == null ? null : this.getEntity(record).series?.id ?? '';
+    return this.#repeatRows()
+      .filter((row) => !this.#rowHidden(row) && (tableId == null || row.repeat.table === tableId) && (series == null || row.id === series))
+      .map((row) => this.#repeatOut(row));
+  }
+
+  #changeRepeat(ref, fn) {
+    return this.store.batch(() => {
+      this.maybeRefresh();
+      const row = this.#repeatRow(ref);
+      const table = own(this.state.tables, row.repeat.table);
+      const viewer = viewerOf(this);
+      if (table) this.#mayChange(table.spaceId, 'editor');
+      else if (viewer && RANK[workspaceRole(this, viewer)] < RANK.editor) throw new WeaveError('Changing this repeat needs a workspace editor', 'forbidden');
+      return fn(row);
+    });
+  }
+
+  updateRepeat(ref, input) {
+    return this.#changeRepeat(ref, (row) => {
+      const r = row.repeat;
+      const { on = r.on, template = null, ...rest } = input ?? {};
+      if (typeof on !== 'boolean') throw new WeaveError('on is true or false', 'invalid');
+      const next = { ...r, ...repeatInput(rest, { was: r }), on };
+      const plan = this.#repeatPlan(next);
+      const today = todayIn(this.now(), plan.zone);
+      if (next.rule !== r.rule || next.start !== r.start || next.anchor !== r.anchor) checkComes(next, today, r.start);
+      if (template != null) {
+        const e = this.getEntity(template);
+        if (e.dbId !== plan.db.id || e.deletedAt) throw new WeaveError(`The pattern must be a record of ${plan.db.name}`, 'invalid');
+        next.template = this.#repeatTemplate(e, plan);
+        this.#metaSync(() => this.updateEntity(row.id, { Name: this.entityName(e) || `#${e.publicId}` }));
+      }
+      const changed = next.rule !== r.rule || next.anchor !== r.anchor;
+      row.repeat = next;
+      if ((changed && next.through != null) || (on && !r.on)) this.#restartRepeat(row);
+      return this.#saveRepeat(row, null);
+    });
+  }
+
+  stopRepeat(ref) {
+    return this.#changeRepeat(ref, (row) => {
+      row.repeat = { ...row.repeat, on: false };
+      return this.#saveRepeat(row, null);
+    });
+  }
+
+  skipRepeat(ref) {
+    return this.#changeRepeat(ref, (row) => {
+      const plan = this.#repeatPlan(row.repeat);
+      const to = canceledState(plan.state);
+      if (!to) throw new WeaveError(`Skipping needs a canceled state on ${plan.db.name}.${plan.state.name}`, 'invalid');
+      const open = this.#seriesRows(plan, row.id).filter((x) => x.open).sort((a, b) => String(a.on ?? '').localeCompare(String(b.on ?? '')) || a.e.publicId - b.e.publicId);
+      const skipped = open.slice(0, -1).map((x) => x.e.id);
+      for (const id of skipped) this.setState(id, plan.state.id, to.id);
+      return { ...this.#repeatOut(row), skipped };
+    });
+  }
+
+  runRepeats({ now = this.now() } = {}) {
+    if (!this.#repeatRows().length) return 0;
+    return unrestricted(() => {
+      this.maybeRefresh();
+      let made = 0;
+      for (const { id } of this.#repeatRows()) {
+        const left = SCHEDULE_ROW_BUDGET - made;
+        if (left < 1) break;
+        if (!this.#repeatStirs(own(this.state.entities, id), now)) continue;
+        made += this.store.batch(() => {
+          this.maybeRefresh();
+          const row = own(this.state.entities, id);
+          return this.#repeatStirs(row, now) ? this.#oneSave(() => this.#growRepeat(row, now, left)) : 0;
+        });
+      }
+      return made;
+    });
+  }
+
+  #repeatDays(row, plan, now, limit = 1) {
+    return dueDays(row.repeat, { now, settings: plan, limit, rows: row.repeat.anchor === 'done' ? this.#seriesRows(plan, row.id) : [] });
+  }
+
+  #repeatStirs(row, now) {
+    const r = row?.repeat;
+    if (!r?.on || row.deletedAt || (own(this.state.tables, r.table) && !this.state.tables[r.table].repeats)) return false;
+    try { return !!this.#repeatDays(row, this.#repeatPlan(r), now).length; } catch (err) { return err.message !== r.failure; }
+  }
+
+  #growRepeat(row, now, budget) {
+    const r = row.repeat;
+    const was = this.actor;
+    let made = 0;
+    let failure = null;
+    this.actor = `repeat:${row.id}`;
+    try {
+      const plan = this.#repeatPlan(r);
+      const has = new Set(r.anchor === 'done' ? [] : this.#seriesRows(plan, row.id).map((x) => x.on));
+      for (const day of this.#repeatDays(row, plan, now, budget)) {
+        if (!has.has(day)) {
+          const { values, docs } = this.#repeatValues(r.template, plan);
+          const e = this.createEntity(plan.db.id, { values: { ...values, [plan.date.id]: valueOfDay(plan.date, day, plan) }, docs });
+          e.series = { id: row.id, on: day };
+          this.#mark(e);
+          made++;
+        }
+        r.through = laterDay(r.through, day);
+        if (r.missed === 'latest') this.#dropMissed(row, plan, day);
+      }
+    } catch (err) {
+      if (!(err instanceof WeaveError)) throw err;
+      failure = err.message;
+    } finally { this.actor = was; }
+    if (made || failure !== (r.failure ?? null) || !failure) this.#saveRepeat(row, failure);
+    return made;
+  }
+
+  #dropMissed(row, plan, day) {
+    const to = canceledState(plan.state);
+    for (const x of this.#seriesRows(plan, row.id)) if (x.open && (x.on == null || x.on < day)) this.setState(x.e.id, plan.state.id, to.id);
+  }
+
   #polling = new Set();
 
   #pollState(rule) {
@@ -13417,6 +13719,7 @@ export class Weave {
         views: (db.tableViews ?? []).map((v) => this.#viewOut(db, v)),
         ...(typeof db.hideRollups === 'boolean' ? { hideRollups: db.hideRollups } : {}),
         ...(db.referencePanels?.length ? { referencePanels: [...db.referencePanels] } : {}),
+        ...(db.repeats ? { repeats: { ...db.repeats, date: db.fields[db.repeats.date]?.name ?? null, state: db.fields[db.repeats.state]?.name ?? null } } : {}),
         bodyBlocks: this.bodyBlocks(db),
         term: this.termOf(db),
         ...(this.termOf(db).set ? { noun: this.termOf(db).singular } : {}),

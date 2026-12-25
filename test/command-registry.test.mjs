@@ -215,9 +215,17 @@ test('the HTTP role gate reads writes from the registry: an editor is refused ev
   const seen = w.createView({ name: 'Seen', blocks: [{ table: 'Task' }] }).id;
   const filed = w.attachFile(alpha, { name: 'gate.txt', mime: 'text/plain', bytes: Buffer.from('gate').toString('base64') }).id;
   const rule = w.createAutomation('Task', { name: 'Gate rule', trigger: { type: 'schedule', cron: '0 9 * * *' }, actions: [{ type: 'add-comment', text: 'hi' }] }).id;
-  const sample = { db: 'Task', field: 'Points', space: 'Ops', entity: alpha, seq: 1, comment: said.id, view: seen, file: filed, automation: rule, run: w.startRun({ name: 'Gate run' }).id };
+  w.createTable({ space: 'Ops', name: 'Chore' });
+  w.addField('Chore', { name: 'Due', type: 'date' });
+  w.addField('Chore', { name: 'Step', type: 'workflow', config: { states: ['Open', { name: 'Done', category: 'done' }, { name: 'Dropped', category: 'canceled' }] } });
+  w.updateTable('Chore', { repeats: {} });
+  const [chore, other] = ['Water', 'Sweep'].map((Name) => w.createEntity('Chore', { Name }).id);
+  const repeat = w.setRepeat({ record: chore, rule: 'FREQ=DAILY' }).id;
+  const sample = { db: 'Task', repeat, field: 'Points', space: 'Ops', entity: alpha, seq: 1, comment: said.id, view: seen, file: filed, automation: rule, run: w.startRun({ name: 'Gate run' }).id };
   const bodies = {
     'run.start': { name: 'Gate start' },
+    'repeat.set': { record: other, rule: 'FREQ=WEEKLY' },
+    'repeat.update': { lead: 1 },
     'run.update': { status: 'succeeded' },
     'formula.check': { expression: 'Points * 2' },
     'entity.link': { field: 'Owner', targets: ['Pat'] },
