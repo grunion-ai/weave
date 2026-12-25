@@ -73,7 +73,7 @@ const WANT = {
     gaps: [], scroll: 0,
     bar: { row: 44, controls: ['dots-btn 44x44 icon 16 border fill', 'table-tools-btn 44x44 icon 20 border fill'], gaps: [12], edge: 0, scroll: 0 },
   },
-  tableMenu: ['Add icon… 44', 'Add description… 44', 'Move to space… 44', 'Duplicate 44', 'Open trash 44', 'New share page… 44', 'Forms… 44', 'Copy create link 44', 'CSV 44', 'Move to trash 44'],
+  tableMenu: ['Add icon… 44', 'Add description… 44', 'Add to favorites 44', 'Move to space… 44', 'Duplicate 44', 'Open trash 44', 'New share page… 44', 'Forms… 44', 'Copy create link 44', 'CSV 44', 'Move to trash 44'],
   sheet: ['table-view-btn 44', 'table-share-btn 44', 'table-density-btn 44', 'eye-btn 44', 'table-filter-btn 44', 'table-group-btn 44', 'table-sort-btn 44'],
   record: {
     row: 44,

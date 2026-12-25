@@ -19,7 +19,7 @@ const s = await launch('menu triggers', (weave) => {
 }, { server: () => ({ workspaces: { scratch } }) });
 
 const ROWS = {
-  table: ['Add description…', 'Move to space…', 'Duplicate', 'Open trash', 'New share page…', 'Forms…', 'Copy create link', 'CSV', 'Move to trash'],
+  table: ['Add description…', 'Add to favorites', 'Move to space…', 'Duplicate', 'Open trash', 'New share page…', 'Forms…', 'Copy create link', 'CSV', 'Move to trash'],
   record: ['Duplicate', 'Export', 'Move to trash'],
   doc: ['Markdown', 'Mermaid', 'HTML', 'PDF'],
   space: ['New table', 'Open space page', 'Rename', 'Open trash', 'Move to trash'],

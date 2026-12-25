@@ -67,7 +67,7 @@ workspace file (see
 ### Tool map
 
 <!-- tool-map:start (generated from src/mcp.js by scripts/agent-docs.mjs) -->
-MCP server: 66 tools, 17 listed by default. `weave mcp --tools all` or `WEAVE_MCP_TOOLS=all` lists every one.
+MCP server: 67 tools, 17 listed by default. `weave mcp --tools all` or `WEAVE_MCP_TOOLS=all` lists every one.
 
 | Job | Tool | What it does |
 | --- | --- | --- |
@@ -89,7 +89,7 @@ MCP server: 66 tools, 17 listed by default. `weave mcp --tools all` or `WEAVE_MC
 | Look up allowed values | `weave_vocabulary` | allowed values; several sections and icon queries in one call |
 | Everything else | `weave_call` | run any other tool by name; help describes one |
 
-The other 49, through `weave_call {name, args}`:
+The other 50, through `weave_call {name, args}`:
 
 | Area | Tools |
 | --- | --- |
@@ -106,6 +106,7 @@ The other 49, through `weave_call {name, args}`:
 | Share pages and forms | `weave_views`, `weave_shares`, `weave_forms` |
 | History | `weave_activity`, `weave_audit` |
 | Accounts and secrets | `weave_accounts`, `weave_keys` |
+| Navigation | `weave_favorites` |
 <!-- tool-map:end -->
 
 ### Plans
@@ -565,6 +566,7 @@ registry gives each tool its commands, grouped here by the
 | Share pages and forms | `weave view list`, `weave view get`, `weave view create`, `weave view delete`, `weave view restore`, `weave view share`, `weave view unshare`, `weave share list`, `weave share mint`, `weave share renew`, `weave share revoke`, `weave share update`, `weave share regenerate` |
 | History | `weave activity`, `weave audit` |
 | Accounts and secrets | `weave account list`, `weave account create`, `weave account set`, `weave account delete`, `weave workspace require-auth`, `weave account sessions`, `weave account revoke-session`, `weave account link`, `weave account unlink`, `weave invite`, `weave invite list`, `weave invite revoke`, `weave key list`, `weave key set`, `weave key reveal`, `weave key share`, `weave key unshare`, `weave key delete`, `weave key migrate` |
+| Navigation | `weave favorites list`, `weave favorites set` |
 <!-- cli-map:end -->
 
 `bin/weave.js` runs the forms itself: `weave_forms` is `weave form`,

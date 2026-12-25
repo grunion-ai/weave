@@ -1556,7 +1556,7 @@ function nowISO() {
 function schemaFingerprint(state) {
   const { spaces = {}, tables = {}, automations = {}, entities, ...meta } = state ?? {};
   const drop = (key, value) => (key === 'publicIdCounter' || key === 'activitySeq' ? undefined : value);
-  const parts = [JSON.stringify({ ...meta, meta: meta.meta && { ...meta.meta, sessions: undefined } }, drop)];
+  const parts = [JSON.stringify({ ...meta, meta: meta.meta && { ...meta.meta, sessions: undefined, favorites: undefined } }, drop)];
   for (const collection of [spaces, tables, automations]) {
     for (const id of Object.keys(collection).sort()) parts.push(id, JSON.stringify(collection[id], drop));
   }
@@ -4858,6 +4858,7 @@ export class Weave {
     const a = own(accounts, ref) ?? Object.values(accounts).find((x) => x.name === ref);
     if (!a) throw new WeaveError(`Account '${ref}' not found`, 'not-found');
     delete accounts[a.id];
+    if (this.state.meta.favorites) delete this.state.meta.favorites[a.id];
     for (const sp of Object.values(this.state.spaces)) if (own(sp.members ?? {}, a.id)) delete sp.members[a.id];
     const sessions = this.state.meta.sessions ?? {};
     const removedAt = nowISO();
@@ -4886,6 +4887,46 @@ export class Weave {
     this.save();
     this.#audit('onboarded', accountId ? { name: holder.name } : {});
     return holder.onboardedAt;
+  }
+
+  #favoritesOf(person) {
+    return (person === undefined ? viewerOf(this)?.accountId : person) ?? '*';
+  }
+
+  #favoriteShown(db) {
+    return !!db && !db.deletedAt && !this.state.spaces[db.spaceId]?.deletedAt && !this.#tableHidden(db);
+  }
+
+  favorites(person) {
+    const ids = own(this.state.meta.favorites ?? {}, this.#favoritesOf(person)) ?? [];
+    return ids.map((id) => own(this.state.tables, id)).filter((db) => this.#favoriteShown(db))
+      .map((db) => ({ id: db.id, name: db.name, icon: db.icon ?? '', space: this.state.spaces[db.spaceId].name, spaceId: db.spaceId }));
+  }
+
+  setFavorites(tables, person) {
+    if (!Array.isArray(tables)) throw new WeaveError('tables must be a list of table ids or Space/Table names, in the order wanted', 'invalid');
+    const ids = [];
+    for (const ref of tables) {
+      const db = this.getTable(ref);
+      if (!this.#favoriteShown(db)) throw this.#tableNotFound(ref);
+      if (db.system || this.state.spaces[db.spaceId]?.system) throw new WeaveError(`${db.name} is a system table and cannot be a favorite`, 'invalid');
+      if (!ids.includes(db.id)) ids.push(db.id);
+    }
+    const key = this.#favoritesOf(person);
+    const all = (this.state.meta.favorites ??= {});
+    const before = own(all, key) ?? [];
+    const kept = [...ids];
+    before.forEach((id, i) => {
+      const db = own(this.state.tables, id);
+      if (!db || this.#favoriteShown(db) || kept.includes(id)) return;
+      const anchor = before.slice(0, i).reverse().find((x) => kept.includes(x));
+      kept.splice(anchor ? kept.indexOf(anchor) + 1 : 0, 0, id);
+    });
+    if (kept.length > 100) throw new WeaveError('A person keeps at most 100 favorites', 'invalid');
+    if (kept.length) all[key] = kept;
+    else delete all[key];
+    this.save();
+    return this.favorites(person);
   }
 
   agentSeen(accountId) {

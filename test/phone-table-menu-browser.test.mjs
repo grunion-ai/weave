@@ -57,6 +57,15 @@ if (s) {
         box: box(menu),
         sheet: menu.classList.contains('wv-menu-sheet'),
         rows: [...menu.querySelectorAll('.wv-menu-row')].map((r) => ({ text: r.textContent.trim(), h: Math.round(r.getBoundingClientRect().height), color: getComputedStyle(r).color, inside: box(r).bottom <= box(menu).bottom + 0.5 && box(r).top >= box(menu).top - 0.5 })),
+        scrolls: /auto|scroll/.test(getComputedStyle(menu).overflowY),
+        lastAtEnd: (() => {
+          const last = [...menu.querySelectorAll('.wv-menu-row')].at(-1);
+          const was = menu.scrollTop;
+          menu.scrollTop = menu.scrollHeight;
+          const ok = box(last).bottom <= box(menu).bottom + 0.5 && box(last).top >= box(menu).top - 0.5;
+          menu.scrollTop = was;
+          return ok;
+        })(),
       } : null,
       danger: (() => { const probe = document.createElement('span'); probe.style.color = 'var(--tblr-danger)'; sheet.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; })(),
       menus: document.querySelectorAll('.chip-pop.wv-menu').length,
@@ -121,12 +130,15 @@ if (s) {
           assert.ok(seen.menu?.sheet, 'the same menu, drawn as a sheet');
           assert.ok(Math.abs(seen.menu.box.bottom - (await page.evaluate(() => innerHeight))) <= 1, 'pinned to the bottom edge');
           assert.ok(seen.menu.box.left <= 0.5 && seen.menu.box.right >= seen.vw - 0.5, 'and full width');
+          assert.ok(seen.menu.box.top >= 71 && seen.menu.scrolls, `the sheet stops 72 px short of the top and scrolls past that: ${JSON.stringify(seen.menu.box)}`);
           assert.equal(seen.kebab.expanded, 'true', 'the trigger says its menu is open');
-          assert.deepEqual(seen.menu.rows.map((r) => r.text), ['Add icon…', 'Add description…', 'Move to space…', 'Duplicate', 'Open trash', 'New share page…', 'Forms…', 'Copy create link', 'CSV.csv', 'Move to trashhold'], 'the table definition as rows, Add icon… first on a phone table with no icon (Issue #981), Move to trash last (Feature #296)');
+          assert.deepEqual(seen.menu.rows.map((r) => r.text), ['Add icon…', 'Add description…', 'Add to favorites', 'Move to space…', 'Duplicate', 'Open trash', 'New share page…', 'Forms…', 'Copy create link', 'CSV.csv', 'Move to trashhold'], 'the table definition as rows, Add icon… first on a phone table with no icon (Issue #981), Move to trash last (Feature #296)');
           for (const r of seen.menu.rows) {
             assert.ok(r.h >= 44, `${r.text} is a ${r.h}px row`);
-            assert.ok(r.inside, `${r.text} sits inside the sheet`);
+            assert.ok(r.inside || seen.menu.scrolls, `${r.text} sits inside the sheet, or the sheet scrolls to it`);
           }
+          assert.ok(seen.menu.rows[0].inside, 'the first row shows as the sheet opens');
+          assert.ok(seen.menu.lastAtEnd, 'the last row is in the sheet once it is scrolled to its end');
           const del = seen.menu.rows.at(-1).color;
           assert.equal(rgb(del), rgb(seen.danger), 'Move to trash is red');
           assert.notEqual(rgb(seen.menu.rows[0].color), rgb(del), 'and the others are not');

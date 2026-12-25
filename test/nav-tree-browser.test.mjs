@@ -70,7 +70,7 @@ if (s) {
       assert.deepEqual(await expanded(page), { Sales: 'true', Ops: 'true', Archive: 'false' });
       assert.equal(await focused(page), 'Ops', 'focus stays on the row that was pressed');
       await spaceRow(page, 'Archive').click();
-      assert.equal(await page.locator('#nav .nav-hint').textContent(), 'No tables yet');
+      assert.equal(await page.locator('#nav .nav-tables .nav-hint').textContent(), 'No tables yet');
       await spaceRow(page, 'Archive').click();
       await spaceRow(page, 'Sales').click();
       assert.deepEqual(await expanded(page), { Sales: 'false', Ops: 'true', Archive: 'false' });
@@ -160,7 +160,7 @@ if (s) {
     const { page } = await open();
     try {
       const plus = page.locator('#nav .nav-sec button.nav-new');
-      assert.equal(await page.locator('#nav .nav-sec .nav-sec-title').textContent(), 'Spaces');
+      assert.equal(await page.locator('#nav > .nav-sec .nav-sec-title').textContent(), 'Spaces');
       assert.equal(await page.locator('#sidebar :is(h1, h2, h3, h4, h5, h6)').count(), 0, 'the nav adds no heading to the page outline');
       assert.equal(await plus.getAttribute('aria-label'), 'New space or template');
       assert.equal(await plus.getAttribute('aria-haspopup'), 'menu');

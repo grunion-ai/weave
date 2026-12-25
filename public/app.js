@@ -1129,11 +1129,20 @@ function registryWorkflows(dbId) {
 async function loadSchema() {
   const idRead = state.wsId ? null : bootRead('/workspace').then((w) => w.id, () => null);
   const formPermission = state.canManageForms === undefined ? Promise.all([accountNow().catch(() => null), bootRead('/workspace')]).then(([me, workspace]) => { state.accountRole = me?.role; state.inviter = me?.inviter ?? null; return state.canManageForms = me ? ['architect', 'admin'].includes(me.role) : !workspace.requireAuth; }).catch(() => state.canManageForms = false) : null;
+  const favoriteWrite = favoriteWrites;
+  const favoriteRead = favoriteQueue.then(() => api('GET', '/favorites')).then((r) => r.tables.map((t) => t.id), () => null);
   schemaLoading = true;
   try {
     state.schema = await api('GET', '/schema');
     loadedSchemaVersion = lastSchemaVersion;
   } finally { schemaLoading = false; }
+  const favoriteIds = await favoriteRead;
+  if (favoriteWrite === favoriteWrites) {
+    state.favoritesFailed = favoriteIds === null;
+    if (favoriteIds) state.favoritesSaved = favoriteIds;
+    state.favorites = favoriteIds ?? state.favorites ?? [];
+  }
+  state.favorites ??= [];
   state.registry = null;
   if (idRead) state.wsId = await idRead;
   if (formPermission) await formPermission;
@@ -1587,17 +1596,24 @@ function wsHomeHref() {
   return (WS_PREFIX || '') + '/';
 }
 
+let starredAt = -Infinity;
+const starredNow = () => performance.now() - starredAt < 500;
+document.addEventListener('click', (e) => {
+  if (e.detail < 2 || !starredNow() || !e.target.closest?.('#nav')) return;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
 document.addEventListener('dblclick', (e) => {
   const row = e.target.closest?.('#nav .nav-db[data-db]');
-  if (!row || e.target.closest('.nav-db-menu')) return;
+  if (!row || starredNow() || e.target.closest('.nav-db-menu')) return;
   const db = allTables().find((d) => d.id === row.dataset.db);
   if (!db || db.system) return;
   e.preventDefault();
   renameNavTable(db, row);
 });
 
-function navDrag(handle, source, { items, home, save }) {
-  if (!state.canManageForms) return;
+function navDrag(handle, source, { items, home, save, after = loadSchema, own = false, failed = (err) => err.message }) {
+  if (!own && !state.canManageForms) return;
   RO().guard(handle);
   handle.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || e.target.closest('button:not(.nav-space), input')) return;
@@ -1606,11 +1622,91 @@ function navDrag(handle, source, { items, home, save }) {
       onDrop: ({ point, settled }) => {
         const r = home().getBoundingClientRect();
         const inside = point.x >= r.left && point.x <= r.right && point.y >= r.top && point.y <= r.bottom;
-        const next = inside ? save().then(loadSchema) : Promise.resolve(settled).then(renderNav);
-        next.catch((err) => { toast(err.message, true); renderNav(); });
+        const next = inside ? save().then(after) : Promise.resolve(settled).then(renderNav);
+        next.catch((err) => { toast(failed(err), true); renderNav(); });
       },
     });
   });
+}
+let navLive = null;
+let favoriteQueue = Promise.resolve();
+let favoriteWrites = 0;
+const lasting = (err) => ['forbidden', 'not-found', 'invalid'].includes(err?.code);
+const inOrder = (order) => (list) => [...order.filter((id) => list.includes(id)), ...list.filter((id) => !order.includes(id))];
+function sendFavorites(change) {
+  const write = ++favoriteWrites;
+  const sent = favoriteQueue.then(() => api('GET', '/favorites'))
+    .then((r) => api('PUT', '/favorites', { tables: change(r.tables.map((t) => t.id)) }));
+  favoriteQueue = sent.then(() => {}, () => {});
+  return sent.then((r) => {
+    state.favoritesSaved = r.tables.map((t) => t.id);
+    if (write === favoriteWrites) state.favorites = state.favoritesSaved;
+  }, (err) => {
+    if (write === favoriteWrites) state.favorites = state.favoritesSaved ?? [];
+    throw err;
+  });
+}
+function saveFavorites(change) {
+  state.favorites = change(state.favorites ?? []);
+  renderNav();
+  return sendFavorites(change).then(() => { renderNav(); return null; }, (err) => { renderNav(); return err; });
+}
+function navSay(text) {
+  navLive ??= $('#sidebar').appendChild(el('span', { class: 'nav-hush nav-live', role: 'status' }));
+  navLive.textContent = text;
+}
+async function setFavorite(db, on, { at = null, focus = null, undo = true } = {}) {
+  const was = (state.favorites ?? []).indexOf(db.id);
+  const saving = saveFavorites((list) => {
+    const next = list.filter((id) => id !== db.id);
+    if (on) next.splice(at == null || at < 0 ? next.length : at, 0, db.id);
+    return next;
+  });
+  focus?.();
+  const err = await saving;
+  if (!err) {
+    toast(on ? `${db.name} is in your favorites.` : `${db.name} left your favorites.`, false, undo ? { label: 'Undo', run: () => setFavorite(db, !on, { at: was, undo: false }) } : null);
+    return;
+  }
+  focus?.();
+  const refused = lasting(err);
+  if (refused) await loadSchema().catch(() => {});
+  toast(`${db.name} was not ${on ? 'added to' : 'removed from'} your favorites. ${refused ? err.message : 'The change could not be saved.'}`, true, refused ? null : { label: 'Try again', run: () => setFavorite(db, on, { at, undo }) });
+}
+function toggleFavorite(db, from = null) {
+  const on = !(state.favorites ?? []).includes(db.id);
+  if (!from) return setFavorite(db, on);
+  const inFavs = !!from.closest('.nav-favs');
+  const rows = [...document.querySelectorAll('#nav .nav-favs a.nav-db')].map((r) => r.dataset.fav);
+  const near = rows[rows.indexOf(db.id) + 1] ?? rows[rows.indexOf(db.id) - 1];
+  const pick = (sel) => document.querySelector(sel);
+  const focus = () => {
+    const star = (zone) => pick(`#nav ${zone} [data-star="${CSS.escape(db.id)}"]`);
+    const target = inFavs
+      ? star('.nav-favs') ?? (near ? pick(`#nav .nav-favs a.nav-db[data-fav="${CSS.escape(near)}"]`) : null) ?? star('.nav-tables') ?? pick('#nav button.nav-space')
+      : star('.nav-tables') ?? star('.nav-favs');
+    target?.focus({ preventScroll: true });
+  };
+  return setFavorite(db, on, { focus });
+}
+async function moveFavorite(id, step) {
+  const rows = [...document.querySelectorAll('#nav .nav-favs a.nav-db')].map((r) => r.dataset.fav);
+  const i = rows.indexOf(id);
+  const other = rows[i + step];
+  if (i < 0 || !other) return;
+  const next = [...state.favorites];
+  const a = next.indexOf(id);
+  const b = next.indexOf(other);
+  [next[a], next[b]] = [next[b], next[a]];
+  const name = allTables().find((d) => d.id === id)?.name ?? '';
+  const focus = () => document.querySelector(`#nav .nav-favs a.nav-db[data-fav="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+  const saving = saveFavorites(inOrder(next));
+  focus();
+  navSay(`${name} moved to place ${i + step + 1} of ${rows.length}.`);
+  if (!(await saving)) { focus(); return; }
+  focus();
+  navSay(`${name} is back at place ${i + 1} of ${rows.length}.`);
+  toast(`${name} was not moved. The change could not be saved.`, true);
 }
 const NAV_OPEN_KEY = 'weave-open-spaces';
 let navOpen = null;
@@ -1626,7 +1722,13 @@ function navHereSpace() {
 }
 document.addEventListener('keydown', (e) => {
   const t = e.target.closest?.('#sidebar button.nav-space, #sidebar a.nav-db');
-  if (!t || e.target !== t || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!t || e.target !== t || e.metaKey || e.ctrlKey) return;
+  if (e.altKey) {
+    if (!t.dataset.fav || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    moveFavorite(t.dataset.fav, e.key === 'ArrowDown' ? 1 : -1);
+    return;
+  }
   const rows = [...document.querySelectorAll('#sidebar button.nav-space, #sidebar a.nav-db')];
   const i = rows.indexOf(t);
   const open = t.getAttribute('aria-expanded');
@@ -1687,6 +1789,47 @@ function renderNav() {
       ], { anchor: plus, align: 'right', label: 'New actions' });
     },
   }, iconEl('+', 'wv-icon'));
+  const favorites = state.favorites ?? [];
+  const starFor = (db) => {
+    if (state.favoritesFailed || db.system) return null;
+    const on = favorites.includes(db.id);
+    const label = on ? `Remove ${db.name} from favorites` : `Add ${db.name} to favorites`;
+    const btn = el('button', {
+      class: 'btn btn-sm btn-icon btn-ghost-secondary wv-btn-sm nav-star', type: 'button', title: label,
+      'aria-label': label, 'aria-pressed': String(on), dataset: { star: db.id },
+      onclick: (e) => { e.preventDefault(); e.stopPropagation(); starredAt = performance.now(); toggleFavorite(db, btn); },
+    }, iconEl('lucide:star', 'wv-icon'));
+    return btn;
+  };
+  const starred = new Map();
+  for (const space of state.schema) {
+    if (space.system) continue;
+    for (const db of space.tables) if (!db.system && favorites.includes(db.id)) starred.set(db.id, { db, space });
+  }
+  const favBox = el('div', { class: 'nav-favs', role: 'group', 'aria-labelledby': 'nav-favs-title' }, el('div', { class: 'nav-sec' }, el('span', { class: 'nav-sec-title', id: 'nav-favs-title' }, 'Favorites')));
+  const favRows = () => [...favBox.querySelectorAll(':scope > .nav-db:not(.wv-reorder-lift)')];
+  for (const id of favorites) {
+    if (!starred.has(id)) continue;
+    const { db, space } = starred.get(id);
+    const on = state.route?.dbId === db.id && !opened(space.spaceId);
+    const row = el('a', {
+      class: 'nav-db nav-fav' + (on ? ' active' : ''),
+      href: `#/table/${db.id}`,
+      dataset: { db: db.id, fav: db.id },
+      draggable: 'false',
+      'aria-keyshortcuts': 'Alt+ArrowUp Alt+ArrowDown',
+      ...(on ? { 'aria-current': 'page' } : {}),
+    }, navIconEl(db.icon, 'table'), el('span', { class: 'nav-db-name', title: db.name }, db.name), starFor(db), navTableMenu(db));
+    kindContext(row, 'table', db);
+    navDrag(row, row, {
+      own: true, items: favRows, home: () => favBox, after: renderNav, failed: () => 'Your favorites were not reordered. The change could not be saved.',
+      save: () => sendFavorites(inOrder(favRows().map((r) => r.dataset.fav))),
+    });
+    favBox.append(row);
+  }
+  if (state.favoritesFailed) favBox.append(el('p', { class: 'nav-hint', role: 'status' }, 'Favorites did not load.'));
+  else if (!starred.size) favBox.append(el('p', { class: 'nav-hint' }, 'Press the star beside a table to keep it here.'));
+  nav.append(favBox);
   nav.append(el('div', { class: 'nav-sec' }, el('span', { class: 'nav-sec-title' }, 'Spaces'), plus));
   for (const space of state.schema) {
     if (space.system) continue;
@@ -1727,6 +1870,7 @@ function renderNav() {
       if (!db.system) {
         row.append(navTableMenu(db));
         kindContext(row, 'table', db);
+        row.querySelector('.nav-db-menu').before(starFor(db) ?? '');
         const rows = () => [...tables.querySelectorAll(':scope > .nav-db:not(.wv-reorder-lift)')];
         navDrag(row, row, { items: rows, home: () => group, save: () => api('PATCH', `/tables/${db.id}`, { position: rows().indexOf(row) }) });
       }
@@ -3544,6 +3688,7 @@ const OPEN_TRASH = { label: 'Open trash', run: () => { location.hash = '#/trash'
 
 const MENU_ROWS = {
   table: (db, { anchor = null } = {}) => ({
+    favorite: db.system || state.favoritesFailed ? null : { label: state.favorites?.includes(db.id) ? 'Remove from favorites' : 'Add to favorites', icon: 'lucide:star', run: () => toggleFavorite(db) },
     move: db.system ? null : {
       label: 'Move to space…',
       run: () => searchPicker({

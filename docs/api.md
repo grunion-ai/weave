@@ -15,7 +15,7 @@ the MCP endpoint, health and a few more) are not in the registry and not in
 this table yet.
 
 <!-- routes:start -->
-118 routes from the command registry in `src/commands.js`.
+120 routes from the command registry in `src/commands.js`.
 
 | Method | Path | Role | Command |
 | --- | --- | --- | --- |
@@ -57,6 +57,8 @@ this table yet.
 | POST | `/api/entities/:entity/state` | editor | `entity.state` |
 | POST | `/api/entities/:entity/unlink` | editor | `entity.unlink` |
 | GET | `/api/export` | observer | `json.export` |
+| GET | `/api/favorites` | observer | `favorite.list` |
+| PUT | `/api/favorites` | observer | `favorite.set` |
 | GET | `/api/files/:file` | observer | `file.read` |
 | POST | `/api/hooks/:hook` | none | `automation.receive` |
 | POST | `/api/import` | architect | `json.import` |

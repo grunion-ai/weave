@@ -33,6 +33,7 @@ const AREAS = [
   ['Share pages and forms', ['weave_views', 'weave_shares', 'weave_forms']],
   ['History', ['weave_activity', 'weave_audit']],
   ['Accounts and secrets', ['weave_accounts', 'weave_keys']],
+  ['Navigation', ['weave_favorites']],
 ];
 
 export const LIBRARIES = {
