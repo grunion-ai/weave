@@ -324,4 +324,45 @@ if (s) {
     } finally { await page.close(); }
   });
 
+  test('a star changes the list the server holds now, so a table trashed or starred elsewhere since the page loaded neither blocks it nor is lost', async () => {
+    weave.setFavorites([leads.id]);
+    const { page } = await open();
+    try {
+      await favRow(page, 'Leads').waitFor();
+      weave.deleteTable(leads.id);
+      weave.setFavorites([quotes.id]);
+      await treeRow(page, 'Deals').hover();
+      await star(page, 'Deals').click();
+      await said(page, 'Deals is in your favorites.');
+      assert.deepEqual(saved(), ['Quotes', 'Deals']);
+      assert.deepEqual(await eventually(() => favs(page), ['Quotes', 'Deals']), ['Quotes', 'Deals']);
+    } finally { weave.restoreTable(leads.id); await page.close(); }
+  });
+
+  test('a refusal that no retry can change says why and offers no Try again', async () => {
+    weave.setFavorites([]);
+    const { page } = await open('#/', {
+      before: (p) => p.route(/\/api\/favorites$/, (route) => (route.request().method() === 'PUT' ? route.fulfill({ status: 400, json: { error: 'A person keeps at most 100 favorites', code: 'invalid' } }) : route.continue())),
+    });
+    try {
+      await treeRow(page, 'Deals').hover();
+      await star(page, 'Deals').click();
+      await said(page, 'Deals was not added to your favorites. A person keeps at most 100 favorites');
+      assert.equal(await page.locator('.wv-toast .wv-toast-action', { hasText: 'Try again' }).count(), 0);
+      assert.deepEqual(await favs(page), []);
+    } finally { await page.close(); }
+  });
+
+  test('a double click on a star adds the table once, and opens neither a table nor the rename field', async () => {
+    weave.setFavorites([]);
+    const { page } = await open();
+    try {
+      await treeRow(page, 'Jobs').hover();
+      await star(page, 'Jobs').dblclick();
+      assert.deepEqual(await eventually(saved, ['Jobs']), ['Jobs']);
+      assert.equal(await page.evaluate(() => location.hash), '#/', 'the second click does not open the row that moved under the pointer');
+      assert.equal(await page.locator('#nav input.nav-inline-add, #nav input.wv-edit').count(), 0);
+    } finally { await page.close(); }
+  });
+
 }
