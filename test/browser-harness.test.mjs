@@ -55,3 +55,16 @@ test('the harness itself skips cleanly without playwright and closes what it ope
   assert.match(src, /test\.after\([^]*?browser\?\.close\(\)[^]*?server\?\.close\(\)/, 'browser and server close after the suite');
   assert.match(src, /port: 0/, 'every suite gets a free port');
 });
+
+test('a route handler whose context closes mid-flight leaves the suite green, and a real fault still reds it by name (Issue #2053)', async () => {
+  const { whileOpen } = await import('./lib/browser.mjs');
+  const seen = [];
+  const passed = await whileOpen((route, request) => { seen.push([route, request]); return 'answered'; })('r', 'q');
+  assert.deepEqual([passed, seen], ['answered', [['r', 'q']]], 'the wrapper hands the handler its route and request and returns what it answers');
+  for (const message of ['apiResponse.json: Response has been disposed', 'route.fulfill: Target page, context or browser has been closed', 'Request context disposed']) {
+    assert.equal(await whileOpen(() => Promise.reject(new Error(message)))('r', 'q'), undefined, `the teardown race is swallowed: ${message}`);
+  }
+  const real = new Error('the fixture answered 500');
+  const thrown = await whileOpen(() => Promise.reject(real))('r', 'q').then(() => null, (e) => e);
+  assert.equal(thrown, real, 'an error that is not the teardown race still reaches the runner, so it reds the case that caused it');
+});

@@ -331,3 +331,22 @@ test('a schedule over more rows than the per-tick budget runs one budget inline 
   assert.equal(lastRun(w, auto.id), '2027-03-10T17:00:10.000Z', 'Last Run is the tick that started the run');
   assert.equal(read(w, auto.id).fields.Health, 'Healthy');
 });
+
+test('a workspace whose Workflows table is trashed ticks without throwing, and one that keeps it still fires its rule (Issue #2059)', () => {
+  const bare = new Weave();
+  bare.createSpace({ name: 'Ops' });
+  bare.createTable({ space: 'Ops', name: 'Task' });
+  const wf = Object.values(bare.state.tables).find((x) => x.system === 'workflows');
+  wf.deletedAt = new Date().toISOString();
+  assert.doesNotThrow(() => bare.runSchedules());
+  assert.equal(bare.runSchedules(), 0);
+
+  const { w, t, a } = demo();
+  let clock = T('2027-03-10T16:59:30Z');
+  w.now = () => clock;
+  w.createAutomation(t.id, nudge);
+  assert.equal(w.runSchedules(), 0);
+  clock = T('2027-03-10T17:00:10Z');
+  assert.equal(w.runSchedules(), 1, 'the guard leaves a healthy workspace firing');
+  assert.equal(read(w, a.id).fields.Flag, true);
+});

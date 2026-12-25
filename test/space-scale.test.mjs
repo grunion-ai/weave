@@ -25,7 +25,14 @@ const arithmetic = (expr) => {
 };
 export const rendered = (value) => value.replace(/calc\(([\d.\spx+*/()-]+)\)/g, (all, expr) => `${arithmetic(expr)}px`);
 const STRICT = ['public/style.css', 'public/chip.css'];
-const decls = (css) => [...css.matchAll(PROP)].map((m) => ({ prop: m[1], value: m[2].trim(), line: css.slice(0, m.index).split('\n').length }));
+export const ems = (value) => [...value.matchAll(/(?<![\w.-])-?(\d*\.?\d+)r?em\b/g)].map((m) => Number(m[1])).filter(Boolean);
+export const selectorAt = (css, index) => {
+  const before = css.slice(0, index);
+  const open = before.lastIndexOf('{');
+  return before.slice(Math.max(before.lastIndexOf('}', open), before.lastIndexOf('{', open - 1)) + 1, open).trim();
+};
+export const decls = (css) => [...css.matchAll(PROP)].map((m) => ({ prop: m[1], value: m[2].trim(), line: css.slice(0, m.index).split('\n').length, selector: selectorAt(css, m.index) }));
+const emOff = (file, css) => decls(css).flatMap((d) => ems(d.value).map(() => `${file}:${d.line} ${d.selector} { ${d.prop}: ${d.value} }`));
 
 test('pixels: a token fallback that repeats the token is no raw value (Feature #386)', () => {
   assert.deepEqual(pixels('var(--wv-nudge, 1px) 8px'), [8]);
@@ -72,5 +79,29 @@ test('the app stylesheets keep padding, margin, gap and inset on the 4px grid: n
   for (const { file, css } of sheets().filter((s) => STRICT.includes(s.file))) {
     const off = decls(css).filter((d) => pixels(rendered(d.value)).some(offGrid)).map((d) => `${file}:${d.line} ${d.prop}: ${d.value}`);
     assert.deepEqual(off, [], `${file} has ${off.length} spacing values off the 4px grid. Snap each to a multiple of 4, or write a --wv-space-* step:\n${off.join('\n')}`);
+  }
+});
+
+test('ems: an em or rem spacing value is counted, a zero or a px value is not, and each declaration knows its selector (Issue #2066)', () => {
+  assert.deepEqual(ems('1.1em 0 .3em'), [1.1, .3]);
+  assert.deepEqual(ems('.5625rem 1rem'), [.5625, 1]);
+  assert.deepEqual(ems('0em 8px var(--wv-space-4)'), []);
+  assert.deepEqual(ems('calc(-1.6em - 28px)'), [1.6]);
+  const css = '.a { padding: 4px; }\n@media (x) { .wv-tiptap .ProseMirror h1 { margin: 1.1em 0 .3em; } }';
+  assert.deepEqual(decls(css).map((d) => [d.selector, ems(d.value).length]), [['.a', 0], ['.wv-tiptap .ProseMirror h1', 2]]);
+});
+
+test('the Tiptap document writes its padding, margin and gap on the px scale, never in em: none under .wv-tiptap in public/style.css (Issue #2066)', () => {
+  const css = readFileSync(join(PUBLIC, 'style.css'), 'utf8');
+  const off = emOff('public/style.css', css).filter((line) => line.includes('.wv-tiptap'));
+  assert.deepEqual(off, [], `public/style.css has ${off.length} em spacing values under .wv-tiptap. Write a --wv-space-* step:\n${off.join('\n')}`);
+});
+
+test('em and rem spacing values only fall: test/space-baseline.json em (Issue #2066)', () => {
+  for (const { file, css } of sheets()) {
+    const off = emOff(file, css);
+    const held = BASELINE[file]?.em ?? 0;
+    assert.ok(off.length <= held, `${file} has ${off.length} em or rem spacing values, over its ${held}. Write a --wv-space-* step:\n${off.join('\n')}`);
+    assert.ok(off.length >= held, `${file} has ${off.length} em or rem spacing values, under its ${held}: lower test/space-baseline.json`);
   }
 });

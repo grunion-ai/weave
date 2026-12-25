@@ -110,6 +110,8 @@ const FILES_BLOCK = '@files';
 const REFERENCE_PANELS = ['References', 'Referenced by'];
 const isFixedBlock = (key) => key === VALUES_BLOCK || key === FILES_BLOCK;
 const BLOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const ACCOUNT_ID = BLOB_ID;
+const IMPORT_PINNED_META = ['id', 'name', 'aliases', 'registry', 'localRegistry', 'detachedRegistry', 'signup', 'billing', 'trialFrom', 'trialMail', 'createdAt', 'deletedAt'];
 const isBodyBlock = (f) => f.type === 'document' || f.type === 'attachments'
   || (f.type === 'relation' && !!(f.many ?? f.config?.many));
 
@@ -142,6 +144,16 @@ const SYSTEM_SPACE_ICON = 'lucide:settings';
 const LEGACY_SYSTEM_SPACE_NAME = 'workspace';
 const answersLegacySystem = (sp, name) => sp?.system === 'workspace' && String(name).toLowerCase() === LEGACY_SYSTEM_SPACE_NAME;
 
+function writtenWall(raw) {
+  const text = String(raw).trim();
+  const utc = new Date(`${text} UTC`);
+  const d = Number.isNaN(utc.getTime()) ? new Date(text) : utc;
+  const get = Number.isNaN(utc.getTime()) ? ['getFullYear', 'getMonth', 'getDate', 'getHours', 'getMinutes'] : ['getUTCFullYear', 'getUTCMonth', 'getUTCDate', 'getUTCHours', 'getUTCMinutes'];
+  const [y, m, day, h, mi] = get.map((k) => d[k]());
+  const two = (n) => String(n).padStart(2, '0');
+  const iso = `${String(y).padStart(4, '0')}-${two(m + 1)}-${two(day)}`;
+  return /\d:\d{2}|\d\s*[ap]\.?m\b/i.test(text) ? `${iso}T${two(h)}:${two(mi)}` : iso;
+}
 const shownValue = (raw) => (typeof raw === 'string' ? `'${raw}'` : JSON.stringify(raw) ?? String(raw));
 function notFound(message, kind, given, names) {
   const near = nearestNames(given, names);
@@ -150,6 +162,7 @@ function notFound(message, kind, given, names) {
 function fieldNotFound(ref, db) {
   return notFound(`Field '${ref}' not found in table '${db.name}'`, 'fields', ref, Object.values(db.fields).filter((f) => !f.system).map((f) => f.name));
 }
+const SCOPED_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\//;
 function refuseReserved(kind, name) {
   if (RESERVED_NAMES.has(String(name).trim())) throw new WeaveError(`'${String(name).trim()}' is reserved and cannot name a ${kind}`, 'invalid');
 }
@@ -217,13 +230,14 @@ export const frameStorageScript = (items = {}) => `<script>(() => {
     let queued = false;
     const send = () => { queued = false; parent.postMessage({ weave: 'frame-storage', items: Object.fromEntries(map) }, '*'); };
     const changed = () => { if (kept && live && !queued) { queued = true; queueMicrotask(send); } };
+    const refuseUnsaved = () => { if (kept && !live) throw new DOMException('this page is not open in a weave file viewer, so a change to its storage cannot be saved', 'SecurityError'); };
     const api = {
       get length() { return map.size; },
       key(i) { return [...map.keys()][i] ?? null; },
       getItem(k) { k = String(k); return map.has(k) ? map.get(k) : null; },
-      setItem(k, v) { map.set(String(k), String(v)); changed(); },
-      removeItem(k) { if (map.delete(String(k))) changed(); },
-      clear() { if (map.size) { map.clear(); changed(); } },
+      setItem(k, v) { refuseUnsaved(); map.set(String(k), String(v)); changed(); },
+      removeItem(k) { refuseUnsaved(); if (map.delete(String(k))) changed(); },
+      clear() { refuseUnsaved(); if (map.size) { map.clear(); changed(); } },
     };
     return new Proxy(api, {
       get: (t, p) => (typeof p === 'string' && !(p in t) ? map.get(p) : Reflect.get(t, p)),
@@ -431,6 +445,19 @@ function choiceIds(field) {
   if (field.type === 'select' || field.type === 'multiselect') return (field.config.options ?? []).map((o) => o.id);
   if (field.type === 'workflow') return (field.config.states ?? []).map((s) => s.id);
   return null;
+}
+
+function choiceNames(field) {
+  const list = field.type === 'workflow' ? field.config.states : field.type === 'select' || field.type === 'multiselect' ? field.config.options : null;
+  return list ? new Map(list.map((c) => [c.id, c.name])) : null;
+}
+
+function choiceRenames(before, field) {
+  const after = choiceNames(field);
+  if (!before || !after) return null;
+  const out = new Map();
+  for (const [id, name] of before) if (after.has(id) && after.get(id) !== name) out.set(name, after.get(id));
+  return out.size ? out : null;
 }
 
 function definitionChanges(before, after) {
@@ -4487,9 +4514,12 @@ export class Weave {
     refuseReserved('key', name);
     refuseIntegrationKey(name);
     const data = this.keyStore.read();
-    const prior = own(data.keys, name);
+    const held = this.#keySlot(data.keys, name);
+    if (!held && SCOPED_KEY.test(name)) throw new WeaveError('A key name cannot start with a workspace id and a slash', 'invalid');
+    const slot = held ?? (Object.hasOwn(data.keys, name) ? `${this.state.meta.id}/${name}` : name);
+    const prior = own(data.keys, slot);
     if (prior && !this.#mayGrant(prior)) throw this.#grantRefusal(prior, 'replace', name);
-    data.keys[name] = {
+    data.keys[slot] = {
       value: secret ?? '',
       owner: prior?.owner ?? this.#callerAccount(),
       workspace: prior?.workspace ?? this.state.meta.id,
@@ -4505,36 +4535,42 @@ export class Weave {
   deleteKey(name) {
     refuseIntegrationKey(name);
     const data = this.keyStore.read();
-    if (!Object.hasOwn(data.keys, name)) throw new WeaveError(`Key '${name}' not found`, 'not-found');
-    if (!this.#mayGrant(data.keys[name])) throw this.#grantRefusal(data.keys[name], 'delete', name);
-    delete data.keys[name];
+    const slot = this.#keySlot(data.keys, name);
+    if (!slot) throw new WeaveError(`Key '${name}' not found`, 'not-found');
+    if (!this.#mayGrant(data.keys[slot])) throw this.#grantRefusal(data.keys[slot], 'delete', name);
+    delete data.keys[slot];
     this.keyStore.write(data);
     this.#audit('key-deleted', { name });
     return { name, deleted: true };
   }
 
   hasKey(name) {
-    const entry = own(this.keyStore.read().keys, name);
-    return !!entry && (this.#keyInWorkspace(entry) || this.#localKeys());
+    return !!this.#keySlot(this.keyStore.read().keys, name);
   }
 
   listKeys() {
     const { keys } = this.keyStore.read();
-    return Object.keys(keys).filter(name => !isIntegrationKey(name) && (this.#keyInWorkspace(keys[name]) || this.#localKeys())).sort().map((name) => ({
-      name,
-      set: true,
-      owner: this.actorName(keys[name].owner ?? null),
-      shared: this.#namedShared(keys[name].shared ?? false),
-    }));
+    const mine = `${this.state.meta.id}/`;
+    return Object.keys(keys).map((slot) => (slot.startsWith(mine) ? slot.slice(mine.length) : slot))
+      .filter((name, i, names) => !isIntegrationKey(name) && names.indexOf(name) === i && this.#keySlot(keys, name)).sort().map((name) => {
+        const entry = keys[this.#keySlot(keys, name)];
+        return { name, set: true, owner: this.actorName(entry.owner ?? null), shared: this.#namedShared(entry.shared ?? false) };
+      });
   }
 
   resolveKey(name) {
     refuseIntegrationKey(name);
     const { keys } = this.keyStore.read();
+    const slot = this.#keySlot(keys, name);
+    if (!slot) throw new WeaveError(`Key '${name}' not found in the keystore`, 'not-found');
+    return this.keyStore.value(slot, keys[slot]);
+  }
+
+  #keySlot(keys, name) {
+    const scoped = `${this.state.meta.id}/${name}`;
+    if (own(keys, scoped)?.workspace === this.state.meta.id) return scoped;
     const entry = own(keys, name);
-    if (!entry) throw new WeaveError(`Key '${name}' not found in the keystore`, 'not-found');
-    if (!this.#keyInWorkspace(entry) && !this.#localKeys()) throw new WeaveError(`Key '${name}' belongs to another workspace or needs local recovery`, 'forbidden');
-    return this.keyStore.value(name, entry);
+    return entry && (this.#localKeys() || this.#keyInWorkspace(entry)) ? name : null;
   }
 
   #localKeys() { return (this.localKeyAccess === true || this.localKeyAccess !== false && !this.hasAccounts()) && !/^account:/.test(String(this.actor ?? '')); }
@@ -4558,17 +4594,20 @@ export class Weave {
   revealKey(name, { via = 'show' } = {}) {
     refuseIntegrationKey(name);
     const data = this.keyStore.read();
-    const entry = own(data.keys, name);
-    if (!entry) throw new WeaveError(`Key '${name}' not found in the keystore`, 'not-found');
+    const slot = this.#keySlot(data.keys, name);
+    if (!slot) throw new WeaveError(`Key '${name}' not found in the keystore`, 'not-found');
+    const entry = data.keys[slot];
     if (!this.#mayReveal(entry)) {
       throw new WeaveError(`'${name}' is not shared with you — its owner has to grant it`, 'forbidden');
     }
     this.#audit('key-revealed', { name, via });
-    return this.keyStore.value(name, entry);
+    return this.keyStore.value(slot, entry);
   }
 
   ownsKey(name) {
-    return this.#isKeyHolder(own(this.keyStore.read().keys, name)?.owner);
+    const { keys } = this.keyStore.read();
+    const slot = this.#keySlot(keys, name);
+    return !!slot && this.#isKeyHolder(keys[slot].owner);
   }
 
   #callerAccount() {
@@ -4596,7 +4635,8 @@ export class Weave {
     if (!account) throw new WeaveError('Name the account the credential is shared with', 'invalid');
     refuseIntegrationKey(name);
     const data = this.keyStore.read();
-    const entry = own(data.keys, name);
+    const slot = this.#keySlot(data.keys, name);
+    const entry = slot && data.keys[slot];
     if (!entry) throw new WeaveError(`Key '${name}' not found`, 'not-found');
     if (!this.#mayGrant(entry)) throw this.#grantRefusal(entry, 'share', name);
     if (!entry.workspace && this.#localKeys()) entry.workspace = this.state.meta.id;
@@ -4613,7 +4653,8 @@ export class Weave {
   revokeKey(name, account) {
     refuseIntegrationKey(name);
     const data = this.keyStore.read();
-    const entry = own(data.keys, name);
+    const slot = this.#keySlot(data.keys, name);
+    const entry = slot && data.keys[slot];
     if (!entry) throw new WeaveError(`Key '${name}' not found`, 'not-found');
     if (!this.#mayGrant(entry)) throw this.#grantRefusal(entry, 'unshare', name);
     const who = this.#actorFor(account);
@@ -5935,6 +5976,7 @@ export class Weave {
   }
 
   #sysField(table, name) {
+    if (!table) return undefined;
     return Object.values(table.fields).find((f) => f.name === name);
   }
 
@@ -7104,6 +7146,54 @@ export class Weave {
     return { hit, node: next };
   }
 
+  #whereValues(db, node, field, renames) {
+    let hit = false;
+    const swap = (v) => (typeof v === 'string' && renames.has(v) ? (hit = true, renames.get(v)) : v);
+    const next = mapWhere(node, (cond) => {
+      const [path, op, value, ...rest] = cond;
+      if (cond.length < 3) return cond;
+      const parts = path.split('.');
+      let at = db;
+      let last = null;
+      for (const part of parts) {
+        last = at ? this.findField(at, part) : null;
+        if (!last) return cond;
+        at = last.type === 'relation' ? this.state.tables[last.config.targetDb] : null;
+      }
+      if (last !== field) return cond;
+      return [path, op, Array.isArray(value) ? value.map(swap) : swap(value), ...rest];
+    });
+    return { hit, node: next };
+  }
+
+  #ruleValueRenames(field, renames) {
+    const reg = this.#reg;
+    if (!renames || !reg.#sysTable('workflows')) return [];
+    const script = reg.#wfField('Script');
+    const out = [];
+    for (const rule of reg.#allRules()) {
+      if (rule.owner !== this || rule.problem || rule.trigger?.where == null) continue;
+      const home = this.state.tables[rule.dbId];
+      if (!home) continue;
+      const where = this.#whereValues(home, rule.trigger.where, field, renames);
+      if (!where.hit) continue;
+      out.push({ reg, row: rule.row, name: reg.entityName(rule.row), paths: true, placeholders: false, before: rule.row.docs?.[script.id] ?? '', next: { dbId: rule.dbId, trigger: { ...rule.trigger, where: where.node }, actions: rule.actions, email: rule.email } });
+    }
+    return out;
+  }
+
+  #viewFilterRenames(db, field, renames) {
+    if (!renames) return false;
+    let hit = false;
+    for (const v of db.tableViews ?? []) {
+      const was = v.filters?.[field.name];
+      if (!Array.isArray(was) || !was.some((n) => renames.has(n))) continue;
+      v.filters[field.name] = [...new Set(was.map((n) => renames.get(n) ?? n))];
+      hit = true;
+    }
+    return hit;
+  }
+
   #ruleRenames(db, field, to) {
     const reg = this.#reg;
     if (!reg.#sysTable('workflows')) return [];
@@ -7210,6 +7300,7 @@ export class Weave {
     const field = this.getField(db.id, fieldRef);
     const before = fieldDefinition(field);
     const choicesBefore = choiceIds(field);
+    const namesBefore = choiceNames(field);
     const touchedBefore = this.#spacesTouching(db, field);
     const recipeSent = (patch.type == null || patch.type === field.type) && (field.type === 'lookup' || field.type === 'rollup')
       && patch.config && RECIPE_KEYS.some((k) => k in patch.config);
@@ -7310,9 +7401,15 @@ export class Weave {
         else field.config.default = field.type === 'select' ? kept[0] : kept;
       }
     }
+    if (before.type === field.type) {
+      const valued = this.#ruleValueRenames(field, choiceRenames(namesBefore, field));
+      this.#applyRuleRenames(valued);
+      rules = [...rules, ...valued];
+    }
     this.#syncFieldRow(db, field);
     for (const r of [...rewritten, ...settings]) this.#syncFieldRow(r.t ?? db, r.f);
-    if (renamed) this.#syncTableRow(db);
+    const refiltered = before.type === field.type && this.#viewFilterRenames(db, field, choiceRenames(namesBefore, field));
+    if (renamed || refiltered) this.#syncTableRow(db);
     const after = fieldDefinition(field);
     const changed = definitionChanges(before, after);
     const orphaned = before.type === after.type && choicesBefore ? this.#orphanedChoices(db, field, choicesBefore) : null;
@@ -8640,7 +8737,7 @@ export class Weave {
       const p = DG.partsOf(raw);
       const full = p?.y != null && p.m != null && p.d != null;
       if (Number.isNaN(Date.parse(raw)) || (!full && (p || !/\b\d{4}\b/.test(String(raw))))) throw new WeaveError(`${field}${shownValue(raw)} is not a valid date${name == null ? '' : '; send a date, e.g. 2026-12-14'}`, 'invalid');
-      return String(raw);
+      return p ? String(raw) : writtenWall(raw);
     }
     try { return DG.coerce(config, raw); } catch (e) { throw new WeaveError(`${field}${e.message}`, 'invalid'); }
   }
@@ -10756,6 +10853,11 @@ export class Weave {
   }
 
   #settleWorkflow(row, byAddress = undefined) {
+    const asked = byAddress ?? !this.#belowArchitect();
+    return unrestricted(() => this.#settleWorkflowAs(row, asked));
+  }
+
+  #settleWorkflowAs(row, byAddress) {
     const F = (n) => this.#wfField(n);
     const script = F('Script');
     let rule = this.#workflowRule(row, undefined, byAddress);
@@ -12228,6 +12330,7 @@ export class Weave {
     }
     this.runDeliveries({ now });
     const reg = this.#reg;
+    if (!reg.#sysTable('workflows')) return 0;
     const F = (n) => reg.#wfField(n);
     let fired = 0;
     for (const rule of reg.#allRules()) {
@@ -12273,6 +12376,7 @@ export class Weave {
 
   #runListeners(now) {
     const reg = this.#reg;
+    if (!reg.#sysTable('workflows')) return;
     const on = reg.#wfField('On');
     const ms = now.getTime();
     const logs = this.state.meta.pollLog ?? {};
@@ -13447,7 +13551,7 @@ export class Weave {
     }
   }
 
-  importJSON(state) {
+  importJSON(state, { remote = false } = {}) {
     if (!state || typeof state !== 'object') throw new WeaveError('Unsupported workspace format', 'invalid');
     refuseBeforeFloor(state);
     const ids = [...Object.keys(state.fileBlobs ?? {}), state.meta?.logo?.id];
@@ -13456,6 +13560,7 @@ export class Weave {
       if (id !== undefined && !BLOB_ID.test(String(id))) throw new WeaveError(`Invalid file id '${id}' in the import`, 'invalid');
     }
     const prior = this.state.meta ?? {};
+    if (remote) state = this.#scopeImport(state, prior, ids.filter((id) => id !== undefined));
     const tables = { ...state.tables };
     const maps = [state.spaces, tables, state.entities, state.automations, state.meta?.views, state.meta?.accounts,
       ...Object.values(tables).map((t) => t?.fields)];
@@ -13470,6 +13575,55 @@ export class Weave {
     this.save();
     this.#audit('workspace-imported', { entities: Object.keys(this.state.entities).length });
     return this.#fileLedger();
+  }
+
+  reissueAccountIds() {
+    let text = JSON.stringify(this.state);
+    for (const id of Object.keys(this.state.meta.accounts ?? {})) text = text.replaceAll(id, uuid());
+    this.importJSON(JSON.parse(text));
+  }
+
+  #heldBlobIds() {
+    const held = new Set(this.state.meta?.detachedRegistry?.files ?? []);
+    if (this.state.meta?.logo) held.add(this.state.meta.logo.id);
+    for (const e of Object.values(this.state.entities ?? {})) for (const f of e.files ?? []) fileBlobIds(f).forEach((id) => held.add(id));
+    return held;
+  }
+
+  #foreignBlob(id, carried, held) {
+    if (!this.store.path || !this.#hasBlob(id)) return false;
+    if (carried == null) return !held.has(id);
+    return !this.#readBlob(id).equals(Buffer.from(String(carried), 'base64'));
+  }
+
+  #scopeImport(state, prior, blobIds) {
+    const accounts = Object.keys(state.meta?.accounts ?? {});
+    const odd = accounts.find((id) => !ACCOUNT_ID.test(id));
+    if (odd) throw new WeaveError(`Invalid account id '${odd}' in the import`, 'invalid');
+    const held = this.#heldBlobIds();
+    const carried = state.fileBlobs ?? {};
+    const rekey = [
+      ...accounts.filter((id) => !Object.hasOwn(prior.accounts ?? {}, id)),
+      ...new Set(blobIds.filter((id) => this.#foreignBlob(id, own(carried, id), held))),
+    ];
+    let text = JSON.stringify(state);
+    for (const id of rekey) text = text.replaceAll(id, uuid());
+    const next = JSON.parse(text);
+    next.meta = next.meta && typeof next.meta === 'object' ? next.meta : {};
+    for (const key of IMPORT_PINNED_META) {
+      if (prior[key] === undefined) delete next.meta[key];
+      else next.meta[key] = structuredClone(prior[key]);
+    }
+    for (const a of Object.values(next.meta.accounts ?? {})) {
+      const was = own(prior.accounts ?? {}, a.id);
+      delete a.tokenHash;
+      if (was?.identities) a.identities = structuredClone(was.identities);
+      else delete a.identities;
+    }
+    for (const g of Object.values(next.meta.shares ?? {})) if (g && typeof g === 'object') delete g.token;
+    delete next.meta.sessions;
+    delete next.meta.identityInvites;
+    return next;
   }
 
   #fileLedger() {

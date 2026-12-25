@@ -277,3 +277,31 @@ test('a build spec and the MCP tool keep the filter, and a held rule that filter
   assert.deepEqual(w.build(spec({ type: 'entity-created', where })).ignored, []);
   assert.deepEqual(w.build(spec({ type: 'entity-created' })).ignored.map((x) => x.keys), [['trigger']]);
 });
+
+test('renaming a state or an option rewrites the value in a rule filter, through a relation path too, and rolling the change back puts it back (Issue #2057)', () => {
+  const { w, t } = demo();
+  const states = () => w.getField(t.id, 'State').config.states.map((s) => ({ ...s }));
+  const moved = rule(w, t, { type: 'state-changed', field: 'State', where: [['State', 'in', ['Review']], ['Tags', '=', 'agent'], ['Project.Tier', '=', 'Gold']] });
+  const timer = rule(w, t, { type: 'schedule', cron: '0 9 * * *', where: { or: [['State', '=', 'Open'], ['Note', '=', 'Review']] } });
+  w.updateField(t.id, 'State', { config: { states: states().map((s) => (s.name === 'Review' ? { ...s, name: 'Checking' } : s.name === 'Open' ? { ...s, name: 'To do' } : s)) } });
+  w.updateField(t.id, 'Tags', { config: { options: w.getField(t.id, 'Tags').config.options.map((o) => (o.name === 'agent' ? { ...o, name: 'bot' } : o)) } });
+  w.updateField('Project', 'Tier', { config: { options: w.getField('Project', 'Tier').config.options.map((o) => (o.name === 'Gold' ? { ...o, name: 'Gilt' } : o)) } });
+  assert.deepEqual(script(w, moved).trigger.where, [['State', 'in', ['Checking']], ['Tags', '=', 'bot'], ['Project.Tier', '=', 'Gilt']]);
+  assert.deepEqual(script(w, timer).trigger.where, { or: [['State', '=', 'To do'], ['Note', '=', 'Review']] }, 'a text field that holds the old name is left alone');
+  assert.deepEqual(w.listAutomations().map((r) => r.state), ['Ready', 'Ready']);
+  const gilt = w.createEntity('Project', { name: 'gilt', values: { Tier: 'Gilt' } });
+  const row = add(w, t, 'row', { Tags: ['bot'], Project: gilt.id });
+  w.setState(row.id, 'State', 'Checking');
+  assert.deepEqual(hits(w, row), ['hit'], 'the next move fires the rule');
+  const tier = w.getField('Project', 'Tier');
+  w.rollbackFieldConfig(w.fieldChangeSince('Project', tier.id, 0).id, { via: 'undo' });
+  assert.deepEqual(script(w, moved).trigger.where[2], ['Project.Tier', '=', 'Gold']);
+});
+
+test('swapping two state names swaps them in a filter, and a rename with the field rename rewrites both (Issue #2057)', () => {
+  const { w, t } = demo();
+  const auto = rule(w, t, { type: 'entity-created', where: [['State', 'in', ['Open', 'Done']]] });
+  const swap = { Open: 'Done', Done: 'Open' };
+  w.updateField(t.id, 'State', { name: 'Stage', config: { states: w.getField(t.id, 'State').config.states.map((s) => ({ ...s, name: swap[s.name] ?? s.name })) } });
+  assert.deepEqual(script(w, auto).trigger.where, [['Stage', 'in', ['Done', 'Open']]]);
+});

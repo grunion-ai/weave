@@ -124,6 +124,16 @@ export const touchScroll = (page, { x, y }, dy) => page.evaluate(([px, py, d]) =
   (n && n !== document.documentElement ? n : document.scrollingElement).scrollBy({ top: d, behavior: 'instant' });
 }, [x, y, dy]);
 
+const TORN_DOWN = /has been disposed|has been closed|Target closed|Request context disposed/i;
+export const whileOpen = (handler) => async (route, request) => {
+  try {
+    return await handler(route, request);
+  } catch (error) {
+    if (!TORN_DOWN.test(String(error?.message ?? ''))) throw error;
+    return undefined;
+  }
+};
+
 export async function launch(name, seed = () => {}, options = {}) {
   if (!chromium) {
     test(`${name} (browser)`, { skip: 'playwright not installed' }, () => {});
