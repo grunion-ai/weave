@@ -25,7 +25,7 @@ function onboard(defaultName) {
   function show(i) {
     const step = STEPS[i];
     box.dataset.step = String(i + 1);
-    [...dots.children].forEach((d, k) => d.classList.toggle('on', k <= i));
+    [...dots.children].forEach((d, k) => { d.classList.toggle('on', k <= i); d.classList.toggle('done', k < i); });
     marker.textContent = `Step ${i + 1} of ${STEPS.length}`;
     const icon = iconEl(step.icon, 'wv-icon wv-onboard-glyph');
     iconSlot.replaceChildren(icon);

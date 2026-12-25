@@ -276,6 +276,33 @@ if (s) {
     await again.close();
   });
 
+  for (const theme of ['light', 'dark']) {
+    test(`finished bars are paler than the bar of the step on screen, going back too, ${theme} theme`, async () => {
+      const page = await open({ theme });
+      const bars = () => page.evaluate(() => {
+        const probe = document.querySelector('.wv-onboard-dots').cloneNode();
+        const paint = (color) => { probe.style.background = color; return getComputedStyle(probe).backgroundColor; };
+        document.querySelector('.wv-onboard').append(probe);
+        const names = { [paint('var(--tblr-primary)')]: 'full', [paint('color-mix(in srgb, var(--tblr-primary) 45%, var(--tblr-bg-surface))')]: 'pale', [paint('var(--tblr-border-color)')]: 'coming' };
+        probe.remove();
+        return { said: document.querySelector('.wv-onboard > .visually-hidden').textContent, names: Object.keys(names).length,
+          look: [...document.querySelectorAll('.wv-onboard-dots span')].map((n) => names[getComputedStyle(n).backgroundColor] ?? getComputedStyle(n).backgroundColor) };
+      });
+      assert.deepEqual(await bars(), { said: 'Step 1 of 3', names: 3, look: ['full', 'coming', 'coming'] });
+      await page.keyboard.press('Enter');
+      await step(page, 2);
+      assert.deepEqual(await bars(), { said: 'Step 2 of 3', names: 3, look: ['pale', 'full', 'coming'] });
+      await page.fill('.wv-onboard input', 'taken');
+      await page.keyboard.press('Enter');
+      await step(page, 3);
+      assert.deepEqual(await bars(), { said: 'Step 3 of 3', names: 3, look: ['pale', 'pale', 'full'] });
+      await page.click('.wv-onboard .wv-start-template[data-template="crm"]');
+      await step(page, 2);
+      assert.deepEqual(await bars(), { said: 'Step 2 of 3', names: 3, look: ['pale', 'full', 'coming'] });
+      await page.close();
+    });
+  }
+
   test('a taken name is refused in place: a toast, back on the name, nothing built', async () => {
     const page = await open();
     await page.keyboard.press('Enter');
