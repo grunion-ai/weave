@@ -9861,6 +9861,7 @@ export class Weave {
     const inWs = this.#inWorkspace(db, workspace);
     const scoped = (list) => (inWs ? list.filter(inWs) : list);
     if (fields != null && !Array.isArray(fields)) throw new WeaveError('fields must be a list of field names', 'invalid');
+    if (piles && piles !== 'off' && select) throw new WeaveError('Ask for select or piles, not both: a flat projection has no place for the count of a pile', 'invalid');
     if (fields && select) throw new WeaveError('Ask for select or fields, not both: select is a flat projection, fields cuts the entity', 'invalid');
     if (relations != null && relations !== 'full' && relations !== 'chip') throw new WeaveError(`relations must be 'full' or 'chip' (got '${relations}')`, 'invalid');
     if (!QUERY_SHAPES.includes(shape ?? 'full')) throw new WeaveError(`shape must be 'full', 'row' or 'board' (got '${shape}')`, 'invalid');

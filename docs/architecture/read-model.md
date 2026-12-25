@@ -59,7 +59,9 @@ only in `limit`, `offset` or the fields they ask for share every entry.
 
 A read that sends `piles` folds after the sort and before the page is cut: the
 open rows of one repeat become a single line, `total` counts lines and
-`rowTotal` counts rows. It reads the cached order and never writes to it.
+`rowTotal` counts rows. It reads the cached order and never writes to it. A
+grouped read keeps every row, because its counts need them: it marks the rows
+that can fold, and the reader folds inside each group.
 
 `#framed` adds a shorter-lived memo, `#query`, for one read call. It holds
 computed values and rollup rows so that a formula shared by many cells runs

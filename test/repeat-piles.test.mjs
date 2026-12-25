@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer } from '../src/server.js';
+import { shareGate } from '../src/shares.js';
 import { dispatchTool } from '../src/mcp.js';
 import { add, make, tick, turnOn } from './lib/repeats.mjs';
 
@@ -160,6 +161,23 @@ test('a table that never had repeats answers a folded read as a plain one', () =
   assert.equal('rowTotal' in got, false);
 });
 
+test('a share of some records never folds, so no row goes missing and no id leaks', () => {
+  const { w } = seeded();
+  const [top] = read(w).items;
+  const middle = top.pile.more[2];
+  for (const [kind, ids] of [['entity', { id: middle }], ['entities', { ids: [middle, top.pile.more[3]] }]]) {
+    const grant = w.mintShare({ scope: { kind, ...ids } });
+    const ask = (body) => shareGate(w, grant, { method: 'POST', path: `/api/tables/${w.getTable('Tasks').id}/query`, body }).data;
+    const want = [].concat(ids.id ?? ids.ids).length;
+    for (const piles of ['newest', 'oldest']) {
+      const got = ask({ piles, openPiles: [] });
+      assert.equal(got.total, want, `${kind} ${piles}`);
+      assert.equal(JSON.stringify(got).includes(top.id), false);
+      assert.ok(got.items.every((it) => !it.pile));
+    }
+  }
+});
+
 test('a view keeps its piles setting, newest when it has none', () => {
   const { w } = seeded();
   const view = () => w.tableView('Tasks/Standard');
@@ -173,6 +191,7 @@ test('a view keeps its piles setting, newest when it has none', () => {
   assert.throws(() => w.tableView('Tasks/Standard', { piles: 'sideways' }), /piles is newest, oldest or off/);
   assert.throws(() => read(w, { piles: 'sideways' }), /piles is newest, oldest or off/);
   assert.throws(() => read(w, { openPiles: 'x' }), /openPiles/);
+  assert.throws(() => read(w, { select: ['Name'] }), /select or piles/);
 });
 
 test('REST folds when the page asks', async () => {

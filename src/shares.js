@@ -390,7 +390,7 @@ export function shareGate(weave, grant, { method, path, body = {}, searchParams 
     const narrowed = ['entity', 'entities', 'view'].includes(grant.scope.kind);
     if (grant.scope.kind === 'entities' && !selectedQueryAllowed(weave, db, opts)) return refuse(403, 'Selected-entry queries use only direct fields, without related search, saved views or projections');
     if (narrowed && (opts.groupBy || opts.select)) return refuse(403, 'A selected-entry share does not expose grouped counts or projections');
-    const res = weave.query(db.id, narrowed ? { ...opts, relations: 'full', countAll: false, trashCount: false, limit: null, offset: 0 } : opts);
+    const res = weave.query(db.id, narrowed ? { ...opts, relations: 'full', countAll: false, trashCount: false, piles: null, openPiles: null, limit: null, offset: 0 } : opts);
     const inScope = inScopeOf(weave, grant, db);
     const matched = (res.items ?? []).filter((x) => inScope(x.id)).map(row => sharedRead(weave, grant, row));
     const offset = narrowed ? Math.max(0, Number(opts.offset) || 0) : 0;
