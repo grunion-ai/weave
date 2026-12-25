@@ -2,6 +2,10 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.264 (2026-12-25)
+
+- The grid refits its scroll box when the header above it changes height, so its bottom edge and horizontal scroll bar stay inside the panel instead of sliding below it ([[Issue#2073]]).
+
 ## v0.4.263 (2026-12-25)
 
 - The phone drawer close button draws only the X, with its own sidebar icon hidden beside it ([[Issue#2092]]).
