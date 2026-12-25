@@ -2242,6 +2242,7 @@ input[type="checkbox"].form-check-input:disabled { opacity: .5; cursor: default;
 .repeat-pair { display: flex; align-items: center; gap: var(--wv-space-8); }
 .repeat-pair > .form-select { flex: 1; min-width: 0; }
 .repeat-pair .repeat-every { flex: none; width: 88px; }
+.repeat-switch .repeat-note { display: block; }
 .repeat-switch { justify-content: space-between; width: 100%; min-height: max(var(--wv-btn-lg-h), var(--wv-hit)); }
 .repeat-next { display: grid; gap: var(--wv-space-8); padding: var(--wv-space-12); background: var(--wv-pill-hover); border-radius: var(--wv-radius-surface); }
 .repeat-words { margin: 0; font-weight: 600; }
