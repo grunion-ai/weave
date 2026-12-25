@@ -2,6 +2,10 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.263 (2026-12-25)
+
+- The phone drawer close button draws only the X, with its own sidebar icon hidden beside it ([[Issue#2092]]).
+
 ## v0.4.262 (2026-12-24)
 
 - In Safari, a gallery or board that is narrowed by the Compare panel or an open record lays its cards out again at their new height, so a card no longer covers the title of the one above it ([[Issue#1370]]).
