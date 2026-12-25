@@ -128,6 +128,15 @@ test('a grouped read folds inside each group, the same piles as the page reads',
   assert.equal(new Set(open.map((s) => s.key)).size, open.length, 'each line has its own key');
 });
 
+test('a board read keeps every row, grouped or not, and marks the ones that can fold', () => {
+  const { w } = seeded();
+  const got = read(w, { shape: 'board', limit: -1 });
+  assert.equal(got.items.length, 13);
+  assert.equal(got.total, 13);
+  assert.equal(got.items.filter((it) => it.series?.open).length, 10);
+  assert.ok(got.items.every((it) => !it.pile));
+});
+
 test('a series split over two groups makes a pile in each', () => {
   const { w } = seeded();
   const [top] = read(w).items;

@@ -9928,7 +9928,8 @@ export class Weave {
     const rowTotal = rows.length;
     const liveTotal = includeDeleted ? rows.reduce((n, e) => n + (e.deletedAt ? 0 : 1), 0) : null;
     const groups = grouped ? this.#viewGroups(db, grouped, rows, folds && { marks: folds, piles, openPiles: openPiles ?? [] }) : null;
-    const lines = folds && !grouped ? new Map(RepeatCore.fold(rows.map((e) => ({ id: e.id, e, series: folds.get(e.id), open: folds.has(e.id) })), { piles, open: openPiles ?? [] }).map(({ row, pile }) => [row.e, pile])) : null;
+    const marksOnly = grouped || shape === 'board';
+    const lines = folds && !marksOnly ? new Map(RepeatCore.fold(rows.map((e) => ({ id: e.id, e, series: folds.get(e.id), open: folds.has(e.id) })), { piles, open: openPiles ?? [] }).map(({ row, pile }) => [row.e, pile])) : null;
     if (lines) rows = [...lines.keys()];
     const total = rows.length;
     rows = rows.slice(offset, limit == null || limit < 0 ? undefined : offset + limit);
@@ -9938,7 +9939,7 @@ export class Weave {
       if (!select) {
         const row = this.#readEntityIn(e.id, { pick, chips });
         const pile = lines?.get(e);
-        const mark = pile ? { pile } : grouped && folds?.has(e.id) ? { series: { ...folds.get(e.id), open: true } } : null;
+        const mark = pile ? { pile } : marksOnly && folds?.has(e.id) ? { series: { ...folds.get(e.id), open: true } } : null;
         const out = shape === 'board' ? boardRow(row, asked) : shape === 'row' ? leanRow(row) : row;
         return mark ? { ...out, ...mark } : out;
       }

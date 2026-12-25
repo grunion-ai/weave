@@ -69,7 +69,8 @@ function rowOf(weave, e) {
     name: e.name,
     fields,
     files: (e.files ?? []).map((x) => ({ id: x.id, name: x.name, size: x.size, mime: x.mime })),
-    ...(e.pile ? { pile: { series: e.pile.series, more: e.pile.more?.length ?? 0, open: !!e.pile.open } } : {}),
+    ...(e.series ? { repeats: true } : {}),
+    ...(e.pile ? { pile: { series: e.pile.series, more: e.pile.more?.length ?? 0, open: !!e.pile.open, under: !!e.pile.under } } : {}),
     updatedAt: e.updatedAt,
   };
 }
@@ -133,10 +134,13 @@ export function handleApplet({ weave, rx, path, out, mount }) {
     const wf = schema.workflow;
     const where = scope === 'all' || !wf ? [] : [[wf.field, 'in', activeStates(schema)]];
     const openPiles = (rx.searchParams.get('open') ?? '').split(',').filter(Boolean);
-    const res = weave.query(table, { where, limit: 300, piles: 'newest', openPiles });
-    const items = res.items
-      .map((e) => rowOf(weave, e))
-      .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    const db = weave.getTable(table);
+    const folds = !!db.repeats && db.fields[db.repeats.state]?.name === wf?.field;
+    const res = weave.query(table, folds
+      ? { where, limit: openPiles.length ? 2000 : 300, sort: [{ field: 'Modified At', dir: 'desc' }], piles: 'newest', openPiles }
+      : { where, limit: 300 });
+    const items = res.items.map((e) => rowOf(weave, e));
+    if (!folds) items.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
     return out(200, { schema, total: res.total, items });
   }
 
@@ -346,6 +350,7 @@ button,input,textarea{font:inherit; color:inherit}
 .wv-title{font-size:16px; line-height:1.32; color:var(--ink); letter-spacing:-.006em; overflow-wrap:anywhere}
 .wv-row[data-cat="done"] .wv-title{color:var(--muted); text-decoration:line-through; text-decoration-color:var(--faint)}
 .wv-row[data-cat="canceled"] .wv-title{color:var(--faint); text-decoration:line-through}
+.wv-row.under .wv-title,.wv-row.under .wv-meta{margin-left:20px}
 .wv-meta{display:flex; flex-wrap:wrap; gap:5px; align-items:center}
 .wv-chev{color:var(--faint); flex:none; margin-top:3px; opacity:.7}
 
@@ -730,7 +735,7 @@ const CLIENT = `
     try {
       const row = await api('/state', { method: 'POST', body: JSON.stringify({ id: t.id, state }) });
       Object.assign(t, row);
-      if (t.pile) await load();
+      if (t.repeats) await load();
     } catch { t.fields[wfField()] = was; say('Could not save — still ' + was); }
     paint();
     if (CFG.undo) say(state, () => setState(t, was));
@@ -1282,7 +1287,7 @@ const CLIENT = `
       '<div class="wv-reveal"><span class="rv-done">' + I.tick + ' ' + esc(byCat('done') || 'Done') + '</span>'
       + '<span class="rv-prog">' + esc(byCat('in-progress') || 'Doing') + ' ' + I.half + '</span></div>');
     const node = document.createElement('div');
-    node.className = 'wv-row' + (t.pending ? ' pending' : '');
+    node.className = 'wv-row' + (t.pending ? ' pending' : '') + (t.pile && t.pile.under ? ' under' : '');
     node.dataset.cat = c;
     const glyph = c === 'done' ? I.check : c === 'canceled' ? I.cross : c === 'in-progress' ? I.half : I.circle;
     const colour = c === 'done' ? 'var(--ok)' : c === 'in-progress' ? 'var(--accent)' : 'var(--faint)';
@@ -1358,9 +1363,12 @@ const CLIENT = `
     }
   }
 
+  let loads = 0;
   async function load() {
+    const turn = ++loads;
     try {
       const data = await api('/data?scope=' + CFG.scope + (openPiles.size ? '&open=' + [...openPiles].join(',') : ''));
+      if (turn !== loads) return;
       S = data.schema;
       tasks = data.items;
     } catch { say('Offline \\u2014 showing what was here'); }

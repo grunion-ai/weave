@@ -6599,7 +6599,7 @@ async function readAndDrawBoard(db, dbId, search, gen = navDraw) {
   const items = result.items;
   const live = items.filter((e) => !e.deleted);
   tableSearch.only = search && live.length === 1 ? live[0].id : null;
-  setFilterTotal(db, s.levels.length ? live.length : (result.rowTotal ?? live.length), result.all);
+  setFilterTotal(db, live.length, result.all);
   drawDatabase(db, items, result.trashCount ?? 0, null, { setup: s, all: result.all ?? result.total, everyone, domains, filtered, sorted: !!sort });
 }
 let listWrites = Promise.resolve();

@@ -151,7 +151,7 @@ function renderBoard(main, db, items, ctx) {
     return el('dl', { class: mode === 'compact' ? 'tile-fields is-chips' : 'tile-fields' }, ...shown.map((f) => el('div', { class: 'tile-field', dataset: { field: f.name } },
       el('dt', {}, f.name), el('dd', {}, labeledEditorFor(f, it, db, edited, { compact: true })))));
   };
-  const tileEl = (node, path, pile = node.row.item.pile) => {
+  const tileEl = (node, path, pile = null) => {
     const it = node.row.item;
     const file = picture === 'off' ? null : boardCore.coverOf(db, it);
     const label = it.name || `#${it.publicId}`;
@@ -199,7 +199,7 @@ function renderBoard(main, db, items, ctx) {
   const cardsEl = (node, completed) => {
     const items = node.items.flatMap(function out(i) { return [i, ...i.children.flatMap(out)]; });
     const byId = new Map(items.map((i) => [i.row.id, i]));
-    const lines = VP.rowSlots(items, node, pileQuery(db)).map((slot) => ({ node: byId.get(slot.row.id), pile: slot.pile ?? slot.row.item.pile }));
+    const lines = VP.rowSlots(items, node, pileQuery(db)).map((slot) => ({ node: byId.get(slot.row.id), pile: slot.pile }));
     const cards = el('div', { class: 'board-cards', role: 'list' }, ...cappedEls(db, listCore.BOARD_CAP, node.key, lines, (l) => [tileEl(l.node, completed ? null : node.path, l.pile)]));
     const more = cards.querySelector(':scope > .wv-more');
     if (masonry && more) masonryWatch(more);

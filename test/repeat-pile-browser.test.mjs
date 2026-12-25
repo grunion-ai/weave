@@ -287,6 +287,7 @@ if (s) {
       const cards = page.locator('#main .tile', { hasText: 'Water the plants' });
       assert.equal(await cards.count(), 1, view);
       assert.equal(await more(page).textContent(), '6 more');
+      assert.match(await page.locator('#main .board-footer').textContent(), /^9 of 9 tasks/, 'the footer counts tasks, not cards');
       if (view === 'board') assert.equal((await page.locator('#main .board-group[data-key="Home"] .list-count').first().textContent()).trim(), '8');
       if (phone) { const box = await more(page).boundingBox(); assert.ok(box.height >= 44, JSON.stringify(box)); }
       await (phone ? more(page).tap() : more(page).click());

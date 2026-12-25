@@ -6,7 +6,7 @@ Repeats are off for every table until an Architect turns them on.
 
 ## Turn repeats on for a table
 
-Open the table's **⋮** menu and choose **Repeating tasks…**. The row takes the table's own word for a record, so on an Issue table it reads **Repeating issues…**. It shows on a table that has a date field and a status with a done state.
+Open the table's **⋮** menu and choose **Repeating records…**. The row takes the table's own word for a record: a table whose records are called tasks reads **Repeating tasks…**. It shows on a table that has a date field holding a full day and a status with a done state.
 
 | Setting | What it decides |
 | --- | --- |
@@ -27,24 +27,24 @@ Open the record. Under its due date is a **Repeat** line. Click it, choose the d
 | --- | --- |
 | **Fixed dates** | Follows the calendar, whether or not you finish the last one |
 | **After I finish** | Waits until the open one is finished, then counts the days, weeks, months or years from that day |
-| **Every** | Once, or every so many days, weeks, months or years. Weeks take their days. Months take a day of the month, or a weekday such as the first Monday or the last Friday |
-| **First date** | Where the dates start. A date in the past fills in every date since, and the panel says how many. It can go back 366 days |
+| **Every** | Once, or every so many days, weeks, months or years. Weeks take their days. Months follow the first date: the 24th, the fourth Thursday or the last Thursday, whichever fits it |
+| **First date** | Where the dates start. On a new repeat, a date in the past adds every date since, and the panel says how many before you save. It can go back 366 days |
 | **Show it early** | How many days before its due date a record appears |
-| **When I miss one** | **Stack them** keeps every missed date open. **Only the latest** keeps the newest date that has come and marks older ones canceled |
+| **When I miss one** | **Stack them** keeps every missed date open. **Only the latest** keeps the newest date that has come, marks older ones canceled and adds no other missed date. It needs a canceled state |
 
-The panel lists the next five dates before you save. A date late in the month uses the last day of a shorter month, so the 31st falls on February 28.
+For fixed dates the panel lists the next five before you save. A monthly repeat on the 29th, 30th or 31st uses the last day of a shorter month.
 
 Each new record starts with the pattern record's name, fields and documents. It leaves out the status, files, credentials, dates that fill themselves in, and links that only one record can hold, so subtasks stay with their parent. To change what new records start with, edit any record of the repeat, open its Repeat line and turn on **Use this task's notes from now on**.
 
 **Stop repeating** ends future dates. Every record already made stays as an ordinary record.
 
-If weave was off for a while, it fills in every missed date when it is back, up to 200 records a minute.
+If weave was off for a while, a repeat that stacks gets every missed date when weave is back, up to 200 records a minute.
 
 ## Work through a pile
 
-Open dates of one repeat fold into one line, with the newest on top and a button that says how many more there are. Click **3 more** to see the older dates below it. **Skip older** marks every open date but the newest as canceled, and the toast's **Undo** puts them back. **Fold** closes the pile.
+Open dates of one repeat fold into one line, with the newest on top and a button that says how many more there are. Click **3 more** to see the older dates below it. **Skip older** marks every open date in the pile but the newest as canceled, and the toast's **Undo** puts them back. It shows when the status has a canceled state. **Fold** closes the pile.
 
-A pile counts the records that match the view, so a filter or a search changes its number. Finished records never fold. Group headers and totals count every record, folded or not. The phone list, the Board layout and the `/t` page fold the same way.
+A pile holds the records that match the view, so a filter or a search changes its number and what Skip older reaches. In a grouped table and in the Board layout each group has its own pile. Finished records never fold. Group headers and totals count every record, folded or not. The phone list and the Board layout fold the same way. The `/t` page folds too, with the newest on top and no Skip older.
 
 The View pane's **Display** section has a **Repeats** setting for each view: **Newest on top**, **Oldest on top** or **Every date**, which shows each open date on its own line.
 
@@ -65,8 +65,8 @@ A rule is a part of RRULE:
 
 weave refuses a part it does not support and names it. `anchor` is `date` or `done`, and `missed` is `stack` or `latest`.
 
-`weave_query` answers every record. Send `piles: "newest"` to get one row for each repeat: `total` then counts lines and `rowTotal` counts records.
+`weave_query` answers every record, 200 a page. Send `piles: "newest"` to fold the open dates of each repeat into one row: `total` then counts rows after folding and `rowTotal` counts records. A grouped read does not fold; it marks the rows that can.
 
 ## When a repeat stops working
 
-A repeat that cannot make its next date shows **Failed** in `System/Repeats` with the reason, and its Repeat line turns red. The usual reasons are a deleted date or status field, or a field that became required and has no value in the pattern. Fix the cause and the missing dates are filled in on the next minute. Other repeats go on in the meantime.
+A repeat that cannot make its next date shows **Failed** in `System/Repeats` with the reason, and its Repeat line turns red. The usual reasons are a deleted date or status field, or a field that became required and has no value in the pattern. Fix the cause, and within a minute the repeat reads **Healthy** and catches up. Other repeats go on in the meantime.
