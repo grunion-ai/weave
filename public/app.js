@@ -5983,7 +5983,7 @@ function displayBlock(db, save) {
     ...(isBoardLayout(db) ? boardControls(db, save) : []),
   ];
   if (db.system) return out;
-  if (db.repeats && !isBoardLayout(db)) {
+  if (db.repeats) {
     out.push(el('div', { class: 'vp-line vp-piles' }, el('span', { class: 'view-layout-label' }, 'Repeats'),
       keyedSeg(segCtl([{ id: 'newest', label: 'Newest on top', title: 'One line per repeat, the newest open date showing' }, { id: 'oldest', label: 'Oldest on top', title: 'One line per repeat, the oldest open date showing' },
         { id: 'off', label: 'Every date', title: 'Each open date on its own line' }], pileOrder(db), (next) => save({ piles: next })), 'piles')));
@@ -6583,15 +6583,17 @@ async function readAndDrawBoard(db, dbId, search, gen = navDraw) {
     ...(sort ?? []).map((x) => x.field).filter((n) => db.fields.some((f) => f.name === n))].filter(Boolean);
   const base = { fields: [...new Set(names)], relations: 'chip', limit: -1, shape: 'board' };
   const filtered = !!(where || search);
+  const rulesReady = pileRules(db);
   const [, result, everyone, domains] = await Promise.all([
     boardView(),
     api('POST', `/tables/${db.id}/query`, {
       ...base, ...(where ? { where } : {}), ...(sort ? { sort } : {}), ...(search ? { search } : {}), trashCount: true, countAll: true,
-      ...(s.levels.length && hasView(db) ? { groupBy: db.view.id } : {}),
+      ...(s.levels.length && hasView(db) ? { groupBy: db.view.id } : {}), ...pileQuery(db),
     }).then((r) => graftChips(db, r)),
     filtered && !sort ? api('POST', `/tables/${db.id}/query`, base).then((r) => graftChips(db, r).items) : null,
     Promise.all(s.levels.map((l) => (l.f.type === 'relation' && l.f.targetDbId ? listTargetRows(l.f).catch(() => []) : null))),
   ]);
+  await rulesReady;
   if (!navOwns(gen)) return;
   if (tableSearch.dbId === dbId && tableSearch.text.trim() !== search) return;
   const items = result.items;

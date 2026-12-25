@@ -69,6 +69,8 @@ function rowOf(weave, e) {
     name: e.name,
     fields,
     files: (e.files ?? []).map((x) => ({ id: x.id, name: x.name, size: x.size, mime: x.mime })),
+    ...(e.series ? { repeats: true } : {}),
+    ...(e.pile ? { pile: { series: e.pile.series, more: e.pile.more?.length ?? 0, open: !!e.pile.open, under: !!e.pile.under } } : {}),
     updatedAt: e.updatedAt,
   };
 }
@@ -131,10 +133,14 @@ export function handleApplet({ weave, rx, path, out, mount }) {
     const scope = rx.searchParams.get('scope') ?? 'active';
     const wf = schema.workflow;
     const where = scope === 'all' || !wf ? [] : [[wf.field, 'in', activeStates(schema)]];
-    const res = weave.query(table, { where, limit: 300 });
-    const items = res.items
-      .map((e) => rowOf(weave, e))
-      .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    const openPiles = (rx.searchParams.get('open') ?? '').split(',').filter(Boolean);
+    const db = weave.getTable(table);
+    const folds = !!db.repeats && db.fields[db.repeats.state]?.name === wf?.field;
+    const res = weave.query(table, folds
+      ? { where, limit: openPiles.length ? 2000 : 300, sort: [{ field: 'Modified At', dir: 'desc' }], piles: 'newest', openPiles }
+      : { where, limit: 300 });
+    const items = res.items.map((e) => rowOf(weave, e));
+    if (!folds) items.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
     return out(200, { schema, total: res.total, items });
   }
 
@@ -344,6 +350,7 @@ button,input,textarea{font:inherit; color:inherit}
 .wv-title{font-size:16px; line-height:1.32; color:var(--ink); letter-spacing:-.006em; overflow-wrap:anywhere}
 .wv-row[data-cat="done"] .wv-title{color:var(--muted); text-decoration:line-through; text-decoration-color:var(--faint)}
 .wv-row[data-cat="canceled"] .wv-title{color:var(--faint); text-decoration:line-through}
+.wv-row.under .wv-title,.wv-row.under .wv-meta{margin-left:20px}
 .wv-meta{display:flex; flex-wrap:wrap; gap:5px; align-items:center}
 .wv-chev{color:var(--faint); flex:none; margin-top:3px; opacity:.7}
 
@@ -633,6 +640,7 @@ const CLIENT = `
   const $ = (id) => document.getElementById(id);
   const list = $('list'), input = $('new'), compose = $('compose'), toast = $('toast');
   const scrim = $('scrim'), sheet = $('sheet'), detail = $('detail'), picker = $('picker');
+  const openPiles = new Set();
   let tasks = [], S = null, showDone = false, staged = [], toastTimer = null;
 
   // The desktop's own recorder, started before the first request so a bug
@@ -727,6 +735,7 @@ const CLIENT = `
     try {
       const row = await api('/state', { method: 'POST', body: JSON.stringify({ id: t.id, state }) });
       Object.assign(t, row);
+      if (t.repeats) await load();
     } catch { t.fields[wfField()] = was; say('Could not save — still ' + was); }
     paint();
     if (CFG.undo) say(state, () => setState(t, was));
@@ -1278,7 +1287,7 @@ const CLIENT = `
       '<div class="wv-reveal"><span class="rv-done">' + I.tick + ' ' + esc(byCat('done') || 'Done') + '</span>'
       + '<span class="rv-prog">' + esc(byCat('in-progress') || 'Doing') + ' ' + I.half + '</span></div>');
     const node = document.createElement('div');
-    node.className = 'wv-row' + (t.pending ? ' pending' : '');
+    node.className = 'wv-row' + (t.pending ? ' pending' : '') + (t.pile && t.pile.under ? ' under' : '');
     node.dataset.cat = c;
     const glyph = c === 'done' ? I.check : c === 'canceled' ? I.cross : c === 'in-progress' ? I.half : I.circle;
     const colour = c === 'done' ? 'var(--ok)' : c === 'in-progress' ? 'var(--accent)' : 'var(--faint)';
@@ -1307,6 +1316,7 @@ const CLIENT = `
     const shown = chips.slice(0, CFG.rowChips + CFG.emptyOnRow.length);
     if (chips.length > shown.length) shown.push('<span class="k k-more">+' + (chips.length - shown.length) + '</span>');
     if ((t.files || []).length) shown.push('<span class="k ghost" style="gap:3px">' + I.clip + ((t.files.length > 1) ? t.files.length : '') + '</span>');
+    if (t.pile && t.pile.more && isActive(t)) shown.unshift('<button class="k ghost wv-pile" aria-expanded="' + t.pile.open + '">' + (t.pile.open ? 'Fold' : t.pile.more + ' more') + '</button>');
     if (t.failed) shown.push('<span class="k red">not saved</span>');
 
     node.innerHTML = '<button class="wv-glyph" type="button" aria-label="' + esc(st || 'state') + '" style="color:' + colour + '">' + glyph + '</button>'
@@ -1315,6 +1325,12 @@ const CLIENT = `
       + '<span class="wv-chev">' + I.chev + '</span>';
     const gbtn = node.querySelector('.wv-glyph');
     gbtn.addEventListener('click', (e) => { e.stopPropagation(); advance(t); });
+    const pile = node.querySelector('.wv-pile');
+    if (pile) pile.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!openPiles.delete(t.pile.series)) openPiles.add(t.pile.series);
+      load();
+    });
     if (popNext === t.id) { gbtn.classList.add('pop'); popNext = null; }
     node.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', (e) => {
       e.stopPropagation();                           // set the field, stay in the list
@@ -1328,7 +1344,7 @@ const CLIENT = `
 
   function paint() {
     const active = tasks.filter(isActive);
-    $('tally').textContent = active.length + ' open';
+    $('tally').textContent = active.reduce((n, t) => n + 1 + (t.pile && !t.pile.open ? t.pile.more : 0), 0) + ' open';
     list.innerHTML = '';
     if (!tasks.length) {
       list.innerHTML = '<div class="wv-empty">Nothing here yet.<br>Type above and press return.</div>';
@@ -1347,9 +1363,12 @@ const CLIENT = `
     }
   }
 
+  let loads = 0;
   async function load() {
+    const turn = ++loads;
     try {
-      const data = await api('/data?scope=' + CFG.scope);
+      const data = await api('/data?scope=' + CFG.scope + (openPiles.size ? '&open=' + [...openPiles].join(',') : ''));
+      if (turn !== loads) return;
       S = data.schema;
       tasks = data.items;
     } catch { say('Offline \\u2014 showing what was here'); }

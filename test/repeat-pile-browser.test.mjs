@@ -31,6 +31,10 @@ const s = await launch('repeat piles', (w) => {
     }
     w.tableView(`${name}/Standard`, { sort: [{ field: 'Due Date', dir: 'desc' }] });
     w.tableView(`${name}/Grouped`, { from: 'Standard', group: 'Area' });
+    w.tableView(`${name}/Board`, { from: 'Standard', layout: 'board', group: 'Area', groups: 'side' });
+    w.tableView(`${name}/Loose board`, { from: 'Standard', layout: 'board' });
+    ids.board = w.getTable(name).tableViews.find((v) => v.name === 'Board').id;
+    ids.loose = w.getTable(name).tableViews.find((v) => v.name === 'Loose board').id;
     ids.grouped = w.getTable(name).tableViews.find((v) => v.name === 'Grouped').id;
     made[name] = ids;
   };
@@ -41,6 +45,7 @@ const s = await launch('repeat piles', (w) => {
   table('Long', { extra: FILLER });
   table('Plain', { on: false });
   table('Display');
+  table('Cards');
   table('Stale');
   table('Pick');
   table('Huge', { from: '2026-04-20' });
@@ -59,7 +64,7 @@ const open = async (table, { phone = false, view = null, theme = 'light' } = {})
   page.on('pageerror', (e) => page.failures.push(e.message));
   await page.addInitScript((t) => localStorage.setItem('weave-theme', t), theme);
   await page.goto(`${s.base}/#/table/${s.made[table].id}${view ? `/view/${s.made[table][view]}` : ''}`, { waitUntil: 'networkidle' });
-  await page.waitForSelector('#main tr.entity-row');
+  await page.waitForSelector('#main :is(tr.entity-row, .tile)');
   return page;
 };
 const more = (page) => page.locator('#main .pile-more:visible').first();
@@ -273,6 +278,34 @@ if (s) {
     await skip(page).click();
     await page.locator('.wv-toast', { hasText: 'Skipped 6 tasks' }).waitFor();
     assert.deepEqual(openOnes('Display'), ['2026-12-24'], 'the newest is the one kept, whichever end is on top');
+    await page.close();
+  });
+
+  test('a board shows one card per pile in its column, and the column still counts every task', async () => {
+    for (const [view, phone] of [['board', false], ['loose', false], ['board', true]]) {
+      const page = await open('Cards', { view, phone });
+      const cards = page.locator('#main .tile', { hasText: 'Water the plants' });
+      assert.equal(await cards.count(), 1, view);
+      assert.equal(await more(page).textContent(), '6 more');
+      assert.match(await page.locator('#main .board-footer').textContent(), /^9 of 9 tasks/, 'the footer counts tasks, not cards');
+      if (view === 'board') assert.equal((await page.locator('#main .board-group[data-key="Home"] .list-count').first().textContent()).trim(), '8');
+      if (phone) { const box = await more(page).boundingBox(); assert.ok(box.height >= 44, JSON.stringify(box)); }
+      await (phone ? more(page).tap() : more(page).click());
+      await page.waitForFunction(() => document.querySelectorAll('#main .tile.pile-under').length === 6);
+      assert.equal(await page.locator('#dock:not([hidden])').count(), 0, 'the button does not open the card');
+      await (phone ? more(page).tap() : more(page).click());
+      await page.waitForFunction(() => document.querySelectorAll('#main .tile.pile-under').length === 0);
+      assert.deepEqual(page.failures, []);
+      await page.close();
+    }
+    const page = await open('Cards', { view: 'board' });
+    await more(page).click();
+    await skip(page).click();
+    await page.locator('.wv-toast', { hasText: 'Skipped 6 tasks' }).waitFor();
+    assert.deepEqual(openOnes('Cards'), ['2026-12-24']);
+    await page.locator('.wv-toast .wv-toast-action', { hasText: 'Undo' }).last().click();
+    await page.waitForFunction(() => document.querySelector('#main .pile-more')?.textContent === '6 more');
+    assert.equal(openOnes('Cards').length, 7);
     await page.close();
   });
 

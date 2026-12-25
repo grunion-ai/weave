@@ -164,6 +164,12 @@ export const GUIDES = [
     doc: page('guides/table-views.md'),
   },
   {
+    name: 'Repeating records',
+    audience: 'Both',
+    order: 20.25,
+    doc: page('guides/repeating-records.md'),
+  },
+  {
     name: 'How text behaves',
     audience: 'Both',
     order: 20.75,

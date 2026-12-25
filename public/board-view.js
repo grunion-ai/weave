@@ -151,12 +151,12 @@ function renderBoard(main, db, items, ctx) {
     return el('dl', { class: mode === 'compact' ? 'tile-fields is-chips' : 'tile-fields' }, ...shown.map((f) => el('div', { class: 'tile-field', dataset: { field: f.name } },
       el('dt', {}, f.name), el('dd', {}, labeledEditorFor(f, it, db, edited, { compact: true })))));
   };
-  const tileEl = (node, path) => {
+  const tileEl = (node, path, pile = null) => {
     const it = node.row.item;
     const file = picture === 'off' ? null : boardCore.coverOf(db, it);
     const label = it.name || `#${it.publicId}`;
     const card = el('article', {
-      class: 'tile' + (node.row.done ? ' done' : ''), role: 'listitem', tabindex: '0',
+      class: 'tile' + (node.row.done ? ' done' : '') + (pile?.under ? ' pile-under' : ''), role: 'listitem', tabindex: '0',
       dataset: { eid: it.id, href: `#/entity/${it.id}` }, 'aria-label': label,
     },
       picture === 'off' ? null : el('div', { class: 'tile-cover' + (file ? '' : ' is-empty') },
@@ -167,7 +167,7 @@ function renderBoard(main, db, items, ctx) {
             el('input', { type: 'checkbox', 'aria-label': `Pick ${label} to compare`, onchange: () => pickCard(it.id) })),
           el('span', { class: 'tile-id' }, `#${it.publicId}`),
           el('a', { class: 'tile-title', href: `#/entity/${it.id}`, draggable: 'false', tabindex: '-1' }, label)),
-        fieldsEl(it, density)));
+        fieldsEl(it, density), pileEl(db, it, pile)));
     card.wvPath = path;
     card.wvItem = node;
     if (masonry) masonryWatch(card);
@@ -186,7 +186,7 @@ function renderBoard(main, db, items, ctx) {
       if (!e.target.closest(phone ? TILE_FORM : TILE_HANDS_OFF)) boardDrag(e, card);
     });
     card.addEventListener('click', (e) => {
-      if (nativeClick(e) || e.target.closest('a.tile-title, .tile-pick') || (!dockCoversScreen.matches && e.target.closest('.tile-field > dd'))) return;
+      if (nativeClick(e) || e.target.closest('a.tile-title, .tile-pick, .pile-btn') || (!dockCoversScreen.matches && e.target.closest('.tile-field > dd'))) return;
       dockEntity(db, it.id, { step: true });
     });
     card.addEventListener('keydown', (e) => {
@@ -198,7 +198,9 @@ function renderBoard(main, db, items, ctx) {
   };
   const cardsEl = (node, completed) => {
     const items = node.items.flatMap(function out(i) { return [i, ...i.children.flatMap(out)]; });
-    const cards = el('div', { class: 'board-cards', role: 'list' }, ...cappedEls(db, listCore.BOARD_CAP, node.key, items, (i) => [tileEl(i, completed ? null : node.path)]));
+    const byId = new Map(items.map((i) => [i.row.id, i]));
+    const lines = VP.rowSlots(items, node, pileQuery(db)).map((slot) => ({ node: byId.get(slot.row.id), pile: slot.pile }));
+    const cards = el('div', { class: 'board-cards', role: 'list' }, ...cappedEls(db, listCore.BOARD_CAP, node.key, lines, (l) => [tileEl(l.node, completed ? null : node.path, l.pile)]));
     const more = cards.querySelector(':scope > .wv-more');
     if (masonry && more) masonryWatch(more);
     cards.append(el('div', { class: 'board-empty board-tail' }, 'Drop a card here'));
