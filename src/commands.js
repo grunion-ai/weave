@@ -122,7 +122,7 @@ function viewPatch(flags, json) {
   if (flags.move != null) patch.move = { field: flags.move, ...(flags.before != null ? { before: flags.before } : { after: flags.after }) };
   for (const k of ['filters', 'sort', 'widths']) if (flags[k] != null) patch[k] = json(k);
   if (flags.frozen != null) patch.frozen = Number(flags.frozen);
-  for (const k of ['density', 'layout', 'subtotals', 'groups', 'picture', 'search']) if (flags[k] != null) patch[k] = flags[k] === true ? '' : String(flags[k]);
+  for (const k of ['density', 'layout', 'subtotals', 'groups', 'picture', 'search', 'piles']) if (flags[k] != null) patch[k] = flags[k] === true ? '' : String(flags[k]);
   if (flags.group != null) patch.group = String(flags.group).trim().startsWith('[') ? json('group') : String(flags.group);
   if (flags['completed-by'] != null) patch.completedBy = flags['completed-by'] === 'none' ? null : flags['completed-by'];
   if (flags.collapsed != null) patch.collapsed = json('collapsed');
@@ -230,7 +230,7 @@ const queryOptions = (a) => ({
   offset: a.offset, select: a.select ?? null, fields: a.fields ?? null, relations: a.relations ?? 'chip',
   includeDeleted: a.includeDeleted == null ? null : Boolean(a.includeDeleted),
   trashCount: Boolean(a.trashCount), countAll: Boolean(a.countAll), search: a.search ?? '', view: a.view ?? null,
-  groupBy: a.groupBy ?? null, shape: a.shape ?? 'lean',
+  groupBy: a.groupBy ?? null, shape: a.shape ?? 'lean', piles: a.piles ?? null, openPiles: a.openPiles ?? null,
 });
 const TOOL_SHAPES = ['lean', 'row', 'full'];
 function toolLimit(value) {
@@ -243,8 +243,8 @@ const leanFields = (w, ref) => {
   const db = w.getTable(ref);
   return db.fieldOrder.filter((id) => id !== db.nameFieldId && !['document', 'view'].includes(db.fields[id].type)).map((id) => db.fields[id].name);
 };
-const leanItem = (system) => ({ id, publicId, name, revision, fields, deletedAt, ...row }) => ({
-  id, publicId, name, revision, fields, ...Object.fromEntries(system.map((k) => [k, row[k]])), ...(deletedAt ? { deletedAt } : {}),
+const leanItem = (system) => ({ id, publicId, name, revision, fields, deletedAt, pile, ...row }) => ({
+  id, publicId, name, revision, fields, ...Object.fromEntries(system.map((k) => [k, row[k]])), ...(deletedAt ? { deletedAt } : {}), ...(pile ? { pile } : {}),
 });
 function toolQuery(w, a, ctx) {
   const options = queryOptions(a);
@@ -802,10 +802,10 @@ export const COMMANDS = [
     tool: {
       name: 'weave_table_view',
       description: [
-        'A table\'s views, in order; the first (Standard) opens with the table. view "Task" lists them, "Task/Open" reads one, "Task/blank" is the raw table. Other keys write; a new name creates one (from: copy). fields: columns. show, hide. move: {field, before|after}.',
-        'filters: {Field: [options]}. sort: [{field, dir}] ≤3. search. position: 0 first. widths: {field: px}. frozen. density: compact|comfortable|spacious. deleted: trash. rollups: Σ row. subtotals: all|top|none.',
+        'A table\'s views; the first (Standard) is default. view "Task" lists, "Task/Open" reads one, "Task/blank" is the raw table. Others write; a new name makes one (from: copy). fields: columns. show, hide. move: {field, before|after}.',
+        'filters: {Field: [options]}. sort: [{field, dir}] ≤3. search. position: 0 first. widths: {field: px}. frozen. density: compact|comfortable|spacious. deleted: trash. rollups: Σ row. subtotals: all|top|none. piles: newest|oldest|off.',
         'layout: table|board; a board takes groups: stacked|side, picture: off|small|medium|large (gallery: stacked + picture, kanban: side), fit: crop|fit|original|capped, frame: 4:3|1:1|3:4|16:9, flow: masonry|rows.',
-        'group: ≤5 levels, field or {field, heading: label|chip, order: option|table|az, dir, grain}. completedBy: checkbox. collapsed: paths. hideEmpty: no empty groups. showEmptyFields: unfolds empties. order: #ids. phoneRow: {lead, chips, labels, wrap}. null clears; name renames; delete: true.',
+        'group: ≤5 levels, field or {field, heading: label|chip, order: option|table|az, dir, grain}. completedBy: checkbox. collapsed: paths. hideEmpty: no empty groups. showEmptyFields: unfolds them. order: #ids. phoneRow: {lead, chips, labels, wrap}. null clears; name renames; delete: true.',
       ].join(' '),
       inputSchema: {
         type: 'object',
@@ -814,7 +814,7 @@ export const COMMANDS = [
           move: { type: 'object' }, filters: { type: 'object' }, sort: { type: 'array' }, search: {},
           position: { type: 'number' }, name: { type: 'string' }, from: { type: 'string' }, delete: { type: 'boolean' }, default: { type: 'boolean' },
           widths: { type: 'object' }, frozen: { type: 'number' }, density: { type: 'string' }, deleted: { type: 'boolean' }, rollups: { type: ['boolean', 'null'] },
-          layout: { type: 'string' }, subtotals: {}, groups: {}, picture: {}, fit: {}, frame: {}, flow: {}, group: {}, completedBy: {}, collapsed: {}, hideEmpty: {}, showEmptyFields: {}, order: {}, phoneRow: {},
+          layout: { type: 'string' }, subtotals: {}, groups: {}, picture: {}, fit: {}, frame: {}, flow: {}, group: {}, completedBy: {}, collapsed: {}, hideEmpty: {}, showEmptyFields: {}, order: {}, phoneRow: {}, piles: {},
         },
         required: ['view'],
       },
@@ -1462,18 +1462,20 @@ export const COMMANDS = [
         properties: {
           db: { type: 'string', description: 'Table name, Space/Name, or id' },
           where: { description: 'Array of [path, op, value] conditions (AND), or {and:[]} or {or:[]}' },
-          sort: { description: 'Array of field names or {field, dir} objects' },
+          sort: { description: 'Field names or {field, dir} objects' },
           limit: { type: 'number' },
           offset: { type: 'number' },
-          select: { type: 'array', items: { type: 'string' }, description: 'Field paths to return as flat rows' },
+          select: { type: 'array', items: { type: 'string' }, description: 'Field paths, as flat rows' },
           fields: { type: 'array', items: { type: 'string' }, description: 'Only these fields (a system column name works too); shape full keeps the envelope around them, without comments, activity and files. Not with select.' },
           relations: { type: 'string', enum: ['full', 'chip'], description: 'Default chip: a relation value is { id, publicId, name }; shapes row and full send each related record\'s summary once, in chips (keyed by id). full: every record embeds its related records\' summaries.' },
-          includeDeleted: { type: 'boolean', description: 'Also return soft-deleted (trashed) entities' },
-          trashCount: { type: 'boolean', description: 'Also return trashCount: how many of the table\'s records are in the trash' },
-          countAll: { type: 'boolean', description: 'Also return all: the table\'s undeleted records before where and search' },
+          includeDeleted: { type: 'boolean', description: 'Also return trashed entities' },
+          trashCount: { type: 'boolean', description: 'Also return trashCount, the records in the trash' },
+          countAll: { type: 'boolean', description: 'Also return all, the live records before where and search' },
           search: { type: 'string', description: 'Only the records weave_search finds here: name, publicId, text fields, documents, comments. Composes with where and sort.' },
           view: { type: 'string', description: 'A saved view (id or name): its filters AND where; its sort and search apply unless you pass yours; grouped adds groups and groupTotal.' },
-          groupBy: { type: 'string', description: 'Like view, groups only: no filters or search.' },
+          groupBy: { type: 'string', description: 'Like view, but only its groups.' },
+          piles: { description: 'newest or oldest: one row per repeat' },
+          openPiles: {},
           shape: { type: 'string', enum: ['lean', 'row', 'full'], description: 'Default lean (about 0.3 KB a row): id, publicId, name, revision and the value fields, without documents or the Chip and Card views. row: id, publicId, name, every field and the raw values that differ from their display value. full: the whole entity envelope, 2 to 25 KB a row.' },
         },
         required: ['db'],
@@ -1496,6 +1498,8 @@ export const COMMANDS = [
           countAll: Boolean(flags['count-all']),
           view: flags.view ? String(flags.view) : null,
           groupBy: flags['group-by'] ? String(flags['group-by']) : null,
+          piles: flags.piles ? String(flags.piles) : null,
+          openPiles: csvList(flags['open-piles']),
         },
       }),
     },

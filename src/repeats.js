@@ -5,6 +5,13 @@ import { sharedGlobal } from './public-globals.js';
 
 const R = sharedGlobal('weaveRepeatCore');
 const DG = sharedGlobal('weaveDateGrain');
+const refuse = (message, code = 'invalid') => { throw new WeaveError(message, code); };
+
+export function pilesValue(value) {
+  if (value == null) return null;
+  if (!R.PILES.includes(value)) refuse(`piles is newest, oldest or off: how the open dates of one repeat fold. Got ${JSON.stringify(value)}`);
+  return value;
+}
 
 export const REPEATS_DESCRIPTION = 'Every repeating record, as a row: the record it was set on, its rule in words, the next date, the last date made and its health. Set, change and stop one through the repeat API or the Repeat line of a record.';
 const REPEAT_ANCHORS = ['date', 'done'];
@@ -23,7 +30,6 @@ const DEFAULT_REPEAT_TIME = '07:00';
 const MAX_LEAD = 365;
 const MAX_BACK = 366;
 
-const refuse = (message, code = 'invalid') => { throw new WeaveError(message, code); };
 const CLOSED = ['done', 'canceled'];
 export const openState = (stateField, stateId) => !CLOSED.includes(stateField?.config.states.find((s) => s.id === stateId)?.category);
 export const canceledState = (stateField) => stateField?.config.states.find((s) => s.category === 'canceled') ?? null;
