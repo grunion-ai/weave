@@ -1,1 +1,0 @@
-- The three-step welcome in an empty workspace loads from its own file, `onboarding.js`, only when a person has not finished it, so every other page load downloads less code ([[Issue#1041]]).
