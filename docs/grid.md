@@ -50,6 +50,7 @@ The height tables in `test/grid-density-browser.test.mjs` and `test/phone-row-de
 | --- | --- |
 | Sort, filter, group and search | `gridSort`, `filterWhere`, `tableGroup`, `setTableSearch`, `public/list-core.js` |
 | The view pane that configures all four | `renderViewPane`, `paneFilters`, `paneWrite` |
+| Open dates of one repeat fold into a pile | `pileQuery`, `pileEl`, `togglePile`, `skipOlder`, `public/repeat-core.js` |
 | Footer totals | `rollupCells`, `footStatLists`, `footRollupWrite` |
 
 ## The phone row
