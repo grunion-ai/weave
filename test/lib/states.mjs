@@ -759,6 +759,11 @@ const TOUCH_STATES = [
     await p.click('#tray .opt-row .icon-btn >> nth=0');
     await p.waitForSelector('.picker-pop .picker-cells');
   } },
+  { name: 'share link form', route: 'entity', open: 'overlay', layout: null, root: '#share-pane', async act(p, ctx, cell) {
+    await OVERLAY_STATES.find((o) => o.name === 'share-row').act(p, ctx, cell);
+    await p.click('#share-pane .share-add');
+    await p.waitForSelector('#share-pane .share-editor form');
+  } },
   { name: 'invite dialog', route: 'home', open: 'overlay', layout: null, ready: '#main .wv-invite-btn', root: '#modal-back', roots: ['#modal'], async act(p) {
     await p.click('#main .wv-invite-btn');
     await p.waitForSelector('#modal .wv-invite-form');

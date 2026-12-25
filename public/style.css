@@ -2986,7 +2986,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
     .wv-act-tray .btn, .crumb-pane .page-close, .doc-section-head > .doc-dl > .dots-btn,
     :is(.wf-page, .wf-side) :is(.btn, .vp-add-level, .wf-check, .wf-tokens .k, .wf-people, .wv-toggle),
     .bug-cat, .bug-mail, .bug-send, .av-pick:has(.head-av), #page-loader .loader-retry, .doc-editor .vditor-toolbar.wv-bar-dock button,
-    .document-inline-options .doc-anchor, #share-pane .btn, .share-link-actions button, #cmdk-results .result, #cmdk .copy-btn,
+    .document-inline-options .doc-anchor, #share-pane :is(.btn, .form-control, .form-select), .share-link-actions button, #cmdk-results .result, #cmdk .copy-btn,
     #modal:has(.wv-members) :is(.form-control, .picker-face, .btn)
   ):not(input[type="checkbox"], input[type="radio"]) { min-inline-size: var(--wv-hit); min-block-size: var(--wv-hit); }
   .date-grid .date-day { min-inline-size: auto; }
