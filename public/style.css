@@ -934,6 +934,13 @@ a.wv-start-template { text-decoration: none; }
 .wv-invite-link-row { display: flex; gap: 8px; }
 .wv-invite-link-row input { flex: 1; min-width: 0; font-family: var(--tblr-font-monospace); font-size: var(--fs-secondary); }
 .wv-invite-note { font-size: var(--fs-secondary); color: var(--tblr-secondary); }
+.wv-invite-row .hold-btn { flex: none; }
+@media (max-width: 719px) {
+  .wv-invite-row { flex-wrap: wrap; }
+  .wv-invite-row > .wv-invite-mail { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wv-invite-row > .spacer { display: none; }
+  .wv-invite-row > .wv-invite-by { order: 1; flex: 1 0 100%; }
+}
 .wv-schema[open] > summary { margin-bottom: 8px; }
 .activity-kind { font-size: var(--fs-meta); line-height: 1.9; padding: var(--wv-nudge) 8px; color: var(--tblr-secondary); background: var(--tblr-bg-surface-secondary); }
 .wv-note { color: var(--tblr-secondary); font-size: var(--fs-secondary); margin: 0 0 8px; }
@@ -2499,7 +2506,7 @@ body:has(#fsv-back > .fsv-frame, #side:not([hidden]) > .wv-file-panel, #view-pan
 .table-sort-popover > :not(.table-sort-list) { flex: none; }
 .table-sort-popover > .table-sort-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .phone-row-popover { max-height: calc(100dvh - 96px); overflow-y: auto; }
-.phone-row-popover .phone-row-field { display: flex; align-items: center; gap: 8px; padding: 0 2px; }
+.phone-row-popover .phone-row-field { display: flex; align-items: center; gap: 8px; padding: 0 8px 0 2px; }
 .phone-row-popover .phone-row-field .eye-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .phone-row-popover .phone-row-nogrip, .phone-row-popover .field-reorder-handle { flex: 0 0 28px; }
 .phone-row-popover .field-reorder-handle { touch-action: none; }
@@ -2865,7 +2872,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
 .wv-board[data-groups="side"] > .board-group.shut > .board-group-head { flex-direction: column; align-items: center; }
 .wv-board[data-groups="side"] > .board-group.shut .list-group-label { writing-mode: vertical-rl; }
 .board-completed > .board-group-head { color: var(--tblr-secondary); }
-.board-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(var(--card-w), 100%), 1fr)); align-content: start; min-height: 48px; }
+.board-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(var(--card-w), 100%), 1fr)); grid-auto-rows: min-content; align-content: start; min-height: 48px; }
 .wv-board[data-groups="side"] .board-cards { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .board-cards:has(> .tile:not(.wv-reorder-lift)) > .board-empty { display: none; }
 .board-empty { grid-column: 1 / -1; padding: 8px; border: 1.5px dashed var(--tblr-border-color); border-radius: var(--wv-radius-control); color: var(--tblr-secondary); font-size: var(--fs-secondary); text-align: center; }
@@ -3021,7 +3028,8 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
     .wv-act-tray .btn, .crumb-pane .page-close, .doc-section-head > .doc-dl > .dots-btn,
     :is(.wf-page, .wf-side) :is(.btn, .vp-add-level, .wf-check, .wf-tokens .k, .wf-people, .wv-toggle),
     .bug-cat, .bug-mail, .bug-send, .av-pick:has(.head-av), #page-loader .loader-retry, .doc-editor .vditor-toolbar.wv-bar-dock button,
-    .document-inline-options .doc-anchor, #share-pane .btn, .share-link-actions button, #cmdk-results .result, #cmdk .copy-btn
+    .document-inline-options .doc-anchor, #share-pane :is(.btn, .form-control, .form-select), .share-link-actions button, #cmdk-results .result, #cmdk .copy-btn,
+    #modal:has(.wv-members) :is(.form-control, .picker-face, .btn)
   ):not(input[type="checkbox"], input[type="radio"]) { min-inline-size: var(--wv-hit); min-block-size: var(--wv-hit); }
   .date-grid .date-day { min-inline-size: auto; }
   :is(.table-view-popover, #view-pane) .view-name { flex: 1 1 auto; align-content: center; min-inline-size: var(--wv-hit); }
