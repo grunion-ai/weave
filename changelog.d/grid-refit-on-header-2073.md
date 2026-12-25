@@ -1,0 +1,1 @@
+- The grid refits its scroll box when the header above it changes height, so its bottom edge and horizontal scroll bar stay inside the panel instead of sliding below it ([[Issue#2073]]).
