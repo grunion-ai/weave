@@ -6913,6 +6913,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
   const refit = () => {
     fitFrame = 0;
     if (!wrap.isConnected) return;
+    for (let above = wrap.previousElementSibling; above; above = above.previousElementSibling) fitWatch.observe(above);
     const fit = wrap.scrollWidth <= wrap.clientWidth + 1;
     wrap.style.setProperty('--wv-wrap-w', `${wrap.clientWidth}px`);
     wrap.classList.toggle('wv-fit', fit);
