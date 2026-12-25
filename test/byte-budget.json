@@ -351,6 +351,10 @@
     "/onboarding.js": {
       "gzip": 1584,
       "br": 1349
+    },
+    "/repeat-core.js": {
+      "gzip": 4709,
+      "br": 4302
     }
   },
   "raised": {
