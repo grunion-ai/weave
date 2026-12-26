@@ -2,6 +2,10 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.266 (2026-12-26)
+
+- `weave_get_entity` sends each document once, under `docs`, and leaves out the activity, the Chip and Card views and any raw value equal to its shown value, so a long record no longer fills an agent's context four times over; `shape: 'full'` returns the whole record as before ([[Issue#2093]]).
+
 ## v0.4.265 (2026-12-26)
 
 - Opening search on a phone paints the palette and focuses its input before the page behind goes inert, so the tap answers in one frame instead of waiting on a whole-page restyle ([[Issue#1900]]).
