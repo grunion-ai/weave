@@ -144,20 +144,17 @@ if (s) {
       return { left: Math.round(r.left), right: Math.round(r.right) };
     };
     const one = (sel) => edges(document.querySelector(sel));
-    const foot = document.querySelector('#sidebar .nav-foot');
-    const newSpace = [...(foot?.querySelectorAll('button') ?? [])].find((b) => b.textContent.trim() === '+ New space');
-    const header = document.querySelector('#sidebar .nav-space-row a.nav-space, #sidebar .nav-space-row button.nav-space');
+    const header = document.querySelector('#sidebar .nav-space-row button.nav-space');
     return {
-      rules: { foot: one('#sidebar .nav-foot'), system: one('#sidebar .nav-system'), identity: one('#sidebar .nav-identity') },
+      rules: { system: one('#sidebar .nav-system'), identity: one('#sidebar .nav-identity') },
       row: one('#sidebar .nav-space-row'),
-      newSpace: newSpace ? { ...edges(newSpace), fontSize: getComputedStyle(newSpace).fontSize } : null,
       header: header ? { ...edges(header), fontSize: getComputedStyle(header).fontSize } : null,
     };
   });
 
   {
     const theme = 'light';
-    test(`the phone drawer draws its dividers on the row inset and + New space at row size (Issue #1395, ${theme})`, async () => {
+    test(`the phone drawer draws its dividers on the row inset (Issue #1395, ${theme})`, async () => {
       const page = await open([402, 874], theme);
       try {
         await openMenu(page);
@@ -168,9 +165,9 @@ if (s) {
           assert.equal(rule.left, seen.row.left, `the ${name} divider starts on the row inset: ${shown}`);
           assert.equal(rule.right, seen.row.right, `the ${name} divider ends on the row inset: ${shown}`);
         }
-        assert.ok(seen.newSpace, `the drawer offers + New space: ${shown}`);
-        assert.equal(seen.newSpace.left, seen.header.left, `+ New space starts where a space header starts: ${shown}`);
-        assert.equal(seen.newSpace.fontSize, seen.header.fontSize, `+ New space is set at the space header size: ${shown}`);
+        assert.ok(seen.header, `the drawer lists a space row: ${shown}`);
+        assert.equal(seen.header.left, seen.row.left, `a space starts on the row inset: ${shown}`);
+        assert.equal(seen.header.fontSize, '16px', `a space is set at the drawer's row size: ${shown}`);
       } finally { await page.close(); }
     });
   }

@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launch, eventually } from './lib/browser.mjs';
 import { hold } from './lib/hold.mjs';
+import { openNav } from './lib/nav.mjs';
 
 const s = await launch('menu trash', (weave) => {
   weave.createSpace({ name: 'Product' });
   weave.createSpace({ name: 'Ops' });
   weave.createTable({ space: 'Product', name: 'Task' });
   weave.createTable({ space: 'Ops', name: 'Log' });
-});
+}, { nav: 'open' });
 
 if (s) {
   const { base, browser, weave } = s;
@@ -60,10 +61,10 @@ if (s) {
   };
 
   const navTables = (page, space) => page.evaluate((sp) => {
-    const g = [...document.querySelectorAll('#nav .nav-group')].find((n) => n.querySelector('a.nav-space')?.textContent.trim() === sp);
+    const g = [...document.querySelectorAll('#nav .nav-group')].find((n) => n.querySelector('button.nav-space')?.textContent.trim() === sp);
     return g ? [...g.querySelectorAll('a.nav-db')].map((a) => a.textContent.trim()) : [];
   }, space);
-  const navSpaces = (page) => page.$$eval('#nav .nav-space-row a.nav-space', (as) => as.map((a) => a.textContent.trim()));
+  const navSpaces = (page) => page.$$eval('#nav .nav-space-row button.nav-space', (as) => as.map((a) => a.textContent.trim()));
   const hashIs = (page, want) => page.waitForFunction((w) => location.hash === w, want, { timeout: 5000 });
 
   {
@@ -97,13 +98,14 @@ if (s) {
       const page = await open('', theme);
       try {
         await page.waitForSelector('#nav .nav-space-row');
+        await openNav(page);
         const before = await navSpaces(page);
         assert.ok(before.includes(name));
-        const undo = await trashOnce(page, `#nav .nav-space-row:has(a.nav-space[href="#/space/${sp.id}"]) .nav-space-menu .dots-btn`);
+        const undo = await trashOnce(page, `#nav .nav-space-row:has(button.nav-space[data-nav-row="${sp.id}"]) .nav-space-menu .dots-btn`);
         assert.ok(await eventually(() => !!weave.state.spaces[sp.id]?.deletedAt, true), 'the space is in the trash');
-        await page.waitForFunction((nm) => ![...document.querySelectorAll('#nav a.nav-space')].some((a) => a.textContent.trim() === nm), name);
+        await page.waitForFunction((nm) => ![...document.querySelectorAll('#nav button.nav-space')].some((a) => a.textContent.trim() === nm), name);
         await undo.click();
-        await page.waitForFunction((nm) => [...document.querySelectorAll('#nav a.nav-space')].some((a) => a.textContent.trim() === nm), name);
+        await page.waitForFunction((nm) => [...document.querySelectorAll('#nav button.nav-space')].some((a) => a.textContent.trim() === nm), name);
         assert.ok(!weave.state.spaces[sp.id].deletedAt, 'the space is live again');
         assert.deepEqual(await navSpaces(page), before, 'at its old place in the sidebar');
         assert.equal((await navTables(page, name)).length, 1, 'with its table');

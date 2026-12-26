@@ -14,7 +14,7 @@ const s = await launch('schema fetch count', (root) => {
   uno.updateWorkspace({ name: 'uno' });
   uno.createSpace({ name: 'Agent' });
   uno.createTable({ space: 'Agent', name: 'Sessions' });
-}, { server: () => ({ workspaces: { uno } }) });
+}, { nav: 'open', server: () => ({ workspaces: { uno } }) });
 
 if (s) {
   const { base, browser } = s;

@@ -57,7 +57,7 @@ test('GET /api/trash lists every trashed row in the workspace, and PATCH refuses
   });
 });
 
-test('the sidebar anchors its name and search at the top, and pins New space then the system tables at the bottom (Issue #854)', () => {
+test('the sidebar anchors its name and search at the top, and pins the system tables at the bottom (Issue #854)', () => {
   assert.match(HTML, /<div class="nav-head">[\s\S]*id="ws-name"[\s\S]*id="search-btn"[\s\S]*<\/div>/,
     'the workspace name and the search button share one head block, so one rule anchors both');
   const head = rulesFor('.nav-head');
@@ -79,9 +79,9 @@ test('the sidebar anchors its name and search at the top, and pins New space the
   const nav = fnBodyOf('renderNav');
   const strip = nav.indexOf("class: 'nav-pinned'");
   assert.ok(strip > -1, 'one strip holds everything pinned to the bottom');
-  const order = ['foot', 'system', 'identity'].map((n) => nav.indexOf(n, strip));
+  const order = ['system', 'identity'].map((n) => nav.indexOf(n, strip));
   assert.deepEqual([...order].sort((a, b) => a - b), order,
-    'New space leads the strip, the System space follows it, the identity panel last (Issue #854, Feature #333)');
+    'the System space leads the strip, the identity panel last (Issue #854, Feature #333)');
   assert.doesNotMatch(nav, /nav-stats/, 'the rows and size line is gone (Feature #333)');
 });
 

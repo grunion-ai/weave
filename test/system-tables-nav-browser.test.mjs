@@ -25,7 +25,7 @@ const s = await launch('system tables nav', (weave) => {
   other.updateWorkspace({ name: 'other' });
   other.createSpace({ name: 'Ops' });
   other.createTable({ space: 'Ops', name: 'Pages' });
-}, { server: () => ({ workspaces: { member, other } }) });
+}, { nav: 'open', server: () => ({ workspaces: { member, other } }) });
 
 if (s) {
   const { base, browser } = s;
@@ -73,7 +73,7 @@ if (s) {
 
   {
     const theme = 'light';
-    test(`browser: the name and search hold the top, New space and the system tables hold the bottom, however far the nav scrolls (${theme}, Issue #854)`, async () => {
+    test(`browser: the name and search hold the top, the system tables hold the bottom, however far the nav scrolls (${theme}, Issue #854)`, async () => {
       const page = await browser.newPage({ viewport: { width: 1400, height: 760 } });
       await page.addInitScript((t) => localStorage.setItem('weave-theme', t), theme);
       await page.goto(`${base}/#/`, { waitUntil: 'networkidle' });
@@ -81,7 +81,7 @@ if (s) {
       const spare = await page.evaluate(() => { const n = document.querySelector('#nav'); return n.scrollHeight - n.clientHeight; });
       assert.ok(spare > 200, `the nav has more spaces than room, so anything unpinned would scroll away: ${spare}`);
 
-      const SEEN = ['#ws-name', '#search-btn', '#sidebar .nav-foot button', '#sidebar .nav-system a[href="#/trash"]', '#sidebar .nav-identity .nav-identity-more'];
+      const SEEN = ['#ws-name', '#search-btn', '#sidebar .nav-system a[href="#/trash"]', '#sidebar .nav-identity .nav-identity-more'];
       const look = () => page.evaluate((sels) => {
         const box = document.querySelector('#sidebar').getBoundingClientRect();
         const out = {};
@@ -108,13 +108,11 @@ if (s) {
         return {
           order: [...document.querySelectorAll('#sidebar > :not(#nav-resize)')].map((n) => n.id || n.className.split(' ')[0]),
           strip: [...document.querySelectorAll('#sidebar .nav-pinned > *')].filter((n) => !n.hidden).map((n) => n.className.split(' ')[0]),
-          newSpaceAboveSystem: y('#sidebar .nav-foot') < y('#sidebar .nav-system'),
           systemBelowNav: y('#sidebar .nav-system') > y('#nav'),
         };
       });
       assert.deepEqual(stack.order, ['nav-head', 'nav', 'nav-pinned'], 'head, scrolling list, pinned strip');
-      assert.deepEqual(stack.strip, ['nav-foot', 'nav-system', 'nav-identity'], 'New space, then the System space, then the identity panel (Feature #333)');
-      assert.ok(stack.newSpaceAboveSystem, 'New space sits above the system tables');
+      assert.deepEqual(stack.strip, ['nav-system', 'nav-identity'], 'the System space, then the identity panel (Feature #333)');
       assert.ok(stack.systemBelowNav, 'the system tables sit below the spaces');
       await page.close();
     });

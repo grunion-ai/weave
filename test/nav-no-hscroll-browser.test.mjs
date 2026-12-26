@@ -7,7 +7,7 @@ const s = await launch('nav horizontal overflow', (weave) => {
   weave.createTable({ space: 'Stack', name: 'Identity' });
   weave.createTable({ space: 'Stack', name: 'Credential locations and rotation log for every vendor' });
   weave.createTable({ space: 'Stack', name: 'Supercalifragilisticexpialidociousregistry' });
-});
+}, { nav: 'open' });
 if (s) {
   {
     const theme = 'light';

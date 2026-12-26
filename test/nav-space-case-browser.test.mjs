@@ -33,11 +33,11 @@ if (s) {
     try {
       await page.addInitScript(LABEL);
       await page.goto(s.base);
-      await page.locator('a.nav-space .nav-space-name').first().waitFor({ state: 'attached' });
-      await page.locator('#sidebar button.nav-space').waitFor({ state: 'attached' });
+      await page.locator('button.nav-space .nav-space-name').first().waitFor({ state: 'attached' });
+      await page.locator('#sidebar .nav-system button.nav-space').waitFor({ state: 'attached' });
       const read = await page.evaluate(() => ({
-        space: window.__label([...document.querySelectorAll('#nav a.nav-space .nav-space-name')].find((n) => n.textContent.trim() === 'Stack')),
-        system: window.__label(document.querySelector('#sidebar button.nav-space')),
+        space: window.__label([...document.querySelectorAll('#nav button.nav-space .nav-space-name')].find((n) => n.textContent.trim() === 'Stack')),
+        system: window.__label(document.querySelector('#sidebar .nav-system button.nav-space')),
       }));
       sentenceCase('the space name', read.space);
       sentenceCase('the System head', read.system);

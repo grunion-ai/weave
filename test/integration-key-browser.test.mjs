@@ -16,7 +16,7 @@ const s = await launch('the Integrations Credential cell is write-only: dots, th
   const t = weave.getTable('System/Integrations');
   const row = weave.createEntity(t.id, { name: 'Fibery acme', values: { Provider: 'Fibery', Host: 'acme.fibery.io' } });
   return { tableId: t.id, rowId: row.id, session: weave.createSession('kyle').token };
-}, { weave: () => new Weave({ keystorePath: join(tempDir('weave-int-ui-'), 'keystore.json') }) });
+}, { nav: 'open', weave: () => new Weave({ keystorePath: join(tempDir('weave-int-ui-'), 'keystore.json') }) });
 
 if (s) {
   const { base, browser, weave, tableId, rowId, session } = s;

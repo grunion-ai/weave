@@ -1159,6 +1159,11 @@ function inlineNameInput(placeholder, onCommit) {
   requestAnimationFrame(() => input.focus());
   return input;
 }
+function saveOnLeave(input, save) {
+  input.addEventListener('blur', () => queueMicrotask(() => {
+    if (!input.disabled && input.isConnected) save(input.value.trim());
+  }));
+}
 
 function navTableMenu(db) {
   const wrap = kindDots('table', db, () => ({}), { title: `${db.name} actions`, extraClass: 'nav-db-menu', head: true });
@@ -1600,7 +1605,7 @@ function navDrag(handle, source, { items, home, save }) {
   if (!state.canManageForms) return;
   RO().guard(handle);
   handle.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.target.closest('button, input')) return;
+    if (e.button !== 0 || e.target.closest('button:not(.nav-space), input')) return;
     RO().sortable(e, {
       source, items, lock: true, scroller: $('#nav'), zone: home,
       onDrop: ({ point, settled }) => {
@@ -1612,41 +1617,98 @@ function navDrag(handle, source, { items, home, save }) {
     });
   });
 }
-const FOLDED_SPACES_KEY = 'weave-folded-spaces';
+const NAV_OPEN_KEY = 'weave-open-spaces';
+let navOpen = null;
+let navHere = null;
+let navAuto = null;
+let navUnsaved = false;
+let navUnsavedNote = null;
+function navHereSpace() {
+  const r = state.route;
+  if (r?.page === 'space') return r.spaceId ?? null;
+  if (!r?.dbId) return null;
+  return state.schema.find((sp) => !sp.system && sp.tables.some((t) => t.id === r.dbId))?.spaceId ?? null;
+}
+document.addEventListener('keydown', (e) => {
+  const t = e.target.closest?.('#sidebar button.nav-space, #sidebar a.nav-db');
+  if (!t || e.target !== t || e.metaKey || e.ctrlKey || e.altKey) return;
+  const rows = [...document.querySelectorAll('#sidebar button.nav-space, #sidebar a.nav-db')];
+  const i = rows.indexOf(t);
+  const open = t.getAttribute('aria-expanded');
+  const to = { ArrowDown: rows[i + 1], ArrowUp: rows[i - 1], Home: rows[0], End: rows.at(-1) }[e.key];
+  if (e.key === 'ArrowRight') {
+    if (open === 'false') t.click();
+    else if (open) rows[i + 1]?.focus();
+  } else if (e.key === 'ArrowLeft') {
+    if (open === 'true') t.click();
+    else t.closest('.nav-group, .nav-system')?.querySelector('button.nav-space')?.focus();
+  } else if (e.key === ' ' && t.matches('a')) t.click();
+  else if (to) to.focus();
+  else return;
+  e.preventDefault();
+});
 function renderNav() {
   const nav = $('#nav');
   nav.replaceChildren();
-  const folded = new Set(WeavePrefs.list(FOLDED_SPACES_KEY));
-  const toggleFold = (spaceId) => {
-    if (folded.has(spaceId)) folded.delete(spaceId);
-    else folded.add(spaceId);
-    WeavePrefs.write(FOLDED_SPACES_KEY, JSON.stringify([...folded]));
+  nav.removeAttribute('aria-busy');
+  if (!navOpen) {
+    navOpen = new Set(WeavePrefs.list(NAV_OPEN_KEY));
+    WeavePrefs.drop('weave-folded-spaces');
+  }
+  const here = navHereSpace();
+  if (here !== navHere) navAuto = here;
+  navHere = here;
+  const opened = (id) => navOpen.has(id) || id === navAuto;
+  const saveOpen = () => { navUnsaved = !WeavePrefs.write(NAV_OPEN_KEY, JSON.stringify([...navOpen])); };
+  const focusRow = (id) => document.querySelector(`#sidebar button.nav-space[data-nav-row="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+  const toggleOpen = (id) => {
+    if (opened(id)) {
+      navOpen.delete(id);
+      if (navAuto === id) navAuto = null;
+    } else navOpen.add(id);
+    saveOpen();
     renderNav();
+    focusRow(id);
   };
+  const chev = () => lucideEl('chevron-right', 'wv-icon nav-chev');
+  const newSpace = () => {
+    nav.querySelector('.nav-blank')?.remove();
+    nav.append(inlineNameInput('New space name', async (name) => {
+      const made = await api('POST', '/spaces', { name });
+      const id = made?.spaceId ?? made?.id;
+      if (id) { navOpen.add(id); saveOpen(); }
+      await loadSchema();
+      if (id) focusRow(id);
+    }));
+  };
+  const plus = el('button', {
+    class: 'btn btn-sm btn-icon btn-ghost-secondary wv-btn-sm nav-new', type: 'button', title: state.canManageForms ? 'New space or template' : 'Templates',
+    'aria-label': state.canManageForms ? 'New space or template' : 'Templates', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+    onclick: (e) => {
+      e.stopPropagation();
+      menu([
+        state.canManageForms ? { label: 'New space', icon: 'lucide:plus', section: 'organize', run: newSpace } : null,
+        { label: 'Templates', icon: 'lucide:copy', section: 'organize', run: () => { location.hash = '#/templates'; } },
+      ], { anchor: plus, align: 'right', label: 'New actions' });
+    },
+  }, iconEl('+', 'wv-icon'));
+  nav.append(el('div', { class: 'nav-sec' }, el('span', { class: 'nav-sec-title' }, 'Spaces'), plus));
   for (const space of state.schema) {
     if (space.system) continue;
-    const isFolded = folded.has(space.spaceId);
-    const spaceRow = el('div', { class: 'nav-space-row' },
-      el('a', {
-        class: 'nav-space', href: `#/space/${space.spaceId}`,
-        onclick: (e) => {
-          if (nativeClick(e)) return;
-          if (state.route?.page === 'space' && state.route.spaceId === space.spaceId) {
-            e.preventDefault();
-            toggleFold(space.spaceId);
-          }
-        },
-      }, navIconEl(space.icon, 'space'), el('span', { class: 'nav-space-name', title: space.space }, space.space)),
-      disclosure('nav-caret', !isFolded, {
-        title: isFolded ? `Expand ${space.space}` : `Collapse ${space.space}`,
-        onclick: () => toggleFold(space.spaceId),
-      }),
+    const isOpen = opened(space.spaceId);
+    const onPage = state.route?.page === 'space' && state.route.spaceId === space.spaceId;
+    const spaceRow = el('div', { class: 'nav-space-row' + (onPage || (!isOpen && here === space.spaceId) ? ' is-near' : '') },
       el('button', {
-        class: 'btn btn-sm btn-icon btn-ghost-secondary tiny nav-add-table',
-        title: `New table in ${space.space}`, type: 'button', ...(state.canManageForms ? {} : { hidden: '' }),
-        onclick: () => tableTray({ spaceId: space.spaceId }),
-      }, iconEl('+', 'wv-icon')),
-      kindDots('space', space, () => ({}), { title: `${space.space} actions`, extraClass: 'nav-space-menu', head: true }));
+        class: 'nav-space', type: 'button', 'aria-expanded': String(isOpen), dataset: { navRow: space.spaceId },
+        onclick: () => toggleOpen(space.spaceId),
+      }, chev(), navIconEl(space.icon, 'space'), el('span', { class: 'nav-space-name', title: space.space }, space.space)),
+      el('span', { class: 'nav-acts' },
+        el('button', {
+          class: 'btn btn-sm btn-icon btn-ghost-secondary wv-btn-sm nav-add-table',
+          title: `New table in ${space.space}`, type: 'button', ...(state.canManageForms ? {} : { hidden: '' }),
+          onclick: () => tableTray({ spaceId: space.spaceId }),
+        }, iconEl('+', 'wv-icon')),
+        kindDots('space', space, () => ({}), { title: `${space.space} actions`, extraClass: 'nav-space-menu', head: true })));
     kindContext(spaceRow, 'space', space);
     const tables = el('div', { class: 'nav-tables' });
     const group = el('div', { class: 'nav-group', dataset: { space: space.spaceId } }, spaceRow, tables);
@@ -1654,16 +1716,18 @@ function renderNav() {
     const slot = () => groups().map((g) => g.dataset.space).indexOf(space.spaceId);
     navDrag(spaceRow, group, { items: groups, home: () => nav, save: () => api('PATCH', `/spaces/${space.spaceId}`, { position: slot() }) });
     nav.append(group);
-    if (isFolded) continue;
+    if (!isOpen) continue;
     for (const db of space.tables) {
       if (db.system === 'workflows') continue;
       if (db.system === 'users') continue;
       if (db.system === 'integrations') continue;
+      const on = state.route?.dbId === db.id;
       const row = el('a', {
-        class: 'nav-db' + (state.route?.dbId === db.id ? ' active' : ''),
+        class: 'nav-db' + (on ? ' active' : ''),
         href: `#/table/${db.id}`,
         dataset: { db: db.id },
         draggable: 'false',
+        ...(on ? { 'aria-current': 'page' } : {}),
       }, navIconEl(db.icon, 'table'), el('span', { class: 'nav-db-name', title: db.name }, db.name));
       if (!db.system) {
         row.append(navTableMenu(db));
@@ -1673,42 +1737,37 @@ function renderNav() {
       }
       tables.append(row);
     }
+    if (!tables.children.length) tables.append(el('p', { class: 'nav-hint' }, 'No tables yet'));
   }
-  const foot = el('div', { class: 'nav-foot' },
-    el('button', {
-      class: 'btn btn-sm btn-ghost-secondary', type: 'button', ...(state.canManageForms ? {} : { hidden: '' }),
-      onclick: () => foot.append(inlineNameInput('New space name…', async (name) => {
-        await api('POST', '/spaces', { name });
-        await loadSchema();
-      })),
-    }, '+ New space'),
-    el('a', { class: 'btn btn-sm btn-ghost-secondary wv-gallery-link', href: '#/templates' }, 'Templates'));
-  const systemFolded = folded.has(SYSTEM_FOLD_KEY);
+  if (!nav.querySelector('.nav-group')) {
+    nav.append(el('div', { class: 'nav-blank' },
+      el('strong', { class: 'nav-blank-title' }, 'No spaces yet'),
+      el('p', {}, 'A space holds the tables for one part of your work, such as People or Money.'),
+      el('button', { class: 'btn btn-sm btn-primary', type: 'button', ...(state.canManageForms ? {} : { hidden: '' }), onclick: newSpace }, iconEl('+', 'wv-icon'), 'New space'),
+      el('a', { class: 'btn btn-sm btn-ghost-secondary', href: '#/templates' }, 'Start from a template')));
+  }
+  if (navUnsaved) nav.append(navUnsavedNote ??= el('p', { class: 'nav-hint nav-unsaved', role: 'status' }, 'This browser cannot remember open spaces.'));
+  const systemOpen = navOpen.has(SYSTEM_FOLD_KEY);
   const wf = registryTable('workflows');
   const wfHref = wf ? `#/table/${wf.id}` : '/';
   const people = registryTable('users');
   const links = registryTable('integrations');
   const runs = registryTable('runs');
-  const sysRow = (href, icon, label, on) => el('a', { class: 'nav-db' + (on ? ' active' : ''), href }, lucideEl(icon, 'wv-icon nav-icon'), label);
+  const sysRow = (href, icon, label, on) => el('a', { class: 'nav-db' + (on ? ' active' : ''), href, ...(on ? { 'aria-current': 'page' } : {}) }, lucideEl(icon, 'wv-icon nav-icon'), label);
   const system = el('div', { class: 'nav-system', role: 'group', 'aria-label': 'System' },
     el('div', { class: 'nav-space-row nav-system-head' },
       el('button', {
-        class: 'nav-space', type: 'button', 'aria-expanded': String(!systemFolded),
-        title: systemFolded ? 'Expand System' : 'Collapse System',
-        onclick: () => toggleFold(SYSTEM_FOLD_KEY),
-      }, lucideEl('settings', 'wv-icon nav-icon'), 'System'),
-      disclosure('nav-caret', !systemFolded, {
-        title: systemFolded ? 'Expand System' : 'Collapse System',
-        onclick: () => toggleFold(SYSTEM_FOLD_KEY),
-      })),
-    ...(systemFolded ? [] : [
+        class: 'nav-space', type: 'button', 'aria-expanded': String(systemOpen), dataset: { navRow: SYSTEM_FOLD_KEY },
+        onclick: () => toggleOpen(SYSTEM_FOLD_KEY),
+      }, chev(), lucideEl('settings', 'wv-icon nav-icon'), el('span', { class: 'nav-space-name' }, 'System'))),
+    ...(systemOpen ? [
       sysRow(wfHref, 'workflow', 'Workflows', !!wf && state.route?.dbId === wf.id),
       ...(runs ? [sysRow(`#/table/${runs.id}`, 'activity', 'Runs', state.route?.dbId === runs.id)] : []),
       ...(people ? [sysRow(`#/table/${people.id}`, 'users', 'Users', state.route?.dbId === people.id)] : []),
       ...(links ? [sysRow(`#/table/${links.id}`, 'link', 'Integrations', state.route?.dbId === links.id)] : []),
       sysRow('#/activity', 'activity', 'Activity', state.route?.page === 'activity'),
       sysRow('#/trash', 'trash-2', 'Trash', state.route?.page === 'trash' && !state.route.dbId),
-    ]));
+    ] : []));
   if (!state.healthChip) {
     const status = state.healthChip = el('div', { class: 'nav-health', title: 'This weave instance' });
     status.hidden = true;
@@ -1737,7 +1796,7 @@ function renderNav() {
   }
   const identity = el('div', { class: 'nav-identity' }, accountSlot(), updateSlot(), personalMenuButton());
   document.querySelector('#sidebar .nav-pinned')?.remove();
-  $('#sidebar').append(el('div', { class: 'nav-pinned' }, foot, system, state.healthChip, state.trialChip, identity));
+  $('#sidebar').append(el('div', { class: 'nav-pinned' }, system, state.healthChip, state.trialChip, identity));
   state.accountFace?.();
 }
 
@@ -3407,6 +3466,31 @@ function renameNavTable(db, row) {
   row.after(input);
 }
 
+function renameNavSpace(space) {
+  const row = document.querySelector(`#nav .nav-group[data-space="${CSS.escape(space.spaceId)}"] .nav-space-row`);
+  if (!row?.getClientRects().length) {
+    const title = document.querySelector('#main .view-header .view-title');
+    title?.focus();
+    title?.select?.();
+    return;
+  }
+  const save = async (name) => {
+    await api('PATCH', `/spaces/${space.spaceId}`, { name });
+    await loadSchema();
+    document.querySelector(`#sidebar button.nav-space[data-nav-row="${CSS.escape(space.spaceId)}"]`)?.focus({ preventScroll: true });
+  };
+  const input = inlineNameInput('Space name', save);
+  input.value = space.space;
+  saveOnLeave(input, (name) => {
+    if (!name || name === space.space) { input.remove(); renderNav(); return; }
+    input.disabled = true;
+    save(name).catch((err) => { toast(err.message, true); renderNav(); });
+  });
+  row.style.display = 'none';
+  row.after(input);
+  requestAnimationFrame(() => input.select());
+}
+
 async function duplicateEntity(db, id, opts = {}) {
   const row = await api('GET', `/entities/${id}`);
   const values = { ...row.fields };
@@ -3562,6 +3646,9 @@ const MENU_ROWS = {
     }),
   }),
   space: (space) => ({
+    table: space.system || !state.canManageForms ? null : { label: 'New table', icon: 'lucide:plus', run: () => tableTray({ spaceId: space.spaceId }) },
+    open: space.system ? null : { label: 'Open space page', icon: 'lucide:file-text', run: () => { location.hash = `#/space/${space.spaceId}`; } },
+    rename: space.system || !state.canManageForms ? null : { label: 'Rename', icon: 'lucide:pencil', run: () => renameNavSpace(space) },
     trash: space.system ? null : OPEN_TRASH,
     delete: space.system ? null : trashRow({
       remove: () => api('DELETE', `/spaces/${space.spaceId}`),

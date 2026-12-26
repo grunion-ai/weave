@@ -39,7 +39,9 @@ if (s) {
         assert.equal(await page.evaluate(() => typeof mountSpaceHome), cold ? 'undefined' : 'function');
         await page.$$eval('.space-home', (els) => els.forEach((n) => n.setAttribute('data-old', '')));
         const log = await slowApi(page);
-        await page.click(`a.nav-space[href="#/space/${ids.space}"]`);
+        await page.locator(`#nav .nav-group[data-space="${ids.space}"] .nav-space-row`).hover();
+        await page.locator(`#nav .nav-group[data-space="${ids.space}"] .nav-space-menu .dots-btn`).click();
+        await page.locator('.wv-menu [role="menuitem"]', { hasText: 'Open space page' }).click();
         await page.waitForSelector('.space-home:not([data-old])');
         const seen = log.map((e) => `${e.at} ${e.path}`).join(', ');
         const home = (p) => p.endsWith(`/spaces/${ids.space}/home`);

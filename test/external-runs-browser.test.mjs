@@ -9,7 +9,7 @@ const s = await launch('external runs', (w) => {
   const run = w.startRun({ name: 'Daily review' });
   w.updateRun(run.id, { status: 'succeeded', summary: 'Reviewed three items.', sessionUrl: 'https://claude.ai/code/session_example' });
   return { run, runs: w.getTable('System/Runs') };
-});
+}, { nav: 'open' });
 
 if (s) for (const theme of ['light', 'dark']) {
   test(`Runs opens from System and keeps lifecycle cells read-only (${theme})`, async () => {

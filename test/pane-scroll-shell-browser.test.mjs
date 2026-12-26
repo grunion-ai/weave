@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, engineOf, styleOf, settled, eventually, PHONE, phoneBrowser, phonePage, phoneProfile, touchScroll } from './lib/browser.mjs';
+import { launch, navSeed, engineOf, styleOf, settled, eventually, PHONE, phoneBrowser, phonePage, phoneProfile, touchScroll } from './lib/browser.mjs';
 import { WIDTH } from './lib/viewports.mjs';
 import { barsOnEngine } from './lib/bars-engine.mjs';
+import { holdNavOpen } from './lib/nav.mjs';
 import { barGaps, decodePng } from './lib/png.mjs';
 
 const para = (word, n) => Array.from({ length: n }, (_, i) => `${word} paragraph ${i + 1} with enough words to read as prose.`).join('\n\n');
@@ -26,7 +27,7 @@ const s = await launch('pane scroll shell', (weave) => {
   const short = weave.createTable({ space: 'Sales', name: 'Short' });
   weave.createEntity(short, { name: 'Only row' });
   return { big, first, wide, short };
-});
+}, { nav: 'open' });
 
 if (s) {
   const { base, browser, big, first, wide, short } = s;
@@ -129,36 +130,6 @@ if (s) {
     await page.close();
   });
 
-  {
-    const theme = 'light';
-    test(`${theme}: + New space holds the sidebar's bottom edge however far the nav scrolls (Issue #452)`, async () => {
-      const page = await open(`#/table/${big.id}`, { theme, width: 1470, height: 794 });
-      const spare = await page.evaluate(() => { const n = document.querySelector('#nav'); return n.scrollHeight - n.clientHeight; });
-      assert.ok(spare > 300, `the nav has more content than room, so an unpinned foot would scroll away: ${spare}`);
-      const seen = (q) => page.evaluate((sel) => {
-        const box = document.querySelector('#sidebar').getBoundingClientRect();
-        const r = document.querySelector(sel)?.getBoundingClientRect();
-        return r && { top: r.top, bottom: r.bottom, within: r.top >= box.top - 1 && r.bottom <= box.bottom + 1, scroll: document.querySelector('#nav').scrollTop };
-      }, q);
-      const btn = '#sidebar .nav-foot button';
-      const atTop = await seen(btn);
-      assert.ok(atTop?.within, `+ New space is in the sidebar's window with the nav unscrolled: ${JSON.stringify(atTop)}`);
-      await page.evaluate(() => { const n = document.querySelector('#nav'); n.scrollTo({ top: n.scrollHeight, behavior: 'instant' }); });
-      await page.waitForTimeout(150);
-      const atEnd = await seen(btn);
-      assert.ok(atEnd.scroll >= spare - 1, `the nav is at its end: ${atEnd.scroll} of ${spare}`);
-      assert.ok(atEnd.within, `+ New space is still in the sidebar's window at the nav's end: ${JSON.stringify(atEnd)}`);
-      assert.ok(Math.abs(atEnd.top - atTop.top) <= 20, `the button held its place while the nav ran ${spare}px: ${atTop.top} -> ${atEnd.top}`);
-      const order = await page.evaluate(() => [...document.querySelectorAll('#sidebar .nav-pinned > *')].filter((n) => !n.hidden).map((n) => n.className.split(' ')[0]));
-      assert.deepEqual(order, ['nav-foot', 'nav-system', 'nav-identity'], `the button leads the strip, the System space follows, the identity panel last (Issue #854, Feature #333): ${order}`);
-      await page.click(btn);
-      await page.waitForTimeout(150);
-      const input = await seen('.nav-inline-add');
-      assert.ok(input?.within, `the new-space name input is in the sidebar's window: ${JSON.stringify(input)}`);
-      assert.ok(await page.evaluate(() => !!document.querySelector('.nav-inline-add')?.closest('.nav-pinned')), 'the name input opens inside the pinned strip');
-      await page.close();
-    });
-  }
 
   for (const theme of ['light', 'dark']) {
     test(`${theme}: WebKit reserves at most 8px for the nav, main panel and dock bars, never Tabler's 16px (Issue #956)`, async () => {
@@ -203,7 +174,7 @@ if (s) {
 
   for (const name of ['chromium', 'webkit']) {
     test(`${name}: the report button sits clear of the rightmost pane's bar, with and without the dock (Issue #1314)`, async () => {
-      const engine = await barsOnEngine(name);
+      const engine = holdNavOpen(await barsOnEngine(name), navSeed());
       assert.ok(engine, `${name} is installed`);
       for (const [hash, q, opts] of [[`#/table/${big.id}`, '#main', {}], [`#/table/${big.id}?e=${first.id}`, '#dock', { width: 1600, dockWidth: 380 }]]) {
         const page = await open(hash, { engine, ...opts });
@@ -250,7 +221,7 @@ if (s) {
   for (const name of ['chromium', 'webkit']) {
     for (const theme of ['light', 'dark']) {
       test(`${name} ${theme}: every pane reserves one 8px bar and its ends clear the rounded corners (Issue #1310)`, async () => {
-        const engine = await barsOnEngine(name);
+        const engine = holdNavOpen(await barsOnEngine(name), navSeed());
         assert.ok(engine, `${name} is installed`);
         const page = await open(`#/table/${big.id}?e=${first.id}`, { theme, width: 1600, dockWidth: 380, engine });
         await page.waitForSelector('#dock:not([hidden]) .name-edit');
@@ -279,7 +250,7 @@ if (s) {
     }
 
     test(`${name}: the grid draws 8px bars on both axes, clear of each other and transparent where they meet (Issue #1310)`, async () => {
-      const engine = await barsOnEngine(name);
+      const engine = holdNavOpen(await barsOnEngine(name), navSeed());
       const page = await open(`#/table/${wide.id}`, { width: 1100, height: 700, engine });
       await page.mouse.move(1, 1);
       const q = '#main .table-wrap.wv-grid-scroll';
@@ -335,7 +306,7 @@ if (s) {
     });
 
     test(`${name}: a pane holds its gutter with nothing to scroll, so overflow never shifts its content (Issue #1310)`, async () => {
-      const engine = await barsOnEngine(name);
+      const engine = holdNavOpen(await barsOnEngine(name), navSeed());
       const page = await open(`#/table/${short.id}`, { width: 1440, engine });
       const bar = await barOf(page, '#main');
       assert.ok(bar.spareV <= 0, `the short table has nothing to scroll: ${JSON.stringify(bar)}`);
@@ -344,7 +315,7 @@ if (s) {
     });
 
     test(`${name}: the Share pane list, code blocks and modal bodies take the one spec, and the hidden bars stay hidden (Issue #1310)`, async () => {
-      const engine = await barsOnEngine(name);
+      const engine = holdNavOpen(await barsOnEngine(name), navSeed());
       const page = await open(`#/table/${big.id}`, { width: 1440, height: 500, engine });
       await page.click('.table-share-btn');
       await page.waitForSelector('#share-pane:not([hidden]) .share-add');
@@ -387,7 +358,7 @@ if (s) {
       const nav = document.querySelector('#nav');
       const side = document.querySelector('#sidebar');
       const head = document.querySelector('#sidebar .nav-head');
-      const foot = document.querySelector('#sidebar .nav-foot');
+      const foot = document.querySelector('#sidebar .nav-system');
       const n = nav.getBoundingClientRect();
       const s = side.getBoundingClientRect();
       return {
