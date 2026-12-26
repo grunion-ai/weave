@@ -1,6 +1,6 @@
 {
- "version": "0.4.266",
- "generatedAt": "2026-12-26T20:50:10.081Z",
+ "version": "0.4.267",
+ "generatedAt": "2026-12-26T20:57:48.784Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -15027,7 +15027,7 @@
   },
   {
    "name": "Issue #2054: details held until a fix ships",
-   "status": "Open",
+   "status": "Fixed",
    "held": true
   },
   {
@@ -15332,6 +15332,16 @@
   },
   {
    "name": "Issue #2094: details held until a fix ships",
+   "status": "Open",
+   "held": true
+  },
+  {
+   "name": "Issue #2095: details held until a fix ships",
+   "status": "Open",
+   "held": true
+  },
+  {
+   "name": "Issue #2096: details held until a fix ships",
    "status": "Open",
    "held": true
   }
@@ -20493,6 +20503,11 @@
     "Slow: weave_get_entity returns each document four times, so one long record fills an agent's context"
    ],
    "description": "## v0.4.266 (2026-12-26)\n\nFixed:\n\n- [[Issue#2093]] Slow: weave_get_entity returns each document four times, so one long record fills an agent's context (GitHub PR 1663)\n\n- `weave_get_entity` sends each document once, under `docs`, and leaves out the activity, the Chip and Card views and any raw value equal to its shown value, so a long record no longer fills an agent's context four times over; `shape: 'full'` returns the whole record as before ([[Issue#2093]]).\n\n\n\nLanded on main as 48518bb293819cdce1e0c24786eaa4b2f5d7a39f."
+  },
+  {
+   "name": "v0.4.267",
+   "date": "Dec 26, 2026",
+   "description": "## v0.4.267 (2026-12-26)\n\n- The tracker file that ships with weave, `docs/development.json`, holds names and states only, so the repository, the source tarball and the container image are about 8 MB lighter.\n- Sample data in tests, mockups and guides uses invented names.\n- A new check in the security scan holds tracked files to both rules."
   }
  ]
 }

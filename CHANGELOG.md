@@ -2,6 +2,11 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.267 (2026-12-26)
+
+- **The shipped tracker file holds names and states only** (Issue #2054): `docs/development.json` no longer carries Issue and Feature write-ups, which makes the repository, the source tarball and the container image about 8 MB lighter. A security fix is named in the release that ships it.
+- Sample data in tests, mockups and guides uses invented names (Issue #2055).
+
 ## v0.4.266 (2026-12-26)
 
 - `weave_get_entity` sends each document once, under `docs`, and leaves out the activity, the Chip and Card views and any raw value equal to its shown value, so a long record no longer fills an agent's context four times over; `shape: 'full'` returns the whole record as before ([[Issue#2093]]).
