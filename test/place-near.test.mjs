@@ -5,7 +5,7 @@ import { read, fnBody, liftFunction } from './lib/source.mjs';
 const APP_JS = read('public/app.js');
 const DATE_JS = read('public/date-picker.js');
 const place = (rect, { w = 200, h = 100, vw = 1000, vh = 800, gap } = {}) => {
-  const placeNear = liftFunction('placeNear', { innerWidth: vw, innerHeight: vh }, APP_JS);
+  const placeNear = liftFunction('placeNear', { innerWidth: vw, innerHeight: vh, restRect: (n) => n.getBoundingClientRect() }, APP_JS);
   const pop = { offsetWidth: w, offsetHeight: h, style: {} };
   placeNear(pop, { getBoundingClientRect: () => rect }, gap == null ? undefined : { gap });
   return { left: pop.style.left, top: pop.style.top };
