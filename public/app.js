@@ -565,7 +565,7 @@ function holdPage(back, box, label = box.querySelector('h2'), { afterPaint = fal
     watch.disconnect();
     releasePage();
     const at = document.activeElement;
-    if ((!at || at === document.body) && opener?.isConnected) opener.focus();
+    if ((!at || at === document.body) && opener?.isConnected) (navStandIn(opener) ?? opener).focus();
   }).observe(document.body, { childList: true });
 }
 
@@ -1007,6 +1007,7 @@ async function drawDock() {
   panel.dataset.eid = top.id;
   wirePaneGutter(panel, DOCK_PANE);
   applyPaneWidth(panel, DOCK_PANE);
+  fitPanes();
   const host = el('div', { class: 'dock-entity' });
   panel.replaceChildren(host);
   if (swapped) panel.scrollTop = 0;
@@ -1042,6 +1043,7 @@ function applyPaneWidth(panel, pane) {
 const GRID_FLOOR = 480;
 const gridUnderFloor = () => $('#main').getBoundingClientRect().width < GRID_FLOOR;
 function fitPanes() {
+  tuckNav();
   const app = $('#app');
   app.classList.remove('pane-over', 'table-yield');
   const floats = !($('#view-pane').hidden && $('#share-pane').hidden);
@@ -1113,7 +1115,7 @@ document.addEventListener('keydown', (e) => {
 const DOCK_ESC_OWNERS = '.chip-pop, .cell-pop, .date-pop, .doc-rail.peek, #tray-back, #modal-back, #cmdk-back, #fsv-back, #app.nav-held';
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !dock) return;
-  if (document.querySelector(DOCK_ESC_OWNERS)) return;
+  if (document.querySelector(DOCK_ESC_OWNERS) || $('#app').classList.contains('nav-peek')) return;
   if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
   if (!weaveBreadcrumbs.navCanBack(crumbNav)) return dockDismiss();
   dockGo(weaveBreadcrumbs.navBack(crumbNav));
@@ -1824,8 +1826,6 @@ async function refreshAccountChip() {
       lucideEl('user', 'wv-icon nav-account-ic'), el('span', { class: 'nav-account-name' }, 'Open access')));
 }
 
-const ACCOUNT_ROLE_HUES = { Architect: 'purple', Editor: 'blue', Observer: 'slate' };
-
 function accountChip(me) {
   const name = accountDisplayName(me.account.name) || 'Signed in';
   const role = ACCOUNT_ROLE_LABELS[me.role] ?? me.role ?? '';
@@ -1847,8 +1847,9 @@ function accountChip(me) {
   return el('span', {
     class: 'nav-account-chip',
     title: `${name}${role ? `, ${role}` : ''} in ${accountWorkspaceName()}`,
-  }, avatar, el('span', { class: 'nav-account-name' }, name),
-  role ? el('span', { class: `k k-select nav-account-role hue-${ACCOUNT_ROLE_HUES[role] ?? 'slate'}` }, role) : null);
+  }, avatar, el('span', { class: 'nav-account-text' },
+    el('span', { class: 'nav-account-name' }, name),
+    role ? el('span', { class: 'nav-account-role' }, role) : null));
 }
 
 function closeAccountMenu() {
@@ -8323,12 +8324,18 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
   }, true);
 
   let popTimer = 0;
-  wrap.addEventListener('mouseover', (e) => {
-    const td = canHover.matches ? e.target.closest('td.clipped') : null;
+  const armCellPop = (e) => {
+    const td = canHover.matches && !slidUnder(e) ? e.target.closest('td.clipped') : null;
     clearTimeout(popTimer);
     if (td && wrap.contains(td) && !cellIsEditing(td)) {
       popTimer = setTimeout(() => { if (!cellIsEditing(td)) showCellPop(td, wrap); }, CELL_POP_DELAY);
     } else hideCellPop(wrap);
+  };
+  wrap.addEventListener('mouseover', armCellPop);
+  wrap.addEventListener('mousemove', (e) => {
+    if (!slid || slidUnder(e)) return;
+    slid = null;
+    armCellPop(e);
   });
   const dropCellPop = () => { clearTimeout(popTimer); hideCellPop(wrap); };
   wrap.addEventListener('mouseleave', dropCellPop);
@@ -11056,8 +11063,10 @@ function renderRoute() {
   return Promise.resolve().then(() => {
     const body = dispatchRoute();
     const gen = navDraw;
+    const due = dockDue;
     return Promise.resolve(body)
       .catch((err) => { if (navOwns(gen)) throw err; })
+      .finally(() => dockArrived(due))
       .finally(() => { if (navOwns(gen)) cancelSkeleton(); });
   });
 }
@@ -11075,6 +11084,7 @@ function dispatchRoute() {
   phoneBarAction();
   closeSharePanel?.();
   teardownDocEditors();
+  dockDue = addressDocks();
   dockClose();
   for (const pop of document.querySelectorAll('.chip-pop, .picker-pop')) {
     const nextTable = location.hash.match(/^#\/(?:table|db)\/([^/?]+)/)?.[1];
@@ -11520,6 +11530,12 @@ function wireWsNew() {
 }
 
 const tightShell = matchMedia('(max-width: 1199px)');
+const dockTucksNav = matchMedia('(max-width: 1440px)');
+const NAV_BESIDE_KEY = 'weave-nav-beside';
+const addressDocks = () => (/\?e=/.test(WeaveResume.follow(location)) ? {} : null);
+let dockDue = addressDocks();
+let navHidden = false;
+let navBeside = dockDue && WeavePrefs.read(NAV_BESIDE_KEY, WeavePrefs.tab()) ? 'kept' : null;
 let navPeekDwell, navPeekLeave;
 function closeNavPeek() {
   clearTimeout(navPeekDwell);
@@ -11527,13 +11543,49 @@ function closeNavPeek() {
   navPeekDwell = navPeekLeave = null;
   $('#app').classList.remove('nav-peek');
 }
+const SLIDE_MS = 500;
+let pointer = null;
+let slid = null;
+const slidUnder = (e) => !!slid && Math.hypot(e.clientX - slid.x, e.clientY - slid.y) <= TAP_SLOP;
+addEventListener('pointerdown', (e) => { pointer = { x: e.clientX, y: e.clientY }; }, true);
+for (const type of ['mousedown', 'click', 'dblclick']) addEventListener(type, (e) => {
+  if (!slidUnder(e) || e.target.closest?.('#sidebar, #ws-rail')) return;
+  if (e.detail < 2 && (canHover.matches || e.timeStamp - slid.at > SLIDE_MS)) { slid = null; return; }
+  slid.at = e.timeStamp;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+const navStandIn = (n) => (!dockCoversScreen.matches && $('#sidebar')?.contains(n) && !reachableStop(n) ? $('#main .nav-menu') : null);
 function showNavCollapsed(collapsed) {
-  $('#app').classList.toggle('nav-collapsed', collapsed);
+  const app = $('#app');
+  const at = document.activeElement;
+  if (app.classList.contains('nav-collapsed') !== collapsed) slid = pointer && { ...pointer, at: performance.now() };
+  app.classList.toggle('nav-collapsed', collapsed);
   closeNavPeek();
+  navStandIn(at)?.focus({ preventScroll: true });
+}
+function restNav() {
+  showNavCollapsed(tightShell.matches || navBeside === 'tucked' || (!navBeside && navHidden));
+}
+function tuckNav(kept = navBeside === 'kept') {
+  const was = navBeside;
+  const docked = dockDue || !$('#dock').hidden;
+  navBeside = !docked ? null : kept ? 'kept' : dockTucksNav.matches ? 'tucked' : null;
+  if (navBeside === was) return;
+  if (navBeside === 'kept') WeavePrefs.write(NAV_BESIDE_KEY, '1', WeavePrefs.tab());
+  else WeavePrefs.drop(NAV_BESIDE_KEY, WeavePrefs.tab());
+  if (!tightShell.matches) restNav();
+}
+function dockArrived(due) {
+  if (dockDue === due) dockDue = null;
+  tuckNav();
 }
 function setNavCollapsed(collapsed) {
+  tuckNav(!collapsed);
   showNavCollapsed(collapsed);
-  if (!tightShell.matches) WeavePrefs.write('weave-nav-collapsed', collapsed ? '1' : '');
+  if (tightShell.matches || (navBeside && dockTucksNav.matches)) return;
+  navHidden = collapsed;
+  WeavePrefs.write('weave-nav-collapsed', collapsed ? '1' : '');
 }
 function wireNavCollapse() {
   const app = $('#app');
@@ -11546,7 +11598,6 @@ function wireNavCollapse() {
   const strip = el('div', { id: 'nav-hot-strip', 'aria-hidden': 'true' });
   app.append(strip);
   const panel = [sidebar, rail, strip];
-  let pointer = null;
   const leave = () => {
     clearTimeout(navPeekDwell);
     navPeekDwell = null;
@@ -11578,7 +11629,11 @@ function wireNavCollapse() {
     });
   }
   addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNavPeek(); });
-  const rest = () => showNavCollapsed(tightShell.matches || WeavePrefs.read('weave-nav-collapsed') === '1');
+  const rest = () => {
+    navHidden = WeavePrefs.read('weave-nav-collapsed') === '1';
+    tuckNav();
+    restNav();
+  };
   rest();
   tightShell.addEventListener('change', rest);
   const shut = closeNavPeek;
