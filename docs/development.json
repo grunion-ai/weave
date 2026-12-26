@@ -1,6 +1,6 @@
 {
  "version": "0.4.266",
- "generatedAt": "2026-12-26T20:14:48.373Z",
+ "generatedAt": "2026-12-26T20:50:10.081Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -15032,7 +15032,7 @@
   },
   {
    "name": "Issue #2055: details held until a fix ships",
-   "status": "Open",
+   "status": "Fixed",
    "held": true
   },
   {
@@ -15329,6 +15329,11 @@
    "symptom": [
     "Slow"
    ]
+  },
+  {
+   "name": "Issue #2094: details held until a fix ships",
+   "status": "Open",
+   "held": true
   }
  ],
  "features": [
@@ -20483,10 +20488,11 @@
   {
    "name": "v0.4.266",
    "date": "Dec 26, 2026",
+   "commit": "48518bb2",
    "fixes": [
     "Slow: weave_get_entity returns each document four times, so one long record fills an agent's context"
    ],
-   "description": "## v0.4.266 (2026-12-26)\n\nFixed:\n\n- [[Issue#2093]] Slow: weave_get_entity returns each document four times, so one long record fills an agent's context (GitHub PR 1663)\n\n- `weave_get_entity` sends each document once, under `docs`, and leaves out the activity, the Chip and Card views and any raw value equal to its shown value, so a long record no longer fills an agent's context four times over; `shape: 'full'` returns the whole record as before ([[Issue#2093]]).\n"
+   "description": "## v0.4.266 (2026-12-26)\n\nFixed:\n\n- [[Issue#2093]] Slow: weave_get_entity returns each document four times, so one long record fills an agent's context (GitHub PR 1663)\n\n- `weave_get_entity` sends each document once, under `docs`, and leaves out the activity, the Chip and Card views and any raw value equal to its shown value, so a long record no longer fills an agent's context four times over; `shape: 'full'` returns the whole record as before ([[Issue#2093]]).\n\n\n\nLanded on main as 48518bb293819cdce1e0c24786eaa4b2f5d7a39f."
   }
  ]
 }
