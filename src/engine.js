@@ -12709,10 +12709,11 @@ export class Weave {
   #searchHits(text, dbId = null) {
     const needle = String(text ?? '').toLowerCase().trim();
     if (!needle) return [];
-    const idm = /^(.*?)#\s*(\d+)$/.exec(needle) ?? /^()(\d+)$/.exec(needle);
+    const idm = /^(.*?)#\s*(\d+)$/.exec(needle) ?? /^(\S.*?)\s+(\d+)$/.exec(needle) ?? /^()(\d+)$/.exec(needle);
     const idNum = idm ? Number(idm[2]) : null;
     const idTable = idm ? idm[1].trim() : '';
     const exact = pastedEntityId(needle);
+    const words = needle.split(/\s+/);
     const results = [];
     const hidden = this.#hiddenSpaces();
     for (const e of dbId ? this.listEntities(dbId) : Object.values(this.state.entities)) {
@@ -12733,13 +12734,20 @@ export class Weave {
           || home.name.toLowerCase().startsWith(idTable)
           || this.qualifiedName(home).toLowerCase().includes(idTable)) score += 20;
       }
-      if (name.toLowerCase().includes(needle)) score += 10;
+      const lowName = name.toLowerCase();
+      const inName = lowName.includes(needle);
+      if (inName) score += 10;
       const hay = textValues + '\n' + docText + '\n' + comments;
-      const idx = hay.toLowerCase().indexOf(needle);
-      if (idx >= 0) {
-        score += 5;
-        snippet = hay.slice(Math.max(0, idx - 40), idx + needle.length + 40).replace(/\n+/g, ' ').trim();
+      const lowHay = hay.toLowerCase();
+      let idx = lowHay.indexOf(needle);
+      let found = needle;
+      if (idx >= 0) score += 5;
+      else if (!inName && words.length > 1 && words.every((w) => lowName.includes(w) || lowHay.includes(w))) {
+        score += 3;
+        found = words.find((w) => !lowName.includes(w)) ?? '';
+        idx = found ? lowHay.indexOf(found) : -1;
       }
+      if (idx >= 0) snippet = hay.slice(Math.max(0, idx - 40), idx + found.length + 40).replace(/\n+/g, ' ').trim();
       if (score > 0) results.push({ e, score, snippet });
     }
     return results;
