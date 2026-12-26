@@ -385,7 +385,7 @@ export function syncDevelopment(w, manifest) {
       }
     }
   };
-  apply(issuesT, manifest.issues, ['Severity', 'Symptom']);
+  apply(issuesT, manifest.issues.filter((i) => !i.held), ['Severity', 'Symptom']);
   apply(featuresT, manifest.features, ['Milestone']);
   if (releases.length) {
     const relT = ensureReleaseTable(w);

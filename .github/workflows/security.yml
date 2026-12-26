@@ -68,3 +68,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }} # zizmor's online audits
         run: node scripts/security-scan.mjs --require-all
+      - name: private terms
+        env:
+          WEAVE_TRACKER_TOKEN: ${{ secrets.WEAVE_TRACKER_TOKEN }}
+        run: node scripts/private-terms.mjs --from https://weave.grunion.ai/w/weave --token-env WEAVE_TRACKER_TOKEN
