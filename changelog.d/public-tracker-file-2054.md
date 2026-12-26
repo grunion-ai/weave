@@ -1,1 +1,0 @@
-- **The shipped tracker file holds names and states only** (Issue #2054): `docs/development.json` no longer carries Issue and Feature write-ups, which makes the repository, the source tarball and the container image about 8 MB lighter. A security fix is named in the release that ships it.
