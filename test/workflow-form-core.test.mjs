@@ -30,7 +30,7 @@ const PURCHASES = {
 const TABLES = [TASKS, PURCHASES];
 const blank = () => ({ table: 'Backlog/Tasks', trigger: null, actions: [] });
 const daily = { type: 'schedule', cron: '0 8 * * 1-5', zone: 'America/Los_Angeles' };
-const mail = (...on) => ({ to: ['Kyle'], on });
+const mail = (...on) => ({ to: ['Kara'], on });
 
 test('a schedule reads as days and a time, and writes back the same cron; any other cron stays custom', () => {
   assert.deepEqual(W.parseSchedule('0 8 * * 1-5'), { days: [1, 2, 3, 4, 5], time: '08:00' });
@@ -170,9 +170,9 @@ test('each part says itself on one line', () => {
   assert.equal(step({ type: 'start-run', name: 'Review' }), 'Start a run');
   assert.equal(step({ type: 'made-up' }), 'made-up');
   assert.equal(W.mailSay(undefined), 'Off');
-  assert.equal(W.mailSay(mail('failed', 'every-run')), 'Kyle, every run');
-  assert.equal(W.mailSay(mail('failed')), 'Kyle, if it fails');
-  assert.equal(W.mailSay({ to: ['Kyle', 'Ana'], on: ['turned-off'] }), 'Kyle +1, if turned off');
+  assert.equal(W.mailSay(mail('failed', 'every-run')), 'Kara, every run');
+  assert.equal(W.mailSay(mail('failed')), 'Kara, if it fails');
+  assert.equal(W.mailSay({ to: ['Kara', 'Ana'], on: ['turned-off'] }), 'Kara +1, if turned off');
 });
 
 test('the status line says whether it runs, when next, or what stops it', () => {
@@ -231,11 +231,11 @@ test('moving a rule to another table keeps what the table still has and drops th
 });
 
 test('the email part comes and goes with its boxes and never loses its people', () => {
-  const on = W.setMail({ ...blank() }, 'every-run', true, ['Kyle']);
+  const on = W.setMail({ ...blank() }, 'every-run', true, ['Kara']);
   assert.deepEqual(on.email, mail('every-run'));
-  assert.deepEqual(W.setMail(on, 'failed', true, ['Kyle']).email.on, ['every-run', 'failed']);
-  assert.equal(W.setMail(on, 'every-run', false, ['Kyle']).email, undefined);
-  assert.deepEqual(W.setMail({ ...blank(), email: { to: ['Ana'], on: ['failed'] } }, 'turned-off', true, ['Kyle']).email.to, ['Ana']);
+  assert.deepEqual(W.setMail(on, 'failed', true, ['Kara']).email.on, ['every-run', 'failed']);
+  assert.equal(W.setMail(on, 'every-run', false, ['Kara']).email, undefined);
+  assert.deepEqual(W.setMail({ ...blank(), email: { to: ['Ana'], on: ['failed'] } }, 'turned-off', true, ['Kara']).email.to, ['Ana']);
 });
 
 test('a run says when it was, what it touched and what stopped it', () => {

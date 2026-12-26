@@ -16,7 +16,7 @@ weave field add Company Logo avatar --config '{"shape":"square"}'
 ## Usage
 
 ```bash
-weave file attach Contact#5 --path ./myriam.png --field Photo
+weave file attach Contact#5 --path ./noor.png --field Photo
 ```
 
 The upload replaces the face; the earlier image stays in the record's file ledger. The value is the id of a file on this record, and the field takes PNG, JPEG, GIF or WebP. An SVG is refused, since weave serves uploaded SVGs as downloads, never inline. Clearing the value, or deleting the file, puts the initials back.

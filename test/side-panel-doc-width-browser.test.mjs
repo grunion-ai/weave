@@ -6,12 +6,12 @@ const prose = 'This paragraph runs long enough that a narrow column shows at onc
 
 let task;
 const s = await launch('side panel keeps the document wide', (weave) => {
-  weave.createSpace({ name: 'Net' });
-  const tasks = weave.createTable({ space: 'Net', name: 'Task' });
+  weave.createSpace({ name: 'Loft' });
+  const tasks = weave.createTable({ space: 'Loft', name: 'Task' });
   weave.addField(tasks, { name: 'Owner', type: 'text' });
   weave.updateTable(tasks, { referencePanels: ['References'] });
   const plan = weave.createEntity(tasks, { name: 'Plan the review' });
-  task = weave.createEntity(tasks, { name: 'Review the task report', values: { Owner: 'Kyle' } });
+  task = weave.createEntity(tasks, { name: 'Review the task report', values: { Owner: 'Kara' } });
   weave.setDoc(task.id, [
     `Plan: [[Task#${plan.publicId}]]`,
     '',

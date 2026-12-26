@@ -40,7 +40,7 @@ test('workspace logo: in-memory fallback works', () => {
 
 test('REST: logo upload, serving, listing flag, delete', async () => {
   const w = new Weave();
-  w.state.meta.name = 'uno';
+  w.state.meta.name = 'studio';
   await withServer(w, async ({ base }) => {
     assert.equal((await fetch(`${base}/api/workspace/logo`)).status, 404);
 
@@ -57,7 +57,7 @@ test('REST: logo upload, serving, listing flag, delete', async () => {
     assert.deepEqual(Buffer.from(await got.arrayBuffer()), PNG);
 
     const list = await (await fetch(`${base}/api/workspaces`)).json();
-    assert.equal(list.find((x) => x.name === 'uno').logo, true);
+    assert.equal(list.find((x) => x.name === 'studio').logo, true);
 
     assert.equal((await fetch(`${base}/api/workspace/logo`, { method: 'DELETE' })).status, 200);
     assert.equal((await fetch(`${base}/api/workspace/logo`)).status, 404);

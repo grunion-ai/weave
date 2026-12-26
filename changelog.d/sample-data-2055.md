@@ -1,0 +1,1 @@
+- Sample data in tests, mockups and guides uses invented names ([[Issue#2055]]).

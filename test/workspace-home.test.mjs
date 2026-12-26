@@ -8,7 +8,7 @@ const { createWorkspaceHub } = await import('../src/server.js');
 const { client } = await import('./lib/fixtures.mjs');
 
 function demo() {
-  const w = new Weave({ actor: 'kyle' });
+  const w = new Weave({ actor: 'kara' });
   w.updateWorkspace({ name: 'ws', description: 'Everything we run' });
   const sales = w.createSpace({ name: 'Sales', icon: 'lucide:briefcase' });
   const ops = w.createSpace({ name: 'Ops' });

@@ -31,8 +31,8 @@ Everywhere else in weave, reaching the table reaches the values. A credential lo
 
 ```bash
 weave key reveal vendor-portal          # owner, or someone granted — prints the bare value
-weave key share vendor-portal --with sajit
-weave key unshare vendor-portal --with sajit
+weave key share vendor-portal --with tomas
+weave key unshare vendor-portal --with tomas
 ```
 
 A new credential is owned by the account that set it and shared with nobody; owners and grants are account ids, so a name typed by a caller with no account opens nothing. Copying counts as revealing, and every reveal and every grant lands in the audit log. **There is no MCP reveal** — an agent can name, set, share and drop a credential, never carry the secret out.

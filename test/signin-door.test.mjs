@@ -19,14 +19,14 @@ const hit = (port, host, path, { cookie, headers = {} } = {}) => new Promise((re
   req.end();
 });
 const APEX = 'weave.test';
-const HOST = 'net.weave.test';
+const HOST = 'loft.weave.test';
 
 async function serve({ pane = true, open = { on: true, limit: 2 }, base = APEX } = {}) {
   const idp = await startIdp();
   try {
     const oidc = createOidc({ issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, name: 'Clerk' });
     const main = new Weave();
-    main.state.meta.name = 'Net';
+    main.state.meta.name = 'Loft';
     main.markOnboarded();
     main.createAccount({ name: 'owner', role: 'architect' });
     main.createSpace({ name: 'Sales' });
@@ -69,13 +69,13 @@ test('a signed-out visit to a workspace host goes to the apex start page and car
     const root = await s.host('/');
     assert.equal(root.status, 302);
     const door = await s.host(root.headers.location);
-    assert.deepEqual(doorOf(door.headers.location), { origin: `http://${APEX}`, path: '/start', next: '/api/start/open/net', mode: null }, 'the workspace root needs no path');
+    assert.deepEqual(doorOf(door.headers.location), { origin: `http://${APEX}`, path: '/start', next: '/api/start/open/loft', mode: null }, 'the workspace root needs no path');
     const rowLink = `/e/${s.row.id}?view=board`;
     const wall = await s.host(rowLink);
     const rowDoor = await s.host(wall.headers.location);
     const landed = doorOf(rowDoor.headers.location);
     assert.equal(landed.path, '/start');
-    assert.equal(landed.next, `/api/start/open/net?path=${encodeURIComponent(rowLink)}`, 'the row and its query ride along');
+    assert.equal(landed.next, `/api/start/open/loft?path=${encodeURIComponent(rowLink)}`, 'the row and its query ride along');
     assert.equal((await s.apex(rowDoor.headers.location.replace(`http://${APEX}`, ''))).status, 200, 'the apex accepts the door it was sent to');
   } finally { s.stop(); }
 });
@@ -85,7 +85,7 @@ test('/auth on a host keeps sign-up mode and a hash route in the destination', a
   try {
     const signup = doorOf((await s.host(`/auth?mode=signup&next=${encodeURIComponent('/#/table/x')}`)).headers.location);
     assert.equal(signup.mode, 'signup');
-    assert.equal(signup.next, `/api/start/open/net?path=${encodeURIComponent('/#/table/x')}`);
+    assert.equal(signup.next, `/api/start/open/loft?path=${encodeURIComponent('/#/table/x')}`);
     const apex = doorOf((await s.apex(`/auth?mode=signup&next=${encodeURIComponent('/w/harbor/')}`)).headers.location);
     assert.deepEqual([apex.path, apex.mode, apex.next], ['/start', 'signup', '/w/harbor/'], 'the apex door keeps both too');
     const path = doorOf((await s.apex('/w/harbor/auth?mode=signup')).headers.location);
@@ -116,7 +116,7 @@ test('/auth on a host drops a next that leaves the workspace', async () => {
     for (const evil of ['//evil.test/', '/\\evil.test/', 'https://evil.test/', 'javascript:alert(1)', `http://${HOST}.evil.test/`, '/e/x\r\nSet-Cookie: a=b']) {
       const res = await s.host(`/auth?next=${encodeURIComponent(evil)}`);
       const door = doorOf(res.headers.location);
-      assert.equal(door.next, '/api/start/open/net', `${JSON.stringify(evil)} is dropped`);
+      assert.equal(door.next, '/api/start/open/loft', `${JSON.stringify(evil)} is dropped`);
       assert.equal(door.origin, `http://${APEX}`);
     }
   } finally { s.stop(); }
@@ -130,7 +130,7 @@ test('/start strips every next that is not a workspace, start or invite link', a
       assert.equal(res.status, 302, `${evil} refused`);
       assert.equal(res.headers.location, '/start?mode=signup', `${evil} leaves only the mode`);
     }
-    for (const good of ['/w/harbor/', '/w/harbor/e/abc?x=1', '/api/start/open/net', `/api/start/open/net?path=${encodeURIComponent('/e/abc')}`]) {
+    for (const good of ['/w/harbor/', '/w/harbor/e/abc?x=1', '/api/start/open/loft', `/api/start/open/loft?path=${encodeURIComponent('/e/abc')}`]) {
       assert.equal((await s.apex(`/start?next=${encodeURIComponent(good)}`)).status, 200, `${good} accepted`);
     }
   } finally { s.stop(); }
@@ -156,7 +156,7 @@ test('the open link lands on a path inside the host and nothing else', async () 
   try {
     const { cookie } = await s.held(ownerLogin(s.idp));
     const landing = async (path) => {
-      const open = await s.apex(`/api/start/open/net?path=${encodeURIComponent(path)}`, { cookie });
+      const open = await s.apex(`/api/start/open/loft?path=${encodeURIComponent(path)}`, { cookie });
       assert.equal(open.status, 302, path);
       const u = new URL(open.headers.location);
       assert.equal(u.host, HOST);
@@ -183,7 +183,7 @@ test('an invite with no login goes through the start page and resumes after sign
     const landed = doorOf(door.headers.location);
     assert.equal(door.status, 302);
     assert.equal(landed.path, '/start');
-    assert.equal(landed.next, `/w/Net/api/auth/oidc/start?invite=${code}&handoff=net`);
+    assert.equal(landed.next, `/w/Loft/api/auth/oidc/start?invite=${code}&handoff=loft`);
     assert.equal(s.idp.seen.authorized, 0, 'the hosted page is not reached');
     const page = await s.apex(door.headers.location);
     assert.equal(page.status, 200);
@@ -198,9 +198,9 @@ test('an invite with no login goes through the start page and resumes after sign
 test('a used invite still refuses, and a chooser link for another login still reaches the provider', async () => {
   const s = await serve();
   try {
-    assert.equal((await s.apex('/w/Net/api/auth/oidc/start?invite=nope&handoff=net')).status, 410);
+    assert.equal((await s.apex('/w/Loft/api/auth/oidc/start?invite=nope&handoff=loft')).status, 410);
     const code = s.main.inviteMember({ email: 'stranger@example.com', role: 'editor', issuer: s.idp.issuer }).code;
-    const other = await s.apex(`/w/Net/api/auth/oidc/start?invite=${code}&handoff=net&fresh=1&pick=1`);
+    const other = await s.apex(`/w/Loft/api/auth/oidc/start?invite=${code}&handoff=loft&fresh=1&pick=1`);
     assert.equal(new URL(other.headers.location).origin, s.idp.issuer);
   } finally { s.stop(); }
 });
@@ -209,7 +209,7 @@ test('with no Clerk pane an invite still goes straight to the provider', async (
   const s = await serve({ pane: false });
   try {
     const code = s.main.inviteMember({ email: 'stranger@example.com', role: 'editor', issuer: s.idp.issuer }).code;
-    const res = await s.apex(`/w/Net/api/auth/oidc/start?invite=${code}&handoff=net`);
+    const res = await s.apex(`/w/Loft/api/auth/oidc/start?invite=${code}&handoff=loft`);
     assert.equal(new URL(res.headers.location).origin, s.idp.issuer);
   } finally { s.stop(); }
 });
@@ -228,8 +228,8 @@ test('a held login that opens no account on a start link goes back to the start 
   const s = await serve();
   try {
     const link = '/api/start/open/harbor';
-    const member = await s.held(ownerLogin(s.idp), '/api/start/open/net');
-    assert.equal(member.done.headers.location, '/api/start/open/net', 'a member goes straight on');
+    const member = await s.held(ownerLogin(s.idp), '/api/start/open/loft');
+    assert.equal(member.done.headers.location, '/api/start/open/loft', 'a member goes straight on');
     const outsider = await s.held(stranger, link);
     assert.equal(outsider.done.status, 302);
     assert.equal(outsider.done.headers.location, `/start?next=${encodeURIComponent(link)}`);

@@ -17,12 +17,12 @@ const idp = await startIdp({ sessions: true, host: 'localhost' });
 const dir = tempDir('weave-onboarding-gate-');
 const oidc = createOidc({ issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, name: 'Clerk' });
 const s = await launch('onboarding gate, sign-up to the first tool call', (main) => {
-  main.state.meta.name = 'Net';
+  main.state.meta.name = 'Loft';
   main.createAccount({ name: 'operator', role: 'architect' });
   main.setRequireAuth(true);
   main.save();
 }, {
-  weave: () => new Weave({ path: join(dir, 'workspace.db'), name: 'Net' }),
+  weave: () => new Weave({ path: join(dir, 'workspace.db'), name: 'Loft' }),
   server: () => ({ oidc, openSignup: { on: true, limit: 2 }, clerkKey: idp.publishableKey, limits: { options: 1000, failed: 1000, slugs: 1000 } }),
 });
 const connector = await startConnectorPage(CHAT_APPS.claude);

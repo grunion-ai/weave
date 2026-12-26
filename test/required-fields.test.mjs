@@ -68,9 +68,9 @@ test('a create names every missing required field at once, and a default fills o
   const { w, tasks } = fresh();
   for (const name of ['Owner', 'Stage', 'Project', 'Description']) w.updateField(tasks, name, { config: { required: true } });
   assert.throws(() => w.createEntity(tasks, { name: 'Bare' }), /'Description', 'Owner', 'Stage' and 'Project' are required on Backlog\/Task: send a value for each/);
-  assert.throws(() => w.createEntity(tasks, { name: 'Half', values: { Owner: 'Kyle', Stage: '', Project: [] }, doc: 'Why.' }), /'Stage' and 'Project' are required/);
+  assert.throws(() => w.createEntity(tasks, { name: 'Half', values: { Owner: 'Kara', Stage: '', Project: [] }, doc: 'Why.' }), /'Stage' and 'Project' are required/);
   w.updateField(tasks, 'Stage', { config: { default: 'Open' } });
-  const made = w.createEntity(tasks, { name: 'Whole', values: { Owner: 'Kyle', Project: 'Launch' }, doc: 'Why.' });
+  const made = w.createEntity(tasks, { name: 'Whole', values: { Owner: 'Kara', Project: 'Launch' }, doc: 'Why.' });
   assert.equal(w.readEntity(made.id).fields.Stage, 'Open', 'the default satisfies the rule');
   assert.equal(count(w, tasks), 1);
 });
@@ -78,7 +78,7 @@ test('a create names every missing required field at once, and a default fills o
 test('a write cannot empty a required field, and a record that predates the rule keeps saving', () => {
   const { w, tasks } = fresh();
   const old = w.createEntity(tasks, { name: 'Old' });
-  const full = w.createEntity(tasks, { name: 'Full', values: { Owner: 'Kyle', Project: 'Launch' }, doc: 'Why.' });
+  const full = w.createEntity(tasks, { name: 'Full', values: { Owner: 'Kara', Project: 'Launch' }, doc: 'Why.' });
   for (const name of ['Owner', 'Project', 'Description']) w.updateField(tasks, name, { config: { required: true } });
   w.updateEntity(old.id, { Stage: 'Done' });
   w.updateEntity(old.id, { Owner: '' });
@@ -123,8 +123,8 @@ test('a required checkbox or toggle must be on: off is what an untouched one hol
   assert.throws(() => w.createEntity(tasks, { name: 'Sent off', values: { Done: false } }), /'Done' is required on Backlog\/Task/);
   const made = w.createEntity(tasks, { name: 'Ticked', values: { Done: true } });
   assert.throws(() => w.updateEntity(made.id, { Done: false }), /'Done' is required on Backlog\/Task and cannot be emptied/);
-  w.updateEntity(old.id, { Owner: 'Kyle', Done: false });
-  assert.equal(w.readEntity(old.id).fields.Owner, 'Kyle', 'a record that never had it keeps saving');
+  w.updateEntity(old.id, { Owner: 'Kara', Done: false });
+  assert.equal(w.readEntity(old.id).fields.Owner, 'Kara', 'a record that never had it keeps saving');
   w.updateField(tasks, 'Done', { config: { required: false } });
   w.addField(tasks, { name: 'Live', type: 'toggle', config: { on: 'Live', off: 'Draft', required: true } });
   assert.throws(() => w.createEntity(tasks, { name: 'Draft one', values: { Live: 'Draft' } }), /'Live' is required/);
@@ -181,7 +181,7 @@ test('a required file field lets the record be born, counts it until a file land
 test('a type change keeps required, since every type a person fills in can carry it', () => {
   const { w, tasks } = fresh();
   w.updateField(tasks, 'Owner', { config: { required: true } });
-  w.updateField(tasks, 'Owner', { type: 'select', config: { options: ['Kyle'] } });
+  w.updateField(tasks, 'Owner', { type: 'select', config: { options: ['Kara'] } });
   assert.equal(fieldOf(w, 'Owner').required, true, 'text to select keeps it');
   w.updateField(tasks, 'Owner', { type: 'workflow' });
   assert.equal(fieldOf(w, 'Owner').type, 'workflow');
@@ -219,7 +219,7 @@ test('a field change that sets required is logged and rolls back', () => {
 test('a CSV import skips the rows that miss a required field and says which', () => {
   const { w, tasks } = fresh();
   w.updateField(tasks, 'Owner', { config: { required: true } });
-  const out = w.importCSV(tasks, 'Name,Owner\nOne,Kyle\nTwo,\nThree,Ada\n');
+  const out = w.importCSV(tasks, 'Name,Owner\nOne,Kara\nTwo,\nThree,Ada\n');
   assert.equal(out.created, 2);
   assert.equal(out.errors.length, 1);
   assert.match(out.errors[0].error, /'Owner' is required/);
@@ -318,15 +318,15 @@ test('an automation is held to required like any other writer, and its run recor
     actions: [{ type: 'set-field', field: 'Owner', value: null }],
   });
   const made = w.createEntity(tasks, { name: 'Ship it' });
-  w.updateEntity(made.id, { Owner: 'Kyle' });
+  w.updateEntity(made.id, { Owner: 'Kara' });
   assert.equal(count(w, projects), 1, 'the automation made no project without its Lead');
   const runs = () => w.readEntity(made.id).activity.filter((a) => a.kind === 'automation-ran');
   assert.match(runs().at(-1).detail.failed.error, /'Lead' is required on Backlog\/Project: send a value for it/);
-  assert.equal(w.readEntity(made.id).fields.Owner, 'Kyle', 'the person\'s own save stands');
+  assert.equal(w.readEntity(made.id).fields.Owner, 'Kara', 'the person\'s own save stands');
   w.updateField(tasks, 'Owner', { config: { required: true } });
   w.updateEntity(made.id, { Done: true });
   assert.match(runs().at(-1).detail.failed.error, /'Owner' is required on Backlog\/Task and cannot be emptied/);
-  assert.equal(w.readEntity(made.id).fields.Owner, 'Kyle');
+  assert.equal(w.readEntity(made.id).fields.Owner, 'Kara');
   assert.equal(w.readEntity(made.id).fields.Done, true);
 });
 
@@ -334,7 +334,7 @@ test('records that predate a required field are counted where the schema is read
   const { w, tasks } = fresh();
   const old = w.createEntity(tasks, { name: 'Old one' });
   const other = w.createEntity(tasks, { name: 'Old two' });
-  w.createEntity(tasks, { name: 'Has one', values: { Owner: 'Kyle' } });
+  w.createEntity(tasks, { name: 'Has one', values: { Owner: 'Kara' } });
   const gone = w.createEntity(tasks, { name: 'Binned' });
   w.deleteEntity(gone.id);
   const set = call(w, 'weave_update_field', { db: 'Task', field: 'Owner', config: { required: true } });
@@ -375,7 +375,7 @@ test('MCP holds CSV import, weave_call, weave_update_entity, weave_bulk and weav
   const { w, tasks } = fresh();
   w.updateField(tasks, 'Owner', { config: { required: true } });
   w.updateField(tasks, 'Project', { config: { required: true } });
-  const csv = call(w, 'weave_import_csv', { db: 'Task', csv: 'Name,Owner,Project\nOne,Kyle,Launch\nTwo,,Launch\nThree,Ada,\n' });
+  const csv = call(w, 'weave_import_csv', { db: 'Task', csv: 'Name,Owner,Project\nOne,Kara,Launch\nTwo,,Launch\nThree,Ada,\n' });
   assert.equal(csv.created, 1);
   assert.equal(csv.errors.length, 2);
   assert.match(csv.errors[0].error, /'Owner' is required on Backlog\/Task/);
@@ -392,7 +392,7 @@ test('MCP holds CSV import, weave_call, weave_update_entity, weave_bulk and weav
   assert.match(bulk.text, /'Owner' is required on Backlog\/Task and cannot be emptied/);
   const unlinked = raw(w, 'weave_call', { name: 'weave_unlink', args: { entity: one.id, field: 'Project', targets: ['Launch'] } });
   assert.match(unlinked.text, /'Project' is required on Backlog\/Task and cannot be emptied/);
-  assert.equal(w.readEntity(one.id).fields.Owner, 'Kyle');
+  assert.equal(w.readEntity(one.id).fields.Owner, 'Kara');
   assert.equal(w.readEntity(one.id).fields.Project.name, 'Launch');
 });
 
@@ -401,7 +401,7 @@ test('REST holds CSV import to required and shows the flag in its schema read', 
   w.updateField(tasks, 'Owner', { config: { required: true } });
   await withServer(w, async ({ fetch }) => {
     const send = (path, body, method = 'POST') => fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const csv = await (await send(`/api/tables/${tasks.id}/import.csv`, { csv: 'Name,Owner\nOne,Kyle\nTwo,\n' })).json();
+    const csv = await (await send(`/api/tables/${tasks.id}/import.csv`, { csv: 'Name,Owner\nOne,Kara\nTwo,\n' })).json();
     assert.equal(csv.created, 1);
     assert.match(csv.errors[0].error, /'Owner' is required on Backlog\/Task/);
     const schema = await (await fetch('/api/schema')).json();

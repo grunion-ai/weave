@@ -29,7 +29,7 @@ test('one feed: every document, field changes and comments, newest first; revisi
   w.setDoc(e.id, 'one two', 'Description');
   w.setDoc(e.id, 'spec text', 'Spec');
   w.updateEntity(e.id, { Priority: 'P1' });
-  w.addComment(e.id, { author: 'kyle', text: 'looks right' });
+  w.addComment(e.id, { author: 'kara', text: 'looks right' });
   const items = feedOf(w, e.id);
   const kinds = items.map((i) => i.kind);
   assert.deepEqual(kinds.filter((k) => k !== 'rev'), ['comment', 'field'], 'the comment is newest, then the field change');
@@ -77,7 +77,7 @@ test('filters: all, one document, fields, comments', () => {
   const { w, e } = record();
   w.setDoc(e.id, 'spec', 'Spec');
   w.updateEntity(e.id, { Priority: 'P1' });
-  w.addComment(e.id, { author: 'kyle', text: 'hi' });
+  w.addComment(e.id, { author: 'kara', text: 'hi' });
   const items = feedOf(w, e.id);
   assert.equal(core.filterFeed(items, 'all').length, items.length);
   assert.ok(core.filterFeed(items, 'doc:Spec').every((i) => i.kind === 'rev' && i.field === 'Spec'));

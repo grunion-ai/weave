@@ -24,10 +24,10 @@ function build(opts = {}) {
 function storeContract(name, makeStore) {
   test(`${name}: push, list newest first with metadata only, get carries the text`, () => {
     const s = makeStore();
-    const a = s.pushDocRevision({ entityId: 'e1', fieldId: 'f1', at: '2026-09-12T10:00:00.000Z', actor: 'kyle', text: 'one' });
+    const a = s.pushDocRevision({ entityId: 'e1', fieldId: 'f1', at: '2026-09-12T10:00:00.000Z', actor: 'kara', text: 'one' });
     const b = s.pushDocRevision({ entityId: 'e1', fieldId: 'f1', at: '2026-09-12T10:20:00.000Z', actor: 'agent', text: 'one two' });
-    s.pushDocRevision({ entityId: 'e1', fieldId: 'OTHER', at: '2026-09-12T10:30:00.000Z', actor: 'kyle', text: 'elsewhere' });
-    s.pushDocRevision({ entityId: 'e2', fieldId: 'f1', at: '2026-09-12T10:30:00.000Z', actor: 'kyle', text: 'elsewhere' });
+    s.pushDocRevision({ entityId: 'e1', fieldId: 'OTHER', at: '2026-09-12T10:30:00.000Z', actor: 'kara', text: 'elsewhere' });
+    s.pushDocRevision({ entityId: 'e2', fieldId: 'f1', at: '2026-09-12T10:30:00.000Z', actor: 'kara', text: 'elsewhere' });
     assert.ok(b.seq > a.seq, 'seq grows');
     const list = s.listDocRevisions('e1', 'f1');
     assert.deepEqual(list.map((r) => r.seq), [b.seq, a.seq], 'newest first, scoped to entity + field');
@@ -43,15 +43,15 @@ function storeContract(name, makeStore) {
 
   test(`${name}: replace rewrites the newest revision in place; delete drops an entity's revisions`, () => {
     const s = makeStore();
-    const a = s.pushDocRevision({ entityId: 'e1', fieldId: 'f1', at: '2026-09-12T10:00:00.000Z', actor: 'kyle', text: 'one' });
+    const a = s.pushDocRevision({ entityId: 'e1', fieldId: 'f1', at: '2026-09-12T10:00:00.000Z', actor: 'kara', text: 'one' });
     s.replaceDocRevision(a.seq, { at: '2026-09-12T10:05:00.000Z', text: 'one two three' });
     const [top] = s.listDocRevisions('e1', 'f1');
     assert.equal(top.seq, a.seq);
     assert.equal(top.at, '2026-09-12T10:05:00.000Z');
     assert.equal(top.len, 13);
     assert.equal(s.getDocRevision('e1', 'f1', a.seq).text, 'one two three');
-    s.pushDocRevision({ entityId: 'e1', fieldId: 'f2', at: '2026-09-12T10:05:00.000Z', actor: 'kyle', text: 'x' });
-    s.pushDocRevision({ entityId: 'e2', fieldId: 'f1', at: '2026-09-12T10:05:00.000Z', actor: 'kyle', text: 'y' });
+    s.pushDocRevision({ entityId: 'e1', fieldId: 'f2', at: '2026-09-12T10:05:00.000Z', actor: 'kara', text: 'x' });
+    s.pushDocRevision({ entityId: 'e2', fieldId: 'f1', at: '2026-09-12T10:05:00.000Z', actor: 'kara', text: 'y' });
     s.deleteDocRevisions('e1');
     assert.equal(s.listDocRevisions('e1', 'f1').length, 0);
     assert.equal(s.listDocRevisions('e1', 'f2').length, 0);
@@ -60,9 +60,9 @@ function storeContract(name, makeStore) {
 
   test(`${name}: a restore's revision names the revision it brought back, listed and read (Issue #588)`, () => {
     const s = makeStore();
-    const a = s.pushDocRevision({ entityId: 'e1', fieldId: 'f1', at: '2026-09-12T10:00:00.000Z', actor: 'kyle', text: 'one' });
+    const a = s.pushDocRevision({ entityId: 'e1', fieldId: 'f1', at: '2026-09-12T10:00:00.000Z', actor: 'kara', text: 'one' });
     s.pushDocRevision({ entityId: 'e1', fieldId: 'f1', at: '2026-09-12T10:20:00.000Z', actor: 'agent', text: 'two' });
-    const c = s.pushDocRevision({ entityId: 'e1', fieldId: 'f1', at: '2026-09-12T10:30:00.000Z', actor: 'kyle', text: 'one', restoredFrom: a.seq });
+    const c = s.pushDocRevision({ entityId: 'e1', fieldId: 'f1', at: '2026-09-12T10:30:00.000Z', actor: 'kara', text: 'one', restoredFrom: a.seq });
     const [top] = s.listDocRevisions('e1', 'f1');
     assert.equal(top.seq, c.seq);
     assert.equal(top.restoredFrom, a.seq);
@@ -73,7 +73,7 @@ function storeContract(name, makeStore) {
   test(`${name}: a document keeps its newest 200 revisions`, () => {
     const s = makeStore();
     for (let i = 0; i < 205; i++) {
-      s.pushDocRevision({ entityId: 'e1', fieldId: 'f1', at: `2026-09-12T10:00:${String(i % 60).padStart(2, '0')}.000Z`, actor: 'kyle', text: `v${i}` });
+      s.pushDocRevision({ entityId: 'e1', fieldId: 'f1', at: `2026-09-12T10:00:${String(i % 60).padStart(2, '0')}.000Z`, actor: 'kara', text: `v${i}` });
     }
     const list = s.listDocRevisions('e1', 'f1', { limit: 500 });
     assert.equal(list.length, 200);
@@ -217,14 +217,14 @@ test('a restore names the revision it brought back, on its revision and on its o
   w.actor = 'agent';
   w.setDoc(e.id, 'v2');
   const first = w.listDocRevisions(e.id).revisions.at(-1);
-  w.actor = 'kyle';
+  w.actor = 'kara';
   w.restoreDocRevision(e.id, null, first.seq);
   const [top] = w.listDocRevisions(e.id).revisions;
   assert.equal(top.restoredFrom, first.seq, 'the new revision says which revision it restored');
   assert.equal(w.getDocRevision(e.id, null, top.seq).restoredFrom, first.seq);
   const docs = w.getEntity(e.id).activity.filter((a) => a.kind === 'doc-updated');
   const restore = docs.at(-1);
-  assert.equal(restore.actor, 'kyle', 'the restore is its own entry, not folded into the agent edit before it');
+  assert.equal(restore.actor, 'kara', 'the restore is its own entry, not folded into the agent edit before it');
   assert.equal(restore.detail.restoredFrom, first.seq, 'the entry carries the seq it restored');
   assert.equal(restore.detail.restoredAt, first.at, 'and when that revision was written, so it can be named without a lookup');
   assert.equal(restore.detail.restoredBy, first.actor, 'and who wrote it');
@@ -344,7 +344,7 @@ test('CLI: weave doc-revisions and weave doc-restore', () => {
   const dir = tempDir('weave-rev-cli-');
   test.after(() => rmSync(dir, { recursive: true, force: true }));
   const data = join(dir, 'ws.db');
-  const cli = (...args) => execFileSync('node', [BIN, ...args, '--data', data], { encoding: 'utf8', env: { ...process.env, WEAVE_ACTOR: 'kyle' } });
+  const cli = (...args) => execFileSync('node', [BIN, ...args, '--data', data], { encoding: 'utf8', env: { ...process.env, WEAVE_ACTOR: 'kara' } });
   cli('space', 'create', 'Wiki');
   cli('db', 'create', 'Wiki', 'Article');
   cli('create', 'Article', 'A', '--doc', 'v1');
@@ -363,7 +363,7 @@ test('CLI: weave doc-revisions and weave doc-restore', () => {
 });
 
 function ruleDemo({ trigger, actions }) {
-  const w = new Weave({ actor: 'kyle' });
+  const w = new Weave({ actor: 'kara' });
   w.createSpace({ name: 'Workflow Demo' });
   const t = w.createTable({ space: 'Workflow Demo', name: 'Request' });
   w.addField(t.id, { name: 'Status', type: 'workflow', config: { states: [{ name: 'New', default: true }, { name: 'Done' }] } });
@@ -385,7 +385,7 @@ test('a rule\'s append to a document leaves a revision signed workflow:<row id> 
   assert.equal(revisions.length, 2, 'the rule\'s append is a revision of its own');
   assert.equal(revisions[0].actor, `workflow:${auto.id}`, 'the newest revision names the rule that wrote it');
   assert.equal(w.getDocRevision(req.id, null, revisions[0].seq).text, 'Opened by the customer.\n\nClosed.');
-  assert.equal(revisions[1].actor, 'kyle', 'the person\'s text is the revision below it');
+  assert.equal(revisions[1].actor, 'kara', 'the person\'s text is the revision below it');
   assert.equal(w.getDocRevision(req.id, null, revisions[1].seq).text, 'Opened by the customer.');
 });
 

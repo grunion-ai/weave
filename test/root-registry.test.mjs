@@ -15,7 +15,7 @@ function root() {
   r.createTable({ space: 'Docs', name: 'Guide' });
   return r;
 }
-function member(name = 'uno') {
+function member(name = 'studio') {
   const m = new Weave();
   m.updateWorkspace({ name });
   m.createSpace({ name: 'Dev' });
@@ -58,7 +58,7 @@ test('a member joins the root registry: no Workspace space of its own, its struc
   assert.equal(m.state.meta.registry, 'hub');
   assert.deepEqual(m.listSpaces().map((s) => s.name), ['Dev']);
   assert.throws(() => m.getTable('System/Tables'), WeaveError);
-  const wsRow = rowNamed(r, 'System/Workspaces', 'uno');
+  const wsRow = rowNamed(r, 'System/Workspaces', 'studio');
   assert.equal(wsRow.sysId, m.state.meta.id);
   const wsF = field(r, 'System/Tables', 'Workspace');
   const taskRow = rowNamed(r, 'System/Tables', 'Task');
@@ -110,7 +110,7 @@ test('a root row edit routes to the owning member', () => {
   const f = r.createEntity(r.getTable('System/Fields').id, { name: 'Severity', values: { Table: made.id, Definition: { type: 'text', config: {} } } });
   assert.ok(m.getField('Dev/Bug', 'Severity'));
   assert.equal(f.sysId, m.getField('Dev/Bug', 'Severity').id);
-  const sp = r.createEntity(r.getTable('System/Spaces').id, { name: 'Ops', values: { Workspace: rowNamed(r, 'System/Workspaces', 'uno').id } });
+  const sp = r.createEntity(r.getTable('System/Spaces').id, { name: 'Ops', values: { Workspace: rowNamed(r, 'System/Workspaces', 'studio').id } });
   assert.ok(m.getSpace('Ops'));
   assert.equal(sp.sysId, m.getSpace('Ops').id);
   const rootSp = r.createEntity(r.getTable('System/Spaces').id, { name: 'Wiki' });
@@ -184,11 +184,11 @@ const leftovers = (r, ids) => Object.values(r.state.entities)
 test('a hard workspace delete leaves no live row for that workspace in the default workspace registry', () => {
   const dir = tempDir('weave-hard-delete-');
   const r = onDisk(dir, 'root');
-  const uno = onDisk(dir, 'uno');
-  const ids = subjects(uno);
-  const hub = createWorkspaceHub(r, { workspaces: { uno } });
-  hub.remove('uno', { hard: true });
-  assert.equal(hub.get('uno'), null);
+  const studio = onDisk(dir, 'studio');
+  const ids = subjects(studio);
+  const hub = createWorkspaceHub(r, { workspaces: { studio } });
+  hub.remove('studio', { hard: true });
+  assert.equal(hub.get('studio'), null);
   assert.deepEqual(r.members, []);
   assert.deepEqual(leftovers(r, ids), []);
   assert.deepEqual(r.registryReport().problems, []);
@@ -197,14 +197,14 @@ test('a hard workspace delete leaves no live row for that workspace in the defau
 test('a hard delete of a workspace migrated out of the legacy hub registry leaves no live row for it in the root', () => {
   const dir = tempDir('weave-hard-delete-legacy-');
   const r = onDisk(dir, 'root');
-  const uno = onDisk(dir, 'uno');
-  uno.joinRegistry(r);
-  const ids = subjects(uno);
+  const studio = onDisk(dir, 'studio');
+  studio.joinRegistry(r);
+  const ids = subjects(studio);
   assert.ok(leftovers(r, ids).length, 'the legacy join put the member\'s structure in the root');
-  const hub = createWorkspaceHub(r, { workspaces: { uno } });
-  assert.equal(uno.registryHost, null);
-  hub.remove('uno', { hard: true });
-  assert.equal(hub.get('uno'), null);
+  const hub = createWorkspaceHub(r, { workspaces: { studio } });
+  assert.equal(studio.registryHost, null);
+  hub.remove('studio', { hard: true });
+  assert.equal(hub.get('studio'), null);
   assert.deepEqual(r.members, []);
   assert.deepEqual(leftovers(r, ids), []);
   assert.deepEqual(r.registryReport().problems, []);

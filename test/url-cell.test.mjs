@@ -9,16 +9,16 @@ const CSS = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8'
 const HANDBOOK = readFileSync(new URL('../src/handbook/fields/url.md', import.meta.url), 'utf8');
 
 test('an http(s) value splits into the href, the host and the rest', () => {
-  assert.deepEqual(LIB.urlParts('https://the.fibery.io/@public/api-docs#entities'),
-    { href: 'https://the.fibery.io/@public/api-docs#entities', host: 'the.fibery.io', rest: '/@public/api-docs#entities', external: true });
+  assert.deepEqual(LIB.urlParts('https://docs.example.com/@public/api-docs#entities'),
+    { href: 'https://docs.example.com/@public/api-docs#entities', host: 'docs.example.com', rest: '/@public/api-docs#entities', external: true });
   assert.deepEqual(LIB.urlParts('http://localhost:4400/?to=/x'),
     { href: 'http://localhost:4400/?to=/x', host: 'localhost:4400', rest: '?to=/x', external: true });
   assert.equal(LIB.urlParts('  https://example.com  ').rest, '', 'a bare origin has no rest, and whitespace is trimmed');
 });
 
 test('a custom scheme is a link that opens in place: claude://resume, mailto:, ftp:', () => {
-  assert.deepEqual(LIB.urlParts('claude://resume?session=25ba039f'),
-    { href: 'claude://resume?session=25ba039f', host: 'claude://resume', rest: '?session=25ba039f', external: false });
+  assert.deepEqual(LIB.urlParts('claude://resume?session=1234abcd'),
+    { href: 'claude://resume?session=1234abcd', host: 'claude://resume', rest: '?session=1234abcd', external: false });
   assert.deepEqual(LIB.urlParts('mailto:a@b.c'), { href: 'mailto:a@b.c', host: 'mailto:a@b.c', rest: '', external: false });
   assert.equal(LIB.urlParts('ftp://x.y/z#top').rest, '#top');
 });

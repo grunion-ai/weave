@@ -8,7 +8,7 @@ const s = await launch('edit ring room', (weave) => {
   table = weave.createTable({ space: 'Squirrel', name: 'Digest' });
   weave.addField(table, { name: 'Prompt', type: 'text' });
   weave.addField(table, { name: 'Runs', type: 'number' });
-  row = weave.createEntity(table, { name: 'Weekly squirrel digest', values: { Prompt: 'Run it from net.weave workflows', Runs: 4 } });
+  row = weave.createEntity(table, { name: 'Weekly squirrel digest', values: { Prompt: 'Run it from the weave workflows', Runs: 4 } });
 });
 
 if (s) {

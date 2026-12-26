@@ -19,7 +19,7 @@ const ISSUER = 'https://idp.example.com';
 const HOUR = 60 * 60_000;
 const NOTE = { type: 'set-field', field: 'Notes', value: 'seen' };
 const DAILY = { type: 'schedule', cron: '0 17 * * *', where: [['State', '!=', 'Done']] };
-const EVERY = { to: ['Kyle'], on: ['every-run'] };
+const EVERY = { to: ['Kara'], on: ['every-run'] };
 
 function member(w, name, role, email) {
   const { account, token } = w.createAccount({ name, role });
@@ -35,7 +35,7 @@ function demo({ path, now = '2026-12-23T16:59:30Z' } = {}) {
   const clock = { t: Date.parse(now) };
   w.now = () => new Date(clock.t);
   w.updateWorkspace({ name: 'acme' });
-  const kyle = member(w, 'Kyle', 'architect', 'kyle@example.com');
+  const kara = member(w, 'Kara', 'architect', 'kara@example.com');
   const sam = member(w, 'Sam', 'editor', 'sam@example.com');
   const bot = member(w, 'Bot', 'editor');
   w.createSpace({ name: 'Ops' });
@@ -46,7 +46,7 @@ function demo({ path, now = '2026-12-23T16:59:30Z' } = {}) {
   w.addField(t.id, { name: 'Notes', type: 'text' });
   const box = [];
   const send = (answer = async () => ({ id: 'mail-1' })) => w.runMaintenance({ origin: ORIGIN, mail: async (m) => { box.push(m); return answer(m); } });
-  return { w, clock, t, kyle, sam, bot, box, send };
+  return { w, clock, t, kara, sam, bot, box, send };
 }
 const task = (w, t, Name, Due = null, extra = {}) => w.createEntity(t.id, { Name, Due, ...extra });
 const make = (w, t, trigger, email, actions = [], extra = {}) => w.createAutomation(t.id, { name: 'Deadline Notification', trigger, actions, email, ...extra });
@@ -60,8 +60,8 @@ function fire(w, clock) {
 
 test('email on a rule names people by account and reads back everywhere, with no address in the Script (Feature #409)', () => {
   const { w, t } = demo();
-  const auto = make(w, t, DAILY, { to: ['Kyle', 'sam@example.com', 'kyle'], on: ['turned-off', 'every-run'] }, [NOTE]);
-  const email = { to: ['Kyle', 'Sam'], on: ['every-run', 'turned-off'] };
+  const auto = make(w, t, DAILY, { to: ['Kara', 'sam@example.com', 'kara'], on: ['turned-off', 'every-run'] }, [NOTE]);
+  const email = { to: ['Kara', 'Sam'], on: ['every-run', 'turned-off'] };
   assert.deepEqual(auto.email, email);
   assert.deepEqual(script(w, auto.id).email, email, 'an address typed for a person is kept as their name');
   assert.deepEqual(w.readAutomation(auto.id).email, email);
@@ -79,14 +79,14 @@ test('email goes to accounts of this workspace alone, and anything else in it is
   w.inviteMember({ email: 'dana@example.com', role: 'editor', issuer: ISSUER });
   const refused = (email, words) => assert.throws(() => make(w, t, DAILY, email, [NOTE]), (e) => e.code === 'invalid' && words.test(e.message), JSON.stringify(email));
   refused({ to: ['stranger@example.com'], on: ['failed'] }, /'stranger@example\.com' has no account in this workspace/);
-  refused({ to: ['Kyle', 'Nobody'], on: ['failed'] }, /'Nobody' has no account/);
+  refused({ to: ['Kara', 'Nobody'], on: ['failed'] }, /'Nobody' has no account/);
   refused({ to: ['dana@example.com'], on: ['failed'] }, /'dana@example\.com' has no account/);
   refused({ to: [], on: ['failed'] }, /email needs to/);
   refused({ on: ['failed'] }, /email needs to/);
-  refused({ to: ['Kyle'] }, /email needs on: every-run, failed, turned-off/);
-  refused({ to: ['Kyle'], on: ['weekly'] }, /'weekly' is not an email event/);
-  refused({ to: ['Kyle'], on: ['failed'], subject: 'Hi' }, /'subject' is not a part of email/);
-  refused('Kyle', /email is/);
+  refused({ to: ['Kara'] }, /email needs on: every-run, failed, turned-off/);
+  refused({ to: ['Kara'], on: ['weekly'] }, /'weekly' is not an email event/);
+  refused({ to: ['Kara'], on: ['failed'], subject: 'Hi' }, /'subject' is not a part of email/);
+  refused('Kara', /email is/);
   assert.equal(w.listAutomations().length, 0);
   const bot = make(w, t, DAILY, { to: 'Bot', on: 'failed' }, [NOTE]);
   assert.deepEqual(bot.email, { to: ['Bot'], on: ['failed'] }, 'an account with no address yet is still an account');
@@ -97,7 +97,7 @@ test('email goes to accounts of this workspace alone, and anything else in it is
 
 test('an editor who writes an address into a Script never learns whose it is, and an architect who does is understood (Feature #409)', () => {
   const { w, t } = demo();
-  const auto = make(w, t, DAILY, { to: ['Kyle'], on: ['failed'] }, [NOTE]);
+  const auto = make(w, t, DAILY, { to: ['Kara'], on: ['failed'] }, [NOTE]);
   const typed = (address) => JSON.stringify({ ...script(w, auto.id), email: { to: [address], on: ['failed'] } });
   const editor = (fn) => withViewers({ of: () => ({ accountId: 'someone', role: 'editor' }) }, fn);
   editor(() => w.setDoc(auto.id, typed('sam@example.com'), 'Script'));
@@ -118,9 +118,9 @@ test('an editor who writes an address into a Script never learns whose it is, an
 
 test('a rule that emails every run needs no action, and any other still needs one (Feature #409)', () => {
   const { w, t } = demo();
-  assert.equal(row(w, make(w, t, DAILY, EVERY).id).Then, 'Email Kyle');
-  assert.equal(row(w, make(w, t, DAILY, { to: ['Kyle', 'Sam', 'Bot'], on: ['every-run'] }).id).Then, 'Email Kyle, Sam and Bot');
-  for (const email of [undefined, { to: ['Kyle'], on: ['failed', 'turned-off'] }]) assert.throws(() => make(w, t, DAILY, email), /at least one action, or an email on every run/);
+  assert.equal(row(w, make(w, t, DAILY, EVERY).id).Then, 'Email Kara');
+  assert.equal(row(w, make(w, t, DAILY, { to: ['Kara', 'Sam', 'Bot'], on: ['every-run'] }).id).Then, 'Email Kara, Sam and Bot');
+  for (const email of [undefined, { to: ['Kara'], on: ['failed', 'turned-off'] }]) assert.throws(() => make(w, t, DAILY, email), /at least one action, or an email on every run/);
   assert.throws(() => make(w, t, { type: 'webhook-inbound' }, EVERY), /reaches no record/);
   assert.equal(make(w, t, { type: 'webhook-inbound', record: 'id' }, EVERY).state, 'Ready');
 });
@@ -131,11 +131,11 @@ test('every-run sends each person one email for the whole run, with every matche
   task(w, t, 'Renew the lease', '2025-12-30');
   const undated = task(w, t, 'Call <Ann>');
   w.updateEntity(task(w, t, 'Closed', '2026-12-01').id, { State: 'Done' });
-  const auto = make(w, t, { ...DAILY, where: [['State', '!=', 'Done']] }, { to: ['Kyle', 'Sam'], on: ['every-run'] });
+  const auto = make(w, t, { ...DAILY, where: [['State', '!=', 'Done']] }, { to: ['Kara', 'Sam'], on: ['every-run'] });
   fire(w, clock);
   assert.equal(w.automationRuns(auto.id)[0].email, 'pending');
   assert.deepEqual(await send(), { sent: 2 });
-  assert.deepEqual(box.map((m) => m.to), ['kyle@example.com', 'sam@example.com'], 'neither sees the other');
+  assert.deepEqual(box.map((m) => m.to), ['kara@example.com', 'sam@example.com'], 'neither sees the other');
   const [mail] = box;
   assert.equal(mail.subject, 'Deadline Notification: 3 tasks matched');
   assert.match(mail.text, /^Deadline Notification\n3 tasks matched\n\n#1 Address carry-on wheels  Dec 12\n#2 Renew the lease  Dec 30, 2025\n#3 Call <Ann>  Open\n/);
@@ -227,7 +227,7 @@ test('failed sends the step and the reason once for one failure, a replay that f
   try {
     const { w, t, clock, box, send } = demo();
     w.deliveryAttempts = 1;
-    const auto = make(w, t, { type: 'entity-created' }, { to: ['Kyle'], on: ['failed'] }, [NOTE, { type: 'webhook', url: hook.url }]);
+    const auto = make(w, t, { type: 'entity-created' }, { to: ['Kara'], on: ['failed'] }, [NOTE, { type: 'webhook', url: hook.url }]);
     task(w, t, 'Fine');
     await w.automationsSettled();
     assert.deepEqual(await send(), { sent: 0 }, 'a run that lands sends nothing');
@@ -254,8 +254,8 @@ test('every-run covers a failed run with that same one email, never two (Feature
   const { w, t, box, send } = demo();
   const bad = { type: 'upsert-row', table: 'Ops/Task', key: 'Notes', fields: { Notes: 'row.Nope' } };
   make(w, t, { type: 'entity-created' }, EVERY, [bad], { name: 'One' });
-  make(w, t, { type: 'entity-created' }, { to: ['Kyle'], on: ['every-run', 'failed'] }, [bad], { name: 'Two' });
-  make(w, t, { type: 'entity-created' }, { to: ['Kyle'], on: ['turned-off'] }, [bad], { name: 'Three' });
+  make(w, t, { type: 'entity-created' }, { to: ['Kara'], on: ['every-run', 'failed'] }, [bad], { name: 'Two' });
+  make(w, t, { type: 'entity-created' }, { to: ['Kara'], on: ['turned-off'] }, [bad], { name: 'Three' });
   task(w, t, 'A');
   await send();
   assert.deepEqual(box.map((m) => m.subject), ['One: Failed at step 1', 'Two: Failed at step 1']);
@@ -263,7 +263,7 @@ test('every-run covers a failed run with that same one email, never two (Feature
 
 test('turned-off says who switched the rule Off, once, and a rule back On first says nothing (Feature #409)', async () => {
   const { w, t, sam, box, send } = demo();
-  const auto = make(w, t, DAILY, { to: ['Kyle'], on: ['turned-off'] }, [NOTE]);
+  const auto = make(w, t, DAILY, { to: ['Kara'], on: ['turned-off'] }, [NOTE]);
   w.asAccount({ ...sam, role: 'architect' }, () => w.updateAutomation(auto.id, { enabled: false }));
   w.updateAutomation(auto.id, { name: 'Renamed' });
   await send();
@@ -330,12 +330,12 @@ test('a provider that refuses is final, one that is down is tried again with the
 test('a person with no address, or no account any more, is named, and the others still get theirs (Feature #409)', async () => {
   const { w, t, box, send } = demo();
   task(w, t, 'A');
-  const auto = make(w, t, DAILY, { to: ['Kyle', 'Bot', 'Sam'], on: ['every-run'] });
+  const auto = make(w, t, DAILY, { to: ['Kara', 'Bot', 'Sam'], on: ['every-run'] });
   w.deleteAccount('Sam');
   assert.equal(w.readAutomation(auto.id).state, 'Ready', 'a person leaving does not stop the rule');
   w.runAutomation(auto.id);
   assert.deepEqual(await send(), { sent: 1 });
-  assert.deepEqual(box.map((m) => m.to), ['kyle@example.com']);
+  assert.deepEqual(box.map((m) => m.to), ['kara@example.com']);
   const [run] = w.automationRuns(auto.id);
   assert.equal(run.email, 'failed');
   assert.equal(run.failed.error, 'Bot has no email address in weave; Sam has no account in this workspace any more');
@@ -372,7 +372,7 @@ test('an address sits only on the waiting email: no export, answer or Script car
   const auto = make(w, t, DAILY, EVERY);
   w.runAutomation(auto.id);
   await send(async () => { throw new Error('network'); });
-  const address = /kyle@example\.com/;
+  const address = /kara@example\.com/;
   assert.ok(!address.test(JSON.stringify(w.exportJSON())));
   const editor = (fn) => withViewers({ of: () => ({ accountId: 'someone', role: 'editor' }) }, fn);
   for (const read of [() => w.readAutomation(auto.id), () => w.automationRuns(auto.id), () => w.listAutomations(), () => w.readEntity(auto.id), () => w.tryAutomation(auto.id)]) {
@@ -415,7 +415,7 @@ test('update, a null part, renames, a restored version and a build spec all carr
   const built = w.build(spec);
   assert.deepEqual([built.ok, built.ignored], [true, []], JSON.stringify(built));
   assert.deepEqual(w.describeAutomations('Lab/Sample')[0].email, EVERY);
-  const differs = w.build({ spaces: [{ name: 'Lab', tables: [{ name: 'Sample', automations: [{ ...rule, email: { to: ['Kyle'], on: ['every-run', 'failed'] } }] }] }] });
+  const differs = w.build({ spaces: [{ name: 'Lab', tables: [{ name: 'Sample', automations: [{ ...rule, email: { to: ['Kara'], on: ['every-run', 'failed'] } }] }] }] });
   assert.deepEqual(differs.ignored[0].keys, ['email']);
   const refused = w.build({ spaces: [{ name: 'Lab', tables: [{ name: 'Other', automations: [{ ...rule, email: { to: ['Nobody'], on: ['every-run'] } }] }] }] }, { dryRun: true });
   assert.match(refused.errors[0].error, /'Nobody' has no account/);
@@ -428,10 +428,10 @@ test('try answers the email a run would send, drawn from what the real one uses 
   const { w, t, box, send } = demo();
   const wheels = task(w, t, 'Address carry-on wheels', '2026-12-12');
   const lease = task(w, t, 'Renew the lease');
-  const auto = make(w, t, DAILY, { to: ['Kyle', 'Sam'], on: ['every-run'] }, [{ type: 'set-field', field: 'State', value: 'Done' }]);
+  const auto = make(w, t, DAILY, { to: ['Kara', 'Sam'], on: ['every-run'] }, [{ type: 'set-field', field: 'State', value: 'Done' }]);
   const tried = w.tryAutomation(auto.id);
   assert.deepEqual(tried.email, {
-    to: ['Kyle', 'Sam'], subject: 'Deadline Notification: 2 tasks matched', heading: 'Deadline Notification', summary: '2 tasks matched',
+    to: ['Kara', 'Sam'], subject: 'Deadline Notification: 2 tasks matched', heading: 'Deadline Notification', summary: '2 tasks matched',
     lines: [
       { id: wheels.id, publicId: 1, name: 'Address carry-on wheels', detail: 'Dec 12' },
       { id: lease.id, publicId: 2, name: 'Renew the lease', detail: 'Done' },
@@ -450,7 +450,7 @@ test('try answers the email a run would send, drawn from what the real one uses 
   assert.deepEqual([fired.email.heading, fired.email.summary, fired.email.lines.map((x) => [x.name, x.detail]), fired.email.count], ['Close out', 'State moves to Done', [['Open one', 'Done']], 1]);
   assert.equal(w.tryAutomation(null, { spec }).email.heading, 'Untitled workflow');
   const none = (email, trigger = DAILY) => w.tryAutomation(null, { spec: { table: 'Ops/Task', trigger, actions: [NOTE], email } }).email;
-  assert.equal(none({ to: ['Kyle'], on: ['failed', 'turned-off'] }), null);
+  assert.equal(none({ to: ['Kara'], on: ['failed', 'turned-off'] }), null);
   assert.equal(none(undefined), null);
   assert.equal(none(EVERY, { ...DAILY, where: [['Name', '=', 'Nobody']] }), null, 'no record, no email');
   const failing = w.tryAutomation(null, { spec: { table: 'Ops/Task', trigger: DAILY, actions: [NOTE, { type: 'set-field', field: 'Due', value: '{{Name}}' }], email: EVERY } });
@@ -462,12 +462,12 @@ test('a person who may not open a record gets the count and not its name (Featur
   w.createSpace({ name: 'Sales' });
   const deal = w.createTable({ space: 'Sales', name: 'Deal' });
   w.createEntity(deal.id, { Name: 'Acme secret' });
-  const auto = make(w, deal, { type: 'schedule', cron: '0 9 * * *' }, { to: ['Kyle', 'Sam'], on: ['every-run'] });
+  const auto = make(w, deal, { type: 'schedule', cron: '0 9 * * *' }, { to: ['Kara', 'Sam'], on: ['every-run'] });
   w.updateSpace('Sales', { access: 'private' });
   w.runAutomation(auto.id);
   await send();
-  const [kyle, sam] = box;
-  assert.match(kyle.text, /#1 Acme secret/);
+  const [kara, sam] = box;
+  assert.match(kara.text, /#1 Acme secret/);
   assert.equal(sam.subject, 'Deadline Notification: 1 record matched');
   assert.ok(!/Acme secret/.test(JSON.stringify(sam)));
   assert.match(sam.text, /\n1 you cannot open\n/);
@@ -476,7 +476,7 @@ test('a person who may not open a record gets the count and not its name (Featur
 test('a person who leaves gets no retry, and one added before the email leaves gets it (Feature #409)', async () => {
   const { w, t, clock, box, send } = demo();
   const a = task(w, t, 'A');
-  const auto = make(w, t, DAILY, { to: ['Kyle', 'Sam'], on: ['every-run'] });
+  const auto = make(w, t, DAILY, { to: ['Kara', 'Sam'], on: ['every-run'] });
   w.runAutomation(auto.id);
   await send(async () => { throw new Error('network'); });
   assert.equal(box.length, 2);
@@ -484,18 +484,18 @@ test('a person who leaves gets no retry, and one added before the email leaves g
   assert.ok(JSON.stringify(w.state.entities[auto.id].mail).includes('sam@example.com'));
   clock.t += 2 * 60_000;
   await send();
-  assert.deepEqual(box.slice(2).map((m) => m.to), ['kyle@example.com']);
+  assert.deepEqual(box.slice(2).map((m) => m.to), ['kara@example.com']);
   assert.equal(w.automationRuns(auto.id)[0].failed.error, 'Sam has no account in this workspace any more');
   assert.ok(!JSON.stringify(w.state.entities[auto.id]).includes('sam@example.com'));
 
   member(w, 'Dana', 'editor', 'dana@example.com');
   const made = make(w, t, { type: 'field-updated', field: 'Notes' }, EVERY, [], { name: 'Notes' });
   w.updateEntity(a.id, { Notes: 'one' });
-  w.updateAutomation(made.id, { email: { to: ['Kyle', 'Dana'], on: ['every-run'] } });
+  w.updateAutomation(made.id, { email: { to: ['Kara', 'Dana'], on: ['every-run'] } });
   w.updateEntity(a.id, { Notes: 'two' });
   const before = box.length;
   await send();
-  assert.deepEqual(box.slice(before).map((m) => m.to), ['kyle@example.com', 'kyle@example.com', 'dana@example.com']);
+  assert.deepEqual(box.slice(before).map((m) => m.to), ['kara@example.com', 'kara@example.com', 'dana@example.com']);
   assert.deepEqual(w.automationRuns(made.id).map((r) => r.email), ['sent', 'sent']);
 });
 
@@ -510,7 +510,7 @@ test('a rule kept on the hub emails the people of the workspace its table is in 
   one.joinRegistry(root);
   assert.throws(() => make(one, t, DAILY, { to: ['Rooter'], on: ['every-run'] }), /'Rooter' has no account/);
   const a = task(one, t, 'A');
-  const auto = make(one, t, { type: 'field-updated', field: 'Notes' }, { to: ['Kyle'], on: ['every-run', 'turned-off'] });
+  const auto = make(one, t, { type: 'field-updated', field: 'Notes' }, { to: ['Kara'], on: ['every-run', 'turned-off'] });
   one.updateEntity(a.id, { Notes: 'x' });
   assert.deepEqual(await root.runMaintenance({ origin: ORIGIN, mail: async (m) => { box.push(m); } }), { sent: 0 }, 'the workspace of the table sends it');
   await send(async () => { throw new Error('network'); });
@@ -530,15 +530,15 @@ test('a rule kept on the hub emails the people of the workspace its table is in 
 
 test('MCP, REST and the CLI set the email of a rule with one answer (Feature #409)', async () => {
   const path = join(tempDir('weave-rule-mail-doors-'), 'acme.db');
-  const { w, kyle } = demo({ path });
-  const email = { to: ['Kyle'], on: ['every-run'] };
+  const { w, kara } = demo({ path });
+  const email = { to: ['Kara'], on: ['every-run'] };
   const viaMcp = dispatchTool(w, 'weave_create_automation', { db: 'Ops/Task', name: 'Mcp', trigger: DAILY, email });
   assert.deepEqual(viaMcp.email, email);
   assert.deepEqual(dispatchTool(w, 'weave_automations', { action: 'update', automation: 'Mcp', patch: { email: { to: ['Sam'], on: ['failed', 'every-run'] } } }).email, { to: ['Sam'], on: ['every-run', 'failed'] });
   const { server } = await startServer(w, { port: 0, mail: null });
   const base = `http://127.0.0.1:${server.address().port}`;
   const http = async (method, at, body) => {
-    const res = await fetch(base + at, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${kyle.token}` }, body: JSON.stringify(body) });
+    const res = await fetch(base + at, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${kara.token}` }, body: JSON.stringify(body) });
     return { status: res.status, json: await res.json() };
   };
   try {
@@ -582,6 +582,6 @@ test('the server tick sends it, through the sender that run confirmations use (F
   try {
     const until = Date.now() + 5000;
     while (got.length < 2 && Date.now() < until) await new Promise((r) => setTimeout(r, 10));
-    assert.deepEqual(got.map((m) => m.to).sort(), ['kyle@example.com', 'owner@example.com']);
+    assert.deepEqual(got.map((m) => m.to).sort(), ['kara@example.com', 'owner@example.com']);
   } finally { server.closeAllConnections(); await new Promise((done) => server.close(done)); }
 });

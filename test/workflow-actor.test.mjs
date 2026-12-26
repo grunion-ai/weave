@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Weave } from '../src/engine.js';
 
 function demo() {
-  const w = new Weave({ actor: 'kyle' });
+  const w = new Weave({ actor: 'kara' });
   w.createSpace({ name: 'Workflow Demo' });
   const t = w.createTable({ space: 'Workflow Demo', name: 'Request' });
   w.addField(t.id, { name: 'Status', type: 'workflow', config: { states: [{ name: 'New', default: true }, { name: 'Done' }] } });
@@ -23,17 +23,17 @@ test('an automation\'s writes carry workflow:<row id>; the person keeps the writ
   const e = w.getEntity(req.id);
   const actor = `workflow:${auto.id}`;
   assert.equal(e.modifiedBy, actor, 'Modified By is the automation');
-  assert.equal(e.createdBy, 'kyle', 'Created By is untouched');
+  assert.equal(e.createdBy, 'kara', 'Created By is untouched');
   const by = (kind, field) => e.activity.filter((a) => a.kind === kind && (!field || a.detail.field === field)).map((a) => a.actor);
-  assert.deepEqual(by('state-changed', 'Status'), ['kyle'], 'the person moved it to Done');
+  assert.deepEqual(by('state-changed', 'Status'), ['kara'], 'the person moved it to Done');
   assert.deepEqual(by('field-updated', 'Resolved'), [actor], 'the automation ticked Resolved');
   const ran = e.activity.filter((a) => a.kind === 'automation-ran');
   assert.equal(ran.length, 1);
-  assert.equal(ran[0].actor, 'kyle', 'automation-ran keeps the triggering person');
+  assert.equal(ran[0].actor, 'kara', 'automation-ran keeps the triggering person');
   assert.equal(ran[0].detail.name, 'Close out on Done');
   assert.equal(ran[0].detail.workflow, auto.id);
   assert.equal(ran[0].detail.steps.length, 3, 'the entry carries one output per action');
-  assert.equal(w.actor, 'kyle', 'the engine\'s actor is restored after the run');
+  assert.equal(w.actor, 'kara', 'the engine\'s actor is restored after the run');
 });
 
 test('the actor is restored even when an action throws', () => {
@@ -44,7 +44,7 @@ test('the actor is restored even when an action throws', () => {
   w.createAutomation(t.id, { name: 'Assign Kim', trigger: { type: 'entity-created' }, actions: [{ type: 'set-field', field: 'Owner', value: 'Kim' }] });
   w.deleteEntity(kim.id, { hard: true });
   w.createEntity(t.id, { Name: 'R' });
-  assert.equal(w.actor, 'kyle');
+  assert.equal(w.actor, 'kara');
 });
 
 test('a comment an automation adds is signed workflow:<row id>, and its Script stays author-free (Issue #684)', () => {

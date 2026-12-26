@@ -4,7 +4,7 @@ import { Weave } from '../src/engine.js';
 import { launch } from './lib/browser.mjs';
 let acme;
 const s = await launch('workspace rail first paint', (root) => {
-  root.updateWorkspace({ name: 'net' });
+  root.updateWorkspace({ name: 'loft' });
   root.createSpace({ name: 'Work' });
   const tasks = root.createTable({ space: 'Work', name: 'Task' });
   root.createEntity(tasks, { name: 'Write the brief' });
@@ -38,7 +38,7 @@ if (s) {
   const warm = async (page) => {
     await page.goto(`${base}/`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => document.querySelectorAll('#ws-list .ws-icon').length === 2);
-    await page.waitForFunction(() => document.querySelector('#ws-name')?.textContent === 'net');
+    await page.waitForFunction(() => document.querySelector('#ws-name')?.textContent === 'loft');
   };
   test('switching workspaces paints the rail and the wordmark before /api/workspaces answers (Issue #1283)', async () => {
     const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });

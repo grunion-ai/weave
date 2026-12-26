@@ -1,11 +1,11 @@
 export const WORKSTREAMS = ['Personal', 'Work Work', 'Startup', 'Other Work', 'Projects', 'Home'];
 export const STATES = ['Open', 'In Progress', 'Review', 'Done', 'Canceled'];
 export const TAGS = ['bug', 'feature', 'chore', 'design'];
-export const PROJECTS = ['weave', 'harness', 'plumbline', 'decklet', 'underchat', 'household'];
+export const PROJECTS = ['weave', 'harbor', 'pinwheel', 'compass', 'tidepool', 'household'];
 const VERBS = ['Fix', 'Draft', 'Review', 'Ship', 'Call', 'Renew', 'Measure', 'Migrate', 'Cancel', 'Book'];
-const NOUNS = ['the quarterly tax filing', 'view pane accordion', 'insurance dispute letter', 'overnight digest', 'Railway token', 'gym schedule', 'landing page hero', 'expense log gaps', 'domain renewal', 'a very long task name that keeps going well past any reasonable column width so truncation has to cope'];
+const NOUNS = ['the quarterly tax filing', 'view pane accordion', 'insurance renewal letter', 'overnight digest', 'Railway token', 'gym schedule', 'landing page hero', 'expense log gaps', 'domain renewal', 'a very long task name that keeps going well past any reasonable column width so truncation has to cope'];
 
-export const FIELDS = ['Name', 'State', 'Due', 'Workstream', 'Captured', 'Fibery', 'Uno Row', 'Tags', 'Spec', 'Assignee', 'Project', 'Visibility', 'Version', 'Commit', 'As of', 'Files', 'Photo'];
+export const FIELDS = ['Name', 'State', 'Due', 'Workstream', 'Captured', 'Fibery', 'Old Row', 'Tags', 'Spec', 'Assignee', 'Project', 'Visibility', 'Version', 'Commit', 'As of', 'Files', 'Photo'];
 
 export const VIEWS = {
   Standard: {},
@@ -47,10 +47,10 @@ export function seedTasks(w, { rows = 60 } = {}) {
   w.addField(tasks.id, { name: 'Workstream', type: 'select', config: { options: WORKSTREAMS } });
   w.addField(tasks.id, { name: 'Captured', type: 'date' });
   w.addField(tasks.id, { name: 'Fibery', type: 'url' });
-  w.addField(tasks.id, { name: 'Uno Row', type: 'number' });
+  w.addField(tasks.id, { name: 'Old Row', type: 'number' });
   w.addField(tasks.id, { name: 'Tags', type: 'multiselect', config: { options: TAGS } });
   w.addField(tasks.id, { name: 'Spec', type: 'document' });
-  w.addField(tasks.id, { name: 'Assignee', type: 'select', config: { options: ['Kyle', 'Guest'] } });
+  w.addField(tasks.id, { name: 'Assignee', type: 'select', config: { options: ['Kara', 'Guest'] } });
   w.addRelation(tasks.id, { name: 'Project', targetDb: project.id, cardinality: 'many-to-one', inverseName: 'Tasks' });
   w.addField(tasks.id, { name: 'Visibility', type: 'select', config: { options: ['High', 'Normal'] } });
   w.addField(tasks.id, { name: 'Version', type: 'text' });
@@ -68,9 +68,9 @@ export function seedTasks(w, { rows = 60 } = {}) {
       Captured: day(i % 40),
       Due: i % 3 === 0 ? undefined : day((i * 3) % 60),
       Tags: i % 4 === 0 ? [] : [TAGS[i % 4], ...(i % 6 === 1 ? [TAGS[(i + 1) % 4]] : [])],
-      Assignee: i % 5 === 0 ? undefined : 'Kyle',
+      Assignee: i % 5 === 0 ? undefined : 'Kara',
       Visibility: i % 9 === 0 ? 'High' : 'Normal',
-      'Uno Row': i % 2 ? i * 3 : undefined,
+      'Old Row': i % 2 ? i * 3 : undefined,
       Version: i % 7 === 0 ? `weave 0.4.${100 + i}` : undefined,
       Fibery: i % 8 === 0 ? `https://example.test/task/${i}` : undefined,
       ...(i % 6 === 5 ? {} : { Project: rel[i % 6] }),

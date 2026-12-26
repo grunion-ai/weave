@@ -3,31 +3,31 @@ import assert from 'node:assert/strict';
 import { Weave } from '../src/engine.js';
 import { launch, styleOf } from './lib/browser.mjs';
 
-let uno, ada, grace, unoAda;
+let studio, ada, grace, studioAda;
 const s = await launch('account chip', (root) => {
   root.updateWorkspace({ name: 'root' });
   root.createSpace({ name: 'Docs' });
   ada = root.createAccount({ name: 'Ada Lovelace', role: 'editor' }).account;
   root.state.meta.accounts[ada.id].role = 'writer';
   grace = root.createAccount({ name: 'grace@example.com', role: 'observer' }).account;
-  uno = new Weave();
-  uno.updateWorkspace({ name: 'uno' });
-  uno.createSpace({ name: 'Agent' });
+  studio = new Weave();
+  studio.updateWorkspace({ name: 'studio' });
+  studio.createSpace({ name: 'Agent' });
   const issuer = 'https://idp.weave.test';
-  unoAda = uno.createAccount({ name: 'Ada Lovelace', role: 'editor' }).account;
+  studioAda = studio.createAccount({ name: 'Ada Lovelace', role: 'editor' }).account;
   root.redeemIdentityInvite(root.linkIdentity(ada.id, { issuer }).code, { issuer, subject: 'user_ada' });
-  uno.redeemIdentityInvite(uno.linkIdentity(unoAda.id, { issuer }).code, { issuer, subject: 'user_ada' });
-  uno.setRequireAuth(true);
-}, { server: () => ({ workspaces: { uno } }) });
+  studio.redeemIdentityInvite(studio.linkIdentity(studioAda.id, { issuer }).code, { issuer, subject: 'user_ada' });
+  studio.setRequireAuth(true);
+}, { server: () => ({ workspaces: { studio } }) });
 
 if (s) {
   const { base, browser, weave: root } = s;
-  const unoPath = () => `/w/${uno.state.meta.id}`;
+  const studioPath = () => `/w/${studio.state.meta.id}`;
 
   const open = async (path, { account = ada, theme } = {}) => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     if (account) await ctx.addCookies([{ name: `wv_session_${root.state.meta.id}`, value: root.createSession(account.id).token, url: base }]);
-    if (account === ada) await ctx.addCookies([{ name: `wv_session_${uno.state.meta.id}`, value: uno.createSession(unoAda.id).token, url: base }]);
+    if (account === ada) await ctx.addCookies([{ name: `wv_session_${studio.state.meta.id}`, value: studio.createSession(studioAda.id).token, url: base }]);
     if (theme) await ctx.addInitScript((t) => { try { localStorage.setItem('weave-theme', t); } catch {} }, theme);
     const page = await ctx.newPage();
     await page.goto(base + path, { waitUntil: 'load' });
@@ -93,12 +93,12 @@ if (s) {
   });
 
   test('sign out of one workspace posts only that workspace\'s logout and lands on its sign-in page', async () => {
-    const { ctx, page } = await open(`${unoPath()}/`);
+    const { ctx, page } = await open(`${studioPath()}/`);
     const calls = logoutCalls(page);
     await page.locator('#sidebar .nav-identity .nav-identity-more').click();
-    const row = page.locator('.nav-personal-menu [role="menuitem"][title="Sign out of uno"]');
-    await Promise.all([page.waitForURL(`**${unoPath()}/auth?signed-out=1`), row.click()]);
-    assert.deepEqual(calls, [`${unoPath()}/api/auth/logout`]);
+    const row = page.locator('.nav-personal-menu [role="menuitem"][title="Sign out of studio"]');
+    await Promise.all([page.waitForURL(`**${studioPath()}/auth?signed-out=1`), row.click()]);
+    assert.deepEqual(calls, [`${studioPath()}/api/auth/logout`]);
     await ctx.close();
   });
 
@@ -120,20 +120,20 @@ if (s) {
     const row = page.locator('.nav-personal-menu [role="menuitem"]', { hasText: 'Sign out everywhere' });
     await Promise.all([page.waitForURL('**/auth?signed-out=1'), row.click()]);
     assert.equal(calls[0], '/api/auth/logout?everywhere=1');
-    assert.deepEqual(calls.slice(1).sort(), ['/api/auth/logout', '/w/uno/api/auth/logout']);
+    assert.deepEqual(calls.slice(1).sort(), ['/api/auth/logout', '/w/studio/api/auth/logout']);
     await ctx.close();
   });
 
   test('a signed-out walled workspace shows Sign in linking to its sign-in page', async () => {
-    const { ctx, page } = await open(`${unoPath()}/`);
+    const { ctx, page } = await open(`${studioPath()}/`);
     await ctx.clearCookies();
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await page.waitForSelector('#sidebar .nav-account[data-state="signed-out"]', { state: 'attached' });
     const link = page.locator('#sidebar .nav-account-signin');
     assert.equal((await link.innerText()).trim(), 'Sign in');
     const href = await link.getAttribute('href');
-    assert.ok(href.startsWith(`${unoPath()}/auth?next=`), href);
-    assert.equal(decodeURIComponent(href.split('next=')[1]), `${unoPath()}/`);
+    assert.ok(href.startsWith(`${studioPath()}/auth?next=`), href);
+    assert.equal(decodeURIComponent(href.split('next=')[1]), `${studioPath()}/`);
     assert.equal(await page.locator('#sidebar button.nav-account-chip').count(), 0);
     await ctx.close();
   });

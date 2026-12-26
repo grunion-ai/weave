@@ -55,21 +55,21 @@ test('weaver seed: docs, wiki, empty Development tables, and no mirror of the te
 });
 
 test('multi-workspace hub: scoped routing, listing, cross-workspace search', async () => {
-  const uno = new Weave();
-  uno.state.meta.name = 'uno';
-  uno.createSpace({ name: 'Main' });
-  const items = uno.createTable({ space: 'Main', name: 'Item' });
-  uno.createEntity(items, { name: 'Uno thing' });
+  const studio = new Weave();
+  studio.state.meta.name = 'studio';
+  studio.createSpace({ name: 'Main' });
+  const items = studio.createTable({ space: 'Main', name: 'Item' });
+  studio.createEntity(items, { name: 'Studio thing' });
 
   const weave = seedWeaver(new Weave());
 
-  await withServer(uno, { workspaces: { weave } }, async ({ base }) => {
+  await withServer(studio, { workspaces: { weave } }, async ({ base }) => {
     const list = await (await fetch(`${base}/api/workspaces`)).json();
-    assert.deepEqual(list.map((w) => w.name).sort(), ['uno', 'weave']);
-    assert.ok(list.find((w) => w.name === 'uno').default);
+    assert.deepEqual(list.map((w) => w.name).sort(), ['studio', 'weave']);
+    assert.ok(list.find((w) => w.name === 'studio').default);
 
     const health = await (await fetch(`${base}/api/health`)).json();
-    assert.equal(health.workspace, 'uno');
+    assert.equal(health.workspace, 'studio');
 
     const wHealth = await (await fetch(`${base}/w/weave/api/health`)).json();
     assert.equal(wHealth.workspace, 'weave');
@@ -93,8 +93,8 @@ test('multi-workspace hub: scoped routing, listing, cross-workspace search', asy
     const hop = await fetch(`${base}${hit.url}`, { redirect: 'manual' });
     assert.equal(hop.headers.get('location'), `/w/weave/e/${hit.id}`, 'and that link finds its way back to weave');
 
-    const all = await (await fetch(`${base}/w/weave/api/search?q=uno+thing&all=1`)).json();
-    assert.equal(all.some((h) => h.workspace === 'uno'), false, 'all=1 is ignored: weave never answers with uno rows (Issue #1308)');
+    const all = await (await fetch(`${base}/w/weave/api/search?q=studio+thing&all=1`)).json();
+    assert.equal(all.some((h) => h.workspace === 'studio'), false, 'all=1 is ignored: weave never answers with studio rows (Issue #1308)');
     const allDocs = await (await fetch(`${base}/api/search?q=zero&all=1`)).json();
     assert.equal(allDocs.some((h) => h.workspace), false, 'and no hit carries a workspace tag');
 
@@ -102,8 +102,8 @@ test('multi-workspace hub: scoped routing, listing, cross-workspace search', asy
     assert.match(page, /id="app"/);
     assert.match(page, /<title>weave<\/title>/, 'the shell wears the workspace title before the app runs (Feature #264)');
     assert.match(page, /<meta name="weave-workspace" content="weave">/, 'the member shell names its workspace');
-    assert.match(await (await fetch(`${base}/`)).text(), /<meta name="weave-workspace" content="uno">/, 'the compatibility mount names its workspace');
-    assert.match(await (await fetch(`${base}/w/uno/`)).text(), /<meta name="weave-workspace" content="uno">/, 'the explicit mount names the same workspace');
+    assert.match(await (await fetch(`${base}/`)).text(), /<meta name="weave-workspace" content="studio">/, 'the compatibility mount names its workspace');
+    assert.match(await (await fetch(`${base}/w/studio/`)).text(), /<meta name="weave-workspace" content="studio">/, 'the explicit mount names the same workspace');
 
     const mmd = await fetch(`${base}/w/weave/e/${guideId}/doc.mmd`);
     assert.equal(mmd.headers.get('content-type'), 'text/vnd.mermaid; charset=utf-8');

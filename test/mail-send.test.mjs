@@ -50,7 +50,7 @@ test('a refused send throws with Resend\'s answer, and never the key', async () 
 async function serve(mail) {
   const w = new Weave();
   w.updateWorkspace({ name: 'home' });
-  const architect = w.createAccount({ name: 'kyle', role: 'architect' }).token;
+  const architect = w.createAccount({ name: 'kara', role: 'architect' }).token;
   w.setRequireAuth(true);
   const oidc = createOidc({ issuer: 'https://idp.test', clientId: 'weave' });
   const { server } = await startServer(w, { port: 0, origin: 'https://weave.example.com', oidc, ...(mail !== undefined ? { mail } : {}) });
@@ -74,7 +74,7 @@ test('route: with mail on, the invite is emailed to the address typed and answer
     assert.equal(sent.length, 1);
     const [m] = sent;
     assert.equal(m.to, 'dylan@example.com');
-    assert.equal(m.subject, 'Invite from kyle to the home workspace');
+    assert.equal(m.subject, 'Invite from kara to the home workspace');
     assert.ok(m.text.includes(body.url) && m.html.includes(body.url), 'both parts carry the link');
     assert.ok(m.text.includes('As an Observer, you can view and comment.'));
     assert.ok(m.html.includes('https://weave.example.com/brand/email-lockup-light.png'), 'the mark is on the instance origin');

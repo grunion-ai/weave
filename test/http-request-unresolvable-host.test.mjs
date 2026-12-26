@@ -26,7 +26,7 @@ test('an http-request step to a host that does not resolve fails with its own re
     if (realAllow === undefined) delete process.env.WEAVE_WEBHOOK_ALLOW_PRIVATE; else process.env.WEAVE_WEBHOOK_ALLOW_PRIVATE = realAllow;
   });
 
-  const w = new Weave({ actor: 'kyle' });
+  const w = new Weave({ actor: 'kara' });
   w.createSpace({ name: 'Sales' });
   const deal = w.createTable({ space: 'Sales', name: 'Deal' });
   const auto = w.createAutomation(deal.id, {

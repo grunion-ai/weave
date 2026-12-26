@@ -232,7 +232,7 @@ test('a draft another tool will post to answers its address before it has a step
 });
 
 test('an edited rule is audited by the parts that changed, and the edit has a revision to go back to (Feature #409)', () => {
-  const { w, t } = demo({ actor: 'kyle' });
+  const { w, t } = demo({ actor: 'kara' });
   const auto = w.createAutomation(t.id, stamp);
   w.actor = 'agent';
   w.updateAutomation(auto.id, { trigger: { type: 'entity-created' }, name: 'Filed' });
@@ -240,7 +240,7 @@ test('an edited rule is audited by the parts that changed, and the edit has a re
   assert.deepEqual(entry.detail, { table: 'Request', name: 'Filed', patch: ['name', 'trigger'] });
   assert.equal(entry.actor, 'agent');
   const { revisions } = w.listDocRevisions(auto.id, 'Script');
-  assert.deepEqual(revisions.map((r) => r.actor), ['agent', 'kyle']);
+  assert.deepEqual(revisions.map((r) => r.actor), ['agent', 'kara']);
   w.restoreDocRevision(auto.id, 'Script', revisions.at(-1).seq);
   assert.deepEqual(w.readAutomation(auto.id).trigger, stamp.trigger, 'restoring the first version brings the old rule back');
 });

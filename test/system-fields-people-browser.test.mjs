@@ -19,7 +19,7 @@ const s = await launch('system fields read as people', (w) => {
   w.updateTable(t.id, { systemFields: ['Created At', 'Modified At', 'Created By', 'Modified By'] });
   w.actor = 'Dana Quinn';
   const row = w.createEntity(t.id, { name: 'Printer' });
-  w.actor = 'claude-code via VMH4hSRpVOhCwUno';
+  w.actor = 'claude-code via clientclient0001';
   w.updateEntity(row.id, { name: 'Printer jam' });
   w.actor = 'web';
   const other = w.createEntity(t.id, { name: 'Badge' });
@@ -65,7 +65,7 @@ if (s) {
       assert.equal(await mod.locator('.av').count(), 0, 'an agent fallback does not use person initials');
       assert.equal(await mod.locator('.actor-av .av-badge').count(), 1, 'the badge sits on the Users face');
       assert.match(await page.locator('.fieldrow-system[data-field="Modified By"] .k-actor-via').textContent(), /via MCP/);
-      assert.doesNotMatch(await page.locator('body').innerText(), /VMH4hSRpVOhCwUno/);
+      assert.doesNotMatch(await page.locator('body').innerText(), /clientclient0001/);
     } finally { await page.close(); }
   });
 
