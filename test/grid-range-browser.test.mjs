@@ -387,6 +387,20 @@ if (s) {
     } finally { await ctx.close(); reset(); }
   });
 
+  test('a range across the open row still shows which of its cells it holds (Feature #411)', async () => {
+    const { ctx, page } = await grid();
+    try {
+      await page.locator(`tr[data-eid="${s.ids[1]}"] .open-link`).click();
+      await page.waitForSelector(`tr[data-eid="${s.ids[1]}"].row-docked`);
+      await page.focus(sel(0, 'Note'));
+      await page.keyboard.press('Shift+ArrowDown');
+      await page.keyboard.press('Shift+ArrowDown');
+      assert.ok((await painted(page)).includes(`${s.ids[1]}:Note`), 'the range crosses the open row');
+      const ground = (field) => page.locator(sel(1, field)).evaluate((n) => getComputedStyle(n).backgroundColor);
+      assert.notEqual(await ground('Note'), await ground('Kind'), 'the cell in the range is not the plain open row');
+    } finally { await ctx.close(); }
+  });
+
   test('a relation chip still opens its record on one click', async () => {
     const { ctx, page } = await grid();
     try {

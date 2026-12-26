@@ -60,11 +60,11 @@ if (s) {
     } finally { await page.close(); }
   });
 
-  test('a desktop keeps the section handle gutter beside the text', async () => {
+  test('a desktop starts the text on the edge the title sets, with the section handle left of it (Feature #411)', async () => {
     const page = await open(`${base}/#/entity/${row.id}`, { width: 1280, height: 900 });
     try {
       const c = await column(page);
-      assert.equal(c.sectionPad, '16px', 'the drag handle keeps its own gutter outside the text on a desktop');
+      assert.equal(c.sectionPad, '5px', 'the section adds only the step that lines the text up with the title');
       assert.ok(c.left >= 40, `and the text still starts inside the pane padding: ${c.left}px`);
     } finally { await page.close(); }
   });

@@ -28,7 +28,7 @@ test('placeNear keeps the popover 8 px inside the viewport on every side (Featur
 
 test('showPopover, anchorPop and datePopover share placeNear; no copy of the flip math is left (Feature #177)', () => {
   assert.match(fnBody('showPopover', APP_JS), /placeNear\(pop, trigger\)/);
-  assert.match(fnBody('anchorPop', APP_JS), /placeNear\(pop, anchor\)/);
+  assert.match(fnBody('anchorPop', APP_JS), /placeNear\(pop, anchor, \{ gap \}\)/);
   assert.match(fnBody('datePopover', DATE_JS), /placeNear\(pop, anchor, \{ gap: 6 \}\)/);
   for (const [file, src] of [['app.js', APP_JS], ['date-picker.js', DATE_JS]]) {
     assert.doesNotMatch(src, /\+ pop\.offsetHeight > innerHeight \?/, `${file} carries no hand-rolled flip`);

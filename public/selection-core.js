@@ -25,8 +25,9 @@ globalThis.WeaveSelection = {
     return drawnIds.slice(Math.min(a, b), Math.max(a, b) + 1);
   },
 
-  barCommands({ relations = [], writableFields = [], built = null, more = null } = {}) {
+  barCommands({ relations = [], writableFields = [], state = null, built = null, more = null } = {}) {
     const cmds = [];
+    if (state) cmds.push({ id: 'state', menu: 'states', named: true, ...state });
     if (writableFields.length) cmds.push({ id: 'fields', label: 'Set a field…', menu: 'fields' });
     if (relations.length) cmds.push({ id: 'link', label: 'Link to…', menu: 'rels' });
     cmds.push({ id: 'dup', label: 'Duplicate' });
@@ -48,11 +49,16 @@ globalThis.WeaveSelection = {
     return fields.filter((f) => this.SETTABLE.includes(f.type));
   },
 
-  bulkToast({ verb, count, term = null, result }) {
+  stateField(fields, shown = []) {
+    const states = fields.filter((f) => f.type === 'workflow');
+    return shown.map((name) => states.find((f) => f.name === name)).find(Boolean) ?? states[0] ?? null;
+  },
+
+  bulkToast({ verb, count, term = null, result, said = null }) {
     const failed = result.failed ?? [];
     if (failed.length) return { msg: `${verb}: ${failed.length} of ${count} failed — ${failed[0].error}`, err: true };
     const left = [...new Set((result.moved ?? []).flatMap((m) => m.skipped ?? []))];
-    return { msg: `${verb} ${this.countLabel(count, term)}` + (left.length ? ` — left behind: ${left.join(', ')}` : ''), err: false };
+    return { msg: (said ? `${this.countLabel(count, term)} ${said}` : `${verb} ${this.countLabel(count, term)}`) + (left.length ? ` — left behind: ${left.join(', ')}` : ''), err: false };
   },
 
   countLabel(n, term = null) {

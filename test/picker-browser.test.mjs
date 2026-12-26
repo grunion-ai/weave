@@ -19,13 +19,25 @@ const s = await launch('picker', (weave) => {
       ],
     },
   });
+  weave.addField(tasks, {
+    name: 'Stage', type: 'workflow', config: {
+      states: [
+        { name: 'Queued', category: 'not-started', default: true },
+        { name: 'Working', category: 'in-progress' },
+        { name: 'Review', category: 'in-progress' },
+        { name: 'Shipped', category: 'done' },
+        { name: 'Dropped', category: 'canceled' },
+      ],
+    },
+  });
+  weave.addField(tasks, { name: 'Vendor', type: 'select', config: { options: Array.from({ length: 30 }, (_, i) => `Vendor ${i + 1}`) } });
 });
 if (s) {
   const { base, browser, weave } = s;
   const freshTask = (values) => weave.createEntity(tasks, { name: 'Picker case', values }).id;
 
-  async function openPicker(id, label) {
-    const page = await browser.newPage();
+  async function openPicker(id, label, viewport = { width: 1280, height: 720 }) {
+    const page = await browser.newPage({ viewport });
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
     await page.waitForSelector('.entity-fields .fieldrow');
     await page.evaluate((name) => {
@@ -126,6 +138,36 @@ if (s) {
       assert.equal(await page.inputValue('.picker-search'), '2', 'the number is text, not a chord');
       assert.deepEqual(await chips(page), [], 'and picks nothing');
     } finally { await page.close(); }
+  });
+
+  const fitOf = (page, label) => page.evaluate((name) => {
+    const list = document.querySelector('.picker-pop .picker-list');
+    const pop = document.querySelector('.picker-pop').getBoundingClientRect();
+    const value = document.querySelector(`.entity-fields .fieldrow[data-field="${name}"] > :nth-child(3)`).getBoundingClientRect();
+    return { cut: list.scrollHeight - list.clientHeight, tall: list.clientHeight, top: pop.top, bottom: pop.bottom, clear: pop.top >= value.bottom || pop.bottom <= value.top };
+  }, label);
+
+  test('a five state picker shows every state at once (Feature #411)', async () => {
+    const page = await openPicker(freshTask({ Stage: 'Review' }), 'Stage');
+    try {
+      const at = await fitOf(page, 'Stage');
+      assert.equal(at.cut, 0, `no state is cut off (${at.cut}px hidden)`);
+      assert.ok(at.top >= 0 && at.bottom <= 720, `inside the window (${at.top} to ${at.bottom})`);
+    } finally { await page.close(); }
+  });
+
+  test('a long list still scrolls, stays inside the window and leaves its own value in sight (Feature #411)', async () => {
+    const id = freshTask({ Vendor: 'Vendor 2' });
+    for (const height of [900, 720, 420]) {
+      const page = await openPicker(id, 'Vendor', { width: 1280, height });
+      try {
+        const at = await fitOf(page, 'Vendor');
+        assert.ok(at.cut > 0, `${height}px: thirty options scroll`);
+        assert.ok(at.tall <= 340, `${height}px: the list stops at 340px (${at.tall})`);
+        assert.ok(at.top >= 0 && at.bottom <= height, `${height}px: inside the window (${at.top} to ${at.bottom})`);
+        if (height > 420) assert.ok(at.clear, `${height}px: the picker does not cover the value it sets`);
+      } finally { await page.close(); }
+    }
   });
 
   test('a select keeps its current value listed and ticked', async () => {

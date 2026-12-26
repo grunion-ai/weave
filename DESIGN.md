@@ -104,7 +104,7 @@ Every padding, margin, gap and inset in the app sits on one scale: 0, 2, 4, 8, 1
 
 1. A spacing value is a step of the scale. The 2 px half step is for the inside of controls 24 px tall or less, and for focus-ring and hairline offsets.
 2. Odd values (1, 3, 5, 7, 9 px and so on) are refused outright. A 1 px offset that keeps a border, a chip or a line box on its line writes `--wv-nudge`, and an inset measured from the inside of a 1 px border writes `calc(var(--wv-space-8) - var(--wv-nudge))`.
-3. Siblings in one row share their horizontal inset. Every grid cell, text, document, link and chip alike, starts its text 12 px in, where its column header's label starts (`--wv-cell-text-x`).
+3. Siblings in one row share their horizontal inset. Every grid cell, text, document, link and chip alike, starts its text 12 px in, where its column header's label starts (`--wv-cell-text-x`). On a record, section names, field names, document text, Files, linked numbers and the **+ New** links all start under the title's first letter, `--wv-text-x` in from the pane's own padding, and a drag grip hangs in the space to their left (Feature #411).
 4. Spacing never changes a row height: the density tokens `--wv-row-h` and `--wv-cell-h` own those, and the Text rules above own line counts.
 5. `style.css` and `chip.css` hold no spacing value off the 4 px grid: nothing like 6, 10 or 14 px, only the 2 px half step and multiples of 4. A `calc()` of plain pixels is judged by its result, so a centreline built from a 22 px line and a 46 px chip passes when it comes out on the grid.
 

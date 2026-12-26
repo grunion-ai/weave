@@ -16,8 +16,9 @@ const s = await launch('share pane', (weave) => {
 
 if (s) {
   const { base, browser, weave } = s;
-  const open = async (hash, theme = 'light') => {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: theme });
+  const ROOMY = 2200;
+  const open = async (hash, theme = 'light', width = 1440) => {
+    const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: theme });
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
     await page.goto(`${base}/${hash}`, { waitUntil: 'networkidle' });
     await page.evaluate((t) => document.documentElement.setAttribute('data-bs-theme', t), theme);
@@ -36,7 +37,7 @@ if (s) {
   for (const theme of ['light', 'dark']) {
     test(`every shareable page carries one share button that opens the one share pane, never a modal (${theme}, Issue #765)`, async () => {
       for (const [kind, hash, header, scope] of pages()) {
-        const page = await open(hash, theme);
+        const page = await open(hash, theme, kind === 'docked record' ? ROOMY : 1440);
         try {
           const button = page.locator(`${header} .table-share-btn`);
           await button.waitFor();
@@ -104,8 +105,24 @@ if (s) {
     } finally { await page.close(); }
   });
 
+  test('a docked record\'s own Share opens over the record in a window with no room for all three, and closes from the pane (Feature #411)', async () => {
+    const page = await open(`#/table/${task.id}?e=${one.id}`, 'light', 1280);
+    try {
+      const button = page.locator('#dock .view-header .table-share-btn');
+      const grid = () => page.$eval('#main', (n) => Math.round(n.getBoundingClientRect().width));
+      const before = await grid();
+      await button.click();
+      await page.locator('#share-pane:not([hidden]) .share-add').waitFor();
+      assert.match(await page.locator('#share-pane').innerText(), /This record: One/);
+      assert.equal(await grid(), before, 'the table keeps its width');
+      await page.getByRole('button', { name: 'Close share panel', exact: true }).click();
+      assert.equal(await page.locator('#share-pane').isVisible(), false);
+      assert.equal(await button.evaluate((n) => n === document.activeElement), true, 'focus is back on the button that opened it');
+    } finally { await page.close(); }
+  });
+
   test('a second page\'s share button opens its own scope over an open pane', async () => {
-    const page = await open(`#/table/${task.id}?e=${one.id}`);
+    const page = await open(`#/table/${task.id}?e=${one.id}`, 'light', ROOMY);
     try {
       await headerAction(page, '#main', '.table-share-btn', 'Share (Beta)');
       await painted(page, '#share-pane .share-add');
