@@ -53,14 +53,14 @@ if (s) {
         await settled(page, '5 of 5 bugs');
         const foot = await page.$eval('#view-pane .filter-footer', (f) => [...f.children].map((c) => c.className));
         assert.match(foot[0], /filter-total/, 'the count on the left');
-        assert.match(foot.at(-1), /filter-clear/, 'Clear all on the right');
-        assert.equal(await page.locator('#view-pane .filter-clear').isDisabled(), true);
+        assert.equal(foot.length, 1, 'and nothing beside it: the section header holds the one Clear filters');
+        assert.equal(await page.locator('#view-pane [data-vp-key="clear:filters"]').count(), 0, 'nothing to clear yet');
 
         await box(page, 'Severity', 'High').check();
         await settled(page, '2 of 5 bugs');
         assert.equal(await rows(page), 2, 'the grid agrees');
         assert.deepEqual(view().filters, { Severity: ['High'] }, 'saved into the view');
-        assert.equal(await page.locator('#view-pane .filter-clear').isDisabled(), false);
+        assert.equal(await page.locator('#view-pane [data-vp-key="clear:filters"]').isVisible(), true);
 
         await box(page, 'Severity', 'Low').check();
         await settled(page, '3 of 5 bugs');
@@ -76,7 +76,7 @@ if (s) {
         assert.deepEqual(view().filters, { Severity: ['High', 'Low'], Symptom: ['Slow', 'Wrong data'] });
         assert.equal(await node.evaluate((n) => n.isConnected), true, 'the count is updated in place, never redrawn');
 
-        await page.locator('#view-pane .filter-clear').click();
+        await page.locator('#view-pane [data-vp-key="clear:filters"]').click();
         await settled(page, '5 of 5 bugs');
         assert.deepEqual(view().filters ?? {}, {});
         assert.equal(await box(page, 'Severity', 'High').isChecked(), false);

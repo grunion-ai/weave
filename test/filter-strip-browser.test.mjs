@@ -48,9 +48,9 @@ if (s) {
       const on = await page.$$eval('.filter-strip .filter-chip.on', (bs) => bs.map((b) => b.textContent).sort());
       assert.deepEqual(on, ['Doing', 'Open'], 'the redrawn strip wears the saved selection');
       assert.equal(await page.locator('#view-pane .filter-strip').getAttribute('data-probe'), 'same', 'the open Filters section survives the redraw');
-      await page.click('.filter-clear');
+      await page.click('#view-pane [data-vp-key="clear:filters"]');
       await page.waitForFunction(() => document.querySelectorAll('.wv-grid tbody tr.entity-row').length === 6);
-      assert.deepEqual(weave.tableView(tasks).views[0].filters ?? {}, {}, 'Clear all saves an empty filter');
+      assert.deepEqual(weave.tableView(tasks).views[0].filters ?? {}, {}, 'Clear filters saves an empty filter');
       assert.equal(await page.locator('#view-pane .filter-strip').isVisible(), true);
     } finally {
       weave.updateTable(tasks, { filters: {} });

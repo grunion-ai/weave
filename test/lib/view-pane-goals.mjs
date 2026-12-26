@@ -51,12 +51,10 @@ export const GOALS = [
     name: 'kanban by State',
     async run(page, h) {
       await h.click('#main .table-view-btn');
-      await levels(h, page, 'group', ['State']);
-      await h.click(acc('display'));
       await h.click('#view-pane [data-vp-key="layout:Board"]');
-      await page.waitForSelector('#view-pane .board-preset');
-      await h.click('#view-pane .board-preset:text-is("Columns")');
-      await written(page, () => document.querySelector('#view-pane .board-groups .seg-opt.on')?.textContent === 'Side by side' && document.querySelectorAll('#main .board-group-head').length === 5);
+      await page.waitForSelector('#main .wv-board');
+      await levels(h, page, 'group', ['State']);
+      await written(page, () => document.querySelector('#main .wv-board')?.dataset.groups === 'side' && document.querySelectorAll('#main .board-group-head').length === 5);
     },
   },
   {
