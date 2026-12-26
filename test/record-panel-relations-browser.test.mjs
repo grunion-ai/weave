@@ -20,12 +20,12 @@ const s = await launch('record panel relations', (weave) => {
   weave.addField(team, { name: 'Region', type: 'select', config: { options: ['West', 'East'] } });
   weave.addRelation(instance, { name: 'Team', targetDb: team.id, cardinality: 'many-to-one', inverseName: 'Instances owned' });
   railway = weave.createEntity(vendor, { name: 'Railway', values: { Kind: 'Hosting' } });
-  github = weave.createEntity(identity, { name: 'kyle-undersight (GitHub)', values: { Kind: 'GitHub', Note: 'Owns the fork' } });
+  github = weave.createEntity(identity, { name: 'kara-lighthouse (GitHub)', values: { Kind: 'GitHub', Note: 'Owns the fork' } });
   const bare = weave.createEntity(identity, { name: 'A sign-in with a long name that cannot fit in a narrow record panel' });
   const west = weave.createEntity(team, { name: 'Platform', values: { Region: 'West' } });
   weave.link(west.id, 'Members', [github.id]);
   row = weave.createEntity(instance, {
-    name: 'Railway undersight workspace',
+    name: 'Railway lighthouse workspace',
     values: { Vendor: railway.id, 'Sign-in': github.id, Owners: [github.id, bare.id, railway.id], Team: west.id },
   });
 });
@@ -77,7 +77,7 @@ if (s) {
         assert.equal(facts.ring, 'none', 'no inset ring either');
         assert.equal(facts.aBg, 'rgba(0, 0, 0, 0)', 'the tint shows through the link');
         assert.ok(facts.before === 'none' || facts.before === 'normal', `no hash prefix (${facts.before})`);
-        assert.equal(facts.title, 'kyle-undersight (GitHub)', 'hover shows the full name');
+        assert.equal(facts.title, 'kara-lighthouse (GitHub)', 'hover shows the full name');
         const blue = facts.color.match(/\d+/g).map(Number);
         assert.ok(blue[2] > blue[0] + 40, `the name is link blue (${facts.color})`);
       } finally {
@@ -112,7 +112,7 @@ if (s) {
         const rowEl = page.locator('#dock .entity-values .fieldrow[data-field="Sign-in"]');
         const card = rowEl.locator('.wv-rel-preview');
         assert.equal(await card.count(), 1);
-        assert.equal((await card.locator('.wv-rel-preview-name').textContent()).trim(), 'kyle-undersight (GitHub)', 'line one is the full name');
+        assert.equal((await card.locator('.wv-rel-preview-name').textContent()).trim(), 'kara-lighthouse (GitHub)', 'line one is the full name');
         assert.equal((await card.locator('.wv-rel-preview-meta').textContent()).trim(), 'Identity · GitHub', 'line two is table · identifying field');
         assert.equal(await card.locator('.wv-rel-preview-name .wv-icon, .wv-rel-preview-name svg').count() > 0, true, 'line one leads with the table icon');
         assert.equal(await card.locator('a[href]').first().getAttribute('href'), `#/entity/${github.id}`);

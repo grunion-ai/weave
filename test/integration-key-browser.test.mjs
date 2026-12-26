@@ -12,10 +12,10 @@ const SECRET = 'pasted-integration-value-browser-mnop';
 const s = await launch('the Integrations Credential cell is write-only: dots, the hint and Replace', (weave) => {
   weave.updateWorkspace({ name: 'links' });
   weave.markOnboarded();
-  weave.createAccount({ name: 'kyle', role: 'architect' });
+  weave.createAccount({ name: 'kara', role: 'architect' });
   const t = weave.getTable('System/Integrations');
   const row = weave.createEntity(t.id, { name: 'Fibery acme', values: { Provider: 'Fibery', Host: 'acme.fibery.io' } });
-  return { tableId: t.id, rowId: row.id, session: weave.createSession('kyle').token };
+  return { tableId: t.id, rowId: row.id, session: weave.createSession('kara').token };
 }, { weave: () => new Weave({ keystorePath: join(tempDir('weave-int-ui-'), 'keystore.json') }) });
 
 if (s) {

@@ -14,7 +14,7 @@ const HOST = 'api.example.com';
 const remote = (answer) => receiver(answer, { host: HOST });
 
 async function workspace(api, dir = tempDir('weave-http-request-'), path = undefined) {
-  const w = new Weave({ actor: 'kyle', path, keystorePath: join(dir, 'keystore.json') });
+  const w = new Weave({ actor: 'kara', path, keystorePath: join(dir, 'keystore.json') });
   w.createSpace({ name: 'Sales' });
   const deal = w.createTable({ space: 'Sales', name: 'Deal' });
   for (const name of ['Remote Id', 'Remote Url', 'Note']) w.addField(deal.id, { name, type: 'text' });

@@ -24,7 +24,7 @@ const s = await launch('phone row field list', (weave) => {
     name: 'Looks broken: the fields block keeps the desktop two-column form',
     values: { Status: 'Open', Severity: 'Medium', Symptom: ['Looks broken'], Area: 'Layout', 'Seen in': seen.id },
   });
-  weave.setDoc(row.id, 'Reported by Kyle on his iPhone. The fields section keeps the desktop form.', 'Description');
+  weave.setDoc(row.id, 'Reported by Kara on her iPhone. The fields section keeps the desktop form.', 'Description');
   return { docked: `#/table/${issues.id}?e=${row.id}` };
 });
 

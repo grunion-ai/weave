@@ -37,7 +37,7 @@ test('a table holds one avatar field', () => {
 
 test('uploading into an avatar replaces the face and refuses a non-image', () => {
   const w = fresh();
-  const e = w.createEntity('Contact', { name: 'Myriam Cardoso' });
+  const e = w.createEntity('Contact', { name: 'Noor Haddad' });
   const f = fieldOf(w, 'Contact', 'Face');
   const a = w.attachToField(e.id, 'Face', { name: 'a.png', mime: 'image/png', bytes: PNG });
   const b = w.attachToField(e.id, 'Face', { name: 'b.png', mime: 'image/png', bytes: PNG });
@@ -68,9 +68,9 @@ test('deleting the photo empties the avatar', () => {
 
 test('the chip and the card carry the avatar: initials and hue, then the photo', () => {
   const w = fresh();
-  const e = w.createEntity('Contact', { name: 'Myriam Cardoso' });
+  const e = w.createEntity('Contact', { name: 'Noor Haddad' });
   const core = globalThis.chipCore;
-  const want = { shape: 'round', initials: core.initialsFor('Myriam Cardoso'), hue: core.hueForName('Myriam Cardoso'), file: null, badge: null };
+  const want = { shape: 'round', initials: core.initialsFor('Noor Haddad'), hue: core.hueForName('Noor Haddad'), file: null, badge: null };
   assert.deepEqual(w.renderView(e.id, 'chip').avatar, want);
   assert.deepEqual(w.renderView(e.id, 'card').avatar, want);
   assert.deepEqual(w.readEntity(e.id).avatar, want);
@@ -95,7 +95,7 @@ test('the avatar is the face, never a segment', () => {
 });
 
 test('Users is minted with an Avatar, and an agent wears the agent badge', () => {
-  const w = new Weave({ actor: 'kyle' });
+  const w = new Weave({ actor: 'kara' });
   const users = w.getTable('System/Users');
   const avatar = Object.values(users.fields).find((f) => f.name === 'Avatar');
   assert.equal(avatar?.type, 'avatar');

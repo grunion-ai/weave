@@ -10,7 +10,7 @@ const { dispatchTool } = await import('../src/mcp.js');
 
 function demo() {
   const dir = tempDir('weave-health-api-');
-  const w = new Weave({ actor: 'kyle', keystorePath: join(dir, 'keystore.json') });
+  const w = new Weave({ actor: 'kara', keystorePath: join(dir, 'keystore.json') });
   w.now = () => new Date('2026-11-09T14:00:00Z');
   w.createSpace({ name: 'Ops' });
   const t = w.createTable({ space: 'Ops', name: 'Request' });

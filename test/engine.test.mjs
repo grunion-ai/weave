@@ -206,7 +206,7 @@ test('documents: set, append, get', () => {
 test('comments and activity', () => {
   const { w, tasks } = buildWorkspace();
   const t = w.createEntity(tasks, { name: 'T' });
-  const c = w.addComment(t.id, { author: 'kyle', text: 'Looks good' });
+  const c = w.addComment(t.id, { author: 'kara', text: 'Looks good' });
   assert.equal(w.readEntity(t.id).comments.length, 1);
   w.deleteComment(t.id, c.id);
   assert.equal(w.readEntity(t.id).comments.length, 0);
@@ -497,7 +497,7 @@ test('activityFeed reads every event across the workspace', () => {
   const a = w.createEntity(tasks, { name: 'A' });
   const b = w.createEntity(tasks, { name: 'B' });
   w.setDoc(a.id, 'hello');
-  w.addComment(b.id, { author: 'kyle', text: 'hi' });
+  w.addComment(b.id, { author: 'kara', text: 'hi' });
 
   const feed = w.activityFeed();
   assert.ok(feed.total >= 4, 'created ×2, doc-updated, comment-added');

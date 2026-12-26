@@ -30,7 +30,7 @@ const s = await launch('phone row density line budget', (weave) => {
         name: i % 2 ? `Issue ${i}` : `${LONG} (${i})`,
         values: {
           Status: 'Open', Severity: 'Medium', Symptom: ['Looks broken', 'Wrong data'], Area: i % 3 ? 'Document editor' : 'Grid',
-          Platform: 'iOS Safari', Release: 'v0.4.82 and later', Owner: i % 2 ? 'Kyle' : 'The phone shell team',
+          Platform: 'iOS Safari', Release: 'v0.4.82 and later', Owner: i % 2 ? 'Kara' : 'The phone shell team',
         },
       });
     }

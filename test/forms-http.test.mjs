@@ -19,10 +19,10 @@ async function fixture(t, options = {}) {
 
 test('form permalink accepts flat URLencoded and wrapped JSON with safe retries', async (t) => {
   const { w, form, base, send } = await fixture(t);
-  const first = await send(`/api/forms/${form.id}/submit`, 'Name=Hello&idempotencyKey=8a07ec72-e021-4f2e-b3a7-0d3f8af952f5', { 'Content-Type': 'application/x-www-form-urlencoded', Origin: base });
+  const first = await send(`/api/forms/${form.id}/submit`, 'Name=Hello&idempotencyKey=eeeeeeee-1111-4222-8333-444455556666', { 'Content-Type': 'application/x-www-form-urlencoded', Origin: base });
   assert.equal(first.status, 201);
   const receipt = await first.json();
-  const retry = await send(`/api/forms/${form.id}/submit`, JSON.stringify({ values: { Name: 'Hello' } }), { 'Content-Type': 'application/json', 'Idempotency-Key': '8a07ec72-e021-4f2e-b3a7-0d3f8af952f5' });
+  const retry = await send(`/api/forms/${form.id}/submit`, JSON.stringify({ values: { Name: 'Hello' } }), { 'Content-Type': 'application/json', 'Idempotency-Key': 'eeeeeeee-1111-4222-8333-444455556666' });
   assert.equal(retry.status, 200);
   assert.equal((await retry.json()).id, receipt.id);
   assert.equal(w.listEntities(w.getTable('Intake/Requests').id).length, 1);

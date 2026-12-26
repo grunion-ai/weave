@@ -139,11 +139,11 @@ test('a none answer that names the probe the fix extended counts as none extende
 test('escapes count rows a person filed through the in-app bug report inside the window', () => {
   const since = new Date('2026-11-18T00:00:00Z');
   const rows = [
-    { createdBy: 'reporter: kyle', createdAt: '2026-11-20T17:05:36Z' },
+    { createdBy: 'reporter: kara', createdAt: '2026-11-20T17:05:36Z' },
     { createdBy: 'bug-report', createdAt: '2026-11-19T00:00:00Z' },
     { createdBy: 'agents', createdAt: '2026-11-20T00:00:00Z' },
     { createdBy: 'weave-sheriff', createdAt: '2026-11-21T00:00:00Z' },
-    { createdBy: 'reporter: kyle', createdAt: '2026-11-16T22:00:07Z' },
+    { createdBy: 'reporter: kara', createdAt: '2026-11-16T22:00:07Z' },
   ];
   assert.deepEqual(escapes(rows, { since }), { Escapes: 2 });
   assert.deepEqual(escapes(null, { since }), { Escapes: null });

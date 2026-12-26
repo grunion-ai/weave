@@ -4,8 +4,8 @@ import { launch } from './lib/browser.mjs';
 
 let slide, other;
 const s = await launch('slide preview fold', (weave) => {
-  weave.createSpace({ name: 'Net' });
-  const slides = weave.createTable({ space: 'Net', name: 'Slide' });
+  weave.createSpace({ name: 'Loft' });
+  const slides = weave.createTable({ space: 'Loft', name: 'Slide' });
   weave.addField(slides, { name: 'Model', type: 'document' });
   slide = weave.createEntity(slides, { name: 'Title slide' });
   other = weave.createEntity(slides, { name: 'Closing slide' });

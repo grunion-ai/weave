@@ -29,12 +29,12 @@ async function serve() {
     const oidc = createOidc({ issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, name: 'Clerk' });
     const acme = new Weave({ path: join(dir, 'acme.db'), name: 'acme' });
     acme.state.meta.name = 'acme';
-    acme.createAccount({ name: 'kyle', role: 'editor' });
+    acme.createAccount({ name: 'kara', role: 'editor' });
     acme.setRequireAuth(true);
     acme.save();
     acme.store.close?.();
-    const main = new Weave({ path: join(dir, 'workspace.db'), name: 'Net' });
-    main.state.meta.name = 'Net';
+    const main = new Weave({ path: join(dir, 'workspace.db'), name: 'Loft' });
+    main.state.meta.name = 'Loft';
     main.save();
     const { server, port } = await startServer(main, { port: 0, baseDomain: BASE, origin: `http://${BASE}`, oidc, limits: { options: 1000, failed: 1000 } });
     return { port, stop: () => { server.close(); idp.stop(); rmSync(dir, { recursive: true, force: true }); } };

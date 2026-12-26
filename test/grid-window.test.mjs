@@ -122,8 +122,8 @@ const page = (over = {}) => ({
   trashCount: 0,
   all: 2,
   items: [
-    { id: 'a', revision: 'r1', fields: { Name: 'Alpha', Note: 'one' }, raw: { Name: 'Alpha', Note: 'one' }, updatedAt: '2026-11-01T00:00:00.000Z', modifiedBy: 'kyle', createdAt: '2026-10-01T00:00:00.000Z', createdBy: 'kyle' },
-    { id: 'b', revision: 'r2', fields: { Name: 'Beta', Note: 'two' }, raw: { Name: 'Beta', Note: 'two' }, updatedAt: '2026-11-01T00:00:00.000Z', modifiedBy: 'kyle', createdAt: '2026-10-01T00:00:00.000Z', createdBy: 'kyle' },
+    { id: 'a', revision: 'r1', fields: { Name: 'Alpha', Note: 'one' }, raw: { Name: 'Alpha', Note: 'one' }, updatedAt: '2026-11-01T00:00:00.000Z', modifiedBy: 'kara', createdAt: '2026-10-01T00:00:00.000Z', createdBy: 'kara' },
+    { id: 'b', revision: 'r2', fields: { Name: 'Beta', Note: 'two' }, raw: { Name: 'Beta', Note: 'two' }, updatedAt: '2026-11-01T00:00:00.000Z', modifiedBy: 'kara', createdAt: '2026-10-01T00:00:00.000Z', createdBy: 'kara' },
   ],
   ...over,
 });

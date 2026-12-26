@@ -6,7 +6,7 @@ import { mcpOriginsFromEnv } from '../src/server.js';
 import { startIdp, serveOidc } from './lib/idp.mjs';
 import { CHAT_APPS, connectLikeChatApp } from './lib/chat-client.mjs';
 
-const KYLE = { sub: 'user_kyle' };
+const KARA = { sub: 'user_kara' };
 const ANN = { sub: 'user_ann' };
 const pin = (w, name, issuer, subject) => w.redeemIdentityInvite(w.linkIdentity(name, { issuer }).code, { issuer, subject });
 
@@ -17,8 +17,8 @@ async function serve({ configured = true, origin = null, mcpOrigins } = {}) {
     w.createSpace({ name: 'Dev' });
     w.createTable({ space: 'Dev', name: 'Task' });
     const admin = w.createAccount({ name: 'root', role: 'architect' }).token;
-    w.createAccount({ name: 'kyle', role: 'architect' });
-    pin(w, 'kyle', idp.issuer, KYLE.sub);
+    w.createAccount({ name: 'kara', role: 'architect' });
+    pin(w, 'kara', idp.issuer, KARA.sub);
     w.setRequireAuth(true);
     const docs = new Weave();
     docs.createSpace({ name: 'Docs' });
@@ -158,7 +158,7 @@ test('origin: the resource is a configured origin picked by Host, never the Host
 test('token: the provider\'s userinfo names the subject, and the account it is pinned to calls the tools', async () => {
   const s = await serve();
   try {
-    const token = s.idp.mint(KYLE);
+    const token = s.idp.mint(KARA);
     const { res, data } = await s.rpc('/mcp', token, 'tools/list');
     assert.equal(res.status, 200);
     assert.ok(data.result.tools.some((t) => t.name === 'weave_create_entity'));
@@ -166,18 +166,18 @@ test('token: the provider\'s userinfo names the subject, and the account it is p
     assert.equal(made.res.status, 200);
     assert.ok(!made.data.result.isError, made.data.result.content[0].text);
     const row = s.w.getEntity(JSON.parse(made.data.result.content[0].text).id);
-    assert.equal(s.w.actorName(row.createdBy), 'kyle via MCP', 'the account is the actor and the door is its label');
+    assert.equal(s.w.actorName(row.createdBy), 'kara via MCP', 'the account is the actor and the door is its label');
   } finally { s.stop(); }
 });
 
 test('Issue #675: a JWT access token that names its client stores the account and the door, never the client id', async () => {
   const s = await serve();
   try {
-    const token = s.idp.mint(KYLE, { jwt: { client_id: 'claude-code_123' } });
+    const token = s.idp.mint(KARA, { jwt: { client_id: 'claude-code_123' } });
     const made = await s.rpc('/mcp', token, 'tools/call', { name: 'weave_create_entity', arguments: { db: 'Task', name: 'jwt row' } });
     const row = s.w.getEntity(JSON.parse(made.data.result.content[0].text).id);
-    assert.equal(s.w.actorName(row.createdBy), 'kyle via MCP');
-    assert.equal(s.w.actorName(row.modifiedBy), 'kyle via MCP');
+    assert.equal(s.w.actorName(row.createdBy), 'kara via MCP');
+    assert.equal(s.w.actorName(row.modifiedBy), 'kara via MCP');
     assert.doesNotMatch(JSON.stringify(s.w.getEntity(row.id)), /claude-code_123/, 'the client id lands nowhere on the row');
   } finally { s.stop(); }
 });
@@ -216,7 +216,7 @@ test('limits: an address that keeps sending refused tokens is held off; a provid
   } finally { s.stop(); }
   const down = await serve();
   try {
-    const token = down.idp.mint(KYLE);
+    const token = down.idp.mint(KARA);
     down.idp.stop();
     const { res } = await down.rpc('/mcp', token, 'tools/list');
     assert.equal(res.status, 502, 'a 401 would send the client round the sign-in again');
@@ -226,7 +226,7 @@ test('limits: an address that keeps sending refused tokens is held off; a provid
 test('cache: a second call with the same token does not ask the provider again', async () => {
   const s = await serve();
   try {
-    const token = s.idp.mint(KYLE);
+    const token = s.idp.mint(KARA);
     const before = s.idp.seen.userinfo;
     assert.equal((await s.rpc('/mcp', token, 'tools/list')).res.status, 200);
     assert.equal((await s.rpc('/mcp', token, 'ping')).res.status, 200);
@@ -243,7 +243,7 @@ test('wv_ tokens: unchanged on /mcp and /api/mcp, never sent to the provider; a 
     assert.equal(bad.res.status, 401);
     assert.match(bad.res.headers.get('www-authenticate'), /resource_metadata=/);
     assert.equal(s.idp.seen.userinfo, before, 'a wv_ token never leaves the process');
-    assert.equal((await s.rpc('/api/mcp', s.idp.mint(KYLE), 'tools/list')).res.status, 401, '/api/mcp keeps its contract');
+    assert.equal((await s.rpc('/api/mcp', s.idp.mint(KARA), 'tools/list')).res.status, 401, '/api/mcp keeps its contract');
   } finally { s.stop(); }
 });
 
@@ -273,14 +273,14 @@ test('methods: /mcp answers POST only; GET is 405 so a client does not wait on a
 test('cached provider identity uses the current account role after demotion', async () => {
   const s = await serve();
   try {
-    const token = s.idp.mint(KYLE);
+    const token = s.idp.mint(KARA);
     const create = () => s.rpc('/mcp', token, 'tools/call', { name: 'weave_create_entity', arguments: { db: 'Task', name: 'allowed' } });
     assert.equal((await create()).data.result.isError, undefined);
     const calls = s.idp.seen.userinfo;
-    const changed = await s.rpc('/api/mcp', s.admin, 'tools/call', { name: 'weave_accounts', arguments: { action: 'set', account: 'kyle', role: 'observer' } });
+    const changed = await s.rpc('/api/mcp', s.admin, 'tools/call', { name: 'weave_accounts', arguments: { action: 'set', account: 'kara', role: 'observer' } });
     assert.equal(changed.res.status, 200);
     assert.equal(changed.data.result.isError, undefined);
-    assert.equal(s.w.listAccounts().find(a => a.name === 'kyle').role, 'observer');
+    assert.equal(s.w.listAccounts().find(a => a.name === 'kara').role, 'observer');
     assert.equal((await create()).data.result.isError, true, 'an observer holds no row tool (Issue #508)');
     assert.equal(s.idp.seen.userinfo, calls, 'provider identity remains cached; account permissions do not');
   } finally { s.stop(); }
@@ -310,7 +310,7 @@ for (const app of Object.values(CHAT_APPS)) test(`Issue #948: ${app.name} connec
 test('Issue #1574: repeated OAuth MCP reads write the account once, not on every request', async () => {
   const s = await serve();
   try {
-    const token = s.idp.mint(KYLE);
+    const token = s.idp.mint(KARA);
     assert.equal((await s.rpc('/mcp', token, 'tools/list')).res.status, 200);
     let saves = 0;
     const save = s.w.save.bind(s.w);

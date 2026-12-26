@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launch, phoneBrowser, phonePage } from './lib/browser.mjs';
 
-const LONG = 'Kyle tries the demo deck and sends back what felt wrong about reach, hold, grid weight on screen and which lines win';
+const LONG = 'Kara tries the demo deck and sends back what felt wrong about reach, hold, grid weight on screen and which lines win';
 const URL = `https://example.com/${'a'.repeat(200)}`;
 let id;
 const s = await launch('doc task wrap', (weave) => {

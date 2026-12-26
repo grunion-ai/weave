@@ -4,9 +4,9 @@ import { launch, phoneBrowser, phonePage } from './lib/browser.mjs';
 
 let tasks, people, alpha, beta, ana;
 const s = await launch('route race', (weave) => {
-  weave.createSpace({ name: 'Net' });
-  tasks = weave.createTable({ space: 'Net', name: 'Task' });
-  people = weave.createTable({ space: 'Net', name: 'Person' });
+  weave.createSpace({ name: 'Loft' });
+  tasks = weave.createTable({ space: 'Loft', name: 'Task' });
+  people = weave.createTable({ space: 'Loft', name: 'Person' });
   weave.addField(tasks, { name: 'Owner', type: 'text' });
   weave.addRelation(tasks, { name: 'Lead', targetDb: people.id, cardinality: 'many-to-one', inverseName: 'Tasks' });
   ana = weave.createEntity(people, { name: 'Ana Reyes' });

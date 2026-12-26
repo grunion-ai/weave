@@ -74,10 +74,10 @@ test('the workspace registry guide replaces the old root guide without changing 
 
 test('the rows a sync writes name the sync, and the workspace keeps its actor', () => {
   const w = olderBuild();
-  w.actor = 'kyle';
+  w.actor = 'kara';
   syncHandbook(w);
   assert.equal(w.getEntity(guideRow(w, 'Making a workspace your own').id).modifiedBy, 'handbook-sync');
-  assert.equal(w.actor, 'kyle', 'a sync on the serving instance left its actor behind');
+  assert.equal(w.actor, 'kara', 'a sync on the serving instance left its actor behind');
 });
 
 test('a guide row a person wrote is untouched by sync, and nothing is deleted', () => {

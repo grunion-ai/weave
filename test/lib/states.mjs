@@ -89,7 +89,7 @@ function messy(weave) {
   weave.setDoc(activity, 'Spec text.', 'Spec');
   weave.setDoc(activity, 'Release text.', 'Release note');
   weave.setDoc(activity, 'Summary text.', 'Customer summary');
-  weave.updateEntity(activity, { Link: 'https://adriany.fibery.io/Task_Management/Task/a-path-that-keeps-going-past-the-panel-1234' });
+  weave.updateEntity(activity, { Link: 'https://tasks.example.com/Work_Management/Task/a-path-that-keeps-going-past-the-panel-1234' });
   return { ...handles, notes, activity };
 }
 

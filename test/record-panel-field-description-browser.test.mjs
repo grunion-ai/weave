@@ -18,11 +18,11 @@ const s = await launch('record panel field description', (w) => {
   w.addField(instance, { name: 'Confirmed', type: 'checkbox', config: { description: NOTES.Confirmed } });
   w.addField(instance, { name: 'Sign-in method', type: 'text', config: { description: NOTES['Sign-in method'] } });
   const identity = w.createTable({ space: 'Stack', name: 'Identity' });
-  w.createEntity(identity, { name: 'kyle-undersight' });
+  w.createEntity(identity, { name: 'kara-lighthouse' });
   const signIn = w.addRelation(instance, { name: 'Sign-in', targetDb: identity, cardinality: 'many-to-one', inverseName: 'Instances' });
   w.updateField(instance.id, (signIn.field ?? signIn).id, { config: { description: NOTES['Sign-in'] } });
   w.addField(instance, { name: 'Role', type: 'text', config: { description: NOTES.Role } });
-  entity = w.createEntity(instance, { name: 'Railway undersight workspace', values: { Status: 'Active', 'Sign-in method': 'Google SSO', 'Sign-in': 'kyle-undersight', Role: 'Admin' } });
+  entity = w.createEntity(instance, { name: 'Railway lighthouse workspace', values: { Status: 'Active', 'Sign-in method': 'Google SSO', 'Sign-in': 'kara-lighthouse', Role: 'Admin' } });
 });
 
 if (s) {

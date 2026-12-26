@@ -13,7 +13,7 @@ const PAINTERS = ['public/chip.css', 'public/style.css', 'public/app.js', 'publi
 const PASSCODE = '52918374';
 const prior = { pass: process.env.WEAVE_APPLET_PASSCODE, table: process.env.WEAVE_APPLET_TABLE };
 process.env.WEAVE_APPLET_PASSCODE = PASSCODE;
-process.env.WEAVE_APPLET_TABLE = 'Net/Skill';
+process.env.WEAVE_APPLET_TABLE = 'Loft/Skill';
 test.after(() => {
   for (const [key, was] of [['WEAVE_APPLET_PASSCODE', prior.pass], ['WEAVE_APPLET_TABLE', prior.table]]) {
     if (was === undefined) delete process.env[key]; else process.env[key] = was;
@@ -46,13 +46,13 @@ let skill;
 let plan;
 let ids;
 const s = await launch('chip surface colour', (weave) => {
-  weave.createSpace({ name: 'Net' });
-  skill = weave.createTable({ space: 'Net', name: 'Skill' });
+  weave.createSpace({ name: 'Loft' });
+  skill = weave.createTable({ space: 'Loft', name: 'Skill' });
   weave.addField(skill.id, { name: 'State', type: 'workflow', config: { states: STATES } });
   weave.addField(skill.id, { name: 'Tier', type: 'select', config: { options: TIERS } });
   weave.addField(skill.id, { name: 'Tags', type: 'multiselect', config: { options: TAGS } });
   ids = ROWS.map((r) => weave.createEntity(skill.id, r).id);
-  plan = weave.createTable({ space: 'Net', name: 'Plan' });
+  plan = weave.createTable({ space: 'Loft', name: 'Plan' });
   weave.addRelation(plan.id, { name: 'Skills', targetDb: skill.id, cardinality: 'many-to-many', inverseName: 'Plans' });
   weave.createEntity(plan.id, { name: 'Rollout', Skills: ids });
 });

@@ -44,16 +44,16 @@ Issuer and client id switch the door on together. Set one without the other and 
 Link an account from the CLI, the HTTP API or MCP. Each takes the account name and answers with an invite: the code, its expiry and a `url` to send the person. From the CLI:
 
 ```bash
-weave account link kyle
+weave account link kara
 ```
 
 Add `--issuer <url>` when `WEAVE_OIDC_ISSUER` is not set in your shell. The CLI roots the link at `WEAVE_ORIGIN` and prints a bare path without it. The HTTP call needs an architect bearer token and answers with the full link:
 
 ```bash
-curl -X POST https://weave.example.com/api/accounts/kyle/identities \
+curl -X POST https://weave.example.com/api/accounts/kara/identities \
   -H "Authorization: Bearer wv_<architect token>" \
   -H "Content-Type: application/json" -d '{}'
-# {"account":"kyle","issuer":"…","code":"wvi_…","expiresAt":"…",
+# {"account":"kara","issuer":"…","code":"wvi_…","expiresAt":"…",
 #  "url":"https://weave.example.com/api/auth/oidc/start?invite=wvi_…"}
 ```
 
@@ -64,8 +64,8 @@ The invite link goes straight to the provider. After the person signs in there, 
 To unlink, name the subject that `weave account list` shows:
 
 ```bash
-weave account unlink kyle --subject user_2abc
-# or over HTTP: DELETE /api/accounts/kyle/identities?subject=user_2abc
+weave account unlink kara --subject user_2abc
+# or over HTTP: DELETE /api/accounts/kara/identities?subject=user_2abc
 ```
 
 An account linked by email before this release keeps any identity the provider had already pinned, minus the email. An identity that was never pinned is dropped on the first open, and the email is removed from the old identity entries in the audit log. Mint an invite for anyone who had not signed in yet.
@@ -162,8 +162,8 @@ Each workspace keeps its own session in this browser, carried in an `HttpOnly` c
 When a device is lost, end its sessions from any terminal that holds the data, then deal with the provider account at the provider:
 
 ```bash
-weave account sessions kyle                     # what is signed in, and from where
-weave account revoke-session kyle --all         # every session ends now
+weave account sessions kara                     # what is signed in, and from where
+weave account revoke-session kara --all         # every session ends now
 ```
 
 Every step lands in the audit log: `identity-invited`, `identity-linked`, `identity-unlinked`, `session-created`, `session-revoked`. An architect `wv_` token is the rescue path, and `weave account` runs on the data file without a server.

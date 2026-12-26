@@ -8,43 +8,43 @@ import { withServer } from './lib/fixtures.mjs';
 
 const asAccount = (w, name) => { const a = w.listAccounts().find((x) => x.name === name); w.actor = a ? `account:${a.id}` : name; };
 
-function fresh(actor = 'kyle', { solo = false } = {}) {
+function fresh(actor = 'kara', { solo = false } = {}) {
   const dir = tempDir('weave-reveal-');
   const w = new Weave({ keystorePath: join(dir, 'keystore.json'), actor });
-  if (!solo) w.createAccount({ name: 'kyle', role: 'admin' });
+  if (!solo) w.createAccount({ name: 'kara', role: 'admin' });
   asAccount(w, actor);
   return { w, dir, path: join(dir, 'keystore.json'), as: (name) => asAccount(w, name) };
 }
 
 
 test('the actor who sets a credential owns it, and can read it back', () => {
-  const { w } = fresh('kyle');
+  const { w } = fresh('kara');
   w.setKey('stripe', 'sk_live_hush');
   assert.equal(w.revealKey('stripe'), 'sk_live_hush');
 
   const entry = w.listKeys().find((k) => k.name === 'stripe');
-  assert.equal(entry.owner, 'kyle');
+  assert.equal(entry.owner, 'kara');
   assert.equal(entry.shared, false, 'a new credential starts closed — sharing is a deliberate act');
 });
 
 test('a reveal is written to the audit log, and says how it was taken', () => {
-  const { w } = fresh('kyle');
+  const { w } = fresh('kara');
   w.setKey('stripe', 'sk_live_hush');
   w.revealKey('stripe', { via: 'copy' });
 
   const entry = w.listAudit({ limit: 20 }).find((a) => a.action === 'key-revealed');
   assert.ok(entry, 'the reveal is on the record');
-  assert.equal(entry.actor, 'kyle');
+  assert.equal(entry.actor, 'kara');
   assert.equal(entry.detail.name, 'stripe');
   assert.equal(entry.detail.via, 'copy', 'copying is revealing — it is the same act with a shorter path');
   assert.ok(!JSON.stringify(entry).includes('sk_live_hush'), 'the log records the act, never the secret');
 });
 
 test('someone else on the same workspace cannot read it back', () => {
-  const { w, path } = fresh('kyle');
+  const { w, path } = fresh('kara');
   w.setKey('stripe', 'sk_live_hush');
 
-  w.actor = 'sajit';
+  w.actor = 'tomas';
   assert.throws(() => w.revealKey('stripe'), (e) => e.code === 'forbidden',
     'table access is not credential access');
   assert.throws(() => w.revealKey('stripe'), (e) => !String(e.message).includes('sk_live'));
@@ -52,17 +52,17 @@ test('someone else on the same workspace cannot read it back', () => {
 });
 
 test('sharing is granted per credential, and revoking takes it back', () => {
-  const { w, as } = fresh('kyle');
-  w.createAccount({ name: 'sajit', role: 'editor' });
+  const { w, as } = fresh('kara');
+  w.createAccount({ name: 'tomas', role: 'editor' });
   w.setKey('stripe', 'sk_live_hush');
-  w.grantKey('stripe', 'sajit');
+  w.grantKey('stripe', 'tomas');
 
-  as('sajit');
+  as('tomas');
   assert.equal(w.revealKey('stripe'), 'sk_live_hush', 'a grant is what opens it');
 
-  as('kyle');
-  w.revokeKey('stripe', 'sajit');
-  as('sajit');
+  as('kara');
+  w.revokeKey('stripe', 'tomas');
+  as('tomas');
   assert.throws(() => w.revealKey('stripe'), (e) => e.code === 'forbidden');
 });
 
@@ -74,13 +74,13 @@ test('one operator with no accounts is not kept out of their own keystore', () =
 });
 
 test('a grant is itself audited, so an admin opening a credential leaves a trail', () => {
-  const { w } = fresh('kyle');
-  w.createAccount({ name: 'sajit', role: 'editor' });
+  const { w } = fresh('kara');
+  w.createAccount({ name: 'tomas', role: 'editor' });
   w.setKey('stripe', 'sk_live_hush');
-  w.grantKey('stripe', 'sajit');
+  w.grantKey('stripe', 'tomas');
   const entry = w.listAudit({ limit: 20 }).find((a) => a.action === 'key-granted');
   assert.ok(entry);
-  assert.equal(entry.detail.to, 'sajit');
+  assert.equal(entry.detail.to, 'tomas');
 });
 
 test('a credential carried over from #64 has no owner, so nobody reveals it', () => {
@@ -88,25 +88,25 @@ test('a credential carried over from #64 has no owner, so nobody reveals it', ()
   const path = join(dir, 'keystore.json');
   writeFileSync(path, JSON.stringify({ ancient: 'old-secret' }), { mode: 0o600 });
 
-  const w = new Weave({ keystorePath: path, actor: 'kyle' });
-  w.createAccount({ name: 'kyle', role: 'admin' });
-  w.createAccount({ name: 'sajit', role: 'editor' });
-  asAccount(w, 'sajit');
+  const w = new Weave({ keystorePath: path, actor: 'kara' });
+  w.createAccount({ name: 'kara', role: 'admin' });
+  w.createAccount({ name: 'tomas', role: 'editor' });
+  asAccount(w, 'tomas');
   assert.throws(() => w.revealKey('ancient'), (e) => e.code === 'not-found',
     'a credential nobody claimed is shared with nobody');
-  assert.throws(() => w.grantKey('ancient', 'sajit'), (e) => e.code === 'not-found', 'an editor cannot claim an ownerless credential');
-  asAccount(w, 'kyle');
+  assert.throws(() => w.grantKey('ancient', 'tomas'), (e) => e.code === 'not-found', 'an editor cannot claim an ownerless credential');
+  asAccount(w, 'kara');
   assert.throws(() => w.resolveKey('ancient'), (e) => e.code === 'not-found');
   w.localKeyAccess = true;
   w.actor = 'local';
   assert.equal(w.resolveKey('ancient'), 'old-secret');
-  w.grantKey('ancient', 'sajit');
-  asAccount(w, 'sajit');
+  w.grantKey('ancient', 'tomas');
+  asAccount(w, 'tomas');
   assert.equal(w.revealKey('ancient'), 'old-secret');
 });
 
 test('a credential in someone else\'s keystore is refused with somewhere to go', () => {
-  const { w } = fresh('kyle');
+  const { w } = fresh('kara');
   w.createSpace({ name: 'Dev' });
   w.createTable({ space: 'Dev', name: 'Service' });
   w.addField('Service', { name: 'Login', type: 'key', config: { keystore: '1password', kind: 'password' } });
@@ -120,8 +120,8 @@ test('a credential in someone else\'s keystore is refused with somewhere to go',
 });
 
 test('the HTTP surface has a reveal verb, and still has no GET', async () => {
-  const { w } = fresh('kyle', { solo: true });
-  const { token } = w.createAccount({ name: 'kyle', role: 'architect' });
+  const { w } = fresh('kara', { solo: true });
+  const { token } = w.createAccount({ name: 'kara', role: 'architect' });
   const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
   await withServer(w, async ({ base }) => {
     await fetch(`${base}/api/keys`, {
@@ -140,7 +140,7 @@ test('the HTTP surface has a reveal verb, and still has no GET', async () => {
 });
 
 test('a formula cannot launder a secret out through a text column', () => {
-  const { w } = fresh('kyle');
+  const { w } = fresh('kara');
   w.createSpace({ name: 'Dev' });
   w.createTable({ space: 'Dev', name: 'Service' });
   w.addField('Service', { name: 'API Key', type: 'key' });
@@ -156,8 +156,8 @@ test('a formula cannot launder a secret out through a text column', () => {
 });
 
 test('a reveal the engine refuses answers 403 over HTTP, not 400', async () => {
-  const { w } = fresh('kyle');
-  const { token } = w.createAccount({ name: 'sajit', role: 'admin' });
+  const { w } = fresh('kara');
+  const { token } = w.createAccount({ name: 'tomas', role: 'admin' });
   w.setKey('stripe', 'sk_live_hush');
   await withServer(w, async ({ base }) => {
     const denied = await fetch(`${base}/api/keys/stripe/reveal`, {
@@ -169,25 +169,25 @@ test('a reveal the engine refuses answers 403 over HTTP, not 400', async () => {
 });
 
 test('renaming an account keeps the credentials it owns and the ones shared with it (Issue #884)', () => {
-  const { w , as } = fresh('kyle');
-  w.createAccount({ name: 'sajit', role: 'editor' });
+  const { w , as } = fresh('kara');
+  w.createAccount({ name: 'tomas', role: 'editor' });
   w.setKey('stripe', 'sk_live_hush');
-  w.grantKey('stripe', 'sajit');
-  w.renameAccount('kyle', 'kyle.adriany');
-  as('kyle.adriany');
+  w.grantKey('stripe', 'tomas');
+  w.renameAccount('kara', 'kara.novak');
+  as('kara.novak');
   assert.equal(w.revealKey('stripe'), 'sk_live_hush', 'the owner still reads its own credential after a rename');
-  assert.equal(w.listKeys().find((k) => k.name === 'stripe').owner, 'kyle.adriany');
+  assert.equal(w.listKeys().find((k) => k.name === 'stripe').owner, 'kara.novak');
   w.createAccount({ name: 'ann', role: 'editor' });
   w.grantKey('stripe', 'ann');
-  w.renameAccount('sajit', 'sajit.p');
-  as('sajit.p');
+  w.renameAccount('tomas', 'tomas.r');
+  as('tomas.r');
   assert.equal(w.revealKey('stripe'), 'sk_live_hush', 'a grant follows the account across its own rename');
-  as('kyle');
+  as('kara');
   assert.throws(() => w.revealKey('stripe'), (e) => e.code === 'forbidden', 'the old name holds nothing');
 });
 
 test('renaming an account with no keystore leaves no keystore behind (Issue #884)', () => {
-  const { w, path } = fresh('kyle');
-  w.renameAccount('kyle', 'kyle.adriany');
+  const { w, path } = fresh('kara');
+  w.renameAccount('kara', 'kara.novak');
   assert.equal(existsSync(path), false);
 });

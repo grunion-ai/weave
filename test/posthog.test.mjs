@@ -54,8 +54,8 @@ async function serve({ posthog = null } = {}) {
   try {
     const oidc = createOidc({ issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, name: 'Clerk' });
     const dir = tempDir('weave-posthog-');
-    const main = new Weave({ path: join(dir, 'workspace.db'), name: 'Net' });
-    main.state.meta.name = 'Net';
+    const main = new Weave({ path: join(dir, 'workspace.db'), name: 'Loft' });
+    main.state.meta.name = 'Loft';
     main.createAccount({ name: 'operator', role: 'architect' });
     main.setRequireAuth(true);
     main.save();
@@ -208,7 +208,7 @@ async function appServer(posthog) {
   const idp = await startIdp();
   try {
     const dir = tempDir('weave-posthog-app-');
-    const w = new Weave({ path: join(dir, 'workspace.db'), name: 'Net' });
+    const w = new Weave({ path: join(dir, 'workspace.db'), name: 'Loft' });
     w.createAccount({ name: 'operator', role: 'architect' });
     w.createAccount({ name: 'ada', role: 'editor' });
     w.setRequireAuth(true);
