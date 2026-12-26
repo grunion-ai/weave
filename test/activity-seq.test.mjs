@@ -216,7 +216,7 @@ test('route, MCP and CLI carry seq (parity)', async () => {
     assert.equal(typeof ent.activity[0].seq, 'number', 'GET /api/entities/:id');
   });
   assert.equal(typeof dispatchTool(w, 'weave_activity', { entity: e.id }).items[0].seq, 'number');
-  assert.equal(typeof dispatchTool(w, 'weave_get_entity', { entity: e.id }).activity[0].seq, 'number');
+  assert.equal(typeof dispatchTool(w, 'weave_get_entity', { entity: e.id, shape: 'full' }).activity[0].seq, 'number');
 
   const dir = tempDir('weave-actseq-');
   try {

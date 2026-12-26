@@ -546,7 +546,7 @@ test('record create, read, update and delete answer the same on CLI, MCP and HTT
     assert.deepEqual(row(made.cli), row(made.http), 'weave create and POST /api/tables/Task/entities answer alike');
     const created = await d.raw('POST', '/api/tables/Task/entities', { name: 'Gamma' });
     assert.equal(created.status, 201);
-    const read = { cli: d.cli(['get', made.cli.id]), mcp: d.mcp('weave_get_entity', { entity: made.mcp.id, verbose: true }), http: await d.http('GET', `/api/entities/${made.http.id}`) };
+    const read = { cli: d.cli(['get', made.cli.id]), mcp: d.mcp('weave_get_entity', { entity: made.mcp.id, shape: 'full' }), http: await d.http('GET', `/api/entities/${made.http.id}`) };
     assert.deepEqual(row(read.mcp), row(read.http));
     assert.deepEqual(row(read.cli), row(read.http));
     const updated = {
