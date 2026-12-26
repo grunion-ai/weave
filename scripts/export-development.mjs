@@ -20,17 +20,26 @@ export const scrubRow = (row, terms = []) => Object.fromEntries(Object.entries(r
 
 const areaOf = (e) => e.fields.Area ?? null;
 const isSecurity = (e) => areaOf(e) === 'Security' || /\bsecurity finding\b/i.test(e.name);
-export function heldIssues(tracker, previous = null, terms = []) {
-  const shipped = new Set([
-    ...tracker.releases.flatMap((r) => (r.fields.Fixes ?? []).map((x) => x.name ?? x)),
-    ...(previous?.issues ?? []).filter((i) => i.status === 'Fixed' && !i.held).map((i) => i.name),
-  ]);
+const newerThan = (name, version) => {
+  const [a, b] = [name, version].map((v) => v.replace(/^v/, '').split('.').map(Number));
+  const i = a.findIndex((n, at) => n !== b[at]);
+  return i >= 0 && a[i] > b[i];
+};
+export const heldName = (e) => `Issue #${e.publicId}: details held until a fix ships`;
+export function heldIssues(tracker, { version, previous = null, terms = [] }) {
+  const fixedBy = (releases) => new Set(releases.flatMap((r) => (r.fields.Fixes ?? []).map((x) => x.name ?? x)));
+  const shipped = fixedBy(tracker.releases);
+  const shipsNow = fixedBy(tracker.releases.filter((r) => r.name === `v${version}`));
+  const before = previous?.issues ?? [];
+  const wasHeld = new Set(before.filter((i) => i.held).map((i) => i.name));
+  const wasNamed = new Set(before.filter((i) => i.status === 'Fixed' && !i.held).map((i) => i.name));
   return new Set(tracker.issues.filter((e) => {
-    const sensitive = isSecurity(e) || HELD_AREAS.has(areaOf(e));
-    return e.fields.Status === 'Fixed' ? sensitive && !shipped.has(e.name) && !shipped.has(scrubValue(e.name, terms)) : sensitive || !areaOf(e);
+    if (!isSecurity(e) && !HELD_AREAS.has(areaOf(e)) && areaOf(e)) return false;
+    if (e.fields.Status !== 'Fixed') return true;
+    if (shipsNow.has(e.name) || wasNamed.has(scrubValue(e.name, terms))) return false;
+    return wasHeld.has(heldName(e)) || !shipped.has(e.name);
   }));
 }
-export const heldName = (e) => `Issue #${e.publicId}: details held until a fix ships`;
 
 export function readFileTracker(source) {
   const w = new Weave({ path: source });
@@ -98,7 +107,8 @@ export async function readHttpTracker(base, token, { fetchImpl = fetch, pageSize
   return out;
 }
 
-const rows = (items, fields, { relations = [], notes = false, terms = [], held = new Set(), unnamed = new Set() } = {}) => items
+const hideNames = (text, unnamed) => [...unnamed].reduce((t, [name, shown]) => t.split(name).join(shown), text);
+const rows = (items, fields, { relations = [], notes = false, terms = [], held = new Set(), unnamed = new Map() } = {}) => items
   .filter((e) => e.name)
   .map((e) => {
     if (held.has(e)) return { name: heldName(e), status: e.fields.Status, held: true };
@@ -108,14 +118,15 @@ const rows = (items, fields, { relations = [], notes = false, terms = [], held =
       const linked = (e.fields[r] ?? []).map((x) => x.name ?? x).filter((name) => name && !unnamed.has(name));
       if (linked.length) row[r.toLowerCase()] = linked;
     }
-    const doc = notes ? e.docs?.Description ?? '' : '';
+    const doc = notes ? hideNames(e.docs?.Description ?? '', unnamed) : '';
     if (doc) row.description = doc;
     return scrubRow(row, terms);
   });
 
 export function buildManifest(tracker, { version, generatedAt, fragments = [], previous = null, warn = () => {}, terms = [] }) {
-  const withheld = heldIssues(tracker, previous, terms);
-  const unnamed = new Set([...withheld].map((e) => e.name));
+  tracker = { ...tracker, releases: tracker.releases.filter((r) => !newerThan(r.name, version)) };
+  const withheld = heldIssues(tracker, { version, previous, terms });
+  const unnamed = new Map([...withheld].map((e) => [e.name, heldName(e)]));
   const manifest = {
     version,
     generatedAt,
@@ -125,7 +136,7 @@ export function buildManifest(tracker, { version, generatedAt, fragments = [], p
   };
   const held = new Map((previous?.releases ?? [])
     .filter((r) => (r.description ?? '').trim())
-    .map((r) => [r.name, redact(r.description, terms)]));
+    .map((r) => [r.name, redact(hideNames(r.description, unnamed), terms)]));
   for (const r of manifest.releases) {
     if ((r.description ?? '').trim()) continue;
     if (r.name === `v${version}`) throw new Error(`Release ${r.name} has no notes — write them in the weave workspace first`);

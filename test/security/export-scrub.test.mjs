@@ -70,9 +70,32 @@ test('a security fix is named once a release lists it, and stays held while it o
   assert.deepEqual(build(tracker, { previous: previous({ name: 'Window left open', status: 'Open' }) }).issues[1], heldRow(2, 'Fixed'));
 });
 
-test('a release that links an unfixed security Issue does not name it', () => {
-  const m = build({ issues: [issue(1, 'Door left open', { Status: 'Open', Area: 'Security' })], releases: [release('v9.9.9', ['Door left open', 'Grid jumps'])] });
+test('a release that links an unfixed security Issue names it neither in its fixes nor in its notes', () => {
+  const linked = release('v9.9.9', ['Door left open', 'Grid jumps']);
+  linked.docs.Description += '\n- [[Issue#1]] Door left open';
+  const m = build({ issues: [issue(1, 'Door left open', { Status: 'Open', Area: 'Security' })], releases: [linked] });
   assert.deepEqual(m.releases[0].fixes, ['Grid jumps']);
+  assert.match(m.releases[0].description, /\[\[Issue#1\]\] Issue #1: details held until a fix ships/);
+  assert.doesNotMatch(JSON.stringify(m), /Door left open/);
+});
+
+test('a fixed Issue with no Area stays held until a release lists it', () => {
+  const issues = [issue(1, 'Filed and fixed in a hurry', { Status: 'Fixed' })];
+  assert.deepEqual(build({ issues }).issues, [heldRow(1, 'Fixed')]);
+  assert.equal(build({ issues, releases: [release('v9.9.9', ['Filed and fixed in a hurry'])] }).issues[0].name, 'Filed and fixed in a hurry');
+});
+
+test('a release drafted for a later version neither ships nor frees anything', () => {
+  const m = build({ issues: [issue(1, 'Door left open', { Status: 'Fixed', Area: 'Security' })], releases: [release('v9.9.9'), release('v9.9.10', ['Door left open'])] });
+  assert.deepEqual(m.releases.map((r) => r.name), ['v9.9.9']);
+  assert.deepEqual(m.issues, [heldRow(1, 'Fixed')]);
+});
+
+test('an Issue reopened and held again is freed by the release being cut, never by its first one', () => {
+  const issues = [issue(1, 'Door opens from outside', { Status: 'Fixed', Area: 'Security' })];
+  const previous = { issues: [heldRow(1, 'Open')], releases: [] };
+  assert.deepEqual(build({ issues, releases: [release('v9.9.9'), release('v9.9.1', ['Door opens from outside'])] }, { previous }).issues, [heldRow(1, 'Fixed')]);
+  assert.equal(build({ issues, releases: [release('v9.9.9', ['Door opens from outside'])] }, { previous }).issues[0].name, 'Door opens from outside');
 });
 
 test('private terms leave every exported field, notes kept from the last manifest included', () => {

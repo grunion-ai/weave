@@ -255,8 +255,9 @@ The `security scan` check runs `node scripts/private-terms.mjs` over every
 tracked file except CHANGELOG.md and vendored code. It prints a path, a line and
 the number of the term, never the term. A pull request from a fork holds no
 tracker token, and a tracker outage must not stop a fix, so in both cases the
-step says it did not check and passes; the next export still refuses. Run it by
-hand with `--terms <file>` or with the export's `--from` and `--token-env`.
+step says it did not check and passes; the next export still refuses. A refused
+token or an unusable list fails it. Run it by hand with `--terms <file>` or
+with the export's `--from` and `--token-env`.
 
 Keep security detail out of branch names, commits, pull requests and changelog
 fragments until the fix has shipped. Sample data in tests, mockups and guides is
