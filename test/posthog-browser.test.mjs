@@ -40,12 +40,12 @@ async function hub(posthog) {
     const dir = tempDir('weave-posthog-flows-');
     const oidc = createOidc({ issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, name: 'Clerk' });
     const s = await launch(`posthog funnel, ${posthog ? 'with' : 'without'} a key`, (main) => {
-      main.state.meta.name = 'Net';
+      main.state.meta.name = 'Loft';
       main.createAccount({ name: 'operator', role: 'architect' });
       main.setRequireAuth(true);
       main.save();
     }, {
-      weave: () => new Weave({ path: join(dir, 'workspace.db'), name: 'Net' }),
+      weave: () => new Weave({ path: join(dir, 'workspace.db'), name: 'Loft' }),
       server: () => ({ oidc, posthog, openSignup: { on: true, limit: 3 }, limits: { options: 1000, failed: 1000, slugs: 1000 } }),
     });
     const stop = () => { idp.stop(); rmSync(dir, { recursive: true, force: true }); };

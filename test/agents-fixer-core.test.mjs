@@ -135,7 +135,7 @@ test('staleClaims finds In Progress rows whose last fixer line is a start older 
   const rows = [
     issue(30, { fields: { Status: 'In Progress' }, doc: `${MARK} attempt 1 · 2026-09-04T03:05:00.000Z · started · session abc` }),
     issue(31, { fields: { Status: 'In Progress' }, doc: `${MARK} attempt 1 · 2026-09-05T02:59:00.000Z · started · session xyz` }),
-    issue(32, { fields: { Status: 'In Progress' }, doc: 'Kyle is on this one.' }),
+    issue(32, { fields: { Status: 'In Progress' }, doc: 'Kara is on this one.' }),
     issue(33, { fields: { Status: 'Open' }, doc: `${MARK} attempt 1 · 2026-09-04T03:05:00.000Z · started · session abc` }),
   ];
   assert.deepEqual(staleClaims(rows, { now, hours: 12 }).map((r) => r.publicId), [30]);
@@ -233,7 +233,7 @@ test('areaOf names the part of weave an Issue lives in, from its text', () => {
 test('areaOf: loader, style and the watcher words', () => {
   assert.equal(areaOf(issue(1, { name: 'Slow: a finished page waits behind the loader' })), 'loader');
   assert.equal(areaOf(issue(2, { name: 'Looks broken: state colours are locked to their category' })), 'style');
-  assert.equal(areaOf(issue(3, { name: 'Error: ai.grunion.weave-fixer-watchdog exits 1 on every fire' })), 'gate');
+  assert.equal(areaOf(issue(3, { name: 'Error: the sample watchdog exits 1 on every fire' })), 'gate');
   assert.equal(areaOf(issue(4, { name: 'Gap: /api/health has no chip for the watcher heartbeats' })), 'gate');
 });
 
@@ -476,14 +476,14 @@ test('changedSinceLastAttempt: the full note bodies the core writes are not huma
 
 test('changedSinceLastAttempt: a human line after the last attempt means the row changed', () => {
   const abort = abortNote({ attempt: 1, at: hoursAgo(80), reason: 'tests red', tried: ['a'], hypothesis: 'h', evidence: 'e' });
-  const doc = `${abort}\n\nKyle, 2026-10-30: the repro needs a narrow window, try 900px.`;
+  const doc = `${abort}\n\nKara, 2026-10-30: the repro needs a narrow window, try 900px.`;
   assert.equal(changedSinceLastAttempt(trackerIssue({ doc })), true);
   const bullets = `${line(1, hoursAgo(80), 'abandoned', 'red')}\n- new repro step from QA`;
   assert.equal(changedSinceLastAttempt(trackerIssue({ doc: bullets })), true);
 });
 
 test('changedSinceLastAttempt: a human line before the last attempt does not count', () => {
-  const doc = `Kyle: early note.\n${line(1, hoursAgo(80), 'abandoned', 'red')}`;
+  const doc = `Kara: early note.\n${line(1, hoursAgo(80), 'abandoned', 'red')}`;
   assert.equal(changedSinceLastAttempt(trackerIssue({ doc })), false);
 });
 
@@ -523,7 +523,7 @@ test('eligible: a live claim blocks, a stale claim does not', () => {
   assert.equal(eligible(live, { now: NOW }), false);
   const edge = trackerIssue({ fields: { Status: 'In Progress' }, doc: line(1, hoursAgo(11.9), 'started', 'session a') });
   assert.equal(eligible(edge, { now: NOW }), false);
-  const stale = trackerIssue({ fields: { Status: 'In Progress' }, doc: `${line(1, hoursAgo(13), 'started', 'session a')}\nKyle: use the narrow window repro.` });
+  const stale = trackerIssue({ fields: { Status: 'In Progress' }, doc: `${line(1, hoursAgo(13), 'started', 'session a')}\nKara: use the narrow window repro.` });
   assert.equal(eligible(stale, { now: NOW }), true);
 });
 
@@ -551,7 +551,7 @@ test('eligible: a row from the dev bug forwarder waits for Agent Ready', () => {
 test('eligible: an Issue whose last attempt failed needs a change since', () => {
   const failed = line(1, hoursAgo(80), 'abandoned', 'tests red');
   assert.equal(eligible(trackerIssue({ doc: failed }), { now: NOW }), false);
-  assert.equal(eligible(trackerIssue({ doc: `${failed}\nKyle: try the narrow window.` }), { now: NOW }), true);
+  assert.equal(eligible(trackerIssue({ doc: `${failed}\nKara: try the narrow window.` }), { now: NOW }), true);
   assert.equal(eligible(trackerIssue({ doc: failed, fields: { Agent: 'Ready' } }), { now: NOW }), true);
   assert.equal(eligible(trackerIssue({ doc: line(1, hoursAgo(80), 'fixed', 'GitHub PR 5 → abc1234') }), { now: NOW }), true);
 });

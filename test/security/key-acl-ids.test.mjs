@@ -12,10 +12,10 @@ const { client } = await import('../lib/fixtures.mjs');
 function build() {
   const keystorePath = join(tempDir('weave-ks-'), 'keystore.json');
   const w = new Weave({ keystorePath });
-  const kyle = w.createAccount({ name: 'kyle', role: 'architect' });
-  const sajit = w.createAccount({ name: 'sajit', role: 'editor' });
+  const kara = w.createAccount({ name: 'kara', role: 'architect' });
+  const tomas = w.createAccount({ name: 'tomas', role: 'editor' });
   const id = (made) => `account:${made.account.id}`;
-  return { w, keystorePath, kyle, sajit, as: (made) => { w.actor = made ? id(made) : 'nobody'; }, id };
+  return { w, keystorePath, kara, tomas, as: (made) => { w.actor = made ? id(made) : 'nobody'; }, id };
 }
 
 const raw = (path) => JSON.parse(readFileSync(path, 'utf8')).keys;
@@ -26,69 +26,69 @@ const legacy = (path, name, patch) => {
 };
 
 test('setting a key records the caller\'s account id as owner, and grants store account ids', () => {
-  const { w, keystorePath, kyle, sajit, as, id } = build();
-  as(kyle);
+  const { w, keystorePath, kara, tomas, as, id } = build();
+  as(kara);
   w.setKey('stripe', 'sk_test_hush');
-  w.grantKey('stripe', 'sajit');
+  w.grantKey('stripe', 'tomas');
   const entry = raw(keystorePath).stripe;
-  assert.equal(entry.owner, id(kyle));
-  assert.deepEqual(entry.shared, [id(sajit)]);
-  assert.equal(w.listKeys().find((k) => k.name === 'stripe').owner, 'kyle', 'the list still names the owner');
+  assert.equal(entry.owner, id(kara));
+  assert.deepEqual(entry.shared, [id(tomas)]);
+  assert.equal(w.listKeys().find((k) => k.name === 'stripe').owner, 'kara', 'the list still names the owner');
 });
 
 test('a free-text actor that spells an account name opens nothing', () => {
-  const { w, kyle, as } = build();
-  as(kyle);
+  const { w, kara, as } = build();
+  as(kara);
   w.setKey('stripe', 'sk_test_hush');
-  w.actor = 'kyle';
+  w.actor = 'kara';
   assert.throws(() => w.revealKey('stripe'), (e) => e.code === 'forbidden');
-  assert.throws(() => w.grantKey('stripe', 'sajit'), (e) => e.code === 'forbidden');
-  assert.throws(() => w.revokeKey('stripe', 'sajit'), (e) => e.code === 'forbidden');
+  assert.throws(() => w.grantKey('stripe', 'tomas'), (e) => e.code === 'forbidden');
+  assert.throws(() => w.revokeKey('stripe', 'tomas'), (e) => e.code === 'forbidden');
   assert.equal(w.ownsKey('stripe'), false);
 });
 
 test('a legacy free-text owner or grant no longer matches the account of that name', () => {
-  const { w, keystorePath, kyle, sajit, as } = build();
-  as(kyle);
+  const { w, keystorePath, kara, tomas, as } = build();
+  as(kara);
   w.setKey('legacy', 'old-secret');
-  legacy(keystorePath, 'legacy', { owner: 'kyle', shared: ['sajit'] });
-  as(sajit);
+  legacy(keystorePath, 'legacy', { owner: 'kara', shared: ['tomas'] });
+  as(tomas);
   assert.throws(() => w.revealKey('legacy'), (e) => e.code === 'forbidden', 'a grant by name is not a grant to the account');
-  as(kyle);
-  assert.throws(() => w.revealKey('legacy'), (e) => e.code === 'forbidden', 'the account named kyle is not the text kyle');
+  as(kara);
+  assert.throws(() => w.revealKey('legacy'), (e) => e.code === 'forbidden', 'the account named kara is not the text kara');
   assert.equal(w.ownsKey('legacy'), false);
-  assert.throws(() => w.grantKey('legacy', 'sajit'), (e) => e.code === 'forbidden');
+  assert.throws(() => w.grantKey('legacy', 'tomas'), (e) => e.code === 'forbidden');
   w.localKeyAccess = true;
   w.actor = 'local';
-  w.grantKey('legacy', 'sajit');
-  as(sajit);
+  w.grantKey('legacy', 'tomas');
+  as(tomas);
   assert.equal(w.revealKey('legacy'), 'old-secret', 'a local operator re-grants it by account');
 });
 
 test('an ownerless key requires explicit local recovery and granting claims nothing', () => {
-  const { w, keystorePath, kyle, sajit, as, id } = build();
+  const { w, keystorePath, kara, tomas, as, id } = build();
   w.actor = 'web';
   w.setKey('orphan', 'nobody-owns-me');
   assert.equal(raw(keystorePath).orphan.owner, null, 'a caller with no account records no owner');
-  as(sajit);
-  assert.throws(() => w.grantKey('orphan', 'sajit'), (e) => e.code === 'forbidden', 'an editor cannot grant an ownerless key to itself');
-  assert.throws(() => w.revokeKey('orphan', 'kyle'), (e) => e.code === 'forbidden');
+  as(tomas);
+  assert.throws(() => w.grantKey('orphan', 'tomas'), (e) => e.code === 'forbidden', 'an editor cannot grant an ownerless key to itself');
+  assert.throws(() => w.revokeKey('orphan', 'kara'), (e) => e.code === 'forbidden');
   assert.equal(raw(keystorePath).orphan.owner, null, 'a refused grant claims nothing');
-  as(kyle);
-  assert.throws(() => w.grantKey('orphan', 'sajit'), (e) => e.code === 'forbidden');
-  assert.throws(() => w.revokeKey('orphan', 'sajit'), (e) => e.code === 'forbidden');
+  as(kara);
+  assert.throws(() => w.grantKey('orphan', 'tomas'), (e) => e.code === 'forbidden');
+  assert.throws(() => w.revokeKey('orphan', 'tomas'), (e) => e.code === 'forbidden');
   w.localKeyAccess = true;
   w.actor = 'local';
-  w.grantKey('orphan', 'sajit');
+  w.grantKey('orphan', 'tomas');
   assert.equal(raw(keystorePath).orphan.owner, null, 'a local recovery grant does not claim ownership');
-  assert.deepEqual(raw(keystorePath).orphan.shared, [id(sajit)]);
-  as(sajit);
+  assert.deepEqual(raw(keystorePath).orphan.shared, [id(tomas)]);
+  as(tomas);
   assert.equal(w.revealKey('orphan'), 'nobody-owns-me');
 });
 
 test('a grant to a name with no account is refused', () => {
-  const { w, kyle, as } = build();
-  as(kyle);
+  const { w, kara, as } = build();
+  as(kara);
   w.setKey('stripe', 'sk_test_hush');
   assert.throws(() => w.grantKey('stripe', 'mallory'), (e) => e.code === 'invalid');
 });

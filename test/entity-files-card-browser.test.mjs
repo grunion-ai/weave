@@ -28,7 +28,7 @@ const s = await launch('ledger files on the entity page', (weave) => {
 
   notes = weave.createTable({ space: 'Development', name: 'Note' });
   weave.addField(notes, { name: 'Owner', type: 'text' });
-  placed = weave.createEntity(notes, { name: 'Standup', values: { Owner: 'Kyle' } });
+  placed = weave.createEntity(notes, { name: 'Standup', values: { Owner: 'Kara' } });
   weave.attachFile(placed.id, { name: 'agenda.txt', mime: 'text/plain', bytes: Buffer.from('a') });
 
   featureTable = weave.createTable({ space: 'Development', name: 'Feature' });

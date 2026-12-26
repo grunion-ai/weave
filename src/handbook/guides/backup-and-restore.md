@@ -53,12 +53,12 @@ A local archive with nothing uploaded:
 node bin/weave.js backup --data ~/.weave --out ~/Desktop
 # Backup weave-backup-all-2026-09-12T04-00-00Z.tar.enc (58.1 MB, encrypted) → /Users/me/Desktop/…
 #   weave: 2104 entities, 12.3 MB
-#   uno: 388 entities, 7.0 MB
+#   studio: 388 entities, 7.0 MB
 #   files: 258 attachment blobs copied
 #   orphaned references: 56 — weave: c-json-editor.html, …
 ```
 
-`--workspace uno` takes one workspace and its own blobs. `--out` may name a directory or the file itself. `--now` is the manual trigger of the run the nightly makes; it is the same run.
+`--workspace studio` takes one workspace and its own blobs. `--out` may name a directory or the file itself. `--now` is the manual trigger of the run the nightly makes; it is the same run.
 
 ## The nightly switch
 

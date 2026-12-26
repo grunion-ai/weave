@@ -7,8 +7,8 @@ import { createOidc } from '../src/oidc.js';
 const idp = await startIdp();
 const oidc = createOidc({ issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, name: 'Clerk' });
 const s = await launch('find my workspaces', (weave) => {
-  weave.state.meta.name = 'Net';
-  for (const [name, role, subject] of [['eve', 'editor', 'user_eve'], ['kyle', 'architect', 'user_kyle']]) {
+  weave.state.meta.name = 'Loft';
+  for (const [name, role, subject] of [['eve', 'editor', 'user_eve'], ['kara', 'architect', 'user_kara']]) {
     weave.createAccount({ name, role });
     weave.redeemIdentityInvite(weave.linkIdentity(name, { issuer: idp.issuer }).code, { issuer: idp.issuer, subject });
   }
@@ -38,14 +38,14 @@ if (s) {
         await page.getByRole('link', { name: 'Sign in', exact: true }).click();
         await page.waitForURL(`${base}/start?pick=1`);
         await page.waitForSelector('.rows li');
-        assert.deepEqual(await page.locator('.rows li .ws-title').allInnerTexts(), ['Net'], 'eve opens Net');
+        assert.deepEqual(await page.locator('.rows li .ws-title').allInnerTexts(), ['Loft'], 'eve opens Loft');
         assert.equal(await page.locator('.rows .ws-login').count(), 0, 'one login needs no label');
         assert.match(await page.locator('.signed-in').innerText(), /^Signed in as \S/, 'the page names the account it lists (Issue #964)');
         assert.ok(await page.getByRole('link', { name: 'Use another account' }).isVisible());
         assert.ok(await page.getByRole('button', { name: 'Sign out' }).isVisible());
         assert.doesNotMatch(await page.locator('main').innerText(), /\bnull\b/, 'an absent create button leaves no text behind');
 
-        page.who = 'user_kyle';
+        page.who = 'user_kara';
         await page.getByRole('link', { name: 'Use another account' }).click();
         await page.waitForURL(`${base}/start?pick=1`);
         await page.waitForSelector('.rows .ws-login');
@@ -70,7 +70,7 @@ if (s) {
         await page.getByRole('link', { name: 'Sign in', exact: true }).click();
         await page.waitForSelector('#ws-new > .wv-icon');
         const home = new URL(page.url()).pathname;
-        assert.equal(home, '/w/Net/', 'signing in at the root opens the workspace, not the list (Issue #977)');
+        assert.equal(home, '/w/Loft/', 'signing in at the root opens the workspace, not the list (Issue #977)');
         await page.locator('#ws-new').click();
         await page.waitForSelector('.wv-menu.ws-plus');
         const items = await page.locator('.wv-menu.ws-plus .wv-menu-row').allInnerTexts();
@@ -92,7 +92,7 @@ if (s) {
         await page.locator('.wv-menu.ws-plus .wv-menu-row', { hasText: 'Find my workspaces' }).click();
         await page.waitForURL(`${base}/start?pick=1`);
         await page.waitForSelector('.rows li');
-        assert.deepEqual(await page.locator('.rows li .ws-title').allInnerTexts(), ['Net'], 'Find my workspaces still shows the list');
+        assert.deepEqual(await page.locator('.rows li .ws-title').allInnerTexts(), ['Loft'], 'Find my workspaces still shows the list');
       } finally { await page.close(); }
     });
   }

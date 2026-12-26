@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Weave } from '../src/engine.js';
 import { launch, styleOf } from './lib/browser.mjs';
 
-let uno, ada, unoAda, wfId, runsId, usersId, linksId;
+let studio, ada, studioAda, wfId, runsId, usersId, linksId;
 const s = await launch('nav system space and identity panel', (root) => {
   root.updateWorkspace({ name: 'root' });
   root.createSpace({ name: 'Work' });
@@ -14,12 +14,12 @@ const s = await launch('nav system space and identity panel', (root) => {
   runsId = root.getTable('System/Runs').id;
   usersId = root.getTable('System/Users').id;
   linksId = root.getTable('System/Integrations').id;
-  uno = new Weave();
-  uno.updateWorkspace({ name: 'uno' });
-  uno.createSpace({ name: 'Agent' });
-  unoAda = uno.createAccount({ name: 'Ada Lovelace', role: 'architect' }).account;
-  uno.setRequireAuth(true);
-}, { server: () => ({ workspaces: { uno } }) });
+  studio = new Weave();
+  studio.updateWorkspace({ name: 'studio' });
+  studio.createSpace({ name: 'Agent' });
+  studioAda = studio.createAccount({ name: 'Ada Lovelace', role: 'architect' }).account;
+  studio.setRequireAuth(true);
+}, { server: () => ({ workspaces: { studio } }) });
 
 if (s) {
   const { base, browser, weave: root } = s;
@@ -29,7 +29,7 @@ if (s) {
     if (account) {
       await ctx.addCookies([
         { name: `wv_session_${root.state.meta.id}`, value: root.createSession(account.id).token, url: base },
-        { name: `wv_session_${uno.state.meta.id}`, value: uno.createSession(unoAda.id).token, url: base },
+        { name: `wv_session_${studio.state.meta.id}`, value: studio.createSession(studioAda.id).token, url: base },
       ]);
     }
     if (theme) await ctx.addInitScript((t) => { try { localStorage.setItem('weave-theme', t); } catch {} }, theme);
@@ -93,11 +93,11 @@ if (s) {
     const sys = await page.locator('#sidebar .nav-system').boundingBox();
     const box = await panel.boundingBox();
     assert.ok(box.y >= sys.y + sys.height - 1, 'the panel sits under System, at the foot');
-    await Promise.all([page.waitForURL(`**/w/${uno.state.meta.id}/`), page.locator('#ws-list a.ws-icon', { hasText: 'U' }).click()]);
+    await Promise.all([page.waitForURL(`**/w/${studio.state.meta.id}/`), page.locator('#ws-list a.ws-icon', { hasText: 'S' }).click()]);
     await page.waitForSelector('#sidebar .nav-identity .nav-account[data-state="signed-in"]', { state: 'attached' });
-    const unoRole = page.locator('#sidebar .nav-identity .nav-account-role');
-    assert.equal((await unoRole.innerText()).trim(), 'Architect');
-    assert.match(await unoRole.getAttribute('class'), /\bhue-purple\b/);
+    const studioRole = page.locator('#sidebar .nav-identity .nav-account-role');
+    assert.equal((await studioRole.innerText()).trim(), 'Architect');
+    assert.match(await studioRole.getAttribute('class'), /\bhue-purple\b/);
     await ctx.close();
   });
 

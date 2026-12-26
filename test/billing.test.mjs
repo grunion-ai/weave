@@ -58,19 +58,19 @@ test('admits: active and past_due run, a canceled item runs to its period end, a
 
 test('a workspace made before WEAVE_BILLING_SINCE is comped and asks Clerk nothing', async () => {
   const { billing, calls } = make({});
-  const s = await billing.standing({ workspace: { createdAt: '2026-09-01T00:00:00Z', billing: {} }, accounts: [human('kyle', 'architect', 'user_k'), human('ana', 'editor', 'user_a')] });
+  const s = await billing.standing({ workspace: { createdAt: '2026-09-01T00:00:00Z', billing: {} }, accounts: [human('kara', 'architect', 'user_k'), human('ana', 'editor', 'user_a')] });
   assert.equal(s.plan, 'comped');
-  assert.equal(s.seated('kyle'), true);
+  assert.equal(s.seated('kara'), true);
   assert.equal(s.seated('ana'), true);
   assert.equal(calls.length, 0);
 });
 
 test('a workspace with no billing organization yet has no plan and asks Clerk nothing; Observers never need a seat', async () => {
   const { billing, calls } = make({});
-  const s = await billing.standing({ workspace: fresh, accounts: [human('kyle', 'architect', 'user_k'), human('obs', 'observer', 'user_o')] });
+  const s = await billing.standing({ workspace: fresh, accounts: [human('kara', 'architect', 'user_k'), human('obs', 'observer', 'user_o')] });
   assert.equal(s.plan, null);
   assert.equal(s.seats, 1);
-  assert.equal(s.seated('kyle'), false);
+  assert.equal(s.seated('kara'), false);
   assert.equal(s.seated('obs'), true);
   assert.equal(calls.length, 0);
 });
@@ -80,17 +80,17 @@ test('one person on the seat plan is seated: the first seat is the onboarding', 
     'GET /organizations/org_1/billing/subscription': [200, sub('seat')],
     'GET /organizations/org_1/memberships': [200, { data: [{ public_user_data: { user_id: 'user_k' } }] }],
   });
-  const s = await billing.standing({ workspace: { ...fresh, billing: { orgId: 'org_1' } }, accounts: [human('kyle', 'architect', 'user_k')] });
+  const s = await billing.standing({ workspace: { ...fresh, billing: { orgId: 'org_1' } }, accounts: [human('kara', 'architect', 'user_k')] });
   assert.equal(s.plan, 'paid');
-  assert.equal(s.seated('kyle'), true);
+  assert.equal(s.seated('kara'), true);
   assert.equal(calls[0].auth, 'Bearer sk_test_x');
 });
 
 test('an organization on some other plan seats nobody', async () => {
   const { billing } = make({ 'GET /organizations/org_1/billing/subscription': [200, sub('legacy')] });
-  const s = await billing.standing({ workspace: { ...fresh, billing: { orgId: 'org_1' } }, accounts: [human('kyle', 'architect', 'user_k')] });
+  const s = await billing.standing({ workspace: { ...fresh, billing: { orgId: 'org_1' } }, accounts: [human('kara', 'architect', 'user_k')] });
   assert.equal(s.plan, null);
-  assert.equal(s.seated('kyle'), false);
+  assert.equal(s.seated('kara'), false);
 });
 
 test('on the seat plan every paid human who is a member of the Clerk organization is seated', async () => {
@@ -98,10 +98,10 @@ test('on the seat plan every paid human who is a member of the Clerk organizatio
     'GET /organizations/org_1/billing/subscription': [200, sub('seat')],
     'GET /organizations/org_1/memberships': [200, { data: [{ public_user_data: { user_id: 'user_k' } }, { public_user_data: { user_id: 'user_a' } }], total_count: 2 }],
   });
-  const s = await billing.standing({ workspace: { ...fresh, billing: { orgId: 'org_1' } }, accounts: [human('kyle', 'architect', 'user_k'), human('ana', 'editor', 'user_a'), human('bo', 'editor', 'user_b')] });
+  const s = await billing.standing({ workspace: { ...fresh, billing: { orgId: 'org_1' } }, accounts: [human('kara', 'architect', 'user_k'), human('ana', 'editor', 'user_a'), human('bo', 'editor', 'user_b')] });
   assert.equal(s.plan, 'paid');
   assert.equal(s.seats, 3);
-  assert.equal(s.seated('kyle'), true);
+  assert.equal(s.seated('kara'), true);
   assert.equal(s.seated('ana'), true);
   assert.equal(s.seated('bo'), false, 'Clerk had no seat for bo, so bo works as an Observer');
 });
@@ -116,7 +116,7 @@ test('an account with no identity under the Clerk issuer is not a seat and is ne
 const trialing = (daysAgo) => ({ ...fresh, slug: `t${daysAgo}`, trialFrom: new Date(NOW - daysAgo * DAY).toISOString() });
 
 test('billingFromEnv: WEAVE_TRIAL_DAYS sets the trial length, 14 by default, 0 for none', async () => {
-  const days = async (extra) => (await billingFromEnv({ ...env, ...extra }, { fetch: clerkFake({}).f, now: () => NOW }).standing({ workspace: trialing(0), accounts: [human('kyle', 'architect', 'user_k')] })).trial;
+  const days = async (extra) => (await billingFromEnv({ ...env, ...extra }, { fetch: clerkFake({}).f, now: () => NOW }).standing({ workspace: trialing(0), accounts: [human('kara', 'architect', 'user_k')] })).trial;
   assert.equal((await days({})).daysLeft, 14);
   assert.equal((await days({ WEAVE_TRIAL_DAYS: '30' })).daysLeft, 30);
   assert.equal(await days({ WEAVE_TRIAL_DAYS: '0' }), null);
@@ -127,9 +127,9 @@ test('billingFromEnv: WEAVE_TRIAL_DAYS sets the trial length, 14 by default, 0 f
 test('a workspace on its trial seats every paid role, and says when the trial ends', async () => {
   const { billing } = make({});
   const ws = trialing(2);
-  const s = await billing.standing({ workspace: ws, accounts: [human('kyle', 'architect', 'user_k'), human('ana', 'editor', 'user_a')] });
+  const s = await billing.standing({ workspace: ws, accounts: [human('kara', 'architect', 'user_k'), human('ana', 'editor', 'user_a')] });
   assert.equal(s.plan, 'trial');
-  assert.equal(s.seated('kyle'), true);
+  assert.equal(s.seated('kara'), true);
   assert.equal(s.seated('ana'), true);
   assert.deepEqual(s.trial, { endsAt: new Date(Date.parse(ws.trialFrom) + 14 * DAY).toISOString(), daysLeft: 12 });
 });
@@ -139,25 +139,25 @@ test('a plan bought during the trial wins over the trial', async () => {
     'GET /organizations/org_1/billing/subscription': [200, sub('seat')],
     'GET /organizations/org_1/memberships': [200, { data: [{ public_user_data: { user_id: 'user_k' } }] }],
   });
-  const s = await billing.standing({ workspace: { ...trialing(2), billing: { orgId: 'org_1' } }, accounts: [human('kyle', 'architect', 'user_k')] });
+  const s = await billing.standing({ workspace: { ...trialing(2), billing: { orgId: 'org_1' } }, accounts: [human('kara', 'architect', 'user_k')] });
   assert.deepEqual([s.plan, s.trial], ['paid', null]);
 });
 
 test('after the trial the workspace needs a plan again', async () => {
   const { billing } = make({});
-  const s = await billing.standing({ workspace: trialing(15), accounts: [human('kyle', 'architect', 'user_k')] });
-  assert.deepEqual([s.plan, s.trial, s.seated('kyle')], [null, null, false]);
+  const s = await billing.standing({ workspace: trialing(15), accounts: [human('kara', 'architect', 'user_k')] });
+  assert.deepEqual([s.plan, s.trial, s.seated('kara')], [null, null, false]);
 });
 
 test('Clerk down during a trial keeps the trial working', async () => {
   const { billing } = make({ 'GET /organizations/org_1/billing/subscription': [500, {}] });
-  const s = await billing.standing({ workspace: { ...trialing(1), billing: { orgId: 'org_1' } }, accounts: [human('kyle', 'architect', 'user_k')] });
-  assert.deepEqual([s.plan, s.seated('kyle'), s.trial.daysLeft], ['trial', true, 13]);
+  const s = await billing.standing({ workspace: { ...trialing(1), billing: { orgId: 'org_1' } }, accounts: [human('kara', 'architect', 'user_k')] });
+  assert.deepEqual([s.plan, s.seated('kara'), s.trial.daysLeft], ['trial', true, 13]);
 });
 
 test('a workspace made before WEAVE_BILLING_SINCE stays comped, with no trial', async () => {
   const { billing } = make({});
-  const s = await billing.standing({ workspace: { createdAt: '2026-09-01T00:00:00Z', trialFrom: '2026-09-01T00:00:00Z', billing: {} }, accounts: [human('kyle', 'architect', 'user_k')] });
+  const s = await billing.standing({ workspace: { createdAt: '2026-09-01T00:00:00Z', trialFrom: '2026-09-01T00:00:00Z', billing: {} }, accounts: [human('kara', 'architect', 'user_k')] });
   assert.deepEqual([s.plan, s.trial], ['comped', null]);
 });
 
@@ -170,7 +170,7 @@ test('standing is cached for a minute, and a stale answer stands in while Clerk 
   let now = NOW;
   const billing = billingFromEnv(env, { fetch: f, now: () => now });
   const ws = { ...fresh, slug: 'acme', billing: { orgId: 'org_1' } };
-  const accounts = [human('kyle', 'architect', 'user_k')];
+  const accounts = [human('kara', 'architect', 'user_k')];
   assert.equal((await billing.standing({ workspace: ws, accounts })).plan, 'paid');
   up = false;
   now += 2 * 60_000;
@@ -199,7 +199,7 @@ test('syncMembers mirrors paid roles only: adds, re-roles and removes, and repor
     'DELETE /organizations/org_1/memberships/user_gone': [200, {}],
   });
   const result = await billing.syncMembers({ orgId: 'org_1', accounts: [
-    human('kyle', 'architect', 'user_k'), human('ana', 'editor', 'user_a'), human('new', 'editor', 'user_n'),
+    human('kara', 'architect', 'user_k'), human('ana', 'editor', 'user_a'), human('new', 'editor', 'user_n'),
     human('full', 'editor', 'user_full'), human('obs', 'observer', 'user_o'),
   ] });
   const writes = calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path} ${c.body ? JSON.stringify(c.body) : ''}`.trim());

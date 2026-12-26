@@ -27,7 +27,7 @@ async function serve({ withOidc = true } = {}) {
     for (const name of ['acme', 'other', 'weave']) {
       const w = new Weave({ path: join(dir, `${name}.db`), name });
       w.state.meta.name = name;
-      if (name === 'acme') { pin(w, 'eve', 'editor', 'user_eve'); pin(w, 'kyle', 'architect', 'user_kyle'); }
+      if (name === 'acme') { pin(w, 'eve', 'editor', 'user_eve'); pin(w, 'kara', 'architect', 'user_kara'); }
       if (name === 'other') {
         pin(w, 'dana', 'editor', 'user_dana');
         w.createAccount({ name: 'someone', role: 'architect' });
@@ -37,10 +37,10 @@ async function serve({ withOidc = true } = {}) {
       w.save();
       w.store.close?.();
     }
-    const main = new Weave({ path: join(dir, 'workspace.db'), name: 'Net' });
-    main.state.meta.name = 'Net';
-    main.createAccount({ name: 'Kyle Adriany', role: 'architect' });
-    main.redeemIdentityInvite(main.linkIdentity('Kyle Adriany', { issuer: idp.issuer }).code, { issuer: idp.issuer, subject: 'user_kyle' });
+    const main = new Weave({ path: join(dir, 'workspace.db'), name: 'Loft' });
+    main.state.meta.name = 'Loft';
+    main.createAccount({ name: 'Kara Novak', role: 'architect' });
+    main.redeemIdentityInvite(main.linkIdentity('Kara Novak', { issuer: idp.issuer }).code, { issuer: idp.issuer, subject: 'user_kara' });
     main.setRequireAuth(true);
     main.save();
     const { server, port } = await startServer(main, { port: 0, baseDomain: 'weave.test', origin: 'http://weave.test', oidc, limits: { options: 1000, failed: 1000, slugs: 1000 } });
@@ -75,9 +75,9 @@ test('start: each sign-in adds a login to the one start cookie; the rows are the
     me = (await s.apex('GET', '/api/start', { cookie: again.cookie })).json();
     assert.deepEqual(me.logins, ['eve', 'dana@example.com'], 'the same login twice is one login');
 
-    const kyle = await s.signInAtStart({ sub: 'user_kyle' }, again.cookie);
-    me = (await s.apex('GET', '/api/start', { cookie: kyle.cookie })).json();
-    assert.deepEqual(me.rows.map((r) => [r.name, r.login]), [['Net', 'Kyle Adriany'], ['acme', 'eve'], ['other', 'dana@example.com']], 'only local memberships are listed, once under the first matching login');
+    const kara = await s.signInAtStart({ sub: 'user_kara' }, again.cookie);
+    me = (await s.apex('GET', '/api/start', { cookie: kara.cookie })).json();
+    assert.deepEqual(me.rows.map((r) => [r.name, r.login]), [['Loft', 'Kara Novak'], ['acme', 'eve'], ['other', 'dana@example.com']], 'only local memberships are listed, once under the first matching login');
     assert.equal(me.canCreate, false, 'membership does not bypass the closed signup policy');
   } finally { s.stop(); }
 });
@@ -111,7 +111,7 @@ test('open: the start page opens a workspace with whichever held login has the a
       const me = (await s.at(host)('GET', '/api/auth/me', { cookie: session })).json();
       assert.equal(me.account.name, name, `${slug} opened as the login that has an account there`);
     }
-    assert.equal((await s.apex('GET', '/api/start/open/Net', { cookie: both.cookie })).status, 403, 'a workspace no held login opens is refused');
+    assert.equal((await s.apex('GET', '/api/start/open/Loft', { cookie: both.cookie })).status, 403, 'a workspace no held login opens is refused');
   } finally { s.stop(); }
 });
 
@@ -121,31 +121,31 @@ const openAs = async (s, sub, slug, held) => {
   const landed = await s.follow(open.headers.location);
   return { start: login.cookie, session: cookieOf(landed, [landed.headers['set-cookie']].flat()[0].split('=')[0]) };
 };
-const openAcme = async (s) => (await openAs(s, 'user_kyle', 'acme')).session;
+const openAcme = async (s) => (await openAs(s, 'user_kara', 'acme')).session;
 const signInLink = (slug) => `http://weave.test/api/auth/oidc/start?start=1&fresh=1&next=${encodeURIComponent(`/api/start/open/${slug}`)}`;
 
 test('rail: the grey tiles come from the signed-in account, so a fresh browser shows them from the first sign-in and a stale rail cookie adds nothing (Issue #1821)', async () => {
   const s = await serve();
   try {
-    const { session } = await openAs(s, 'user_kyle', 'acme');
+    const { session } = await openAs(s, 'user_kara', 'acme');
     const acme = s.at('acme.weave.test');
 
     const list = (await acme('GET', '/api/workspaces', { cookie: session })).json();
-    assert.deepEqual(list.map((w) => w.name).sort(), ['Net', 'acme', 'weave'], 'the account also opens Net, so Net shows with no rail cookie at all');
-    const net = list.find((w) => w.name === 'Net');
-    assert.equal(net.held, true, 'a workspace the account opens with no live session here is held');
-    assert.equal(net.open, signInLink('Net'), 'its tile opens through the apex sign-in');
-    assert.equal(net.host, 'http://net.weave.test/');
-    assert.deepEqual(Object.keys(net).sort(), ['held', 'host', 'id', 'name', 'open'], 'a held entry names the workspace and nothing it holds');
+    assert.deepEqual(list.map((w) => w.name).sort(), ['Loft', 'acme', 'weave'], 'the account also opens Loft, so Loft shows with no rail cookie at all');
+    const loft = list.find((w) => w.name === 'Loft');
+    assert.equal(loft.held, true, 'a workspace the account opens with no live session here is held');
+    assert.equal(loft.open, signInLink('Loft'), 'its tile opens through the apex sign-in');
+    assert.equal(loft.host, 'http://loft.weave.test/');
+    assert.deepEqual(Object.keys(loft).sort(), ['held', 'host', 'id', 'name', 'open'], 'a held entry names the workspace and nothing it holds');
     assert.equal(list.find((w) => w.name === 'acme').held, undefined, 'a workspace this host verifies is not held');
 
     const railed = (await acme('GET', '/api/workspaces', { cookie: `${session}; wv_rail=other,ghost,acme,weave` })).json();
-    assert.deepEqual(railed.map((w) => w.name).sort(), ['Net', 'acme', 'weave'], 'a rail cookie naming a workspace the account cannot open adds no tile');
+    assert.deepEqual(railed.map((w) => w.name).sort(), ['Loft', 'acme', 'weave'], 'a rail cookie naming a workspace the account cannot open adds no tile');
 
-    const second = await openAs(s, 'user_kyle', 'Net');
-    const fromNet = (await s.at('net.weave.test')('GET', '/api/workspaces', { cookie: second.session })).json();
-    assert.deepEqual(fromNet.map((w) => w.name).sort(), ['Net', 'acme', 'weave'], 'the same person sees the same tiles from another workspace in another fresh browser');
-    assert.equal(fromNet.find((w) => w.name === 'acme').held, true);
+    const second = await openAs(s, 'user_kara', 'Loft');
+    const fromLoft = (await s.at('loft.weave.test')('GET', '/api/workspaces', { cookie: second.session })).json();
+    assert.deepEqual(fromLoft.map((w) => w.name).sort(), ['Loft', 'acme', 'weave'], 'the same person sees the same tiles from another workspace in another fresh browser');
+    assert.equal(fromLoft.find((w) => w.name === 'acme').held, true);
 
     const meta = (await acme('GET', '/api/workspace', { cookie: session })).json();
     assert.equal(meta.start, 'http://weave.test/start', 'the workspace page knows where the start page is');
@@ -172,34 +172,34 @@ test('rail: on one host the logins held at the start page add their workspaces t
     const apex = (await s.apex('GET', '/w/acme/api/workspaces', { cookie: `${dana.cookie}; ${eve.session}` })).json();
     const held = apex.filter((w) => w.held).map((w) => w.name).sort();
     assert.ok(held.includes('other'), 'dana, held under the start cookie, adds other');
-    assert.equal(held.includes('Net'), false, 'no held login has an account on Net');
+    assert.equal(held.includes('Loft'), false, 'no held login has an account on Loft');
   } finally { s.stop(); }
 });
 
 test('rail: a grey tile opens through the apex sign-in, so a login held at the start page mints no session on its own (Issue #1822)', async () => {
   const s = await serve();
   try {
-    const kyle = await openAs(s, 'user_kyle', 'acme');
-    const tile = (await s.at('acme.weave.test')('GET', '/api/workspaces', { cookie: kyle.session })).json().find((w) => w.name === 'Net');
+    const kara = await openAs(s, 'user_kara', 'acme');
+    const tile = (await s.at('acme.weave.test')('GET', '/api/workspaces', { cookie: kara.session })).json().find((w) => w.name === 'Loft');
     const u = new URL(tile.open);
     assert.equal(u.host, 'weave.test');
-    const click = await s.apex('GET', u.pathname + u.search, { cookie: kyle.start });
+    const click = await s.apex('GET', u.pathname + u.search, { cookie: kara.start });
     assert.equal(click.status, 302);
     assert.equal(new URL(click.headers.location).origin, new URL(s.idp.issuer).origin, 'the click goes to the identity provider');
     assert.match(new URL(click.headers.location).searchParams.get('prompt') ?? '', /\blogin\b/, 'the provider is asked to sign the person in again');
     assert.deepEqual(setCookies(click).map((c) => c.split('=')[0]), ['wv_oidc'], 'no workspace session comes back from the click');
 
-    const back = s.idp.approve(click.headers.location, { sub: 'user_kyle' });
-    const done = await s.follow(back.href, { cookie: `${kyle.start}; ${cookieOf(click, 'wv_oidc')}` });
-    assert.equal(done.headers.location, '/api/start/open/Net', 'after the sign-in the open link runs');
+    const back = s.idp.approve(click.headers.location, { sub: 'user_kara' });
+    const done = await s.follow(back.href, { cookie: `${kara.start}; ${cookieOf(click, 'wv_oidc')}` });
+    assert.equal(done.headers.location, '/api/start/open/Loft', 'after the sign-in the open link runs');
     const open = await s.apex('GET', done.headers.location, { cookie: cookieOf(done, 'wv_start') });
     const landed = await s.follow(open.headers.location);
     const session = cookieOf(landed, [landed.headers['set-cookie']].flat()[0].split('=')[0]);
-    assert.equal((await s.at('net.weave.test')('GET', '/api/auth/me', { cookie: session })).json().account.name, 'Kyle Adriany');
+    assert.equal((await s.at('loft.weave.test')('GET', '/api/auth/me', { cookie: session })).json().account.name, 'Kara Novak');
 
-    const fromStart = await s.apex('GET', '/api/start/open/Net', { cookie: kyle.start });
+    const fromStart = await s.apex('GET', '/api/start/open/Loft', { cookie: kara.start });
     assert.equal(fromStart.status, 302, 'the start page open link still opens right after a sign-in');
-    assert.equal(new URL(fromStart.headers.location).host, 'net.weave.test');
+    assert.equal(new URL(fromStart.headers.location).host, 'loft.weave.test');
   } finally { s.stop(); }
 });
 
@@ -242,17 +242,17 @@ test('recency: GET /api/workspaces sorts by wv_recent, held chips included, and 
     const cookie = session;
     const names = async (extra = '') => (await acme('GET', '/api/workspaces', { cookie: cookie + extra })).json();
     const natural = (await names()).map((w) => w.name);
-    assert.deepEqual([...natural].sort(), ['Net', 'acme', 'weave']);
+    assert.deepEqual([...natural].sort(), ['Loft', 'acme', 'weave']);
 
-    const byRecent = await names('; wv_recent=weave,net');
-    assert.deepEqual(byRecent.map((w) => w.name), ['weave', 'Net', 'acme']);
+    const byRecent = await names('; wv_recent=weave,loft');
+    assert.deepEqual(byRecent.map((w) => w.name), ['weave', 'Loft', 'acme']);
     assert.equal(byRecent[1].held, true, 'a held chip takes its place by the same rule');
 
     const one = await names('; wv_recent=acme,ghost');
     assert.deepEqual(one.map((w) => w.name), ['acme', ...natural.filter((n) => n !== 'acme')], 'names the cookie does not hold keep their order after the named ones');
 
-    const heldFirst = await names('; wv_recent=net');
-    assert.deepEqual(heldFirst.map((w) => w.name), ['Net', ...natural.filter((n) => n !== 'Net')]);
+    const heldFirst = await names('; wv_recent=loft');
+    assert.deepEqual(heldFirst.map((w) => w.name), ['Loft', ...natural.filter((n) => n !== 'Loft')]);
   } finally { s.stop(); }
 });
 
@@ -264,8 +264,8 @@ test('recency: on one host with no base domain and no sign-in, /w/<name>/ page l
     w.save();
     w.store.close?.();
   }
-  const main = new Weave({ path: join(dir, 'workspace.db'), name: 'Net' });
-  main.state.meta.name = 'Net';
+  const main = new Weave({ path: join(dir, 'workspace.db'), name: 'Loft' });
+  main.state.meta.name = 'Loft';
   main.save();
   const { server, port } = await startServer(main, { port: 0 });
   const get = (path, cookie) => hit(port, `127.0.0.1:${port}`, 'GET', path, { cookie });

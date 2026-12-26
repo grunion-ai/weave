@@ -20,11 +20,11 @@ test('serviceOptions: defaults derive from the port', () => {
 });
 
 test('serviceOptions: flags override defaults, data resolves absolute', () => {
-  const o = serviceOptions({ port: '5500', data: 'uno.json', label: 'my.label' }, { home: '/Users/u', cwd: '/repo' });
+  const o = serviceOptions({ port: '5500', data: 'studio.json', label: 'my.label' }, { home: '/Users/u', cwd: '/repo' });
   assert.equal(o.port, 5500);
   assert.equal(o.label, 'my.label');
   assert.equal(o.plistPath, '/Users/u/Library/LaunchAgents/my.label.plist');
-  assert.equal(o.dataPath, '/repo/uno.json');
+  assert.equal(o.dataPath, '/repo/studio.json');
 });
 
 test('serviceOptions: custom port flows into the default label', () => {
@@ -33,13 +33,13 @@ test('serviceOptions: custom port flows into the default label', () => {
 });
 
 test('buildPlist: launchd agent with absolute paths, KeepAlive, logs', () => {
-  const o = serviceOptions({ port: 4400, data: '/data/uno.json' }, { home: '/Users/u' });
+  const o = serviceOptions({ port: 4400, data: '/data/studio.json' }, { home: '/Users/u' });
   const xml = buildPlist(o);
   assert.match(xml, /<\?xml version="1.0" encoding="UTF-8"\?>/);
   assert.match(xml, /<key>Label<\/key>\s*<string>ai\.grunion\.weave\.4400<\/string>/);
   assert.ok(xml.includes(`<string>${o.nodePath}</string>`));
   assert.ok(xml.includes(`<string>${o.binPath}</string>`));
-  assert.match(xml, /<string>serve<\/string>\s*<string>--port<\/string>\s*<string>4400<\/string>\s*<string>--data<\/string>\s*<string>\/data\/uno\.json<\/string>/);
+  assert.match(xml, /<string>serve<\/string>\s*<string>--port<\/string>\s*<string>4400<\/string>\s*<string>--data<\/string>\s*<string>\/data\/studio\.json<\/string>/);
   assert.match(xml, /<key>RunAtLoad<\/key>\s*<true\/>/);
   assert.match(xml, /<key>KeepAlive<\/key>\s*<true\/>/);
   assert.match(xml, /<key>StandardOutPath<\/key>\s*<string>\/Users\/u\/Library\/Logs\/weave\/ai\.grunion\.weave\.4400\.log<\/string>/);
@@ -78,7 +78,7 @@ test('buildStatus: healthy managed service', () => {
   const s = buildStatus({
     label: 'ai.grunion.weave.4400', port: 4400, plistPath: '/p.plist', plistInstalled: true,
     launchctl: { loaded: true, state: 'running', pid: 7, lastExitCode: 0 },
-    health: { reachable: true, ok: true, version: '0.3.0', workspace: 'uno', startedAt: '2026-08-21T00:00:00.000Z', uptime: 12 },
+    health: { reachable: true, ok: true, version: '0.3.0', workspace: 'studio', startedAt: '2026-08-21T00:00:00.000Z', uptime: 12 },
     localVersion: '0.3.0',
   });
   assert.equal(s.summary, 'running');
@@ -91,7 +91,7 @@ test('buildStatus: version mismatch flags a stale server', () => {
   const s = buildStatus({
     label: 'l', port: 4400, plistPath: '/p', plistInstalled: true,
     launchctl: { loaded: true, state: 'running', pid: 7, lastExitCode: 0 },
-    health: { reachable: true, ok: true, version: '0.2.0', workspace: 'uno' },
+    health: { reachable: true, ok: true, version: '0.2.0', workspace: 'studio' },
     localVersion: '0.3.0',
   });
   assert.equal(s.server.stale, true);

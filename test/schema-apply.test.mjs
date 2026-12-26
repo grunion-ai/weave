@@ -124,7 +124,7 @@ test('a hub member retires a space rollup through applySchema (Issue #1630)', ()
   const root = new Weave();
   root.updateWorkspace({ name: 'root' });
   const member = new Weave();
-  member.updateWorkspace({ name: 'uno' });
+  member.updateWorkspace({ name: 'studio' });
   member.createSpace({ name: 'Agent' });
   const t = member.createTable({ space: 'Agent', name: 'Sessions' });
   member.addField(t.id, { name: 'Cost', type: 'number' });

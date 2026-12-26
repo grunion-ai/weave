@@ -4,7 +4,7 @@ import { launch } from './lib/browser.mjs';
 import { WIDTH } from './lib/viewports.mjs';
 
 const LONG = (i) => `Row ${i}: a name long enough that the grid column has to clip it before the end`;
-const SQUIRREL = 'Design a weekly squirrel digest run it from net.weave workflows';
+const SQUIRREL = 'Design a weekly squirrel digest run it from the weave workflows';
 const SPILL = 'A name no window leaves the spill editor room for: it runs from the first column past the last one and still needs a second line to reach its final word.';
 let tasks, squirrel;
 const s = await launch('cell spill', (weave) => {
@@ -13,7 +13,7 @@ const s = await launch('cell spill', (weave) => {
   weave.addField(tasks, { name: 'Notes', type: 'text' });
   for (const n of ['Owner', 'Stage', 'Tail']) weave.addField(tasks, { name: n, type: 'text' });
   weave.updateField(tasks, 'Name', { config: { width: 150 } });
-  squirrel = weave.createEntity(tasks, { name: SQUIRREL, values: { Notes: 'short', Owner: 'Kyle', Stage: 'Open', Tail: LONG(0) } });
+  squirrel = weave.createEntity(tasks, { name: SQUIRREL, values: { Notes: 'short', Owner: 'Kara', Stage: 'Open', Tail: LONG(0) } });
   for (let i = 1; i <= 9; i++) weave.createEntity(tasks, { name: LONG(i), values: { Notes: LONG(i), Owner: 'Mia', Stage: 'Open', Tail: LONG(i) } });
   weave.createEntity(tasks, { name: SPILL, values: { Notes: 'short', Owner: 'Mia', Stage: 'Open', Tail: 'short' } });
 });

@@ -35,14 +35,14 @@ const registryRow = (w) => {
 
 test('a grant has the ruled shape, a wvs_ token kept in plaintext, and a /s/ link', () => {
   const { w, one } = seed();
-  w.actor = 'kyle';
+  w.actor = 'kara';
   const g = w.mintShare({ scope: { kind: 'entity', id: one.id }, label: 'For the vendor' });
   assert.match(g.token, /^wvs_[\w-]{24,}$/);
   assert.deepEqual(g.scope, { kind: 'entity', id: one.id });
   assert.equal(g.mode, 'read');
   assert.equal(g.visibility, 'public');
   assert.equal(g.label, 'For the vendor');
-  assert.equal(g.createdBy, 'kyle');
+  assert.equal(g.createdBy, 'kara');
   assert.ok(!Number.isNaN(Date.parse(g.createdAt)));
   assert.ok(Math.abs(Date.parse(g.expiresAt) - (Date.now() + 30 * 86400000)) < 60000, 'thirty days unless renewed');
   assert.equal(g.revokedAt, null);

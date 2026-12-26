@@ -3,18 +3,18 @@ import assert from 'node:assert/strict';
 import { Weave } from '../src/engine.js';
 import { launch } from './lib/browser.mjs';
 
-let uno, sales;
+let studio, sales;
 const s = await launch('schema fetch count', (root) => {
   root.updateWorkspace({ name: 'root' });
   sales = root.createSpace({ name: 'Sales' });
   const deals = root.createTable({ space: 'Sales', name: 'Deals' });
   const accounts = root.createTable({ space: 'Sales', name: 'Accounts' });
   root.addRelation(deals, { name: 'Account', targetDb: accounts, cardinality: 'many-to-one', inverseName: 'Deals' });
-  uno = new Weave();
-  uno.updateWorkspace({ name: 'uno' });
-  uno.createSpace({ name: 'Agent' });
-  uno.createTable({ space: 'Agent', name: 'Sessions' });
-}, { server: () => ({ workspaces: { uno } }) });
+  studio = new Weave();
+  studio.updateWorkspace({ name: 'studio' });
+  studio.createSpace({ name: 'Agent' });
+  studio.createTable({ space: 'Agent', name: 'Sessions' });
+}, { server: () => ({ workspaces: { studio } }) });
 
 if (s) {
   const { base, browser } = s;
@@ -79,7 +79,7 @@ if (s) {
 
   test('a workspace boots with one local schema and concurrent metadata reads', async () => {
     const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
-    const prefix = `/w/${uno.state.meta.id}`;
+    const prefix = `/w/${studio.state.meta.id}`;
     const seen = await bootWhileSchemaPending(page, prefix, [`${prefix}/api/workspace`, `${prefix}/api/health`]);
     assert.equal(page.__concurrent, true, `/workspace and /health are requested while the local schema is pending (saw ${JSON.stringify(seen)})`);
     assert.equal(seen.filter((p) => p === `${prefix}/api/schema`).length, 1, 'the member schema once');
@@ -98,7 +98,7 @@ if (s) {
   });
 
   test('a shell without the workspace marker still uses only the local schema', async () => {
-    for (const prefix of [`/w/${uno.state.meta.id}`, '/w/root']) {
+    for (const prefix of [`/w/${studio.state.meta.id}`, '/w/root']) {
       const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
       await stripMarker(page);
       const seen = await bootWhileSchemaPending(page, prefix, [`${prefix}/api/workspace`]);

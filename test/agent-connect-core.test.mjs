@@ -110,7 +110,7 @@ test('every named agent shows its own vendored logo mark; Something else keeps a
 
 
 test('workspace connections keep distinct stable names across setup and authentication (Issue #1276)', () => {
-  for (const workspace of ['harbor', 'bandito']) {
+  for (const workspace of ['harbor', 'lantern']) {
     for (const url of [`https://${workspace}.weave.grunion.ai/mcp`, `https://weave.grunion.ai/w/${workspace}/mcp`]) {
       const name = `weave-${workspace}`;
       const codex = guide('codex', { url, workspace: 'A display title' });

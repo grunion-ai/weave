@@ -260,7 +260,7 @@ test('a hub member\'s automation is a root Workflows row that fires in the membe
   const r = new Weave();
   r.updateWorkspace({ name: 'root' });
   const m = new Weave();
-  m.updateWorkspace({ name: 'uno' });
+  m.updateWorkspace({ name: 'studio' });
   m.createSpace({ name: 'Workflow Demo' });
   const t = m.createTable({ space: 'Workflow Demo', name: 'Request' });
   m.addField(t.id, { name: 'Status', type: 'workflow', config: { states: [{ name: 'New', default: true }, { name: 'Done' }] } });

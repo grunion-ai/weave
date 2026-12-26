@@ -89,7 +89,7 @@ test('mention chip with preview fields collapses behind a caret and stays a link
     fields: [
       { label: 'State', value: 'In Progress' },
       { label: 'Due', value: 'Sep 12, 2026' },
-      { label: 'Owner', value: 'Kyle' },
+      { label: 'Owner', value: 'Kara' },
       { label: 'Fourth', value: 'never shown' },
     ],
   });
@@ -165,7 +165,7 @@ test('referencesFrom sorts by db then publicId, across tables', () => {
 test('referencesFrom keeps permalinks into another workspace as external entries (Issue #1478)', () => {
   const { w, target } = seed();
   const other = w.createEntity('Issue', { name: 'local sibling' });
-  const farA = '78d5e9de-1111-4222-8333-944455556666';
+  const farA = 'aaaaaaaa-1111-4222-8333-444455556666';
   const farB = '0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d';
   const issue = w.createEntity('Issue', {
     name: 'mixed',
@@ -173,7 +173,7 @@ test('referencesFrom keeps permalinks into another workspace as external entries
       'see [[Task#1]]',
       `and [sibling](https://weave.local:4400/w/${w.state.meta.name}/e/${other.id})`,
       `then [#1075 PR CI picks browser tests by file name](https://weave.grunion.ai/w/weave/e/${farA})`,
-      `and https://net.weave.grunion.ai/e/${farB} bare`,
+      `and https://loft.weave.example.com/e/${farB} bare`,
       `again [dup](https://weave.grunion.ai/w/weave/e/${farA})`,
       'dead /e/ffffffff-ffff-4fff-8fff-ffffffffffff stays text',
       `so does [gone](https://weave.local:4400/w/${w.state.meta.name}/e/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee)`,
@@ -184,7 +184,7 @@ test('referencesFrom keeps permalinks into another workspace as external entries
   assert.deepEqual(refs.slice(0, 2).map((r) => r.id).sort(), [target.id, other.id].sort());
   assert.deepEqual(refs.slice(2), [
     { id: farA, external: true, workspace: 'weave', name: '#1075 PR CI picks browser tests by file name', url: `https://weave.grunion.ai/w/weave/e/${farA}` },
-    { id: farB, external: true, workspace: 'net', name: null, url: `https://net.weave.grunion.ai/e/${farB}` },
+    { id: farB, external: true, workspace: 'loft', name: null, url: `https://loft.weave.example.com/e/${farB}` },
   ], 'externals keep slug, uuid and the link text, and never read the far row');
 });
 

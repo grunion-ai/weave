@@ -20,42 +20,42 @@ const mail = /[\w.+-]+@[\w-]+\.[\w.]+/;
 
 test('engine: linking mints a one-time invite, stored as its hash; redeeming it pins the subject and nothing else', () => {
   const w = new Weave();
-  w.createAccount({ name: 'kyle', role: 'admin' });
+  w.createAccount({ name: 'kara', role: 'admin' });
   w.createAccount({ name: 'eye', role: 'reader' });
-  const inv = w.linkIdentity('kyle', { issuer: `${ISS}/` });
-  assert.equal(inv.account, 'kyle');
+  const inv = w.linkIdentity('kara', { issuer: `${ISS}/` });
+  assert.equal(inv.account, 'kara');
   assert.equal(inv.issuer, ISS);
   assert.match(inv.code, /^wvi_[\w-]{40,}$/);
   assert.ok(Date.parse(inv.expiresAt) > Date.now() + 6 * 86400e3, 'an invite lasts days, not minutes');
   assert.ok(!JSON.stringify(w.state.meta).includes(inv.code), 'only the hash is kept');
   assert.equal(Object.keys(w.state.meta.identityInvites).length, 1);
-  assert.throws(() => w.linkIdentity('kyle', {}), /issuer/);
+  assert.throws(() => w.linkIdentity('kara', {}), /issuer/);
   assert.throws(() => w.linkIdentity('nobody', { issuer: ISS }), /not found/);
-  assert.equal(w.identityInvite(inv.code).account, 'kyle', 'a pending invite can be looked at');
+  assert.equal(w.identityInvite(inv.code).account, 'kara', 'a pending invite can be looked at');
   assert.equal(w.identityInvite('wvi_made-up'), null);
 
   assert.throws(() => w.redeemIdentityInvite(inv.code, { issuer: 'https://other.example', subject: 'user_1' }), /another provider/);
-  const hit = w.redeemIdentityInvite(inv.code, { issuer: ISS, subject: 'user_1', email: ' Kyle@Example.com ' });
-  assert.equal(hit.name, 'kyle');
+  const hit = w.redeemIdentityInvite(inv.code, { issuer: ISS, subject: 'user_1', email: ' Kara@Example.com ' });
+  assert.equal(hit.name, 'kara');
   assert.ok(!('tokenHash' in hit));
-  const ids = w.listAccounts().find((a) => a.name === 'kyle').identities;
-  assert.deepEqual(ids.map((i) => [i.issuer, i.subject, i.verifiedEmail]), [[ISS, 'user_1', 'kyle@example.com']], 'one verified email per identity, normalised (Feature #290)');
+  const ids = w.listAccounts().find((a) => a.name === 'kara').identities;
+  assert.deepEqual(ids.map((i) => [i.issuer, i.subject, i.verifiedEmail]), [[ISS, 'user_1', 'kara@example.com']], 'one verified email per identity, normalised (Feature #290)');
   assert.ok(!('email' in ids[0]), 'the old unverified field stays gone');
   assert.throws(() => w.redeemIdentityInvite(inv.code, { issuer: ISS, subject: 'user_1' }), /expired or was already used/, 'single use');
   assert.equal(w.identityInvite(inv.code), null);
   assert.equal(Object.keys(w.state.meta.identityInvites).length, 0);
 
-  assert.equal(w.accountForIdentity({ issuer: ISS, subject: 'user_1' }).name, 'kyle');
-  assert.equal(w.accountForIdentity({ issuer: ISS, subject: 'user_2', email: 'kyle@example.com', emailVerified: true }), null, 'an email opens nothing');
+  assert.equal(w.accountForIdentity({ issuer: ISS, subject: 'user_1' }).name, 'kara');
+  assert.equal(w.accountForIdentity({ issuer: ISS, subject: 'user_2', email: 'kara@example.com', emailVerified: true }), null, 'an email opens nothing');
   assert.equal(w.accountForIdentity({ issuer: 'https://other.example', subject: 'user_1' }), null, 'another issuer is another namespace');
 
   const second = w.linkIdentity('eye', { issuer: ISS });
-  assert.throws(() => w.redeemIdentityInvite(second.code, { issuer: ISS, subject: 'user_1' }), /already opens 'kyle'/);
+  assert.throws(() => w.redeemIdentityInvite(second.code, { issuer: ISS, subject: 'user_1' }), /already opens 'kara'/);
   assert.equal(w.identityInvite(second.code).account, 'eye');
   assert.equal(w.redeemIdentityInvite(second.code, { issuer: ISS, subject: 'user_eye' }).name, 'eye');
 
-  assert.deepEqual(w.unlinkIdentity('kyle', { issuer: ISS, subject: 'user_1' }), { unlinked: 1, remaining: 0 });
-  assert.throws(() => w.unlinkIdentity('kyle', { subject: 'user_1' }), /not found|No identity/);
+  assert.deepEqual(w.unlinkIdentity('kara', { issuer: ISS, subject: 'user_1' }), { unlinked: 1, remaining: 0 });
+  assert.throws(() => w.unlinkIdentity('kara', { subject: 'user_1' }), /not found|No identity/);
   assert.equal(w.accountForIdentity({ issuer: ISS, subject: 'user_1' }), null);
   const audit = w.listAudit({ limit: 50 }).filter((e) => e.action.startsWith('identity-'));
   for (const a of ['identity-invited', 'identity-linked', 'identity-unlinked']) assert.ok(audit.some((e) => e.action === a), a);
@@ -65,24 +65,24 @@ test('engine: linking mints a one-time invite, stored as its hash; redeeming it 
 
 test('engine: an invite expires', () => {
   const w = new Weave();
-  w.createAccount({ name: 'kyle', role: 'admin' });
-  const inv = w.linkIdentity('kyle', { issuer: ISS });
+  w.createAccount({ name: 'kara', role: 'admin' });
+  const inv = w.linkIdentity('kara', { issuer: ISS });
   for (const i of Object.values(w.state.meta.identityInvites)) i.expiresAt = new Date(Date.now() - 1000).toISOString();
   assert.equal(w.identityInvite(inv.code), null);
   assert.throws(() => w.redeemIdentityInvite(inv.code, { issuer: ISS, subject: 'user_1' }), /expired or was already used/);
   assert.equal(w.listAccounts()[0].identities, undefined, 'nothing was pinned');
-  w.linkIdentity('kyle', { issuer: ISS });
+  w.linkIdentity('kara', { issuer: ISS });
   assert.equal(Object.keys(w.state.meta.identityInvites).length, 1);
 });
 
 test('engine: invites never leave through the JSON export, and an import keeps this workspace\'s own', () => {
   const w = new Weave();
-  w.createAccount({ name: 'kyle', role: 'admin' });
-  const inv = w.linkIdentity('kyle', { issuer: ISS });
+  w.createAccount({ name: 'kara', role: 'admin' });
+  const inv = w.linkIdentity('kara', { issuer: ISS });
   const dump = w.exportJSON();
   assert.equal(dump.meta.identityInvites, undefined);
   w.importJSON(dump);
-  assert.equal(w.identityInvite(inv.code).account, 'kyle');
+  assert.equal(w.identityInvite(inv.code).account, 'kara');
   const far = new Weave();
   far.importJSON(dump);
   assert.equal(far.identityInvite(inv.code), null);
@@ -93,28 +93,28 @@ test('migration: a pinned identity drops its email, an unpinned one is dropped, 
   try {
     const path = join(dir, 'w.db');
     const w = new Weave({ path });
-    w.createAccount({ name: 'kyle', role: 'admin' });
+    w.createAccount({ name: 'kara', role: 'admin' });
     w.createSpace({ name: 'Dev' });
     const a = Object.values(w.state.meta.accounts)[0];
     a.identities = [
-      { issuer: ISS, email: 'kyle@example.com', subject: 'user_1', createdAt: '2026-10-01T00:00:00.000Z', lastUsedAt: '2026-10-02T00:00:00.000Z' },
-      { issuer: 'https://dev.example', email: 'kyle@example.com', subject: null, createdAt: '2026-09-29T00:00:00.000Z', lastUsedAt: null },
+      { issuer: ISS, email: 'kara@example.com', subject: 'user_1', createdAt: '2026-10-01T00:00:00.000Z', lastUsedAt: '2026-10-02T00:00:00.000Z' },
+      { issuer: 'https://dev.example', email: 'kara@example.com', subject: null, createdAt: '2026-09-29T00:00:00.000Z', lastUsedAt: null },
     ];
     w.save();
     for (const [action, detail] of [
-      ['identity-linked', { name: 'kyle', issuer: ISS, email: 'kyle@example.com' }],
-      ['identity-pinned', { name: 'kyle', issuer: ISS, email: 'kyle@example.com' }],
-      ['identity-unlinked', { name: 'kyle', email: 'old@example.com' }],
+      ['identity-linked', { name: 'kara', issuer: ISS, email: 'kara@example.com' }],
+      ['identity-pinned', { name: 'kara', issuer: ISS, email: 'kara@example.com' }],
+      ['identity-unlinked', { name: 'kara', email: 'old@example.com' }],
     ]) w.store.audit({ at: new Date().toISOString(), actor: 'local', action, detail });
     w.store.close?.();
 
     const again = new Weave({ path });
     const ids = again.listAccounts()[0].identities;
     assert.deepEqual(ids, [{ issuer: ISS, subject: 'user_1', createdAt: '2026-10-01T00:00:00.000Z', lastUsedAt: '2026-10-02T00:00:00.000Z' }]);
-    assert.equal(again.accountForIdentity({ issuer: ISS, subject: 'user_1' }).name, 'kyle', 'the pinned person still signs in');
+    assert.equal(again.accountForIdentity({ issuer: ISS, subject: 'user_1' }).name, 'kara', 'the pinned person still signs in');
     const audit = again.listAudit({ limit: -1 }).filter((e) => e.action.startsWith('identity-'));
     assert.equal(audit.length, 3, 'entries are kept, only the email goes');
-    assert.ok(audit.every((e) => e.detail.name === 'kyle' && !('email' in e.detail)));
+    assert.ok(audit.every((e) => e.detail.name === 'kara' && !('email' in e.detail)));
     assert.ok(!mail.test(JSON.stringify(again.state.meta)));
     assert.ok(!mail.test(JSON.stringify(again.listAudit({ limit: -1 }))));
     again.store.close?.();
@@ -123,9 +123,9 @@ test('migration: a pinned identity drops its email, an unpinned one is dropped, 
 
 test('migration: a dump carrying the old shape is scrubbed on import too', () => {
   const w = new Weave();
-  w.createAccount({ name: 'kyle', role: 'admin' });
+  w.createAccount({ name: 'kara', role: 'admin' });
   const dump = w.exportJSON();
-  Object.values(dump.meta.accounts)[0].identities = [{ issuer: ISS, email: 'kyle@example.com', subject: 'user_1' }, { issuer: ISS, email: 'b@example.com', subject: null }];
+  Object.values(dump.meta.accounts)[0].identities = [{ issuer: ISS, email: 'kara@example.com', subject: 'user_1' }, { issuer: ISS, email: 'b@example.com', subject: null }];
   const far = new Weave();
   far.importJSON(dump);
   assert.deepEqual(far.listAccounts()[0].identities, [{ issuer: ISS, subject: 'user_1' }]);
@@ -136,26 +136,26 @@ test('cli: account link mints an invite (issuer from WEAVE_OIDC_ISSUER or --issu
   try {
     const data = join(dir, 'w.db');
     const run = (args, env = {}) => spawnSync(process.execPath, [BIN, '--data', data, ...args], { encoding: 'utf8', env: { ...process.env, WEAVE_OIDC_ISSUER: '', WEAVE_OIDC_CLIENT_ID: '', WEAVE_ORIGIN: '', WEAVE_UPDATE_CHECK: 'off', ...env }, timeout: 120_000 });
-    assert.equal(run(['account', 'create', 'kyle', '--role', 'admin']).status, 0);
-    const bare = run(['account', 'link', 'kyle']);
+    assert.equal(run(['account', 'create', 'kara', '--role', 'admin']).status, 0);
+    const bare = run(['account', 'link', 'kara']);
     assert.notEqual(bare.status, 0);
     assert.match(bare.stderr + bare.stdout, /--issuer/);
-    const fromEnv = run(['account', 'link', 'kyle'], { WEAVE_OIDC_ISSUER: `${ISS}/`, WEAVE_ORIGIN: 'https://weave.example.com' });
+    const fromEnv = run(['account', 'link', 'kara'], { WEAVE_OIDC_ISSUER: `${ISS}/`, WEAVE_ORIGIN: 'https://weave.example.com' });
     assert.equal(fromEnv.status, 0, fromEnv.stderr);
     const made = JSON.parse(fromEnv.stdout);
     assert.equal(made.issuer, ISS);
     assert.equal(made.url, `https://weave.example.com/api/auth/oidc/start?invite=${made.code}`);
-    const flagged = JSON.parse(run(['account', 'link', 'kyle', '--issuer', 'https://other.example']).stdout);
+    const flagged = JSON.parse(run(['account', 'link', 'kara', '--issuer', 'https://other.example']).stdout);
     assert.equal(flagged.issuer, 'https://other.example');
     assert.equal(flagged.url, `/api/auth/oidc/start?invite=${flagged.code}`, 'with no WEAVE_ORIGIN the link is a path');
-    const email = run(['account', 'link', 'kyle', '--email', 'kyle@example.com', '--issuer', ISS]);
+    const email = run(['account', 'link', 'kara', '--email', 'kara@example.com', '--issuer', ISS]);
     assert.notEqual(email.status, 0, 'linking by email is gone');
     assert.match(email.stderr, /invite/);
     const w = new Weave({ path: data });
     w.redeemIdentityInvite(made.code, { issuer: ISS, subject: 'user_1' });
     w.store.close?.();
     assert.equal(JSON.parse(run(['account', 'list']).stdout)[0].identities.length, 1);
-    assert.deepEqual(JSON.parse(run(['account', 'unlink', 'kyle', '--subject', 'user_1']).stdout), { unlinked: 1, remaining: 0 });
+    assert.deepEqual(JSON.parse(run(['account', 'unlink', 'kara', '--subject', 'user_1']).stdout), { unlinked: 1, remaining: 0 });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -178,7 +178,7 @@ test('page: the sign-in page offers the provider door only when one is configure
   assert.doesNotMatch(html, /Clerk/);
 });
 
-async function serve({ idpOptions, link = 'user_kyle', configured = true, limits = { options: 1000, failed: 1000 }, billing = null } = {}) {
+async function serve({ idpOptions, link = 'user_kara', configured = true, limits = { options: 1000, failed: 1000 }, billing = null } = {}) {
   const idp = await startIdp(idpOptions);
   try {
     const w = new Weave();
@@ -186,14 +186,14 @@ async function serve({ idpOptions, link = 'user_kyle', configured = true, limits
     w.createTable({ space: 'Dev', name: 'Task' });
     const admin = w.createAccount({ name: 'root', role: 'admin' }).token;
     const reader = w.createAccount({ name: 'eye', role: 'reader' }).token;
-    w.createAccount({ name: 'kyle', role: 'writer' });
-    if (link) w.redeemIdentityInvite(w.linkIdentity('kyle', { issuer: idp.issuer }).code, { issuer: idp.issuer, subject: link });
+    w.createAccount({ name: 'kara', role: 'writer' });
+    if (link) w.redeemIdentityInvite(w.linkIdentity('kara', { issuer: idp.issuer }).code, { issuer: idp.issuer, subject: link });
     w.setRequireAuth(true);
     return { w, idp, admin, reader, ...await serveOidc(w, idp, { configured, limits, billing }) };
   } catch (err) { idp.stop(); throw err; }
 }
 
-const KYLE = { sub: 'user_kyle', email: 'kyle@example.com', email_verified: true };
+const KARA = { sub: 'user_kara', email: 'kara@example.com', email_verified: true };
 
 test('routes: with no provider configured the door is not there', async () => {
   const s = await serve({ configured: false });
@@ -229,14 +229,14 @@ test('routes: a linked person signs in at the provider and comes back with a ses
   const s = await serve();
   try {
     assert.equal((await s.call('GET', '/api/spaces')).status, 401);
-    const { res, cookie } = await s.signIn(KYLE, { next: '/#/Dev/Task' });
+    const { res, cookie } = await s.signIn(KARA, { next: '/#/Dev/Task' });
     assert.equal(res.status, 302);
     assert.equal(res.headers.get('location'), '/#/Dev/Task');
     assert.match(res.headers.get('set-cookie'), new RegExp(`^wv_session_${s.w.state.meta.id}=[\\w-]{40,}; HttpOnly; SameSite=Lax; Path=/`));
     assert.equal((await s.call('GET', '/api/spaces', { cookie })).status, 200);
     const me = await (await s.call('GET', '/api/auth/me', { cookie })).json();
-    assert.deepEqual([me.account.name, me.role], ['kyle', 'editor']);
-    assert.equal(me.account.identities[0].subject, 'user_kyle');
+    assert.deepEqual([me.account.name, me.role], ['kara', 'editor']);
+    assert.equal(me.account.identities[0].subject, 'user_kara');
     assert.equal(s.idp.seen.token[0].form.grant_type, 'authorization_code');
     assert.ok(s.idp.seen.token[0].form.code_verifier.length >= 43);
     assert.ok(s.w.listAudit({ limit: 10 }).some((e) => e.action === 'session-created'));
@@ -249,14 +249,14 @@ test('oidc: what comes back is the issuer and the subject, and userinfo is never
   for (const claimsInIdToken of [true, false]) {
     const s = await serve({ idpOptions: { claimsInIdToken } });
     try {
-      const { res } = await s.signIn(KYLE);
+      const { res } = await s.signIn(KARA);
       assert.equal(res.status, 302);
       assert.equal(s.idp.seen.userinfo, 0, 'no userinfo trip for an email');
       const oidc = createOidc({ issuer: s.idp.issuer, clientId: s.idp.clientId, clientSecret: s.idp.clientSecret });
       const trip = await oidc.begin({ redirectUri: 'http://localhost/cb' });
-      const back = s.idp.approve(trip.url, KYLE);
+      const back = s.idp.approve(trip.url, KARA);
       const who = await oidc.redeem({ code: back.searchParams.get('code'), redirectUri: 'http://localhost/cb', verifier: trip.verifier, nonce: trip.nonce });
-      assert.deepEqual(who, { issuer: s.idp.issuer, subject: 'user_kyle', ...(claimsInIdToken ? { email: 'kyle@example.com' } : {}) }, 'the verified email from the id token only, never userinfo');
+      assert.deepEqual(who, { issuer: s.idp.issuer, subject: 'user_kara', ...(claimsInIdToken ? { email: 'kara@example.com' } : {}) }, 'the verified email from the id token only, never userinfo');
     } finally { s.stop(); }
   }
 });
@@ -332,7 +332,7 @@ test('routes: signing in provisions nobody — a stranger, and the linked email 
   try {
     for (const [why, claims] of [
       ['stranger', { sub: 'user_x', email: 'stranger@example.com', email_verified: true }],
-      ['same email, new subject', { ...KYLE, sub: 'user_impostor' }],
+      ['same email, new subject', { ...KARA, sub: 'user_impostor' }],
     ]) {
       const { res } = await s.signIn(claims);
       assert.equal(res.status, 403, why);
@@ -344,7 +344,7 @@ test('routes: signing in provisions nobody — a stranger, and the linked email 
       assert.ok(!/\badmin\b/i.test(page), `${why}: the page names no admin`);
       assert.ok(!mail.test(page), `${why}: the page names no email`);
     }
-    assert.equal((await s.signIn(KYLE)).res.status, 302);
+    assert.equal((await s.signIn(KARA)).res.status, 302);
     assert.equal(Object.keys(s.w.state.meta.sessions).length, 1);
   } finally { s.stop(); }
 });
@@ -380,10 +380,10 @@ test('oidc: a provider that names itself with a trailing slash, as Auth0 does, p
     s.idp.tamper('slash');
     const probe = await createOidc({ issuer: s.idp.issuer, clientId: s.idp.clientId, clientSecret: s.idp.clientSecret }).probe();
     assert.deepEqual([probe.ok, probe.code], [true, 'invalid_grant'], probe.detail);
-    const { res, cookie } = await s.signIn(KYLE);
+    const { res, cookie } = await s.signIn(KARA);
     assert.equal(res.status, 302);
     const me = await (await s.call('GET', '/api/auth/me', { cookie })).json();
-    assert.deepEqual([me.account.name, me.account.identities[0].issuer], ['kyle', s.idp.issuer], 'the identity keeps the configured issuer');
+    assert.deepEqual([me.account.name, me.account.identities[0].issuer], ['kara', s.idp.issuer], 'the identity keeps the configured issuer');
   } finally { s.stop(); }
 });
 
@@ -392,7 +392,7 @@ test('routes: a token that fails verification never becomes a session', async ()
   try {
     for (const what of ['signature', 'nonce', 'aud', 'iss', 'expired']) {
       s.idp.tamper(what);
-      const { res } = await s.signIn(KYLE);
+      const { res } = await s.signIn(KARA);
       assert.equal(res.status, 401, what);
       assert.equal(res.headers.get('set-cookie'), null, what);
     }
@@ -404,7 +404,7 @@ test('routes: a token that fails verification never becomes a session', async ()
 test('routes: state is one-time, and a callback weave did not start is refused', async () => {
   const s = await serve();
   try {
-    const { back, trip, res } = await s.signIn(KYLE);
+    const { back, trip, res } = await s.signIn(KARA);
     assert.equal(res.status, 302);
     assert.equal((await s.call('GET', back.pathname + back.search, { cookie: trip })).status, 400, 'replayed');
     assert.equal((await s.call('GET', '/api/auth/oidc/callback?code=abc&state=made-up')).status, 400);
@@ -417,7 +417,7 @@ test('routes: a callback finishes only in the browser that started it', async ()
   try {
     const start = await s.call('GET', '/api/auth/oidc/start');
     assert.match(start.headers.get('set-cookie'), /^wv_oidc=[\w-]{32,}; HttpOnly; SameSite=Lax; Path=\/api\/auth\/oidc; Max-Age=300/);
-    const back = s.idp.approve(start.headers.get('location'), KYLE);
+    const back = s.idp.approve(start.headers.get('location'), KARA);
     const other = await s.call('GET', back.pathname + back.search);
     assert.equal(other.status, 400);
     assert.equal(other.headers.get('set-cookie'), null);
@@ -432,7 +432,7 @@ test('routes: a provider that stops answering mid-trip is a 502 page, never a se
   const s = await serve();
   try {
     const start = await s.call('GET', '/api/auth/oidc/start');
-    const back = s.idp.approve(start.headers.get('location'), KYLE);
+    const back = s.idp.approve(start.headers.get('location'), KARA);
     s.idp.stop();
     const res = await s.call('GET', back.pathname + back.search, { cookie: cookieOf(start) });
     assert.equal(res.status, 502);
@@ -446,7 +446,7 @@ test('routes: next stays on this origin', async () => {
   const s = await serve();
   try {
     for (const next of ['//evil.example/x', 'https://evil.example/', '/\\evil.example']) {
-      const { res } = await s.signIn(KYLE, { next });
+      const { res } = await s.signIn(KARA, { next });
       assert.equal(res.headers.get('location'), '/', next);
     }
   } finally { s.stop(); }
@@ -478,7 +478,7 @@ test('routes: an identity with no account gets a page that offers a different ac
     assert.equal(to.origin + to.pathname, `${s.idp.issuer}/oauth/authorize`);
     assert.equal(to.searchParams.get('prompt'), 'login');
     assert.equal(new URL((await s.call('GET', '/api/auth/oidc/start')).headers.get('location')).searchParams.get('prompt'), null);
-    const back = s.idp.approve(start.headers.get('location'), KYLE);
+    const back = s.idp.approve(start.headers.get('location'), KARA);
     const done = await s.call('GET', back.pathname + back.search, { cookie: cookieOf(start) });
     assert.equal(done.status, 302);
     assert.equal(done.headers.get('location'), '/#/Dev/Task');
@@ -493,7 +493,7 @@ test('routes: an invite opened as someone already known offers a different accou
   const s = await serve({ link: null });
   try {
     s.w.redeemIdentityInvite(s.w.linkIdentity('eye', { issuer: s.idp.issuer }).code, { issuer: s.idp.issuer, subject: 'user_eye' });
-    const inv = await (await s.call('POST', '/api/accounts/kyle/identities', { body: {}, token: s.admin })).json();
+    const inv = await (await s.call('POST', '/api/accounts/kara/identities', { body: {}, token: s.admin })).json();
     const { res } = await s.signIn({ sub: 'user_eye' }, { invite: inv.code, next: '/#/Dev/Task' });
     assert.equal(res.status, 409);
     const links = hrefs(await res.text());
@@ -503,11 +503,11 @@ test('routes: an invite opened as someone already known offers a different accou
     assert.ok(other, String(links));
     const start = await s.call('GET', other);
     assert.equal(new URL(start.headers.get('location')).searchParams.get('prompt'), 'login');
-    const back = s.idp.approve(start.headers.get('location'), KYLE);
+    const back = s.idp.approve(start.headers.get('location'), KARA);
     const done = await s.call('GET', back.pathname + back.search, { cookie: cookieOf(start) });
     assert.equal(done.status, 302, 'the right person spends the invite on the second trip');
     assert.equal(done.headers.get('location'), '/#/Dev/Task');
-    assert.deepEqual(s.w.listAccounts().find((a) => a.name === 'kyle').identities.map((i) => i.subject), ['user_kyle']);
+    assert.deepEqual(s.w.listAccounts().find((a) => a.name === 'kara').identities.map((i) => i.subject), ['user_kara']);
   } finally { s.stop(); }
 });
 
@@ -548,10 +548,10 @@ test('routes: no sign-in refusal page links into the automatic redirect', async 
     const state = new URL(start.headers.get('location')).searchParams.get('state');
     pages.push(['provider error', await s.call('GET', `/api/auth/oidc/callback?error=access_denied&state=${state}`, { cookie: cookieOf(start) })]);
     s.idp.tamper('signature');
-    pages.push(['unverified token', (await s.signIn(KYLE)).res]);
+    pages.push(['unverified token', (await s.signIn(KARA)).res]);
     s.idp.tamper(null);
     const trip = await s.call('GET', '/api/auth/oidc/start');
-    const back = s.idp.approve(trip.headers.get('location'), KYLE);
+    const back = s.idp.approve(trip.headers.get('location'), KARA);
     s.idp.stop();
     pages.push(['provider down', await s.call('GET', back.pathname + back.search, { cookie: cookieOf(trip) })]);
     const cold = await serve();
@@ -584,11 +584,11 @@ test('routes: a provider that refuses weave\'s own client gets a "broken on weav
     const pages = [];
     for (const code of ['invalid_client', 'invalid_scope', 'unauthorized_client']) {
       s.idp.tamper(code);
-      pages.push([`token endpoint ${code}`, code, (await s.signIn(KYLE)).res]);
+      pages.push([`token endpoint ${code}`, code, (await s.signIn(KARA)).res]);
     }
     s.idp.tamper('invalid_client');
     const onboarding = await s.call('GET', '/api/auth/oidc/start?start=1');
-    const back = s.idp.approve(onboarding.headers.get('location'), KYLE);
+    const back = s.idp.approve(onboarding.headers.get('location'), KARA);
     pages.push(['token endpoint from /start', 'invalid_client', await s.call('GET', back.pathname + back.search, { cookie: cookieOf(onboarding) })]);
     s.idp.tamper(null);
     const start = await s.call('GET', '/api/auth/oidc/start');
@@ -613,7 +613,7 @@ test('routes: every other failed verification keeps Back to sign in and adds Use
   const s = await serve();
   try {
     s.idp.tamper('signature');
-    const unverified = (await s.signIn(KYLE, { next: '/#/Dev/Task' })).res;
+    const unverified = (await s.signIn(KARA, { next: '/#/Dev/Task' })).res;
     assert.equal(unverified.status, 401);
     const start = await s.call('GET', '/api/auth/oidc/start');
     const state = new URL(start.headers.get('location')).searchParams.get('state');
@@ -631,7 +631,7 @@ test('routes: every other failed verification keeps Back to sign in and adds Use
       const again = await s.call('GET', other);
       assert.equal(new URL(again.headers.get('location')).searchParams.get('prompt'), 'login', `${why}: the provider asks who you are instead of approving silently`);
       if (why === 'unverified') {
-        const back = s.idp.approve(again.headers.get('location'), KYLE);
+        const back = s.idp.approve(again.headers.get('location'), KARA);
         const done = await s.call('GET', back.pathname + back.search, { cookie: cookieOf(again) });
         assert.deepEqual([done.status, done.headers.get('location')], [302, '/#/Dev/Task']);
       }
@@ -640,7 +640,7 @@ test('routes: every other failed verification keeps Back to sign in and adds Use
   const ended = await serve({ idpOptions: { endSession: true } });
   try {
     ended.idp.tamper('signature');
-    const out = hrefs(await (await ended.signIn(KYLE)).res.text()).find((h) => h.startsWith(ended.idp.issuer));
+    const out = hrefs(await (await ended.signIn(KARA)).res.text()).find((h) => h.startsWith(ended.idp.issuer));
     assert.ok(out, 'with an end-session endpoint, Use a different account ends the provider session first');
     assert.equal(new URL(out).pathname, '/oauth/logout');
   } finally { ended.stop(); }
@@ -666,15 +666,15 @@ test('routes: a rate-limited sign-in is a page with a way back, not bare JSON', 
 test('routes: linking is an admin verb that answers with an invite link', async () => {
   const s = await serve({ link: null });
   try {
-    assert.equal((await s.call('POST', '/api/accounts/kyle/identities', { body: {} })).status, 401);
-    assert.equal((await s.call('POST', '/api/accounts/kyle/identities', { body: {}, token: s.reader })).status, 403);
-    const made = await s.call('POST', '/api/accounts/kyle/identities', { body: {}, token: s.admin });
+    assert.equal((await s.call('POST', '/api/accounts/kara/identities', { body: {} })).status, 401);
+    assert.equal((await s.call('POST', '/api/accounts/kara/identities', { body: {}, token: s.reader })).status, 403);
+    const made = await s.call('POST', '/api/accounts/kara/identities', { body: {}, token: s.admin });
     assert.equal(made.status, 201);
     const inv = await made.json();
     assert.equal(inv.issuer, s.idp.issuer, 'the issuer defaults to the configured provider');
     assert.equal(inv.url, `${s.base}/api/auth/oidc/start?invite=${inv.code}`);
     assert.ok(inv.expiresAt);
-    const old = await s.call('POST', '/api/accounts/kyle/identities', { body: { email: 'kyle@example.com' }, token: s.admin });
+    const old = await s.call('POST', '/api/accounts/kara/identities', { body: { email: 'kara@example.com' }, token: s.admin });
     assert.equal(old.status, 400, 'an email is refused, not stored');
   } finally { s.stop(); }
 });
@@ -682,18 +682,18 @@ test('routes: linking is an admin verb that answers with an invite link', async 
 test('routes: an invite link signs the person in through the provider and pins them, once', async () => {
   const s = await serve({ link: null });
   try {
-    assert.equal((await s.signIn(KYLE)).res.status, 403, 'not linked yet');
-    const inv = await (await s.call('POST', '/api/accounts/kyle/identities', { body: {}, token: s.admin })).json();
-    const { start, res, cookie } = await s.signIn(KYLE, { invite: inv.code });
+    assert.equal((await s.signIn(KARA)).res.status, 403, 'not linked yet');
+    const inv = await (await s.call('POST', '/api/accounts/kara/identities', { body: {}, token: s.admin })).json();
+    const { start, res, cookie } = await s.signIn(KARA, { invite: inv.code });
     assert.equal(start.status, 302);
     assert.equal(new URL(start.headers.get('location')).searchParams.get('scope'), 'openid email profile');
     assert.equal(res.status, 302);
     assert.equal(res.headers.get('location'), '/');
     const me = await (await s.call('GET', '/api/auth/me', { cookie })).json();
-    assert.equal(me.account.name, 'kyle');
-    assert.deepEqual(me.account.identities.map((i) => i.subject), ['user_kyle']);
-    assert.equal(me.account.identities[0].verifiedEmail, 'kyle@example.com', 'a member sees their own address');
-    assert.equal((await s.signIn(KYLE)).res.status, 302);
+    assert.equal(me.account.name, 'kara');
+    assert.deepEqual(me.account.identities.map((i) => i.subject), ['user_kara']);
+    assert.equal(me.account.identities[0].verifiedEmail, 'kara@example.com', 'a member sees their own address');
+    assert.equal((await s.signIn(KARA)).res.status, 302);
     const again = await s.call('GET', `/api/auth/oidc/start?invite=${inv.code}`);
     assert.equal(again.status, 410);
     assert.match(await again.text(), /expired or was already used/);
@@ -705,29 +705,29 @@ test('routes: an invite link signs the person in through the provider and pins t
 test('routes: an expired invite, or one for a subject that already opens another account, pins nothing', async () => {
   const s = await serve({ link: null });
   try {
-    const expired = await (await s.call('POST', '/api/accounts/kyle/identities', { body: {}, token: s.admin })).json();
+    const expired = await (await s.call('POST', '/api/accounts/kara/identities', { body: {}, token: s.admin })).json();
     for (const i of Object.values(s.w.state.meta.identityInvites)) i.expiresAt = new Date(Date.now() - 1000).toISOString();
     assert.equal((await s.call('GET', `/api/auth/oidc/start?invite=${expired.code}`)).status, 410);
     assert.equal((await s.call('GET', '/api/auth/oidc/start?invite=wvi_made-up')).status, 410);
 
     s.w.redeemIdentityInvite(s.w.linkIdentity('eye', { issuer: s.idp.issuer }).code, { issuer: s.idp.issuer, subject: 'user_eye' });
-    const inv = await (await s.call('POST', '/api/accounts/kyle/identities', { body: {}, token: s.admin })).json();
+    const inv = await (await s.call('POST', '/api/accounts/kara/identities', { body: {}, token: s.admin })).json();
     const { res } = await s.signIn({ sub: 'user_eye' }, { invite: inv.code });
     assert.equal(res.status, 409);
     assert.equal(res.headers.get('set-cookie'), null);
     assert.match(await res.text(), /This login already opens personal-workspace/, 'a member is told the login already opens this workspace (Issue #1337)');
-    assert.equal(s.w.identityInvite(inv.code).account, 'kyle', 'the invite is still there for the right person');
-    assert.equal(s.w.listAccounts().find((a) => a.name === 'kyle').identities, undefined);
+    assert.equal(s.w.identityInvite(inv.code).account, 'kara', 'the invite is still there for the right person');
+    assert.equal(s.w.listAccounts().find((a) => a.name === 'kara').identities, undefined);
   } finally { s.stop(); }
 });
 
 test('routes: unlink takes the subject', async () => {
   const s = await serve();
   try {
-    assert.equal((await s.signIn(KYLE)).res.status, 302);
-    const gone = await s.call('DELETE', '/api/accounts/kyle/identities?subject=user_kyle', { token: s.admin });
+    assert.equal((await s.signIn(KARA)).res.status, 302);
+    const gone = await s.call('DELETE', '/api/accounts/kara/identities?subject=user_kara', { token: s.admin });
     assert.equal(gone.status, 200);
     assert.deepEqual(await gone.json(), { unlinked: 1, remaining: 0 });
-    assert.equal((await s.signIn(KYLE)).res.status, 403);
+    assert.equal((await s.signIn(KARA)).res.status, 403);
   } finally { s.stop(); }
 });

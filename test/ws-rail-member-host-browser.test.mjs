@@ -9,15 +9,15 @@ const svg = (fill) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewB
 let member;
 const s = await launch('workspace rail on a member-workspace host', (weave) => {
   weave.markOnboarded();
-  weave.state.meta.name = 'net';
-  weave.setWorkspaceLogo({ name: 'net.svg', mime: 'image/svg+xml', bytes: svg('navy') });
+  weave.state.meta.name = 'loft';
+  weave.setWorkspaceLogo({ name: 'loft.svg', mime: 'image/svg+xml', bytes: svg('navy') });
   member = new Weave();
   member.markOnboarded();
   member.state.meta.name = 'scratch';
 }, { server: () => ({ workspaces: { scratch: member }, baseDomain: 'localhost' }) });
 
 if (s) {
-  const { weave: net, base, browser } = s;
+  const { weave: loft, base, browser } = s;
   const port = new URL(base).port;
   const memberBase = `http://scratch.localhost:${port}`;
   const chip = (page, name) => page.locator(`#ws-list .ws-icon[title^="${name} "]`);
@@ -36,15 +36,15 @@ if (s) {
       const page = await open(theme);
       try {
         assert.equal(await page.evaluate(() => document.documentElement.dataset.bsTheme), theme);
-        const img = chip(page, 'net').locator('img');
-        assert.equal(await img.count(), 1, 'the net tile keeps its logo image, no letter fallback');
+        const img = chip(page, 'loft').locator('img');
+        assert.equal(await img.count(), 1, 'the loft tile keeps its logo image, no letter fallback');
         assert.ok(await img.evaluate((n) => n.complete && n.naturalWidth > 0), `the logo loads from ${await img.getAttribute('src')}`);
-        assert.equal(await chip(page, 'net').evaluate((n) => n.classList.contains('ws-letter')), false);
-        const href = await chip(page, 'net').evaluate((n) => new URL(n.href).pathname);
-        assert.equal(href, '/api/auth/open/net', 'the net tile hops to the net host, not the host workspace (Issue #1263)');
+        assert.equal(await chip(page, 'loft').evaluate((n) => n.classList.contains('ws-letter')), false);
+        const href = await chip(page, 'loft').evaluate((n) => new URL(n.href).pathname);
+        assert.equal(href, '/api/auth/open/loft', 'the loft tile hops to the loft host, not the host workspace (Issue #1263)');
         assert.equal((await page.locator('#ws-name').textContent()).trim(), 'scratch', 'the wordmark names the host workspace');
         assert.ok(await chip(page, 'scratch').evaluate((n) => n.classList.contains('active')), 'the host workspace tile is the active one');
-        assert.equal(await chip(page, 'net').evaluate((n) => n.classList.contains('active')), false);
+        assert.equal(await chip(page, 'loft').evaluate((n) => n.classList.contains('active')), false);
       } finally { await page.close(); }
     });
   }
@@ -52,13 +52,13 @@ if (s) {
   test('deleting the host workspace from its rail chip hops to the next workspace\'s host, with no Undo (Feature #347)', async () => {
     const page = await open('light');
     try {
-      await chip(page, 'net').click({ button: 'right' });
+      await chip(page, 'loft').click({ button: 'right' });
       await chip(page, 'scratch').click({ button: 'right' });
       await page.waitForSelector('.ws-ctx .wv-menu-row');
-      assert.match(await page.locator('.ws-ctx').textContent(), /scratch/, 'the default net chip opens no menu; the host chip does');
+      assert.match(await page.locator('.ws-ctx').textContent(), /scratch/, 'the default loft chip opens no menu; the host chip does');
       await page.locator('.ws-ctx .wv-menu-row', { hasText: 'Delete workspace…' }).click();
       await page.fill('#modal input[name="confirm"]', 'scratch');
-      const hop = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/auth/open/net');
+      const hop = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/auth/open/loft');
       await hold(page.locator('#modal .ws-delete-go'));
       assert.equal(new URL((await hop).url()).search, '', 'the hop to the next host carries nothing back');
       assert.ok(member.state.meta.deletedAt, 'scratch is deleted');

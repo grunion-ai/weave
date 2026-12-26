@@ -27,8 +27,8 @@ const hit = (port, host, method, path, { token, body, cookie } = {}) => new Prom
 
 function hubIn({ requireAuth = false } = {}) {
   const dir = tempDir('weave-exposure-');
-  const main = new Weave({ path: join(dir, 'workspace.db'), name: 'Net' });
-  main.state.meta.name = 'Net';
+  const main = new Weave({ path: join(dir, 'workspace.db'), name: 'Loft' });
+  main.state.meta.name = 'Loft';
   if (requireAuth) main.setRequireAuth(true);
   main.save();
   return { dir, main, done: () => { main.store.close?.(); rmSync(dir, { recursive: true, force: true }); } };
@@ -96,7 +96,7 @@ test('the deploy token reads every workspace name and its wall; any other caller
     const listed = await hit(port, 'weave.test', 'GET', '/_supervisor/workspaces', { token: DEPLOY });
     assert.equal(listed.status, 200, listed.text);
     const byName = Object.fromEntries(listed.json().map((x) => [x.name, x.requireAuth]));
-    assert.deepEqual(byName, { Net: true, open: false });
+    assert.deepEqual(byName, { Loft: true, open: false });
     assert.equal((await hit(port, 'weave.test', 'GET', '/_supervisor/workspaces')).status, 401);
     assert.equal((await hit(port, 'weave.test', 'GET', '/_supervisor/workspaces', { token: 'x'.repeat(40) })).status, 401);
     assert.equal((await hit(port, 'weave.test', 'POST', '/_supervisor/workspaces', { token: DEPLOY })).status, 405);
@@ -115,23 +115,23 @@ test('without a deploy token of 32 characters or more there is no workspace list
 });
 
 test('the probe asks each workspace by path and by host', () => {
-  assert.deepEqual(probeUrls('Test', { base: 'https://weave.grunion.ai', hostDomain: 'weave.grunion.ai' }), [
-    'https://weave.grunion.ai/w/Test/api/tables',
-    'https://test.weave.grunion.ai/api/tables',
+  assert.deepEqual(probeUrls('Lab', { base: 'https://weave.example.com', hostDomain: 'weave.example.com' }), [
+    'https://weave.example.com/w/Lab/api/tables',
+    'https://lab.weave.example.com/api/tables',
   ]);
-  assert.deepEqual(probeUrls('a b', { base: 'https://weave.grunion.ai' }), ['https://weave.grunion.ai/w/a%20b/api/tables']);
+  assert.deepEqual(probeUrls('a b', { base: 'https://weave.example.com' }), ['https://weave.example.com/w/a%20b/api/tables']);
 });
 
 test('the probe names every workspace that answers its tables anonymously with 200, unless it is deliberately public', async () => {
   const asked = [];
   const io = {
-    list: async () => [{ name: 'Net', requireAuth: true }, { name: 'test', requireAuth: false }, { name: 'docs', requireAuth: false }],
-    status: async (url) => { asked.push(url); return /test|docs/.test(url) ? 200 : 401; },
+    list: async () => [{ name: 'Loft', requireAuth: true }, { name: 'lab', requireAuth: false }, { name: 'docs', requireAuth: false }],
+    status: async (url) => { asked.push(url); return /lab|docs/.test(url) ? 200 : 401; },
   };
-  const found = await exposed(io, { base: 'https://weave.grunion.ai', hostDomain: 'weave.grunion.ai', publicNames: ['DOCS'] });
+  const found = await exposed(io, { base: 'https://weave.example.com', hostDomain: 'weave.example.com', publicNames: ['DOCS'] });
   assert.deepEqual(found.map((x) => [x.name, x.url, x.status]), [
-    ['test', 'https://weave.grunion.ai/w/test/api/tables', 200],
-    ['test', 'https://test.weave.grunion.ai/api/tables', 200],
+    ['lab', 'https://weave.example.com/w/lab/api/tables', 200],
+    ['lab', 'https://lab.weave.example.com/api/tables', 200],
   ]);
   assert.equal(asked.length, 6);
 });

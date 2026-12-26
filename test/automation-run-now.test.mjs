@@ -16,7 +16,7 @@ const BIN = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'weave.js
 const NOTE = { type: 'set-field', field: 'Notes', value: 'swept' };
 
 function demo({ path } = {}) {
-  const w = new Weave({ actor: 'kyle', path, keystorePath: join(tempDir('weave-run-now-ks-'), 'keystore.json') });
+  const w = new Weave({ actor: 'kara', path, keystorePath: join(tempDir('weave-run-now-ks-'), 'keystore.json') });
   const clock = { t: Date.parse('2026-12-23T16:59:00Z') };
   w.now = () => new Date(clock.t);
   w.createSpace({ name: 'Ops' });

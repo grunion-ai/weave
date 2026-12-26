@@ -15,7 +15,7 @@ if (s) {
       const ready = new Promise((resolve) => { release = resolve; });
       await page.route('**/api/start', async (route) => {
         await ready;
-        await route.fulfill({ json: { signedIn: true, logins: ['owner@example.com'], rows: [{ kind: 'workspace', name: 'net', title: 'Net', open: '/w/net/', role: 'owner' }] } });
+        await route.fulfill({ json: { signedIn: true, logins: ['owner@example.com'], rows: [{ kind: 'workspace', name: 'loft', title: 'Loft', open: '/w/loft/', role: 'owner' }] } });
       });
       try {
         await page.goto(`${s.base}/start?pick=1`, { waitUntil: 'domcontentloaded' });
@@ -25,7 +25,7 @@ if (s) {
         await row.waitFor();
         assert.equal(await page.locator('#start [role="status"]').count(), 0);
         await page.evaluate(() => document.addEventListener('click', (ev) => ev.preventDefault()));
-        assert.equal(await row.getAttribute('href'), '/w/net/');
+        assert.equal(await row.getAttribute('href'), '/w/loft/');
         await row.dispatchEvent('click', { ctrlKey: true });
         assert.equal(await row.getAttribute('data-opening'), null);
         const restBackground = await row.evaluate((n) => getComputedStyle(n).backgroundColor);
@@ -33,11 +33,11 @@ if (s) {
           n.click();
           return { opening: n.getAttribute('data-opening'), status: n.querySelector('[role="status"]')?.textContent ?? null, background: getComputedStyle(n).backgroundColor };
         });
-        assert.deepEqual(firstFrame, { opening: 'true', status: 'Opening Net…', background: SUNK[theme] }, 'the chosen row shows its opening state before the click handler returns');
+        assert.deepEqual(firstFrame, { opening: 'true', status: 'Opening Loft…', background: SUNK[theme] }, 'the chosen row shows its opening state before the click handler returns');
         assert.notEqual(firstFrame.background, restBackground);
         await styleOf(row, 'background-color', SUNK[theme]);
         assert.equal(await row.getAttribute('data-opening'), 'true');
-        assert.equal(await row.locator('[role="status"]').textContent(), 'Opening Net…');
+        assert.equal(await row.locator('[role="status"]').textContent(), 'Opening Loft…');
         await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
         assert.equal(await page.locator('a.ws-row').getAttribute('data-opening'), null);
         assert.equal(await page.locator('#start [role="status"]').count(), 0);

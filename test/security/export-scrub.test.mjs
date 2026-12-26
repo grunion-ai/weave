@@ -5,27 +5,27 @@ import { buildManifest, scrub, scrubRow } from '../../scripts/export-development
 import { parseTerms } from '../../scripts/private-terms.mjs';
 
 test('a home directory becomes ~ and an address outside grunion.ai is removed', () => {
-  assert.equal(scrub('ran from /Users/kyle/Documents/weave-wt/x and /Users/alice/bin/node'), 'ran from ~/Documents/weave-wt/x and ~/bin/node');
-  assert.equal(scrub('`/Users/kyle`, then /Users/kyle/.gerrit/log'), '`~`, then ~/.gerrit/log');
-  assert.equal(scrub('mail kyle@undersight.ai or invite-check@example.invalid'), 'mail <email removed> or <email removed>');
-  assert.equal(scrub('weave@grunion.ai, kyle@grunion.ai and agent@weave stay; so does core@1.4.0'), 'weave@grunion.ai, kyle@grunion.ai and agent@weave stay; so does core@1.4.0');
-  assert.equal(scrub('/home/kyle/x and /Users/ alone'), '/home/kyle/x and /Users/ alone');
+  assert.equal(scrub('ran from /Users/kara/Projects/demo/x and /Users/alice/bin/node'), 'ran from ~/Projects/demo/x and ~/bin/node');
+  assert.equal(scrub('`/Users/kara`, then /Users/kara/.cache/log'), '`~`, then ~/.cache/log');
+  assert.equal(scrub('mail kara@lighthouse.example.com or invite-check@example.invalid'), 'mail <email removed> or <email removed>');
+  assert.equal(scrub('weave@grunion.ai, kara@grunion.ai and agent@weave stay; so does core@1.4.0'), 'weave@grunion.ai, kara@grunion.ai and agent@weave stay; so does core@1.4.0');
+  assert.equal(scrub('/home/kara/x and /Users/ alone'), '/home/kara/x and /Users/ alone');
 });
 
 test('scrubRow cleans every string field and every name in a relation list', () => {
   const row = scrubRow({
-    name: 'Error: log at /Users/kyle/.gerrit/weave/review-logs/445-6.log',
+    name: 'Error: log at /Users/kara/.cache/demo/logs/run-1.log',
     status: 'Open',
-    symptom: ['Error', 'from /Users/kyle/bin'],
+    symptom: ['Error', 'from /Users/kara/bin'],
     fixes: ['Issue about a@b.co'],
-    description: 'Filed by kyle@undersight.ai from /Users/kyle/Documents/harness.nosync.',
+    description: 'Filed by kara@lighthouse.example.com from /Users/kara/Projects/sample.',
   });
   assert.deepEqual(row, {
-    name: 'Error: log at ~/.gerrit/weave/review-logs/445-6.log',
+    name: 'Error: log at ~/.cache/demo/logs/run-1.log',
     status: 'Open',
     symptom: ['Error', 'from ~/bin'],
     fixes: ['Issue about <email removed>'],
-    description: 'Filed by <email removed> from ~/Documents/harness.nosync.',
+    description: 'Filed by <email removed> from ~/Projects/sample.',
   });
 });
 

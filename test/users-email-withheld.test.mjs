@@ -13,7 +13,7 @@ const PRIVATE = ['Email', 'Identities'];
 const users = (w) => w.getTable('System/Users');
 
 function workspace() {
-  const w = new Weave({ actor: 'kyle' });
+  const w = new Weave({ actor: 'kara' });
   w.inviteIssuer = ISS;
   const architect = w.createAccount({ name: 'arch', role: 'architect' });
   w.redeemIdentityInvite(w.linkIdentity('arch', { issuer: ISS }).code, { issuer: ISS, subject: 'user_arch' });

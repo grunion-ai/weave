@@ -1558,7 +1558,7 @@ async function mailKeyAndIntegrationRoutes(c, fromRequest) {
     const asked = rx.searchParams?.get('role') || 'editor';
     if (!MAIL_ROLES[asked]) throw new WeaveError(`Invalid role '${asked}' (${Object.keys(MAIL_ROLES).join(', ')})`, 'invalid');
     const o = originFor(rx);
-    const email = make({ inviter: 'kyle', workspace: 'weave', expires: 'October 10', role: asked,
+    const email = make({ inviter: 'kara', workspace: 'weave', expires: 'October 10', role: asked,
       daysLeft: 3, endsAt: '2026-10-10T00:00:00.000Z', billing: `${o}/w/weave/billing`,
       link: `${o}/api/auth/oidc/start?invite=Zq7tK4mW2xR9pLc8`, origin: o,
       theme: ['light', 'dark'].includes(rx.searchParams?.get('theme')) ? rx.searchParams.get('theme') : undefined });
