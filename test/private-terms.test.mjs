@@ -53,15 +53,15 @@ test('the list is read from the tracker with a token and refused over plain http
 function repo(files) {
   const root = tempDir('private-terms-');
   for (const [path, text] of Object.entries(files)) { mkdirSync(join(root, path, '..'), { recursive: true }); writeFileSync(join(root, path), text); }
-  spawnSync('git', ['init', '-q'], { cwd: root });
-  spawnSync('git', ['add', '.'], { cwd: root });
+  spawnSync('git', ['init', '-q'], { cwd: root, timeout: 60_000 });
+  spawnSync('git', ['add', '.'], { cwd: root, timeout: 60_000 });
   return root;
 }
 
 test('the command fails on a match, prints no private text, and skips vendored files and past release notes', () => {
   const terms = join(tempDir('private-list-'), 'terms.md');
   writeFileSync(terms, LIST);
-  const run = (root) => spawnSync(process.execPath, [SCRIPT, '--terms', terms, '--root', root], { encoding: 'utf8' });
+  const run = (root) => spawnSync(process.execPath, [SCRIPT, '--terms', terms, '--root', root], { encoding: 'utf8', timeout: 60_000 });
   const dirty = run(repo({ 'test/a.mjs': 'x\nAcme Rocketry\n', 'CHANGELOG.md': 'Acme Rocketry', 'public/vendor/a.js': 'Acme Rocketry' }));
   assert.equal(dirty.status, 1);
   assert.match(dirty.stdout, /^test\/a\.mjs:2 matches private term 1$/m);
@@ -74,13 +74,13 @@ test('the command fails on a match, prints no private text, and skips vendored f
 
 test('with no token or no tracker the command says it did not check and passes, so an outage cannot stop a fix', async (t) => {
   const root = repo({ 'a.txt': 'x' });
-  const none = spawnSync(process.execPath, [SCRIPT, '--from', 'https://tracker.example.com', '--token-env', 'NO_SUCH_TOKEN', '--root', root], { encoding: 'utf8' });
+  const none = spawnSync(process.execPath, [SCRIPT, '--from', 'https://tracker.example.com', '--token-env', 'NO_SUCH_TOKEN', '--root', root], { encoding: 'utf8', timeout: 60_000 });
   assert.equal(none.status, 0);
   assert.match(none.stdout, /::notice::Private terms not checked: this run holds no tracker token/);
   const server = createServer((_, res) => { res.statusCode = 503; res.end(); }).listen(0, '127.0.0.1');
   t.after(() => server.close());
   await once(server, 'listening');
-  const down = spawn(process.execPath, [SCRIPT, '--from', `http://127.0.0.1:${server.address().port}`, '--token-env', 'FIXTURE_TOKEN', '--root', root], { env: { ...process.env, FIXTURE_TOKEN: 'fixture' } });
+  const down = spawn(process.execPath, [SCRIPT, '--from', `http://127.0.0.1:${server.address().port}`, '--token-env', 'FIXTURE_TOKEN', '--root', root], { env: { ...process.env, FIXTURE_TOKEN: 'fixture' }, timeout: 60_000 });
   let out = '';
   down.stdout.on('data', (d) => { out += d; });
   const [code] = await once(down, 'exit');
