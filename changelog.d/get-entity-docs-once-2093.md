@@ -1,0 +1,1 @@
+- `weave_get_entity` sends each document once, under `docs`, and leaves out the activity, the Chip and Card views and any raw value equal to its shown value, so a long record no longer fills an agent's context four times over; `shape: 'full'` returns the whole record as before ([[Issue#2093]]).

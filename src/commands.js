@@ -203,6 +203,14 @@ const queryOptions = (a) => ({
   groupBy: a.groupBy ?? null, shape: a.shape ?? 'lean',
 });
 const TOOL_SHAPES = ['lean', 'row', 'full'];
+const ENTITY_SHAPES = ['lean', 'full'];
+function leanEntity(e, db) {
+  const left = new Set(Object.values(db.fields).filter((f) => ['document', 'view'].includes(f.type)).map((f) => f.name));
+  const { doc, activity, activityDropped, fields, raw, ...rest } = e;
+  const shown = Object.fromEntries(Object.entries(fields).filter(([name]) => !left.has(name)));
+  const differs = Object.fromEntries(Object.entries(raw).filter(([name, value]) => !left.has(name) && value !== fields[name]));
+  return { ...rest, fields: shown, raw: differs };
+}
 function toolLimit(value) {
   if (value == null) return QUERY_PAGE;
   const n = typeof value === 'number' || (typeof value === 'string' && value.trim() !== '') ? Number(value) : NaN;
@@ -1337,15 +1345,26 @@ export const COMMANDS = [
     writes: 'none', minRole: 'observer', annotations: READ,
     tool: {
       name: 'weave_get_entity',
-      description: 'Read one entity in full: all field values (including computed lookups/rollups/formulas), document markdown, comments, activity.',
-      inputSchema: { type: 'object', properties: { entity: { type: 'string', description: 'Entity id or "Table#publicId"' } }, required: ['entity'] },
+      description: 'Read one entity: all values, each document once in docs, comments, files. shape full adds activity, raw.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          entity: { type: 'string', description: 'Entity id or "Table#publicId"' },
+          shape: { enum: ['lean', 'full'] },
+        },
+        required: ['entity'],
+      },
     },
     cli: { command: 'get', positional: ['entity'], args: (a, flags, { entityRef }) => ({ entity: entityRef(a.entity, flags.db) }) },
     http: { method: 'GET', path: '/api/entities/:entity' },
     run: (w, a, ctx) => {
+      const mcp = ctx?.door === 'mcp';
+      const shape = a.shape ?? 'lean';
+      if (mcp && !ENTITY_SHAPES.includes(shape)) throw new WeaveError(`shape must be 'lean' or 'full' (got '${shape}')`, 'invalid');
       const e = w.readEntity(a.entity, zoned(ctx));
-      if (ctx?.door === 'mcp') noteAgentRead(w, ctx, e.id, w.documentFields(w.state.tables[e.dbId]));
-      return e;
+      const db = w.state.tables[e.dbId];
+      if (mcp) noteAgentRead(w, ctx, e.id, w.documentFields(db));
+      return mcp && shape === 'lean' ? leanEntity(e, db) : e;
     },
   },
   {
