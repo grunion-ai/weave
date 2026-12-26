@@ -526,7 +526,7 @@ function releasePage() {
     }
   }
 }
-function holdPage(back, box, label = box.querySelector('h2')) {
+function holdPage(back, box, label = box.querySelector('h2'), { afterPaint = false } = {}) {
   const opener = document.activeElement;
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
@@ -538,12 +538,17 @@ function holdPage(back, box, label = box.querySelector('h2')) {
   wrap?.addEventListener('focus', () => stops()[0]?.focus());
   document.body.append(back);
   const hold = { back, held: [] };
-  for (const n of document.body.children) {
-    if (n === back || n.inert || n.matches(MODAL_LIVE)) continue;
-    n.inert = true;
-    hold.held.push(n);
-  }
   holds.push(hold);
+  const still = () => {
+    if (!back.isConnected) return;
+    for (const n of document.body.children) {
+      if (n === back || n.inert || n.matches(MODAL_LIVE)) continue;
+      n.inert = true;
+      hold.held.push(n);
+    }
+  };
+  if (afterPaint) requestAnimationFrame(() => setTimeout(still));
+  else still();
   whileConnected(back, 'keydown', (e) => {
     if (e.defaultPrevented || holds.at(-1) !== hold) return;
     const at = document.activeElement ?? document.body;
@@ -10474,7 +10479,7 @@ function paletteShell(opts) {
   };
   back.addEventListener('click', (e) => { if (e.target === back) close(); }, { signal: early.signal });
   input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }, { signal: early.signal });
-  holdPage(back, box, 'Search');
+  holdPage(back, box, 'Search', { afterPaint: true });
   input.focus();
   return { back, box, row, list, input, adopt: () => early.abort() };
 }
