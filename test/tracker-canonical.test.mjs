@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFile } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { Weave } from '../src/engine.js';
@@ -223,6 +223,7 @@ test('export over HTTP writes the same docs/development.json as export from the 
     const row = docs.readEntity(e.id);
     if (/security finding/i.test(row.name) && row.fields.Status !== 'Fixed') docs.setState(e.id, 'Status', 'Fixed');
   }
+  docs.createEntity('Wiki/Article', { name: 'Private terms', doc: '```\nacme rocketry\n```' });
   const { token } = docs.createAccount({ name: 'exporter', role: 'observer' });
   docs.save();
   const env = { ...process.env, SOURCE_DATE_EPOCH: '1760000000', EXPORT_TOKEN: token };
@@ -239,4 +240,15 @@ test('export over HTTP writes the same docs/development.json as export from the 
   const b = readFileSync(httpOut, 'utf8');
   assert.ok(JSON.parse(a).issues.length > 100, 'the fixture is a real tracker, not an empty one');
   assert.equal(b, a);
+});
+
+test('an export with no private terms article refuses and writes nothing', async () => {
+  const sub = mkdtempSync(join(dir, 'export-bare-'));
+  const docs = seedWeaver(new Weave({ path: join(sub, 'weave.db') }));
+  docs.state.meta.name = 'weave';
+  docs.save();
+  docs.store.close?.();
+  const out = join(sub, 'out.json');
+  await assert.rejects(run('node', [EXPORT, join(sub, 'weave.db'), '--out', out]), /No Private terms article/);
+  assert.equal(existsSync(out), false);
 });

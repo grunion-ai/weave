@@ -5,16 +5,32 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Weave } from '../src/engine.js';
 import { openSecurityCitations } from './changelog-fold.mjs';
+import { ARTICLE, fetchTerms, parseTerms, redact } from './private-terms.mjs';
 
 const KEPT_DOMAINS = new Set(['grunion.ai']);
+const HELD_AREAS = new Set(['Auth']);
 const TABLES = { issues: 'Development/Issue', features: 'Development/Feature', releases: 'Development/Release' };
 
 export const scrub = (text) => String(text)
   .replace(/\/Users\/[^/\s`'"]+(?=\/|\b)/g, '~')
   .replace(/[\w.+-]+@([\w-]+(?:\.[\w-]+)*\.[a-z]{2,})/gi, (m, domain) => (KEPT_DOMAINS.has(domain.toLowerCase()) ? m : '<email removed>'));
 
-const scrubValue = (v) => (typeof v === 'string' ? scrub(v) : Array.isArray(v) ? v.map(scrubValue) : v);
-export const scrubRow = (row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, scrubValue(v)]));
+const scrubValue = (v, terms) => (typeof v === 'string' ? redact(scrub(v), terms) : Array.isArray(v) ? v.map((x) => scrubValue(x, terms)) : v);
+export const scrubRow = (row, terms = []) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, scrubValue(v, terms)]));
+
+const areaOf = (e) => e.fields.Area ?? null;
+const isSecurity = (e) => areaOf(e) === 'Security' || /\bsecurity finding\b/i.test(e.name);
+export function heldIssues(tracker, previous = null, terms = []) {
+  const shipped = new Set([
+    ...tracker.releases.flatMap((r) => (r.fields.Fixes ?? []).map((x) => x.name ?? x)),
+    ...(previous?.issues ?? []).filter((i) => i.status === 'Fixed' && !i.held).map((i) => i.name),
+  ]);
+  return new Set(tracker.issues.filter((e) => {
+    const sensitive = isSecurity(e) || HELD_AREAS.has(areaOf(e));
+    return e.fields.Status === 'Fixed' ? sensitive && !shipped.has(e.name) && !shipped.has(scrubValue(e.name, terms)) : sensitive || !areaOf(e);
+  }));
+}
+export const heldName = (e) => `Issue #${e.publicId}: details held until a fix ships`;
 
 export function readFileTracker(source) {
   const w = new Weave({ path: source });
@@ -26,6 +42,18 @@ export function readFileTracker(source) {
       return w.listEntities(db.id).map((e) => ({ ...w.readEntity(e.id), publicId: e.publicId }));
     };
     return Object.fromEntries(Object.entries(TABLES).map(([k, q]) => [k, read(q)]));
+  } finally {
+    w.store.close?.();
+  }
+}
+
+export function readFileTerms(source) {
+  const w = new Weave({ path: source });
+  try {
+    const db = w.listTables().find((t) => `${w.getSpace(t.spaceId)?.name}/${t.name}` === ARTICLE.table);
+    const article = db && w.listEntities(db.id).find((e) => w.entityName(e) === ARTICLE.name);
+    if (!article) throw new Error(`No ${ARTICLE.name} article in ${source}`);
+    return parseTerms(w.readEntity(article.id).docs?.Description);
   } finally {
     w.store.close?.();
   }
@@ -70,31 +98,34 @@ export async function readHttpTracker(base, token, { fetchImpl = fetch, pageSize
   return out;
 }
 
-const rows = (items, fields, relations = []) => items
+const rows = (items, fields, { relations = [], notes = false, terms = [], held = new Set(), unnamed = new Set() } = {}) => items
   .filter((e) => e.name)
   .map((e) => {
+    if (held.has(e)) return { name: heldName(e), status: e.fields.Status, held: true };
     const row = { name: e.name };
     for (const f of fields) if (e.fields[f] != null && e.fields[f] !== '') row[f.toLowerCase()] = e.fields[f];
     for (const r of relations) {
-      const linked = (e.fields[r] ?? []).map((x) => x.name ?? x).filter(Boolean);
+      const linked = (e.fields[r] ?? []).map((x) => x.name ?? x).filter((name) => name && !unnamed.has(name));
       if (linked.length) row[r.toLowerCase()] = linked;
     }
-    const doc = e.docs?.Description ?? '';
+    const doc = notes ? e.docs?.Description ?? '' : '';
     if (doc) row.description = doc;
-    return scrubRow(row);
+    return scrubRow(row, terms);
   });
 
-export function buildManifest(tracker, { version, generatedAt, fragments = [], previous = null, warn = () => {} }) {
+export function buildManifest(tracker, { version, generatedAt, fragments = [], previous = null, warn = () => {}, terms = [] }) {
+  const withheld = heldIssues(tracker, previous, terms);
+  const unnamed = new Set([...withheld].map((e) => e.name));
   const manifest = {
     version,
     generatedAt,
-    issues: rows(tracker.issues, ['Status', 'Severity', 'Symptom']),
-    features: rows(tracker.features, ['Status', 'Milestone']),
-    releases: rows(tracker.releases, ['Date', 'Commit'], ['Fixes', 'Ships']),
+    issues: rows(tracker.issues, ['Status', 'Severity', 'Symptom'], { terms, held: withheld }),
+    features: rows(tracker.features, ['Status', 'Milestone'], { terms }),
+    releases: rows(tracker.releases, ['Date', 'Commit'], { relations: ['Fixes', 'Ships'], notes: true, terms, unnamed }),
   };
   const held = new Map((previous?.releases ?? [])
     .filter((r) => (r.description ?? '').trim())
-    .map((r) => [r.name, r.description]));
+    .map((r) => [r.name, redact(r.description, terms)]));
   for (const r of manifest.releases) {
     if ((r.description ?? '').trim()) continue;
     if (r.name === `v${version}`) throw new Error(`Release ${r.name} has no notes — write them in the weave workspace first`);
@@ -107,7 +138,7 @@ export function buildManifest(tracker, { version, generatedAt, fragments = [], p
   if (!manifest.releases.some((r) => r.name === `v${version}`)) {
     throw new Error(`No Development/Release row named v${version} — create it with notes before exporting`);
   }
-  const issues = tracker.issues.map((r) => ({ number: r.publicId, name: r.name, status: r.fields.Status }));
+  const issues = tracker.issues.map((r) => ({ number: r.publicId, name: r.name, status: r.fields.Status, held: isSecurity(r) }));
   const cited = openSecurityCitations(fragments, issues);
   if (cited.length) {
     throw new Error(`${cited.join('\n')}\nGive that work its own Issue or Feature row and cite it instead; the finding's number stays with the finding.`);
@@ -119,7 +150,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const { values: opts, positionals } = parseArgs({
     allowPositionals: true,
-    options: { from: { type: 'string' }, 'token-env': { type: 'string' }, out: { type: 'string' } },
+    options: { from: { type: 'string' }, 'token-env': { type: 'string' }, 'private-terms': { type: 'string' }, out: { type: 'string' } },
   });
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   const epoch = Number(process.env.SOURCE_DATE_EPOCH);
@@ -137,7 +168,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const tracker = opts.from
       ? await readHttpTracker(opts.from, opts['token-env'] ? process.env[opts['token-env']] : null)
       : readFileTracker(positionals[0]);
-    manifest = buildManifest(tracker, { version: pkg.version, generatedAt, fragments, previous, warn: (line) => console.warn(line) });
+    const terms = opts['private-terms'] ? parseTerms(readFileSync(opts['private-terms'], 'utf8'))
+      : opts.from ? await fetchTerms(opts.from, opts['token-env'] ? process.env[opts['token-env']] : null)
+        : readFileTerms(positionals[0]);
+    manifest = buildManifest(tracker, { terms, version: pkg.version, generatedAt, fragments, previous, warn: (line) => console.warn(line) });
   } catch (err) {
     console.error(err.message);
     process.exit(1);

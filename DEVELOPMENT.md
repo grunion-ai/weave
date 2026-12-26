@@ -78,8 +78,8 @@ without one, and its boot never reads the file (Issue #1595).
 ### Offline reads
 
 `docs/development.json` is the manifest the last release exported, and the
-offline read path for an agent with no canonical tracker in reach. Search it as
-it is, or query a read copy built from it (the local main instance keeps one at
+offline read path for an agent with no canonical tracker in reach. It holds
+names and states, no write-ups. Search it as it is, or query a read copy built from it (the local main instance keeps one at
 `~/.weave/weave.db`):
 
 ```bash
@@ -234,6 +234,33 @@ by name instead of holding its shard to the job cap (Issue #1817).
 For work on the dev supervisor, the test manager, the gates or the sheriff. A
 routine change skips this section. A gate that names a ledger file is the
 exception: read that file's row in [Ledgers](#ledgers).
+
+### What leaves the tracker
+
+The tracker needs a sign-in; this repository, its container image and its docs
+site are public. The export carries only this across:
+
+- An Issue leaves as its name, Status, Severity and Symptom, and a Feature as
+  its name, Status and Milestone. Their Descriptions stay on the tracker.
+- An unfixed Issue in the Security or Auth area, or with no Area yet, leaves as
+  its number and Status. So does a fixed one until a release lists it under
+  `Fixes`. Set the Area when you file, and link the fix to its release.
+- A Release leaves with its notes, which are public on GitHub anyway.
+- Text matching the `Private terms` article in the tracker's Wiki is replaced in
+  every exported field. The article is the only copy of that list, and an export
+  that cannot read it refuses.
+
+`test/security/export-scrub.test.mjs` holds the committed file to that shape.
+The `security scan` check runs `node scripts/private-terms.mjs` over every
+tracked file except CHANGELOG.md and vendored code. It prints a path, a line and
+the number of the term, never the term. A pull request from a fork holds no
+tracker token, and a tracker outage must not stop a fix, so in both cases the
+step says it did not check and passes; the next export still refuses. Run it by
+hand with `--terms <file>` or with the export's `--from` and `--token-env`.
+
+Keep security detail out of branch names, commits, pull requests and changelog
+fragments until the fix has shipped. Sample data in tests, mockups and guides is
+invented: no real person, account, workspace, host or record ID.
 
 ### Dev supervisor
 
