@@ -2,6 +2,10 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.265 (2026-12-26)
+
+- Opening search on a phone paints the palette and focuses its input before the page behind goes inert, so the tap answers in one frame instead of waiting on a whole-page restyle ([[Issue#1900]]).
+
 ## v0.4.264 (2026-12-25)
 
 - The grid refits its scroll box when the header above it changes height, so its bottom edge and horizontal scroll bar stay inside the panel instead of sliding below it ([[Issue#2073]]).
