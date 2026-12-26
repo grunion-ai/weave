@@ -1,1 +1,0 @@
-- Opening search on a phone paints the palette and focuses its input before the page behind goes inert, so the tap answers in one frame instead of waiting on a whole-page restyle ([[Issue#1900]]).
