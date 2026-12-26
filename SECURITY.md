@@ -99,11 +99,35 @@ and already has an owner.
 Please **do not open a public issue.** Use GitHub's private reporting:
 
 1. Go to <https://github.com/grunion-ai/weave/security/advisories/new>
-2. Include the commit (`git rev-parse --short HEAD`), your Node version,
-   reproduction steps, and the impact you believe it has.
+2. Include the commit (`git rev-parse --short HEAD`) or the version, your Node
+   version, reproduction steps, and the impact you expect.
 
-You will get an acknowledgement within a week. This is a small project with no
-bug-bounty budget. We offer a prompt fix and credit in the advisory and the
-commit, unless you would rather stay anonymous.
+Test only on your own instance. Never test on someone else's data, or on a
+weave.grunion.ai workspace that is not yours.
 
-Please give us a reasonable window to ship a fix before disclosing publicly.
+Expect an acknowledgement within a week. This small project pays no bug
+bounty, and the advisory credits you unless you prefer to stay anonymous.
+
+## Fix and disclosure process
+
+1. **Confirm.** A maintainer reproduces the problem, sets a severity with you
+   and tells you whether we accept the report. The report stays in the private
+   GitHub advisory and our private tracker; until a release
+   ships the fix, the public tracker file shows only a number and a status.
+2. **Fix privately.** We write the fix in the advisory's temporary private
+   fork, where GitHub runs no Actions checks and does not enforce branch
+   protection on the merge. Before merging, the maintainer runs the full test
+   suite and the security scan locally, and keeps exploit details out of
+   branch names, commits and changelog lines.
+3. **Release.** We merge the fix and ship it in the next version, on the same
+   day where possible. The release notes announce a security fix and ask users
+   to update.
+4. **Publish.** Once that version is out, the advisory is published with the
+   affected and patched versions, the severity, any workaround and your
+   credit, which you accept on GitHub. A maintainer requests a CVE through
+   GitHub when other people run affected versions.
+5. **Timing.** We aim to publish within 90 days of the report, agree a
+   different date with you if a fix needs longer, and release the fix and
+   publish at once if a flaw is already public or being exploited. If we go
+   quiet, you may ask again in the advisory, and may disclose after those 90
+   days or the later date we agreed.
