@@ -28,7 +28,7 @@ function foldCaret(title, scope, key, nodes, { stop = false, also = null, onTogg
   return caret;
 }
 
-async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPeek = false, onClose = null, editors = null, crumbs = null, dockControls = null, later = null }) {
+async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPeek = false, onClose = null, editors = null, crumbs = null, dockControls = null, later = null, openLinks = new Set() }) {
   const id = entity.id;
   const db = allTables().find((d) => d.id === entity.dbId);
   await workflowCells(db);
@@ -86,8 +86,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     const written = await saveValues(id, { [nameF?.name ?? 'Name']: typed }, { paint });
     if (!written) return;
     entity.name = typed;
-    toast('Renamed');
-    tellSurface(written);
+    if (!(await saidLeft(Object.assign(written, { wrote: nameF?.name ?? 'Name' }), () => tellSurface(written)))) toast('Renamed');
   });
   const frame = (e) => JSON.stringify([e.name ?? '', e.avatar ?? null, boardCore.coverOf(db, e)?.id ?? null, (e.files ?? []).map((x) => x.id)]);
   const saved = async (fresh, field = null) => {
@@ -98,6 +97,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     Object.assign(entity, fresh);
     for (const fill of repaints) fill(!field);
   };
+  if (inPeek) mount.wvSaved = saved;
 
   const shed = {};
   const recordCtx = () => ({ db, inPeek, onClose, shed });
@@ -392,8 +392,8 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         e.stopPropagation();
         RO().sortable(e, {
           source: node,
-          items: () => [...left.children].filter((n) => n.matches('[data-block]')),
-          onDrop: () => reorderBlocks(db, left, refresh),
+          items: () => [...left.children].filter((n) => n.matches('[data-block], .link-fold')),
+          onDrop: () => { foldsLinks.settle(node); reorderBlocks(db, left, refresh); },
         });
       });
     }
@@ -500,7 +500,9 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     wireBlock(VALUES_BLOCK, fields, [valuesHead.querySelector('.opt-grip'), valuesHead]);
   }
 
-  for (const f of shown.filter((x) => x.type === 'relation' && x.many && !x.targetDbIds)) {
+  const links = shown.filter((x) => x.type === 'relation' && x.many && !x.targetDbIds);
+  const drawLink = new Map();
+  for (const f of links) {
     const grip = handle(f.name);
     const slot = wireBlock(f.name, el('div', { class: 'related-block' }), [grip]);
     const drawRelated = () => relatedGrid(entity, f, refresh)
@@ -510,7 +512,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         slot.append(grid);
       })
       .catch((err) => toast(err.message, true));
-    if (holds(f.name)) drawRelated(); else fills.push(drawRelated);
+    drawLink.set(f.name, drawRelated);
   }
 
   const deckRole = deckRoleOf(db);
@@ -586,6 +588,10 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     left.prepend(form.page);
     right.prepend(form.side);
   }
+  const foldsLinks = foldEmptyLinks(links, entity, { db, body: left, blocks, holds, locked, kept: openLinks, draw: (f) => drawLink.get(f.name)() });
+  foldsLinks.sync();
+  if (later) fills.push(foldsLinks.sync);
+  emptyFieldsSync = () => { foldsEmpty.sync(); foldsLinks.sync(); };
   let appears = appearsAsPanel(db, entity, refresh);
   if (appears) left.prepend(appears);
   repaint(() => {

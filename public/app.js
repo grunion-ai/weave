@@ -681,7 +681,7 @@ function holdRow(item) {
   return item;
 }
 
-async function openEntity(id, { drill = false } = {}) {
+async function openEntity(id, { drill = false, elsewhere = false, follow = false } = {}) {
   for (const tail of ['/references', '/references-from']) warmGet(`/entities/${id}${tail}`);
   const fetching = warmGet(`/entities/${id}`);
   const held = heldRows.get(id);
@@ -698,7 +698,7 @@ async function openEntity(id, { drill = false } = {}) {
     history.pushState(null, '', `#/table/${db.id}`);
     await withPageLoader(() => showDatabase(db.id));
   }
-  await dockEntity(db, id, { drill, step: true, held: entity === held ? held : null });
+  await dockEntity(db, id, { drill, step: true, held: entity === held ? held : null, elsewhere, follow });
 }
 
 document.addEventListener('click', (e) => {
@@ -776,6 +776,7 @@ function markDockedRow() {
   const id = dock ? weaveEntitySurface.selectionId(dock.state) : null;
   for (const n of document.querySelectorAll('tr.entity-row.row-docked, .wv-board .tile.row-docked')) n.classList.remove('row-docked');
   if (id) for (const n of document.querySelectorAll(`tr[data-eid="${id}"], .wv-board .tile[data-eid="${id}"]`)) n.classList.add('row-docked');
+  syncDockStep();
 }
 
 function releaseDockPanel() {
@@ -823,6 +824,56 @@ function navArrows(go) {
       onclick: () => go(B.navForward(crumbNav)),
     }, lucideEl('arrow-right')),
   ];
+}
+
+const FOLLOW_MS = 150;
+let followTimer = 0;
+const dockedId = () => dock?.state.chain.at(-1)?.id ?? null;
+
+function followRow(eid, still) {
+  clearTimeout(followTimer);
+  if (!dock || dockCoversScreen.matches || dockedId() === eid) return;
+  followTimer = setTimeout(() => { if (dock && still()) openEntity(eid, { follow: true }); }, FOLLOW_MS);
+}
+
+function dockStep() {
+  const noun = termOfTable(state.route?.dbId).singular;
+  const go = (dir) => stepDock(dir).catch((err) => toast(err.message, true));
+  const button = (dir, icon, word, key) => el('button', {
+    class: 'btn btn-sm btn-ghost-secondary', type: 'button', dataset: { step: String(dir) },
+    title: `${word} ${noun} (${key})`, 'aria-label': `${word} ${noun}`, onclick: () => go(dir),
+  }, lucideEl(icon));
+  return el('span', {
+    class: 'dock-step hidden',
+    onkeydown: (e) => {
+      const dir = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+      if (!dir) return;
+      e.preventDefault();
+      if (!e.repeat) go(dir);
+    },
+  }, button(-1, 'chevron-up', 'Previous', '↑'), el('span', { class: 'dock-step-count' }), button(1, 'chevron-down', 'Next', '↓'));
+}
+
+function syncDockStep(box = $('#dock .dock-step')) {
+  if (!box) return;
+  const own = dock && dock.state.chain.length === 1 && !weaveBreadcrumbs.navCurrent(crumbNav)?.elsewhere && !dockCoversScreen.matches;
+  const at = own ? $('#main > .table-wrap')?.wvPlace?.(dockedId()) : null;
+  box.classList.toggle('hidden', !at);
+  if (!at) return;
+  box.querySelector('.dock-step-count').textContent = `${at.n?.toLocaleString() ?? '–'} of ${at.total.toLocaleString()}`;
+  box.querySelector('[data-step="-1"]').disabled = !at.prev;
+  box.querySelector('[data-step="1"]').disabled = !at.next;
+}
+
+async function stepDock(dir) {
+  const from = dockedId();
+  const pressed = document.activeElement?.closest?.('.dock-step [data-step]')?.dataset.step;
+  const next = from && await $('#main > .table-wrap')?.wvStep?.(from, dir);
+  if (!next || dockedId() !== from) return;
+  await openEntity(next);
+  if (!pressed || document.activeElement !== document.body) return;
+  const box = $('#dock .dock-step');
+  (box?.querySelector(`[data-step="${pressed}"]:not(:disabled)`) ?? box?.querySelector('[data-step]:not(:disabled)'))?.focus({ preventScroll: true });
 }
 
 function dockExpand() {
@@ -874,8 +925,10 @@ function anchorTable(db) {
   return (state.route?.page === 'db' && allTables().find((d) => d.id === state.route.dbId)) || db;
 }
 
-async function dockEntity(db, id, { drill = false, step = false, held = null } = {}) {
-  commitActiveEdit();
+async function dockEntity(db, id, { drill = false, step = false, held = null, elsewhere = false, follow = false } = {}) {
+  clearTimeout(followTimer);
+  if (!follow) commitActiveEdit();
+  $('#main > .table-wrap')?.wvDropLeft?.(id);
   compare = null;
   const S = weaveEntitySurface;
   const frame = { kind: 'entity', id, tableId: db.id, tableName: db.name };
@@ -885,8 +938,9 @@ async function dockEntity(db, id, { drill = false, step = false, held = null } =
     : S.init({ tableId: anchor.id, tableName: anchor.name });
   if (!st.chain.length) st = S.open(st, frame);
   const known = crumbNav?.stack.find((h) => h.id === id);
-  const hop = { ...known, ...tableHop(db), id };
+  const hop = { ...known, ...tableHop(db), id, elsewhere };
   crumbNav = drill ? weaveBreadcrumbs.navHop(crumbNav, hop) : weaveBreadcrumbs.navOpen(crumbNav, hop);
+  if (!drill) crumbNav = weaveBreadcrumbs.navUpdate(crumbNav, { id, elsewhere });
   dock = { db, state: st, editors: dock?.editors ?? [], held };
   syncDockChain();
   dockSyncUrl({ step });
@@ -1010,9 +1064,13 @@ async function drawDock() {
   const host = el('div', { class: 'dock-entity' });
   panel.replaceChildren(host);
   if (swapped) panel.scrollTop = 0;
+  const step = dockStep();
+  syncDockStep(step);
+  if (dock.links?.id !== top.id) dock.links = { id: top.id, open: new Set() };
   const dockControls = {
     nav: [navMenuButton(), ...navArrows(dockGo)],
     pose: [
+      step,
       el('button', {
         class: 'btn btn-sm btn-ghost-secondary pose-btn', type: 'button',
         title: keyHint('Expand (⌘⇧E)'), 'aria-label': 'Expand to the full page',
@@ -1025,7 +1083,7 @@ async function drawDock() {
       }, iconEl('✕')),
     ],
   };
-  await renderEntityView(entity, { mount: host, refresh: drawDock, refs, inPeek: true, onClose: dockDismiss, editors: dock.editors, crumbs, later, dockControls });
+  await renderEntityView(entity, { mount: host, refresh: drawDock, refs, inPeek: true, onClose: dockDismiss, editors: dock.editors, crumbs, later, openLinks: dock.links.open, dockControls });
   markDockedRow();
 }
 
@@ -1055,6 +1113,7 @@ function fitPanes() {
     home.append(saveMark);
     saveMark.classList.remove('save-glyph-float');
   }
+  syncDockStep();
 }
 let fitPanesFrame = 0;
 const fitPanesSoon = () => { fitPanesFrame ||= requestAnimationFrame(() => { fitPanesFrame = 0; fitPanes(); }); };
@@ -1350,7 +1409,14 @@ function fitCrumbs(path, foldFrom, foldLead = false) {
   const box = getComputedStyle(path);
   const spent = fit ? parseFloat(box.paddingLeft) + parseFloat(box.paddingRight) + (parseFloat(box.columnGap) || 0) * slots.length : 0;
   const plan = fit ? widths.map((w, i) => (i === widths.length - 1 && Number.isFinite(mins[i]) ? mins[i] : w)) : widths;
-  const room = path.clientWidth - spent;
+  const step = row?.querySelector(':scope > .crumb-pane > .dock-step');
+  step?.classList.remove('step-bare', 'step-out');
+  let room = path.clientWidth - spent;
+  for (const less of step ? ['step-bare', 'step-out'] : []) {
+    if (plan.reduce((sum, w) => sum + w, 0) <= room) break;
+    step.classList.add(less);
+    room = path.clientWidth - spent;
+  }
   const n = slots.length;
   let fold = weaveBreadcrumbs.foldPlan(plan, room, { from: foldFrom, more: CRUMB_MORE_PX, mins, lead: foldLead });
   let more = true;
@@ -4396,7 +4462,7 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
   if (locked && !READ_ONLY_KEEPS.has(f.type) && !READONLY_FIELD_TYPES.includes(f.type)) return readOnlyValue(f, val);
   const saved = async (written = null) => {
     const fresh = written?.id === id && written.affected ? written : await api('GET', `/entities/${id}`);
-    await onSaved(fresh);
+    await onSaved(Object.assign(fresh, { wrote: f.name }));
   };
   const patch = async (value, paint = null) => {
     paint?.(value);
@@ -4410,7 +4476,7 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
       }
       const theirs = err.entity;
       paint?.(theirs.raw?.[f.name] ?? null);
-      await onSaved({ ...theirs, affected: [theirs.id] }, f.name);
+      await onSaved({ ...theirs, affected: [theirs.id], theirs: true }, f.name);
       staleToast(id, theirs, { [f.name]: value }, () => patch(value, paint));
     }
   };
@@ -5248,7 +5314,7 @@ function tableSearchBox(db) {
   return box;
 }
 
-async function showDatabase(dbId, view) {
+async function showDatabase(dbId, view, kept = null) {
   const gen = (navDraw += 1);
   const table = allTables().find((d) => d.id === dbId) ?? registryWorkflows(dbId);
   if (!table) return showHome();
@@ -5268,7 +5334,7 @@ async function showDatabase(dbId, view) {
   state.route = { page: 'db', dbId, view: db.view.id };
   if (!again) { renderNav(); paintTableChrome(db); }
   const release = again ? gridHold() : () => {};
-  try { await readAndDrawTable(db, dbId, search, !again, gen); } finally { release(); }
+  try { await readAndDrawTable(db, dbId, search, !again, gen, kept); } finally { release(); }
 }
 const FIRST_PAGES_KEPT = 24;
 const firstPages = new Map();
@@ -5285,7 +5351,17 @@ function tableGroup(db) {
 function serverSums(result) {
   return { sums: new Map((result.groups ?? []).map((g) => [g.path.map((p) => p.value).join(listCore.SEP), g])), grand: result.groupTotal ?? null };
 }
-async function readAndDrawTable(db, dbId, search, cold = false, gen = navDraw) {
+function keepLeft(kept, result) {
+  const left = kept?.left ?? [];
+  const fresh = new Map(result.items.map((x) => [x.id, x]));
+  const back = left.filter((h) => fresh.has(h.id) && !(fresh.get(h.id).updatedAt < h.item.updatedAt));
+  for (const h of back) left.splice(left.indexOf(h), 1);
+  if (kept?.unsure && !fresh.has(kept.unsure.id)) left.push(kept.unsure);
+  left.sort((a, b) => a.at - b.at);
+  result.items = result.items.filter((x) => !left.some((h) => h.id === x.id));
+  return left;
+}
+async function readAndDrawTable(db, dbId, search, cold = false, gen = navDraw, kept = null) {
   if (isBoardLayout(db)) return readAndDrawBoard(db, dbId, search, gen);
   await workflowCells(db);
   const where = filterWhere(db);
@@ -5305,12 +5381,14 @@ async function readAndDrawTable(db, dbId, search, cold = false, gen = navDraw) {
   const paint = (result, domains) => {
     if (!navOwns(gen)) return;
     tableSearch.only = search && result.total === 1 ? result.items[0]?.id ?? null : null;
+    const left = group ? keepLeft(kept, result) : null;
     const items = result.items;
     setFilterTotal(db, showDeleted ? (result.liveTotal ?? result.total) : result.total, result.all);
     const drawn = group ? {
       ...db,
       grouping: {
         levels: VP.levelsFor(group, db.fields, { domains: domains ?? [], items }),
+        left,
         collapsed: db.view.collapsed ?? [], rollups: showsRollups(db), subtotals: db.view.subtotals ?? 'all', ...serverSums(result),
       },
     } : db;
@@ -5352,6 +5430,7 @@ function gridFields(db) {
   for (const n of [phone.lead, ...phone.chips]) if (n) names.add(n);
   for (const s of gridSort(db) ?? []) if (db.fields.some((f) => f.name === s.field)) names.add(s.field);
   for (const l of db.view?.group ?? []) if (db.fields.some((f) => f.name === l.field)) names.add(l.field);
+  for (const n of Object.keys(tableFilters(db))) if (db.fields.some((f) => f.name === n)) names.add(n);
   for (const n of db.systemFields ?? []) names.add(n);
   if (db.system === 'workflows') names.add('State').add('Health Reason');
   return [...names];
@@ -5389,9 +5468,9 @@ function gridPager(db, query, first) {
   const rows = new Array(first.total);
   const pages = new Map();
   const put = (offset, res) => {
-    pager.total = res.total;
-    res.items.forEach((e, i) => { rows[offset + i] = e; });
-    rows.length = res.total;
+    res.items.forEach((e, i) => { rows[pager.left.reduce((at, h) => (h.at <= at ? at + 1 : at), offset + i)] = e; });
+    pager.total = rows.length = res.total + pager.left.length;
+    pager.trashed = res.total - (res.liveTotal ?? res.total);
     let r = Math.min(pager.reach, rows.length);
     while (r < rows.length && rows[r]) r++;
     pager.reach = r;
@@ -5404,20 +5483,22 @@ function gridPager(db, query, first) {
     return p;
   };
   const pager = {
-    rows, total: first.total, reach: 0, page: GW.PAGE, search: query.search ?? '',
+    rows, total: first.total, reach: 0, page: GW.PAGE, search: query.search ?? '', left: [], trashed: 0,
     has: (offset) => pages.has(offset),
     fetch,
     pageOf: (i) => Math.floor(i / GW.PAGE) * GW.PAGE,
     through: (i) => Promise.all(Array.from({ length: Math.floor(Math.min(i, pager.total - 1) / GW.PAGE) + 1 }, (_, k) => fetch(k * GW.PAGE))),
     refresh: async () => {
-      const limit = Math.max(GW.PAGE, Math.ceil(pager.reach / GW.PAGE) * GW.PAGE);
+      const limit = Math.max(GW.PAGE, Math.ceil((pager.reach - pager.left.length) / GW.PAGE) * GW.PAGE);
       const at = Array.from({ length: Math.ceil(limit / GW.BATCH) }, (_, k) => k * GW.BATCH);
       const got = await Promise.all(at.map((offset) => api('POST', `/tables/${db.id}/query`, { ...query, limit: Math.min(GW.BATCH, limit - offset), offset })));
+      const kept = pager.left.splice(0);
       pages.clear();
       rows.length = 0;
       pager.reach = 0;
       got.forEach((res, k) => put(at[k], graftChips(db, res)));
       for (let o = 0; o < limit; o += GW.PAGE) pages.set(o, Promise.resolve());
+      for (const h of kept) pager.seat(h);
     },
     indexOf: async (id) => {
       const found = () => rows.findIndex((r) => r && r.id === id);
@@ -5425,6 +5506,30 @@ function gridPager(db, query, first) {
       if (i < 0 && pager.total) { await fetch(pager.pageOf(pager.total - 1)); i = found(); }
       for (let o = 0; i < 0 && o < pager.total; o += GW.PAGE) { await fetch(o); i = found(); }
       return i;
+    },
+    holds: async (id) => rows.some((r) => r?.id === id) || (pager.reach < pager.total
+      && (await api('POST', `/tables/${db.id}/query`, { ...query, where: [...(query.where ?? []), ['id', 'in', [id]]], limit: 1, offset: 0 })).total > 0),
+    resize: (at, by) => {
+      for (const h of pager.left) if (h.at >= at) h.at += by;
+      pager.total += by;
+      pager.reach += by;
+    },
+    seat: (h) => {
+      const i = rows.findIndex((r) => r?.id === h.id);
+      if (i >= 0 && !(rows[i].updatedAt < h.item.updatedAt)) return;
+      if (i >= 0) { rows.splice(i, 1); pager.resize(i, -1); }
+      h.at = Math.min(h.at, pager.reach);
+      rows.splice(h.at, 0, h.item);
+      pager.resize(h.at, 1);
+      pager.left.push(h);
+      pager.left.sort((a, b) => a.at - b.at);
+    },
+    letGo: (keep) => {
+      for (const h of pager.left.filter((x) => x.id !== keep).reverse()) {
+        rows.splice(h.at, 1);
+        pager.left.splice(pager.left.indexOf(h), 1);
+        pager.resize(h.at, -1);
+      }
     },
   };
   put(0, first);
@@ -6378,7 +6483,8 @@ function drawDatabase(db, items, trashCount = 0, pager = null, list = null) {
   }
 
   const searching = tableSearchText(db);
-  if (searching && !(pager ? pager.total : items.length)) {
+  const dimmed = db.grouping?.left.length ?? 0;
+  if (searching && !(pager ? pager.total : items.length + dimmed)) {
     main.append(el('div', { class: 'table-search-empty wv-note' },
       `No ${db.term.plural} match “${searching}”. `,
       ghostBtn({
@@ -6387,7 +6493,7 @@ function drawDatabase(db, items, trashCount = 0, pager = null, list = null) {
       }, 'Clear search')));
   }
 
-  const live = pager ? pager.total : items.filter((e) => !e.deleted).length;
+  const live = pager ? pager.total : items.filter((e) => !e.deleted).length + dimmed;
   const filteredOut = !searching && hasView(db) && VP.activeFilters(db.view) > 0 && !live;
   main.classList.toggle('filtered-out', filteredOut);
   if (filteredOut) {
@@ -6409,12 +6515,15 @@ function drawDatabase(db, items, trashCount = 0, pager = null, list = null) {
   const onSaved = async (written = null, field = null) => {
     if (written?.affected && !db.system && !gridMoves(db, field)
       && await main.querySelector('.table-wrap')?.wvPatchRows?.(written)) return;
+    const unsure = db.system ? null : rowChanged(db, main.querySelector(':scope > .table-wrap'), written, field);
     rememberGridFocus();
     if (db.system) await loadSchema();
     if (pager) {
       await pager.refresh();
+      if (unsure && !(await pager.holds(written.id))) { pager.seat(unsure.seat); unsure.say(); }
       await keepScroll(() => { drawDatabase(db, items, trashCount, pager); restoreGridFocus({ now: true }); });
-    } else await keepScroll(async () => { await showDatabase(db.id, db.view?.id); restoreGridFocus({ now: true }); });
+    } else await keepScroll(async () => { await showDatabase(db.id, db.view?.id, { left: db.grouping?.left, unsure: unsure?.seat }); restoreGridFocus({ now: true }); });
+    if (!pager && db.grouping?.left.includes(unsure?.seat)) unsure.say();
   };
 
   const redraw = async () => {
@@ -6449,8 +6558,9 @@ function drawDatabase(db, items, trashCount = 0, pager = null, list = null) {
   renderTable(main, db, items, (written = null, field = null) => (queuedWrites.has(written) ? null : onSaved(written, field)), state.inlineAdd, pager);
   const wrap = main.querySelector(':scope > .table-wrap');
   if (wrap) wrap.wvSaved = async (written, field) => {
-    if ((pager ? pager.rows : items).some((r) => r?.id === written.id)) await onSaved(written, field);
+    if ((pager ? pager.rows : items).some((r) => r?.id === written.id) || wrap.wvRowOf(written.id)?.left) await onSaved(written, field);
   };
+  if (wrap) wrap.wvEmptied = () => drawDatabase(db, items, trashCount, pager);
   main.wvDraw = { db, items, trashCount, pager };
   syncPhoneBar();
   paintGridWait();
@@ -6504,6 +6614,7 @@ async function readAndDrawBoard(db, dbId, search, gen = navDraw) {
   const where = filterWhere(db);
   const sort = gridSort(db);
   const names = [nameFieldOf(db)?.name, s.chip?.name, ...s.levels.map((l) => l.f.name), s.completedBy?.name, s.dateField?.name,
+    ...Object.keys(tableFilters(db)).filter((n) => db.fields.some((f) => f.name === n)),
     ...boardCardFields(db).map((f) => f.name), boardCore.coverField(db)?.name,
     ...(sort ?? []).map((x) => x.field).filter((n) => db.fields.some((f) => f.name === n))].filter(Boolean);
   const base = { fields: [...new Set(names)], relations: 'chip', limit: -1, shape: 'board' };
@@ -6942,8 +7053,10 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
   const ordered = () => (pager ? pager.rows : sortedItems);
   const total = () => (slots ? slots.length : ordered().length);
   const itemAt = (i) => (slots ? slots[i] ?? null : ordered()[i] ?? null);
-  const itemOf = (id) => ordered().find((x) => x && x.id === id) ?? null;
-  const loadedIds = () => ordered().filter(Boolean).map((x) => x.id);
+  const leftRows = () => (pager ?? grouping)?.left ?? [];
+  const isLeft = (id) => leftRows().some((h) => h.id === id);
+  const itemOf = (id) => ordered().find((x) => x && x.id === id) ?? leftRows().find((h) => h.id === id)?.item ?? null;
+  const loadedIds = () => ordered().filter((x) => x && !isLeft(x.id)).map((x) => x.id);
 
   const paintSelection = () => {
     const sel = chosen();
@@ -7004,6 +7117,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
       return k;
     };
     strip(items);
+    strip(leftRows());
     if (pager) {
       const k = strip(pager.rows);
       pager.total -= k;
@@ -7182,7 +7296,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
   const buildRow = (item) => {
     holdRow(item);
     const row = el('tr', {
-      class: 'entity-row' + (item.deleted ? ' row-deleted' : ''),
+      class: 'entity-row' + (item.deleted ? ' row-deleted' : '') + (isLeft(item.id) ? ' row-left' : ''),
       dataset: { eid: item.id, href: registryHref(db, item) ?? `#/entity/${item.id}` },
       onclick: (e) => {
         if (e.target.closest('a, button, input, select, textarea, label')) return;
@@ -7237,9 +7351,18 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     const shown = item.fields?.[name];
     return VP.isEmpty(shown) ? null : String(fieldValueCell(shown));
   };
-  const groupSlots = () => VP.model(VP.rowsFor(sortedItems, grouping.levels), {
-    levels: grouping.levels, collapsed: grouping.collapsed, rollups: grouping.rollups, subtotals: grouping.subtotals,
-  }).slots;
+  const groupSlots = () => {
+    const { slots: out } = VP.model(VP.rowsFor(sortedItems, grouping.levels), {
+      levels: grouping.levels, collapsed: grouping.collapsed, rollups: grouping.rollups, subtotals: grouping.subtotals,
+    });
+    const shut = (key) => (grouping.collapsed ?? []).some((c) => key === c || key.startsWith(`${c}${listCore.SEP}`));
+    for (const h of grouping.left.filter((x) => !shut(x.node?.key ?? ''))) {
+      let at = 0;
+      for (let i = h.trail.length - 1; i >= 0 && !at; i--) at = out.findIndex((s) => s.key === h.trail[i]) + 1;
+      out.splice(at, 0, { kind: 'row', row: { id: h.id, item: h.item }, node: h.node, key: `left:${h.id}`, left: true });
+    }
+    return out;
+  };
   const rowSlotNear = (to, dir) => {
     for (const d of [dir, -dir]) for (let k = to.r; k >= 0 && k < slots.length; k += d) if (slots[k].kind === 'row') return { ...to, r: k };
     return null;
@@ -7811,9 +7934,9 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     win.start = w.start; win.end = w.end;
     paintLoadMore();
     if (loadedNote) {
-      const n = loadedIds().length;
-      const note = n < total() ? `${n.toLocaleString()} of ${total().toLocaleString()} loaded`
-        : pager?.search ? `${WeaveTerm.count(total(), db.term)} found` : '';
+      const n = loadedIds().length, all = total() - leftRows().length;
+      const note = n < all ? `${n.toLocaleString()} of ${all.toLocaleString()} loaded`
+        : pager?.search ? `${WeaveTerm.count(all, db.term)} found` : '';
       if (loadedNote.textContent !== note) loadedNote.textContent = note;
     }
     if (!changed) return;
@@ -7827,7 +7950,8 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     if (table.style.getPropertyValue('--wv-thead-h') !== headH) table.style.setProperty('--wv-thead-h', headH);
     const w = GW().windowFor({ scrollTop: g.scrollTop, viewportH: g.viewportH, rowH: rowH(), total: reach() });
     if (pager) {
-      const next = GW().feedFor({ scrollTop: g.scrollTop, viewportH: g.viewportH, rowH: rowH(), loaded: reach(), total: total() });
+      const dimmed = pager.left.length;
+      const next = GW().feedFor({ scrollTop: g.scrollTop, viewportH: g.viewportH, rowH: rowH(), loaded: reach() - dimmed, total: total() - dimmed });
       if (next != null && !pager.has(next)) pager.fetch(next).then(schedule, () => {});
     }
     paint(w);
@@ -7929,6 +8053,85 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
   wrap.wvSetDensity = setDensity;
   wrap.wvPatchRows = patchRows;
   wrap.wvRefresh = (written = null, field = null) => onSaved?.(written, field);
+
+  let cursorAt = -1, orderOf = null, order = [];
+  const rowIdAt = (i) => { const x = itemAt(i); return (slots ? x?.row?.item : x)?.id ?? null; };
+  const rowIndexOf = (id) => {
+    if (cursorAt >= 0 && rowIdAt(cursorAt) === id) return cursorAt;
+    return slots ? slots.findIndex((s) => s.row?.item.id === id) : ordered().findIndex((x) => x?.id === id);
+  };
+  const rowPast = (at, dir) => {
+    for (let i = at + dir; i >= 0 && i < total(); i += dir) if (slots ? slots[i].row && !slots[i].left : !isLeft(rowIdAt(i))) return i;
+    return -1;
+  };
+  const rowOrder = () => {
+    if (orderOf !== slots) {
+      orderOf = slots;
+      order = [...new Set(VP.model(VP.rowsFor(sortedItems, grouping.levels), { levels: grouping.levels }).slots.filter((s) => s.row && !s.row.deleted).map((s) => s.row.id))];
+    }
+    return order;
+  };
+  const uncounted = (at) => ordered().slice(0, at).filter((x) => x && (x.deleted || isLeft(x.id))).length;
+  wrap.wvPlace = (id) => {
+    const at = wrap.getClientRects().length ? rowIndexOf(id) : -1;
+    if (at < 0) return null;
+    const n = slots ? rowOrder().indexOf(id) + 1 : isLeft(id) || itemAt(at).deleted ? 0 : at + 1 - uncounted(at);
+    return { n: n || null, total: slots ? rowOrder().length : total() - pager.trashed - pager.left.length, prev: rowPast(at, -1) >= 0, next: rowPast(at, 1) >= 0 };
+  };
+  wrap.wvStep = async (id, dir) => {
+    const from = rowIndexOf(id), to = from < 0 ? -1 : rowPast(from, dir);
+    const tr = to < 0 ? null : await ensureRow(to);
+    if (tr) cursorAt = to;
+    return tr?.dataset.eid ?? null;
+  };
+  wrap.wvRowOf = (id) => {
+    const at = rowIndexOf(id);
+    return at < 0 ? null : { at, left: isLeft(id), item: slots ? slots[at].row.item : ordered()[at] };
+  };
+  wrap.wvSeatOf = (item) => {
+    const at = rowIndexOf(item.id);
+    return { id: item.id, item, at, ...(slots ? { node: slots[at].node, trail: slots.slice(0, at).map((s) => s.key) } : {}) };
+  };
+  wrap.wvLeave = (item) => {
+    const at = rowIndexOf(item.id), kept = leftRows().find((h) => h.id === item.id);
+    if (kept) kept.item = item; else leftRows().push(wrap.wvSeatOf(item));
+    leftRows().sort((a, b) => a.at - b.at);
+    if (at < 0) return;
+    if (slots) {
+      slots[at] = { ...slots[at], row: { id: item.id, item }, key: `left:${item.id}`, left: true };
+      sortedItems = sortedItems.filter((x) => x.id !== item.id);
+      orderOf = null;
+    } else pager.rows[at] = item;
+    live.get(at)?.classList.add('row-left');
+    syncDockStep();
+  };
+  wrap.wvReturn = (id) => {
+    const at = rowIndexOf(id), kept = leftRows().find((h) => h.id === id);
+    leftRows().splice(leftRows().indexOf(kept), 1);
+    if (slots) {
+      if (at >= 0) slots[at] = { ...slots[at], left: false };
+      sortedItems = [...sortedItems, kept.item];
+      orderOf = null;
+    }
+    live.get(at)?.classList.remove('row-left');
+    syncDockStep();
+  };
+  wrap.wvDropLeft = (keep = null) => {
+    const gone = leftRows().filter((h) => h.id !== keep);
+    if (!gone.length) return;
+    const at = slots ? slots.flatMap((s, i) => (s.left && s.row.id !== keep ? [i] : [])) : gone.map((h) => h.at);
+    for (const h of gone) built.delete(slots ? `left:${h.id}` : h.id);
+    if (slots) {
+      for (const i of [...at].reverse()) slots.splice(i, 1);
+      for (const h of gone) grouping.left.splice(grouping.left.indexOf(h), 1);
+    } else pager.letGo(keep);
+    for (const i of at) live.get(i)?.remove();
+    const rest = [...live].filter(([i]) => !at.includes(i)).map(([i, tr]) => [i - at.filter((x) => x < i).length, tr]);
+    live.clear();
+    for (const [i, tr] of rest) { tr.dataset.i = String(i); live.set(i, tr); }
+    cursorAt = -1;
+    if ((slots ? sortedItems : ordered()).length) rewindow(); else wrap.wvEmptied?.();
+  };
 
   const draw = () => {
     sortedItems = [...items];
@@ -8051,6 +8254,10 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     if (!to) return td.focus();
     const tr = await ensureRow(to.r);
     (tr ? stops(tr)[to.c] : td)?.focus();
+    if (verb.type !== 'move' || !tr || to.r === r || !tr.dataset.href.startsWith('#/entity/')) return;
+    const { eid } = tr.dataset;
+    cursorAt = to.r;
+    followRow(eid, () => cellOfNode(document.activeElement)?.parentElement.dataset.eid === eid);
   };
   const apply = (verb, td, at) => {
     const eid = td.parentElement.dataset.eid;
@@ -8114,7 +8321,8 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
   wrap.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
     const at = e.target;
-    const td = at?.closest?.('tbody tr.entity-row > td[tabindex="0"]');
+    const number = dock && /^Arrow(Up|Down)$/.test(e.key) && !(e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) ? at?.closest?.('tbody tr.entity-row > td.pid-cell') : null;
+    const td = at?.closest?.('tbody tr.entity-row > td[tabindex="0"]') ?? (number ? stops(number.parentElement)[0] : null);
     if (!td) return;
     const open = at !== td && at.matches(OPEN_CONTROLS);
     const verb = KM().keymap(KM().keyOf(e), {
@@ -8373,6 +8581,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
   }, true);
   main.append(wrap);
   refit();
+  syncDockStep();
   document.fonts?.ready?.then(() => { if (wrap.isConnected) settle(); });
   requestAnimationFrame(() => { if (wrap.isConnected) settle(); });
   const destroy = () => { stop.abort(); fitWatch.disconnect(); };
@@ -8402,10 +8611,11 @@ async function editPhoneField(anchor, db, eid, name) {
     const raw = e.raw?.[f.name] ?? was;
     const write = async (value, shown) => {
       const gesture = newGesture('update');
-      if (f.type === 'workflow') await api('POST', `/entities/${eid}/state`, { field: f.name, state: value }, { gesture });
-      else if (!(await saveValues(eid, { [f.name]: value }, { gesture, paint: () => refreshView() }))) return;
-      toast(`${f.name}: ${shown ?? (value == null || value === '' ? '—' : String(value))}`, false, { label: 'Undo', run: () => undoGesture(gesture) });
-      await refreshView();
+      const written = f.type === 'workflow' ? await api('POST', `/entities/${eid}/state`, { field: f.name, state: value }, { gesture })
+        : await saveValues(eid, { [f.name]: value }, { gesture, paint: () => refreshView() });
+      if (!written) return;
+      const told = { ...written, affected: null, wrote: f.name };
+      if (!(await saidLeft(told, () => refreshView(told)))) toast(`${f.name}: ${shown ?? (value == null || value === '' ? '—' : String(value))}`, false, { label: 'Undo', run: () => undoGesture(gesture) });
     };
     const run = (p) => Promise.resolve(p).catch((err) => toast(err.message, true));
     switch (phoneRowCore.tapAction(f.type)) {
@@ -9797,7 +10007,7 @@ function appearsAsPanel(db, entity, refresh) {
   return panel;
 }
 
-async function showEntity(id) {
+async function showEntity(id, openLinks = new Set()) {
   const gen = (navDraw += 1);
   let entity, refs;
   try {
@@ -9819,7 +10029,7 @@ async function showEntity(id) {
   renderNav();
   const main = $('#main');
   main.replaceChildren();
-  await renderEntityView(entity, { mount: main, refresh: () => showEntity(id), refs });
+  await renderEntityView(entity, { mount: main, refresh: () => showEntity(id, openLinks), refs, openLinks });
 }
 
 function nextStateButton(entity, db, refresh) {
@@ -9835,8 +10045,8 @@ function nextStateFor(entity, f, named, refresh) {
   if (!next) return null;
   const move = async (to) => {
     const written = await api('POST', `/entities/${entity.id}/state`, { field: f.name, state: to });
-    await refresh?.(written);
-    $('#main > :is(.table-wrap, .board-wrap)')?.wvRefresh?.(written, f.name);
+    await refresh?.(written, f.name);
+    return saidLeft(written, () => $('#main > :is(.table-wrap, .board-wrap)')?.wvRefresh?.(written, f.name));
   };
   const label = named ? `Move ${f.name} to ${next.name}` : `Move to ${next.name}`;
   return el('button', {
@@ -9845,8 +10055,7 @@ function nextStateFor(entity, f, named, refresh) {
       const btn = e.currentTarget;
       btn.disabled = true;
       try {
-        await move(next.name);
-        toast(named ? `Moved ${f.name} to ${next.name}` : `Moved to ${next.name}`, false, { label: 'Undo', run: () => move(was).catch((err) => toast(err.message, true)) });
+        if (!(await move(next.name))) toast(named ? `Moved ${f.name} to ${next.name}` : `Moved to ${next.name}`, false, { label: 'Undo', run: () => move(was).catch((err) => toast(err.message, true)) });
       } catch (err) { btn.disabled = false; toast(err.message, true); }
     },
   }, label);
@@ -9875,16 +10084,26 @@ function panelViewOf(db) {
 const FILLED_WHEN_OFF = new Set(['checkbox', 'toggle']);
 const blankValue = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
 const emptyFieldsOpen = new Set();
-function foldEmptyFields(values, shown, entity, { db, holds }) {
+const emptyLinksOpen = new Set();
+function foldRow(openIds, id, what, sync) {
   const label = el('span', { class: 'fieldrow-fold-label' });
   const row = el('button', {
     type: 'button', class: 'fieldrow-fold hidden', 'aria-expanded': 'false',
     onclick: () => {
-      if (emptyFieldsOpen.has(entity.id)) emptyFieldsOpen.delete(entity.id); else emptyFieldsOpen.add(entity.id);
+      if (!openIds.delete(id)) openIds.add(id);
       sync();
     },
   }, iconEl('lucide:chevron-right', 'wv-icon fieldrow-fold-chev'), label);
-  values.append(row);
+  const paint = (n) => {
+    row.classList.toggle('hidden', !n);
+    row.setAttribute('aria-expanded', String(openIds.has(id)));
+    label.textContent = `${n} empty ${what}${n === 1 ? '' : 's'}`;
+  };
+  return { row, paint };
+}
+function foldEmptyFields(values, shown, entity, { db, holds }) {
+  const fold = foldRow(emptyFieldsOpen, entity.id, 'field', () => sync());
+  values.append(fold.row);
   const byName = new Map(shown.map((f) => [f.name, f]));
   const isBlank = (f) => holds(f.name) && !FILLED_WHEN_OFF.has(f.type) && blankValue(entity.fields?.[f.name]);
   const sync = () => {
@@ -9896,12 +10115,55 @@ function foldEmptyFields(values, shown, entity, { db, holds }) {
     const rows = [...values.querySelectorAll(':scope > .fieldrow')];
     const last = rows.findLast((r) => !r.classList.contains('hidden'));
     for (const r of rows) r.classList.toggle('fieldrow-last', r === last);
-    row.classList.toggle('hidden', !folds || !blank.length);
-    row.setAttribute('aria-expanded', String(open));
-    label.textContent = `${blank.length} empty field${blank.length === 1 ? '' : 's'}`;
+    fold.paint(folds ? blank.length : 0);
   };
   sync();
   return { sync };
+}
+const linkNoun = (name) => [...WeaveTerm.singularize(name)].map((c, i) => (name[i]?.toLowerCase() === c ? name[i] : c)).join('');
+function foldEmptyLinks(links, entity, { db, body, blocks, holds, locked, kept, draw }) {
+  const fold = foldRow(emptyLinksOpen, entity.id, 'link', () => sync());
+  const list = el('div', { class: 'link-fold-rows' });
+  const box = el('div', { class: 'entity-fields link-fold hidden' }, fold.row, list);
+  const drawn = new Map();
+  const show = (f) => {
+    if (!drawn.has(f.name)) drawn.set(f.name, draw(f));
+    return drawn.get(f.name);
+  };
+  const openLink = async (f) => {
+    kept.add(f.name);
+    sync();
+    await show(f);
+    blocks.get(f.name)?.querySelector('.add-entity-btn')?.focus();
+  };
+  const linkRow = (f) => el('div', { class: 'fieldrow', dataset: { link: f.name } },
+    el('span', { class: 'opt-grip', 'aria-hidden': 'true' }),
+    watchCut(el('label', { class: 'fieldrow-label' }, el('span', { class: 'fieldrow-name' }, f.name)), f.name),
+    locked ? el('span', { class: 'k k-computed is-empty' }, '—') : emptyAdd(addLabel(linkNoun(f.name)), { onclick: () => openLink(f) }));
+  const sync = () => {
+    const folds = !db.system && !panelViewOf(db).showEmptyFields;
+    const here = links.filter((f) => holds(f.name) && blocks.has(f.name));
+    for (const f of here) if (!blankValue(entity.fields?.[f.name]) || !relationTargets(f).length) kept.add(f.name);
+    const at = (f) => [...body.children].indexOf(blocks.get(f.name));
+    const empty = folds ? here.filter((f) => !kept.has(f.name)).sort((a, b) => at(a) - at(b)) : [];
+    for (const f of here) {
+      blocks.get(f.name).classList.toggle('hidden', empty.includes(f));
+      if (!empty.includes(f)) show(f);
+    }
+    const first = blocks.get(empty[0]?.name);
+    if (first && first.previousElementSibling !== box) first.before(box);
+    box.classList.toggle('hidden', !empty.length || !links.every((f) => holds(f.name)));
+    fold.paint(empty.length);
+    const rows = emptyLinksOpen.has(entity.id) ? empty : [];
+    if (String([...list.children].map((n) => n.dataset.link)) !== String(rows.map((f) => f.name))) list.replaceChildren(...rows.map(linkRow));
+  };
+  const settle = (node) => {
+    if (box.nextElementSibling !== node) return;
+    const folded = [];
+    for (let n = node.nextElementSibling; n?.matches('.related-block.hidden'); n = n.nextElementSibling) folded.push(n);
+    node.before(...folded);
+  };
+  return { sync, settle };
 }
 
 const activityPanel = (() => {
@@ -10150,7 +10412,7 @@ async function relatedGrid(entity, f, onSaved) {
         const pick = rowClickTarget(e);
         if (pick === 'ignore') return;
         if (pick) return openCellPicker(pick);
-        openEntity(item.id);
+        openEntity(item.id, { elsewhere: true });
       },
     },
       el('td', { class: 'pid-cell' },
@@ -10675,6 +10937,62 @@ function undoPatch(r) {
   const undone = r.undone ?? [];
   if (!undone.length || !undone.every((u) => u.kind === 'update' && !u.skipped)) return null;
   return { affected: r.affected };
+}
+
+const leftWrites = new WeakSet();
+const passesFilters = (db, item, filters = tableFilters(db)) => VP.passes(item, filters, db.fields.filter(isFilterField));
+const leavesBy = (db, item, name) => !!tableFilters(db)[name]?.length && !passesFilters(db, item, { [name]: tableFilters(db)[name] });
+function rowChanged(db, grid, written, field) {
+  const at = written?.id ? grid?.wvRowOf?.(written.id) : null;
+  if (!at) return null;
+  const wrote = field ?? written.wrote ?? null;
+  const say = () => noteLeft(db, at.item, written, wrote);
+  const out = !passesFilters(db, written), searching = !!tableSearchText(db);
+  if (at.left) {
+    if (out || searching) grid.wvLeave(written); else grid.wvReturn(written.id);
+  } else if (!written.theirs && leavesBy(db, written, wrote)) {
+    grid.wvLeave(written);
+    say();
+  } else if (!written.theirs && !out && searching) return { seat: grid.wvSeatOf(written), say };
+  return null;
+}
+async function saidLeft(written, tell) {
+  const told = Promise.resolve(tell()).catch((err) => toast(err.message, true));
+  if (!leftWrites.has(written) && tableSearch.text.trim()) await told;
+  return leftWrites.has(written);
+}
+
+const WRITES_BACK = new Set(['text', 'number', 'rating', 'date', 'url', 'email', 'checkbox', 'toggle', 'select', 'multiselect', 'workflow']);
+function valueBefore(f, was) {
+  if (!f || !WRITES_BACK.has(f.type)) return undefined;
+  if (f.role === 'name') return was.name ?? '';
+  if (!(f.name in (was.fields ?? {}))) return undefined;
+  if (f.type === 'multiselect') return was.fields[f.name] ?? [];
+  return ['workflow', 'select'].includes(f.type) ? was.fields[f.name] ?? null : was.raw?.[f.name] ?? null;
+}
+
+async function putBack(id, f, value) {
+  const written = f.type === 'workflow' ? await api('POST', `/entities/${id}/state`, { field: f.name, state: value }) : await saveValues(id, { [f.name]: value });
+  if (!written) return;
+  if ($('#dock')?.dataset.eid === id) await $('#dock .dock-entity')?.wvSaved?.(written, f.name);
+  await refreshView(written, f.name);
+}
+
+function noteLeft(db, was, now, wrote) {
+  if (leftWrites.has(now)) return;
+  leftWrites.add(now);
+  const f = db.fields.find((x) => x.name === wrote);
+  const to = f?.type === 'workflow' ? now.fields?.[f.name] : null;
+  const old = valueBefore(f, was);
+  const gesture = old === undefined ? gestures.findLast((g) => g.ids.includes(now.id)) : null;
+  const run = async () => {
+    try {
+      if (!gesture) return await putBack(now.id, f, old);
+      await undoGesture(gesture);
+      if ($('#dock')?.dataset.eid === now.id) await drawDock();
+    } catch (err) { toast(err.message, true); }
+  };
+  toast(`#${now.publicId} ${to ? `moved to ${to} and left` : 'left'} this view`, false, gesture || old !== undefined ? { label: 'Undo', run } : null);
 }
 
 async function undoGesture(g) {

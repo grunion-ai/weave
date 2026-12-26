@@ -99,7 +99,7 @@ if (s) {
       await page.waitForSelector('#dock .view-header .crumb-k-record');
       await settle(page);
       const names = (scope, sel) => page.locator(`${scope} .view-header ${sel} >> visible=true`).evaluateAll((list) => list.map((n) => n.getAttribute('aria-label') ?? n.getAttribute('title')));
-      assert.deepEqual(await names('#dock', '.crumb-row button:not(.crumb-copy, .nav-menu)'), ['Expand to the full page', 'Close'], 'the pane keeps Expand and Close on row 1');
+      assert.deepEqual(await names('#dock', '.crumb-row button:not(.crumb-copy, .nav-menu)'), ['Previous record', 'Next record', 'Expand to the full page', 'Close'], 'the pane keeps the steps, Expand and Close on row 1');
       assert.deepEqual(await names('#dock', '.head-bar .crumb-actions button'), ['Show or hide fields', 'Share (Beta)', 'Record actions'], 'and its tools on row 2');
       await page.goto(`${base}/#/entity/${row.id}`, { waitUntil: 'networkidle' });
       await page.waitForSelector('#main .view-header .record-kind');

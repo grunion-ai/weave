@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, eventually, styleOf } from './lib/browser.mjs';
+import { launch, eventually, styleOf, phoneBrowser, phonePage } from './lib/browser.mjs';
 
 let instances, bare, written, filling, standard, allFields;
+let tasks, unlinked, linked, twoLinked, gaining, everyLink;
 
 const s = await launch('record panel empty states', (weave) => {
   weave.createSpace({ name: 'Stack' });
@@ -20,6 +21,23 @@ const s = await launch('record panel empty states', (weave) => {
   written = weave.createEntity(instances, { name: 'Railway grunion', values: { Kind: 'Account' }, doc: 'Billing lives on the grunion account.' });
   standard = weave.tableView('Instance/Standard', { fields: ['Name', 'Kind', 'Vendor ID', 'Note', 'Project', 'Role', 'Confirmed', 'Description'] });
   allFields = weave.tableView('Instance/All fields', { from: 'Standard', showEmptyFields: true });
+
+  const posts = weave.createTable({ space: 'Stack', name: 'Post' });
+  const reports = weave.createTable({ space: 'Stack', name: 'Report' });
+  const people = weave.createTable({ space: 'Stack', name: 'Person' });
+  weave.updateTable(posts.id, { noun: 'post' });
+  weave.updateTable(reports.id, { noun: 'report' });
+  tasks = weave.createTable({ space: 'Stack', name: 'Task' });
+  weave.addField(tasks, { name: 'Owner', type: 'text' });
+  weave.addRelation(tasks.id, { name: 'Posts', targetDb: posts.id, cardinality: 'one-to-many', inverseName: 'Task' });
+  weave.addRelation(tasks.id, { name: 'Status reports', targetDb: reports.id, cardinality: 'many-to-many', inverseName: 'Tasks' });
+  weave.addRelation(tasks.id, { name: 'People', targetDb: people.id, cardinality: 'many-to-many', inverseName: 'Tasks' });
+  const report = () => weave.createEntity(reports, { name: 'Weekly report' }).id;
+  unlinked = weave.createEntity(tasks, { name: 'Call the vendor', values: { Owner: 'Ada' } });
+  gaining = weave.createEntity(tasks, { name: 'Draft the launch note', values: { Owner: 'Ada' } });
+  linked = weave.createEntity(tasks, { name: 'Ship the order', values: { Owner: 'Ada', 'Status reports': [report()] } });
+  twoLinked = weave.createEntity(tasks, { name: 'Close the books', values: { Owner: 'Ada', 'Status reports': [report()], People: [weave.createEntity(people, { name: 'Grace' }).id] } });
+  everyLink = weave.tableView('Task/Every link', { from: 'Standard', showEmptyFields: true });
 });
 
 if (s) {
@@ -130,6 +148,114 @@ if (s) {
   test('the grid keeps its own empty look (Feature #393)', async () => {
     const page = await docked(standard.id, bare.id);
     assert.equal(await page.$$eval('.wv-grid .wv-empty-add', (ns) => ns.length), 0);
+    await page.close();
+  });
+
+  const links = (page, scope = '#main') => page.evaluate((sc) => {
+    const seen = (n) => !!n && n.getClientRects().length > 0;
+    const box = document.querySelector(`${sc} .link-fold`);
+    return {
+      fold: seen(box) ? box.querySelector('.fieldrow-fold').textContent.trim() : null,
+      rows: [...(box?.querySelectorAll('.fieldrow') ?? [])].filter(seen).map((r) => [r.querySelector('.fieldrow-name').textContent, r.querySelector('button')?.textContent ?? '']),
+      sections: [...document.querySelectorAll(`${sc} .related-section`)].filter(seen).map((n) => n.querySelector('.related-name').textContent),
+    };
+  }, scope);
+  const FOLD = '.link-fold .fieldrow-fold';
+  const visibleBlocks = (page) => page.$$eval('#main .entity-body > *', (ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.dataset.block ?? 'fold'));
+
+  test('links with nothing linked share one row where the first of them would stand, and it lists their names (Feature #412)', async () => {
+    const page = await open(linked.id);
+    await page.waitForSelector(`#main ${FOLD}`);
+    assert.deepEqual(await links(page), { fold: '2 empty links', rows: [], sections: ['Status reports'] });
+    assert.deepEqual(await visibleBlocks(page), ['@values', 'Description', 'fold', 'Status reports'], 'Posts comes first in the record, so the row does too');
+    const like = await page.evaluate(() => {
+      const [a, b] = ['.link-fold > .fieldrow-fold', '.doc-section .doc-add'].map((s) => getComputedStyle(document.querySelector(`#main ${s}`)));
+      return [a.height === b.height, a.color === b.color, a.fontSize === b.fontSize];
+    });
+    assert.deepEqual(like, [true, true, true], 'the row looks like the other folded rows of a record');
+    await page.click(`#main ${FOLD}`);
+    assert.deepEqual((await links(page)).rows, [['Posts', 'Add post'], ['People', 'Add person']]);
+    assert.equal(await page.getAttribute(`#main ${FOLD}`, 'aria-expanded'), 'true');
+    assert.deepEqual(await page.$$eval('#main .link-fold .fieldrow', (rs) => rs.map((r) => r.getBoundingClientRect().height)), [32, 32]);
+    await page.focus(`#main ${FOLD}`);
+    await page.keyboard.press('Enter');
+    assert.deepEqual((await links(page)).rows, []);
+    await page.keyboard.press('Enter');
+    assert.equal((await links(page)).rows.length, 2, 'the row keeps the keyboard focus');
+    await page.close();
+  });
+
+  test('one empty link reads in the singular, and a link that holds records never folds (Feature #412)', async () => {
+    const page = await open(twoLinked.id);
+    await page.waitForSelector(`#main ${FOLD}`);
+    assert.deepEqual(await links(page), { fold: '1 empty link', rows: [], sections: ['Status reports', 'People'] });
+    await page.close();
+  });
+
+  test('adding from the fold opens that section in its place with both buttons, and the rest stay folded (Feature #412)', async () => {
+    const page = await open(unlinked.id);
+    await page.click(`#main ${FOLD}`);
+    assert.deepEqual((await links(page)).rows.map(([n, add]) => `${n}: ${add}`), ['Posts: Add post', 'Status reports: Add status report', 'People: Add person']);
+    await page.click('#main .link-fold [data-link="Status reports"] button');
+    await page.waitForSelector('#main .related-section .add-entity-btn');
+    assert.deepEqual(await links(page), { fold: '2 empty links', rows: [['Posts', 'Add post'], ['People', 'Add person']], sections: ['Status reports'] });
+    assert.deepEqual(await page.locator('#main .related-section .add-entity-btn').evaluateAll((bs) => bs.map((b) => b.textContent)), ['+ New report', '+ Link existing']);
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), '+ New report', 'the first button takes the focus');
+    await page.close();
+  });
+
+  test('a first record takes a link out of the fold, and a link that loses its last folds on the next open (Feature #412)', async () => {
+    const page = await open(gaining.id);
+    await page.click(`#main ${FOLD}`);
+    await page.click('#main .link-fold [data-link="Posts"] button');
+    await page.locator('#main .related-section .add-entity-btn', { hasText: '+ New post' }).click();
+    await page.fill('#tray input[name="name"]', 'Launch note');
+    await page.locator('#tray button[type="submit"]').click();
+    await page.waitForSelector('#main .related-section tr.entity-row');
+    assert.deepEqual(await eventually(async () => (await links(page)).sections, ['Posts']), ['Posts']);
+    assert.equal((await links(page)).fold, '2 empty links');
+    await page.$eval('#main .related-section .unlink-btn', (button) => button.click());
+    await page.waitForFunction(() => document.querySelector('#main .related-section .related-count')?.textContent === '0');
+    assert.deepEqual((await links(page)).sections, ['Posts'], 'the section stays while the record is open');
+    for (const [id, name] of [[twoLinked.id, 'Close the books'], [gaining.id, 'Draft the launch note']]) {
+      await page.evaluate((to) => { location.hash = `#/entity/${to}`; }, id);
+      await page.waitForFunction((n) => document.querySelector('#main .name-edit')?.value === n, name);
+    }
+    await page.waitForSelector(`#main ${FOLD}`);
+    assert.deepEqual([(await links(page)).fold, (await links(page)).sections], ['3 empty links', []]);
+    await page.close();
+  });
+
+  test('the view setting for empty fields covers links, beside the table too (Feature #412)', async () => {
+    const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+    await page.goto(`${base}/#/table/${tasks.id}/view/${everyLink.id}`, { waitUntil: 'networkidle' });
+    await page.click(`tr[data-eid="${unlinked.id}"] .open-link`);
+    await page.waitForSelector('#dock .related-section');
+    const all = ['Posts', 'Status reports', 'People'];
+    assert.deepEqual(await eventually(async () => (await links(page, '#dock')).sections, all), all);
+    assert.equal((await links(page, '#dock')).fold, null);
+    await page.click('#dock .eye-btn');
+    const row = page.locator('.chip-pop .eye-row', { hasText: 'Fold empty fields' });
+    await row.click();
+    await page.waitForSelector(`#dock ${FOLD}`);
+    assert.deepEqual(await links(page, '#dock'), { fold: '3 empty links', rows: [], sections: [] });
+    await row.click();
+    await page.waitForSelector(`#dock ${FOLD}`, { state: 'hidden' });
+    assert.deepEqual((await links(page, '#dock')).sections, all);
+    await page.close();
+  });
+
+  test('on a phone the folded links and their add buttons are tall enough to tap (Feature #412)', async () => {
+    const page = await phonePage(await phoneBrowser());
+    await page.goto(`${base}/#/entity/${unlinked.id}`, { waitUntil: 'networkidle' });
+    await page.locator(`#main ${FOLD}`).tap();
+    await page.waitForSelector('#main .link-fold [data-link="Posts"] button');
+    const tall = await page.$$eval('#main .link-fold :is(.fieldrow-fold, button)', (bs) => bs.map((b) => b.getBoundingClientRect().height));
+    assert.equal(tall.length, 4);
+    assert.ok(tall.every((h) => h >= 44), `${tall}`);
+    await page.locator('#main .link-fold [data-link="People"] button').tap();
+    await page.waitForSelector('#main .related-section .add-entity-btn');
+    assert.deepEqual((await links(page)).sections, ['People']);
     await page.close();
   });
 

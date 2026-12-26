@@ -24,7 +24,10 @@ if (s) {
   const ready = async (page, id) => {
     await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
     await page.waitForSelector('.entity-values .fieldrow');
-    await page.waitForSelector('[data-block="Peers"]');
+    await page.click('.link-fold .fieldrow-fold');
+    await page.click('.link-fold [data-link="Peers"] button');
+    await page.waitForSelector('[data-block="Peers"] .related-head');
+    await page.evaluate(() => { document.activeElement.blur(); document.querySelector('#main').scrollTop = 0; });
     return page;
   };
   const phone = async (id, theme) => {

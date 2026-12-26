@@ -1,6 +1,6 @@
 import { settled } from './browser.mjs';
 
-const NAMES = ['table-search', 'table-view-btn', 'activity-btn', 'eye-btn', 'table-share-btn', 'dots-btn', 'new-record-btn', 'pose-btn', 'dock-close'];
+const NAMES = ['table-search', 'table-view-btn', 'activity-btn', 'eye-btn', 'table-share-btn', 'dots-btn', 'new-record-btn', 'dock-step', 'pose-btn', 'dock-close'];
 
 export const bar = (page, scope) => page.evaluate(([scope, names]) => {
   const half = (v) => Math.round(v * 2) / 2;

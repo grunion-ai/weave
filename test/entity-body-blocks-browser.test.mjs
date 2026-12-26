@@ -18,7 +18,7 @@ if (s) {
     weave.addField(db, { name: 'Brief', type: 'document' });
     weave.addField(db, { name: 'Files', type: 'attachments' });
     weave.addRelation(db, { name: 'Peers', targetDb: people, cardinality: 'many-to-many', inverseName: `Owns ${n}` });
-    const id = weave.createEntity(db, { name: 'Sensor board', values: { Vendor: 'Nordic' } }).id;
+    const id = weave.createEntity(db, { name: 'Sensor board', values: { Vendor: 'Nordic', Peers: [weave.createEntity(people, { name: 'Ada' }).id] } }).id;
     return { db, id };
   };
 
@@ -86,6 +86,20 @@ if (s) {
       null, { timeout: 4000 });
     assert.deepEqual(await blocks(page), ['Peers', '@values', 'Description', 'Brief', 'Files']);
     assert.deepEqual(weave.bodyBlocks(db), ['Peers', '@values', 'Description', 'Brief', 'Files']);
+    await page.close();
+  });
+
+  test('a section drags past folded empty links, which keep their place in the saved order (Feature #412)', async () => {
+    const { db, id } = build();
+    for (const name of ['Crews', 'Owners']) weave.addRelation(db, { name, targetDb: people, cardinality: 'many-to-many', inverseName: `${name} ${n}` });
+    weave.updateTable(db, { bodyOrder: ['@values', 'Description', 'Files', 'Crews', 'Brief', 'Owners', 'Peers'] });
+    const page = await open(id);
+    const shown = () => page.$$eval('.entity-body > *', (ns) => ns.filter((x) => x.getClientRects().length).map((x) => x.dataset.block ?? x.textContent.trim()));
+    assert.deepEqual(await shown(), ['@values', 'Description', 'Files', '2 empty links', 'Brief', 'Peers'], 'the row stands where the first empty link would');
+    await dragBlock(page, 'Peers', 'Brief');
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-block]')].map((x) => x.dataset.block).indexOf('Peers') === 4, null, { timeout: 4000 });
+    assert.deepEqual(weave.bodyBlocks(db), ['@values', 'Description', 'Files', 'Crews', 'Peers', 'Brief', 'Owners'], 'the folded links are saved where they were');
+    assert.deepEqual(await shown(), ['@values', 'Description', 'Files', '2 empty links', 'Peers', 'Brief']);
     await page.close();
   });
 
