@@ -126,6 +126,39 @@ if (s) {
       } finally { await page.close(); }
     });
 
+    test(`the ⌘K palette paints and focuses its input before the page behind goes inert, then holds it (Issue #1900) (${theme})`, async () => {
+      const page = await open(theme);
+      try {
+        const read = await page.evaluate(async () => {
+          const app = document.querySelector('#app');
+          openPalette();
+          const tap = { back: !!document.querySelector('#cmdk-back'), focus: document.activeElement?.id, inert: app.inert };
+          await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+          await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+          return { tap, later: app.inert };
+        });
+        assert.deepEqual(read.tap, { back: true, focus: 'cmdk-input', inert: false }, 'the tap paints the shell and focuses the input without restyling the page behind in the same task');
+        assert.equal(read.later, true, 'the page behind goes inert once the shell has painted');
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#cmdk-back', { state: 'detached' });
+        assert.deepEqual(await freed(page), [], 'Escape frees the page');
+      } finally { await page.close(); }
+    });
+
+    test(`a palette closed before its hold lands leaves the page live (Issue #1900) (${theme})`, async () => {
+      const page = await open(theme);
+      try {
+        const left = await page.evaluate(async () => {
+          openPalette();
+          document.querySelector('#cmdk-back').remove();
+          await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+          await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+          return [...document.body.children].filter((n) => n.inert).map((n) => n.id || n.tagName);
+        });
+        assert.deepEqual(left, []);
+      } finally { await page.close(); }
+    });
+
     test(`⌘K over a modal holds the modal too, and closing the palette hands it back (${theme})`, async () => {
       const page = await open(theme);
       try {
