@@ -1513,7 +1513,7 @@ test('the slash menu clamps under the record header instead of hiding its promot
   const fn = fnBody('attachHintClamp');
   assert.match(fn, /maxHeight/, 'tall menus scroll');
   assert.match(fn, /hintFloor\(hint\)/, 'the clamp measures the pinned header, not the window edge');
-  assert.match(fnBody('hintFloor'), /#dock \.view-header/, 'and the dock has its own header to clear');
+  assert.match(fnBody('hintFloor'), /dockBar\(\)/, 'and the dock has its own row to clear');
   const hint = zIndex(rulesFor('.vditor-hint')['z-index']);
   assert.ok(hint > zIndex('var(--wv-z-pane-head)') && hint > zIndex('var(--wv-z-head-pin)'), 'the menu outranks the record header and the section head');
 });

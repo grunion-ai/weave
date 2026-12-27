@@ -1395,7 +1395,7 @@ function publishHeaderOn(holder, box, pane, tuck = 0) {
   const keyboard = keyboardInset();
   const writing = keyboard > 0 && dockCoversScreen.matches;
   const banner = !!box.closest('.view-header').querySelector(':scope > .entity-cover');
-  const holds = !banner && h <= (pane - keyboard) / (writing ? 4 : 2);
+  const holds = !banner && !(writing && tuck) && h <= (pane - keyboard) / (writing ? 4 : 2);
   holder.classList.toggle('view-header-loose', !holds);
   const v = holds ? `${h}px` : '0px';
   if (holder.style.getPropertyValue('--wv-view-h') !== v) holder.style.setProperty('--wv-view-h', v);

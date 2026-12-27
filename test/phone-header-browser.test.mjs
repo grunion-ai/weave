@@ -60,7 +60,7 @@ if (s) {
     await page.waitForSelector('.doc-section .vditor-reset > p');
   };
 
-  const unpins = async (pane, header, url) => {
+  const unpins = async (pane, header, url, { tuck = 0, drop = 60 } = {}) => {
     const page = await phonePage(await phoneBrowser());
     try {
       await openRow(page, url);
@@ -69,7 +69,7 @@ if (s) {
       const held = await readHeader(page, pane, header);
       assert.deepEqual({ loose: held.loose, position: held.position }, PINNED,
         `with no keyboard a ${m.header}px header on a ${m.pane}px pane still holds, as Issue #411 asked`);
-      assert.equal(held.viewH, `${m.header}px`, 'and the reading tracks it');
+      assert.equal(held.viewH, `${m.header - tuck}px`, 'and the reading tracks it');
       const before = await chromeDepth(page, pane);
       assert.ok(before.scrolled > 200, `the document really scrolled: ${before.scrolled}`);
 
@@ -81,7 +81,7 @@ if (s) {
 
       const after = await chromeDepth(page, pane);
       assert.ok(after.reach <= 72, `the first readable line sits ${after.reach}px below the top of the pane, was ${before.reach}px`);
-      assert.ok(after.reach < before.reach - 60, `that is a real drop: ${before.reach}px to ${after.reach}px`);
+      assert.ok(after.reach < before.reach - drop, `that is a real drop: ${before.reach}px to ${after.reach}px`);
     } finally { await page.close(); }
   };
 
@@ -89,7 +89,7 @@ if (s) {
     unpins('#main', '#main > .view-header', `${base}/#/entity/${row.id}`));
 
   test('on a phone the keyboard un-pins the row header opened from a table (Issue #708)', () =>
-    unpins('#dock', '#dock .dock-entity > .view-header', `${base}/#/table/${notes.id}?e=${row.id}`));
+    unpins('#dock', '#dock .dock-entity > .view-header > .crumb-row', `${base}/#/table/${notes.id}?e=${row.id}`, { tuck: 8, drop: 40 }));
 
   test('a desktop keeps its sticky row header, keyboard or not (Issue #411)', async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });

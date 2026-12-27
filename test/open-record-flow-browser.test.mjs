@@ -275,7 +275,7 @@ if (s) {
       const now = await page.evaluate(() => {
         const shown = (n) => !!n?.getClientRects().length;
         const row = document.querySelector('#dock .crumb-row');
-        const bar = document.querySelector('#dock .view-header').getBoundingClientRect();
+        const bar = row.getBoundingClientRect();
         return {
           steps: shown(row.querySelector('.dock-step-count')) ? 'count and arrows' : shown(row.querySelector('.dock-step')) ? 'arrows' : 'none',
           path: [...row.querySelectorAll('.crumb-path .crumb-item')].filter(shown).length, folded: shown(row.querySelector('.crumb-more')),
