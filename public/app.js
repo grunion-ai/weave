@@ -221,9 +221,9 @@ async function runJobs(key, jobs) {
     const land = async (data) => {
       st.jobs = st.jobs.filter((x) => x !== job);
       if (data?.id) st.landed.add(data.id);
-      await st.ctl.landed?.(file, data);
       results.push({ ok: true, name: file.name, size: file.size });
       landed += 1;
+      try { await st.ctl.landed?.(file, data); } catch (err) { toast(err.message, true); }
       refreshUploads(st);
     };
     if (uploadCore.tooBig(file)) {
