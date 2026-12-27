@@ -1,8 +1,8 @@
 # Region index
 
-`public/app.js` (12,072 lines) and `src/engine.js` (13,960 lines) are too long to read whole. This page cuts each one into regions of at most 200 lines along its declarations and names what every region declares, so a change opens the right 200 lines first. The first table places each behaviour of the [grid map](grid.md) by line.
+`public/app.js` (12,072 lines) and `src/engine.js` (13,972 lines) are too long to read whole. This page cuts each one into regions of at most 200 lines along its declarations and names what every region declares, so a change opens the right 200 lines first. The first table places each behaviour of the [grid map](grid.md) by line.
 
-`node scripts/region-index.mjs` generates this page at commit [`d415c57`](https://github.com/grunion-ai/weave/tree/d415c5710f76f478a94d8aed9cb985a7f91d9190), the commit the [architecture map](architecture/README.md) pins, so every line number is a line at that commit, and `node scripts/architecture.mjs` rewrites the page each time it re-pins the map. Code merged since the pin can shift a range by a few lines: `node scripts/region-index.mjs --now` prints these tables for your checkout. `test/region-index.test.mjs` fails when this page differs from what the script renders at the pin.
+`node scripts/region-index.mjs` generates this page at commit [`abff938`](https://github.com/grunion-ai/weave/tree/abff93877b4d5a0e55f4fcbdd0d32b9d48f43d88), the commit the [architecture map](architecture/README.md) pins, so every line number is a line at that commit, and `node scripts/architecture.mjs` rewrites the page each time it re-pins the map. Code merged since the pin can shift a range by a few lines: `node scripts/region-index.mjs --now` prints these tables for your checkout. `test/region-index.test.mjs` fails when this page differs from what the script renders at the pin.
 
 ## Grid behaviours
 
@@ -30,7 +30,7 @@ A name with no file is in `public/app.js`, and "in" names the function a declara
 | The grid decides whether it fits its pane | `refit` 6981-6994 in `renderTable`, `renderTable` 6967-8445 (1,479 lines, 8 regions below), `fitGridScroller` 2788-2794 |
 | Sideways scroll state | no declaration to place: `scroll` |
 | A clipped cell says so, and spills on hover | `markClippedCells` 3132-3162, `fitChips` 3035-3056, `showCellPop` 2899-2954, `hideCellPop` 2961-2963, `gridRightEdge` 2892-2898 |
-| Row height | `public/style.css` 1-3413, `gridDensity` 3167-3171, `saveGridDensity` 3172-3179, `checkRowPitch` 3059-3068, `rowH` 7799-7804 in `renderTable` |
+| Row height | `public/style.css` 1-3415, `gridDensity` 3167-3171, `saveGridDensity` 3172-3179, `checkRowPitch` 3059-3068, `rowH` 7799-7804 in `renderTable` |
 | Sort, filter, group and search | `public/list-core.js` 1-203, `gridSort` 5445-5448, `filterWhere` 5148-5150, `tableGroup` 5343-5347, `setTableSearch` 5264-5271 |
 | The view pane that configures all four | `renderViewPane` 6156-6225, `paneFilters` 6093-6113, `paneWrite` 5823-5834 |
 | Footer totals | `rollupCells` 5952-5954, `footStatLists` 6001-6028, `footRollupWrite` 6041-6066 |
@@ -184,16 +184,16 @@ A name with no file is in `public/app.js`, and "in" names the function a declara
 | 11107-11277 | in `Weave`: `#settleWorkflowAs`, `#watchSwitch`, `#stampRun`, `#stampPoll`, `#guardWorkflowOn`, `#ruleOut`, `#ruleDiffers`, `#myRules`, `listAutomations` |
 | 11278-11469 | in `Weave`: `describeAutomations`, `#ruleRow`, `#ruleRowOr404`, `#wholeRule`, `readAutomation`, `#patchedScript`, `updateAutomation`, `deleteAutomation`, `#migrating`, `#migrateAutomations`, `#runAccess`, `#runRow`, `#saveRun` |
 | 11470-11651 | in `Weave`: `startRun`, `updateRun`, `listRuns`, `#mailing`, `runMaintenance`, `#opensRule`, `#runLetter`, `#deliverMail`, `#ruleLetters` |
-| 11652-11850 | in `Weave`: `#ruleLetter`, `#keepMail`, `#queueMail`, `#mailKind`, `#ruleMessage`, `#mailCard`, `#mailSummary`, `#datePath`, `#rowDetail`, `#runAutomations`, `#runAutomationsIn`, `#admits`, `#dueRows`, `#orFailed`, `#fireRule`, `#openRuns`, `#runRecords`, `#logRun` |
-| 11851-12026 | in `Weave`: `#runItem`, `#giveUpRuns`, `#closeLostRuns`, `#ruleAt`, `automationRuns`, `#recordFor`, `#outside`, `#triggerEvent`, `runAutomation`, `#runByHand`, `#handRows`, `#refuseRecord`, `tryAutomation`, `#specRule`, `#halfRule`, `#tryRule`, `#triedEmail`, `#uncounted`, `#triedRecords`, `#asFired`, `#newestFor` |
-| 12027-12217 | in `Weave`: `#triedSteps`, `#untriedWords`, `#appendedDoc`, `#draftOf`, `#plainValue`, `#draftValue`, `#tryStep`, `#tryUpsert`, `#pendingRuns`, `automationsSettled`, `#liveRow`, `#stepRun`, `#chunkedRules`, `#yieldRun` |
-| 12218-12409 | in `Weave`: `#awaitStep`, `#finishRun`, `#inFlight`, `#stillRunning`, `claimInbound`, `isEcho`, `#hookOf`, `#hookWords`, `#hookSecret`, `#hookRule`, `hookDeliveries`, `revealHookSecret`, `#hookRecord`, `receiveHook`, `#receiveHook` |
-| 12410-12593 | in `Weave`: `#rememberEcho`, `pendingDeliveries`, `#dropDelivery`, `#deliveryFailed`, `#runSnapshot`, `#deadLetter`, `#letterLanded`, `replayDelivery`, `#updateDeliveryRow`, `#reviveRun`, `runDeliveries`, `#scheduleSince`, `#scheduleArmed`, `#ticked` |
-| 12594-12748 | in `Weave`: `runSchedules`, `#polling`, `#pollState`, `#pollBudget`, `#runListeners`, `#poll`, `#pollWords`, `#pollLanded` |
-| 12749-12938 | in `Weave`: `#runAction`, `#httpRequest`, `#send`, `#httpLand`, `#upsertSource`, `#upsertMatch`, `#upsertRow`, `#signedHeaders` |
-| 12939-13131 | in `Weave`: `#template`, `search`, `#ranked`, `#searchHits`, `#searchPass`, `universalSearch`, `#scopedSearch`, `capRows`, `previewFields`, `#stateLabel`, `referencesTo` |
-| 13132-13325 | in `Weave`: `referencesFrom`, `#fileBytes`, `storageStats`, `#blobPath`, `#hasBlob`, `#readBlob`, `#freedBlobs`, `#dropFreedBlobs`, `#dropBlob`, `#stagePath`, `#blobHead`, `filesOnDisk`, `stageBlob`, `streamBlob`, `dropStagedBlob`, `#adoptBlob`, `#writeBlob`, `attachFile`, `#checkUpload`, `#attaching`, `#storeUpload` |
-| 13326-13510 | in `Weave`: `attachToField`, `#fileHolders`, `#indexFiles`, `#fileHolder`, `readFileMeta`, `readFile`, `openFile`, `#fileMeta`, `readFileStorage`, `writeFileStorage`, `setWorkspaceLogo`, `getWorkspaceLogo`, `deleteWorkspaceLogo`, `deleteFile`, `importCSV` |
-| 13511-13694 | in `Weave`: `#importRows`, `spaceVersions`, `ontology`, `#schemaHistory`, `#ontologyLabel`, `#ontologyFields`, `#ontologyComputed`, `#ontologyConcept` |
-| 13695-13890 | in `Weave`: `describeSchema`, `exportJSON`, `#landBlobs`, `#keepSecrets`, `importJSON`, `reissueAccountIds`, `#heldBlobIds` |
-| 13891-13960 | in `Weave`: `#foreignBlob`, `#scopeImport`, `#fileLedger`, `exportCSV` |
+| 11652-11832 | in `Weave`: `#ruleLetter`, `#keepMail`, `#queueMail`, `#mailKind`, `#ruleMessage`, `#mailCard`, `#mailSummary`, `#datePath`, `#rowDetail`, `#runAutomations`, `#runAutomationsIn`, `#admits`, `#dueRows`, `#orFailed`, `#fireRule`, `#openRuns`, `#runRecords` |
+| 11833-12032 | in `Weave`: `#logRun`, `#runItem`, `#giveUpRuns`, `#closeLostRuns`, `#ruleAt`, `automationRuns`, `#recordFor`, `#outside`, `#triggerEvent`, `runAutomation`, `#runByHand`, `#handRows`, `#refuseRecord`, `tryAutomation`, `#specRule`, `#halfRule`, `#tryRule`, `#triedEmail`, `#uncounted`, `#triedRecords`, `#asFired` |
+| 12033-12229 | in `Weave`: `#newestFor`, `#triedSteps`, `#untriedWords`, `#appendedDoc`, `#draftOf`, `#plainValue`, `#draftValue`, `#tryStep`, `#tryUpsert`, `#pendingRuns`, `automationsSettled`, `#liveRow`, `#stepRun`, `#chunkedRules`, `#yieldRun` |
+| 12230-12421 | in `Weave`: `#awaitStep`, `#finishRun`, `#inFlight`, `#stillRunning`, `claimInbound`, `isEcho`, `#hookOf`, `#hookWords`, `#hookSecret`, `#hookRule`, `hookDeliveries`, `revealHookSecret`, `#hookRecord`, `receiveHook`, `#receiveHook` |
+| 12422-12605 | in `Weave`: `#rememberEcho`, `pendingDeliveries`, `#dropDelivery`, `#deliveryFailed`, `#runSnapshot`, `#deadLetter`, `#letterLanded`, `replayDelivery`, `#updateDeliveryRow`, `#reviveRun`, `runDeliveries`, `#scheduleSince`, `#scheduleArmed`, `#ticked` |
+| 12606-12760 | in `Weave`: `runSchedules`, `#polling`, `#pollState`, `#pollBudget`, `#runListeners`, `#poll`, `#pollWords`, `#pollLanded` |
+| 12761-12950 | in `Weave`: `#runAction`, `#httpRequest`, `#send`, `#httpLand`, `#upsertSource`, `#upsertMatch`, `#upsertRow`, `#signedHeaders` |
+| 12951-13143 | in `Weave`: `#template`, `search`, `#ranked`, `#searchHits`, `#searchPass`, `universalSearch`, `#scopedSearch`, `capRows`, `previewFields`, `#stateLabel`, `referencesTo` |
+| 13144-13337 | in `Weave`: `referencesFrom`, `#fileBytes`, `storageStats`, `#blobPath`, `#hasBlob`, `#readBlob`, `#freedBlobs`, `#dropFreedBlobs`, `#dropBlob`, `#stagePath`, `#blobHead`, `filesOnDisk`, `stageBlob`, `streamBlob`, `dropStagedBlob`, `#adoptBlob`, `#writeBlob`, `attachFile`, `#checkUpload`, `#attaching`, `#storeUpload` |
+| 13338-13522 | in `Weave`: `attachToField`, `#fileHolders`, `#indexFiles`, `#fileHolder`, `readFileMeta`, `readFile`, `openFile`, `#fileMeta`, `readFileStorage`, `writeFileStorage`, `setWorkspaceLogo`, `getWorkspaceLogo`, `deleteWorkspaceLogo`, `deleteFile`, `importCSV` |
+| 13523-13706 | in `Weave`: `#importRows`, `spaceVersions`, `ontology`, `#schemaHistory`, `#ontologyLabel`, `#ontologyFields`, `#ontologyComputed`, `#ontologyConcept` |
+| 13707-13902 | in `Weave`: `describeSchema`, `exportJSON`, `#landBlobs`, `#keepSecrets`, `importJSON`, `reissueAccountIds`, `#heldBlobIds` |
+| 13903-13972 | in `Weave`: `#foreignBlob`, `#scopeImport`, `#fileLedger`, `exportCSV` |

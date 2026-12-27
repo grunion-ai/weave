@@ -1,6 +1,6 @@
 {
- "version": "0.4.269",
- "generatedAt": "2026-12-27T18:16:12.443Z",
+ "version": "0.4.270",
+ "generatedAt": "2026-12-27T21:48:26.477Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -15397,7 +15397,7 @@
   },
   {
    "name": "Wrong data: leaving a record mid-upload reports stored document files as not saved, and Retry does nothing",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -15485,7 +15485,7 @@
   },
   {
    "name": "Looks broken: file links, + file and Remove on a phone record are 19 to 20 px tall",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Looks broken"
@@ -15844,6 +15844,16 @@
    "symptom": [
     "Error"
    ]
+  },
+  {
+   "name": "Issue #2161: details held until a fix ships",
+   "status": "Open",
+   "held": true
+  },
+  {
+   "name": "Issue #2162: details held until a fix ships",
+   "status": "Open",
+   "held": true
   }
  ],
  "features": [
@@ -21023,12 +21033,22 @@
   {
    "name": "v0.4.269",
    "date": "Dec 27, 2026",
+   "commit": "f9c5aca0159912074aa67d37755ac6954020befb",
    "fixes": [
     "Wrong data: a file removed from a record field stays on screen and is missing from the Files card until the record reopens",
     "Wrong data: on a phone a tap on the corner of a photo removes it through an invisible button",
     "Slow: one CSV import with 200 unmatched relation names holds the whole server for about 6 s"
    ],
-   "description": "## v0.4.269 (2026-12-27)\n\nFixed:\n\n- [[Issue#2111]] Wrong data: a file removed from a record field stays on screen and is missing from the Files card until the record reopens (GitHub PR 1683)\n- [[Issue#2113]] Wrong data: on a phone a tap on the corner of a photo removes it through an invisible button (GitHub PR 1684)\n- [[Issue#2099]] Slow: one CSV import with 200 unmatched relation names holds the whole server for about 6 s (GitHub PR 1685)\n\n- A file removed from an attachments field on a record leaves the field and joins the Files card at once, focus moves to the next file or to + file, and a second removal no longer writes the first file back ([[Issue#2111]]).\n- On a phone, the remove control on a photo in an attachments field is drawn and takes a 44 px target, so a tap on the corner of a photo no longer takes it out of the field through an invisible button ([[Issue#2113]]).\n- A CSV import or build with many unmatched related names no longer holds the server for seconds: the closest-names hint is worked out for the first three misses of a call, the rest say only that no record has that name, and a build's valid forward references compute no hint at all ([[Issue#2099]]).\n"
+   "description": "## v0.4.269 (2026-12-27)\n\nFixed:\n\n- [[Issue#2111]] Wrong data: a file removed from a record field stays on screen and is missing from the Files card until the record reopens (GitHub PR 1683)\n- [[Issue#2113]] Wrong data: on a phone a tap on the corner of a photo removes it through an invisible button (GitHub PR 1684)\n- [[Issue#2099]] Slow: one CSV import with 200 unmatched relation names holds the whole server for about 6 s (GitHub PR 1685)\n\n- A file removed from an attachments field on a record leaves the field and joins the Files card at once, focus moves to the next file or to + file, and a second removal no longer writes the first file back ([[Issue#2111]]).\n- On a phone, the remove control on a photo in an attachments field is drawn and takes a 44 px target, so a tap on the corner of a photo no longer takes it out of the field through an invisible button ([[Issue#2113]]).\n- A CSV import or build with many unmatched related names no longer holds the server for seconds: the closest-names hint is worked out for the first three misses of a call, the rest say only that no record has that name, and a build's valid forward references compute no hint at all ([[Issue#2099]]).\n\n\n\nLanded on main as f9c5aca0159912074aa67d37755ac6954020befb."
+  },
+  {
+   "name": "v0.4.270",
+   "date": "Dec 27, 2026",
+   "fixes": [
+    "Looks broken: file links, + file and Remove on a phone record are 19 to 20 px tall",
+    "Wrong data: leaving a record mid-upload reports stored document files as not saved, and Retry does nothing"
+   ],
+   "description": "## v0.4.270 (2026-12-27)\n\nFixed:\n\n- [[Issue#2115]] Looks broken: file links, + file and Remove on a phone record are 19 to 20 px tall (GitHub PR 1687)\n- [[Issue#2104]] Wrong data: leaving a record mid-upload reports stored document files as not saved, and Retry does nothing (GitHub PR 1688)\n\n- On a phone, file links, Remove on a file chip, + file and the links on the Files card take a 44 px target, so opening or removing a file no longer needs a precise tap on a 20 px strip ([[Issue#2115]]).\n- A file dropped into a document that reaches the server after you open another record now counts as saved: no \"not saved\" toast and no dead Retry, and the document links the file in Vditor, Crepe and Tiptap ([[Issue#2104]]).\n"
   }
  ]
 }
