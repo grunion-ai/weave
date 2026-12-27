@@ -337,8 +337,8 @@
       "br": 912
     },
     "/workflow-form-core.js": {
-      "gzip": 5892,
-      "br": 5278
+      "gzip": 6319,
+      "br": 5672
     },
     "/workflow-form.js": {
       "gzip": 11285,
@@ -388,7 +388,8 @@
     "/menu-core.js": "Issue #1385 folds the record menu's export formats into one Export row: assemble wraps them as choices, plan drops the heading over a lone Export row and check accepts a row with choices; served gzip 1,605 past its 1,584 budget and br 1,407 past 1,384, budget set 5% above",
     "/settings-view.js": "Feature #390 (required fields) added the Required fields card and its per-browser switch",
     "/prefs-core.js": "One update button in the account row (Feature #408)",
-    "/update.js": "One update button in the account row (Feature #408)"
+    "/update.js": "One update button in the account row (Feature #408)",
+    "/workflow-form-core.js": "The workflow page says who an email skipped and why: the sentence, its reasons and the list of names"
   },
   "boot": {
     "gzip": 357084,

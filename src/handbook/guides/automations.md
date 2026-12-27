@@ -461,7 +461,7 @@ weave automation try --record 'Request#12' --spec '{"table":"Request",
 | `records` | `total`, the live records of the table; `matched`, how many of them the `where` filter admits now, all of them when the rule has none; and `sample`, the records the dry run used: up to 50 for a schedule, one for a rule that a record fires |
 | `steps` | one entry per action: `say` puts the step in a sentence, `records` counts the records it ran on, and `writes` lists up to 50 changes as `{id, field, from, to}` |
 | `failed` | `{step, type, error}` when a step would fail; nothing after it is tried |
-| `email` | the email the run would send, as `{to, subject, heading, summary, lines, count}`, or `null` when it would send none. `lines` holds the listed records as `{id, publicId, name, detail}`. A `spec` may carry a `name` for the heading |
+| `email` | the email the run would send, as `{to, subject, heading, summary, lines, count}`, or `null` when it would send none. `to` holds the people who can open the table, and `unsent` names the others as `{name, why}`. `lines` holds the listed records as `{id, publicId, name, detail}`. A `spec` may carry a `name` for the heading |
 
 For a rule that a record fires, `record` names the one to try. Leave it out and `try` picks the newest record that could fire the rule. With a `state-changed` trigger that has a `toState`, that is the newest record outside the state, and both the `where` filter and the steps read it as if it had just moved there.
 
@@ -501,6 +501,7 @@ weave automation runs 'Weekday nudge' --limit 5
 | `records` | the count of records the run reached and up to ten of them. The last record of a failed run is the one it stopped on. A run on a posted or polled item lists the records its `upsert-row` steps wrote |
 | `failed` | the step that stopped the run, its type and the reason. `step` is `null` when the `where` filter itself failed |
 | `email` | `pending`, `sent` or `failed` for the email about the run, or `null` when it sends none |
+| `unsent` | the people who got no email, as `{name, why}`, once the email is done and only when there are any. `why` is `no-access` for a person who cannot open the table, `no-address`, `no-account` for one who left, or `error` when the email could not be sent |
 
 A schedule that matched nothing is a run of 0 records. A delivery that weave sends again, or that you replay, stays one run, and its `outcome` changes when the retry lands. A run cut off by a server restart reads `failed` once the server is back. `sample` names only the records the reader may open, and a purged record leaves it.
 
@@ -528,7 +529,7 @@ A rule with `every-run` needs no action, so a reminder is a schedule, a filter a
 
 The email opens with the workflow's Name and a line such as `5 tasks matched`, or what happened, such as `Status moves to Done`. Each record follows with one detail: the first date the `where` filter names, or without one the first date field of the table, or else its status. Runs of one workflow in the same minute share an email, so editing 40 records at once sends one. Everyone in `to` who can open the workflow's table gets their own copy. weave checks that as each email leaves, so a person who lost access gets none, and the run says so: `Olive cannot open the table this workflow runs on`. A record in another table that they cannot open is counted in the email and not named.
 
-The server sends within a minute, through the provider that `WEAVE_MAIL_KEY` and `WEAVE_MAIL_FROM` set, with links to `WEAVE_ORIGIN`. A provider that is down gets the same email again later, up to eight times in all. The email never decides how a run ended: when it cannot be sent, the run keeps its `outcome`, its `email` reads `failed` with the reason in `failed` as `{"step": null, "type": "email", "error"}`, and Health turns to `Warning`. That is also what a server with no mail provider shows, and what you see for a person who cannot open the table or whose account has no address yet. The others in `to` still get theirs.
+The server sends within a minute, through the provider that `WEAVE_MAIL_KEY` and `WEAVE_MAIL_FROM` set, with links to `WEAVE_ORIGIN`. A provider that is down gets the same email again later, up to eight times in all. The email never decides how a run ended: when it cannot be sent, the run keeps its `outcome`, its `email` reads `failed` with the reason in `failed` as `{"step": null, "type": "email", "error"}`, and Health turns to `Warning`. That is also what a server with no mail provider shows, and what you see for a person who cannot open the table or whose account has no address yet. The others in `to` still get theirs. The workflow's page names the people the last email skipped and says why.
 
 ## Every door reaches it
 

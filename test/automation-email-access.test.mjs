@@ -179,3 +179,29 @@ test('run email from a workflow: a removed workflow leaves the record to decide'
     assert.deepEqual(await send(), { sent }, recipient);
   }
 });
+
+test('automation email: the run lists each person it skipped with a reason', async () => {
+  const { w, deal, task, send, rule } = demo();
+  w.createAccount({ name: 'Nia', role: 'architect' });
+  const auto = rule(deal, ['Kara', 'Olive', 'Nia', 'Sam']);
+  w.runAutomation(auto.id);
+  w.deleteAccount('Sam');
+  await send();
+  assert.deepEqual(w.automationRuns(auto.id)[0].unsent, [{ name: 'Olive', why: 'no-access' }, { name: 'Nia', why: 'no-address' }, { name: 'Sam', why: 'no-account' }]);
+  const open = rule(task, ['Kara'], ['every-run'], { name: 'Open' });
+  w.runAutomation(open.id);
+  await send(async () => { throw Object.assign(new Error('no'), { status: 401 }); });
+  assert.deepEqual(w.automationRuns(open.id)[0].unsent, [{ name: 'Kara', why: 'error' }]);
+  w.runAutomation(open.id);
+  await send();
+  assert.ok(!('unsent' in w.automationRuns(open.id)[0]), 'nobody was skipped');
+});
+
+test('automation email: a dry run says who would get it and who would not', () => {
+  const { w, deal, rule } = demo();
+  const spec = (to) => ({ table: 'Sales/Deal', trigger: DAILY, actions: [], email: { to, on: ['every-run'] } });
+  const said = (got) => [got.email.to, got.email.unsent ?? null];
+  assert.deepEqual(said(w.tryAutomation(null, { spec: spec(['Kara', 'Olive', 'Bot']) })), [['Kara'], [{ name: 'Olive', why: 'no-access' }, { name: 'Bot', why: 'no-access' }]]);
+  assert.deepEqual(said(w.tryAutomation(rule(deal, ['Olive']).id)), [[], [{ name: 'Olive', why: 'no-access' }]]);
+  assert.deepEqual(said(w.tryAutomation(null, { spec: spec(['Kara', 'Sam']) })), [['Kara', 'Sam'], null]);
+});
