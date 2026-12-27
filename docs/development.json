@@ -1,6 +1,6 @@
 {
- "version": "0.4.270",
- "generatedAt": "2026-12-27T21:48:26.477Z",
+ "version": "0.4.271",
+ "generatedAt": "2026-12-27T23:47:23.153Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -7996,7 +7996,7 @@
   },
   {
    "name": "Error: the dev soak smoke times out at open document about half the time, so a good main commit can miss promotion",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Error"
@@ -8081,7 +8081,7 @@
   },
   {
    "name": "Other: the GitHub topics spend 3 of 20 slots on duplicates and miss fibery-alternative, model-context-protocol and kanban",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": []
   },
@@ -8245,7 +8245,7 @@
   },
   {
    "name": "Looks broken: list view date fields are 32 px tall tap targets on a phone",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Looks broken"
@@ -8700,7 +8700,7 @@
   },
   {
    "name": "Looks broken: the space page + New table button is 28 px tall on a phone",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Looks broken"
@@ -10810,7 +10810,7 @@
   },
   {
    "name": "Error: test/phone-matrix-record-browser.test.mjs flakes on main",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -12665,7 +12665,7 @@
   },
   {
    "name": "Error: ../../../../../tmp/weave-test-manager-1001-a1a3ed4acef2/job-G4IjnO/weave-runner-58VBif/subject.test.mjs flakes on main",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -12673,7 +12673,7 @@
   },
   {
    "name": "Error: ../../../../../tmp/weave-test-manager-1001-a1a3ed4acef2/job-G4IjnO/weave-runner-rFAJOt/subject.test.mjs flakes on main",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -12681,7 +12681,7 @@
   },
   {
    "name": "Error: ../../../../../tmp/weave-test-manager-1001-a1a3ed4acef2/job-G4IjnO/weave-runner-uWXhd0/subject.test.mjs flakes on main",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -12689,7 +12689,7 @@
   },
   {
    "name": "Error: ../../../../../tmp/weave-test-manager-1001-a1a3ed4acef2/job-kIaQbi/weave-runner-diknL4/subject.test.mjs flakes on main",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -12697,7 +12697,7 @@
   },
   {
    "name": "Error: ../../../../../tmp/weave-test-manager-1001-a1a3ed4acef2/job-kIaQbi/weave-runner-ov4Jfa/subject.test.mjs flakes on main",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -12705,7 +12705,7 @@
   },
   {
    "name": "Error: ../../../../../tmp/weave-test-manager-1001-a1a3ed4acef2/job-kIaQbi/weave-runner-YrWPeG/subject.test.mjs flakes on main",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -12713,7 +12713,7 @@
   },
   {
    "name": "Error: ../../../../../tmp/weave-test-manager-1001-a1a3ed4acef2/job-auOUVz/weave-runner-BYTmaf/subject.test.mjs flakes on main",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -12721,7 +12721,7 @@
   },
   {
    "name": "Error: ../../../../../tmp/weave-test-manager-1001-a1a3ed4acef2/job-auOUVz/weave-runner-NfdKNT/subject.test.mjs flakes on main",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -12729,7 +12729,7 @@
   },
   {
    "name": "Error: ../../../../../tmp/weave-test-manager-1001-a1a3ed4acef2/job-auOUVz/weave-runner-PNr7cp/subject.test.mjs flakes on main",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -12737,7 +12737,7 @@
   },
   {
    "name": "Error: ../../../../../tmp/weave-test-manager-1001-a1a3ed4acef2/job-YRtXWF/weave-runner-MBmTsr/subject.test.mjs flakes on main",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -12745,7 +12745,7 @@
   },
   {
    "name": "Error: ../../../../../tmp/weave-test-manager-1001-a1a3ed4acef2/job-YRtXWF/weave-runner-QUnzDk/subject.test.mjs flakes on main",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -12753,7 +12753,7 @@
   },
   {
    "name": "Error: ../../../../../tmp/weave-test-manager-1001-a1a3ed4acef2/job-YRtXWF/weave-runner-sY4iJy/subject.test.mjs flakes on main",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -12878,7 +12878,7 @@
   },
   {
    "name": "Error: test/phone-matrix-search-browser.test.mjs flakes on main",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -13715,7 +13715,7 @@
   },
   {
    "name": "Error: test/dock-phone-history-browser.test.mjs flakes on main",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -14817,7 +14817,7 @@
   },
   {
    "name": "Slow: edge weave.grunion.ai|first-byte over its budget on main",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Slow"
@@ -14825,7 +14825,7 @@
   },
   {
    "name": "Slow: edge dev.weave.grunion.ai|first-byte over its budget on main",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Slow"
@@ -15336,9 +15336,9 @@
    "held": true
   },
   {
-   "name": "Issue #2095: details held until a fix ships",
-   "status": "Open",
-   "held": true
+   "name": "Error: security finding GHSA-h773-fr39-2r82, details held until the advisory is published",
+   "status": "Fixed",
+   "severity": "High"
   },
   {
    "name": "Issue #2096: details held until a fix ships",
@@ -15421,7 +15421,7 @@
   },
   {
    "name": "Wrong data: a bulk edit reports a record as failed when its change was kept and saved later",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -15854,6 +15854,14 @@
    "name": "Issue #2162: details held until a fix ships",
    "status": "Open",
    "held": true
+  },
+  {
+   "name": "Wrong data: PATCH /api/entities/:entity drops a name sent beside values and answers 200",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
   }
  ],
  "features": [
@@ -17781,6 +17789,38 @@
   },
   {
    "name": "Shared fields: one select or multi-select definition used by several tables, joined by hand",
+   "status": "Building"
+  },
+  {
+   "name": "Record panel: only the top row stays while you read",
+   "status": "Building"
+  },
+  {
+   "name": "Phone record header: one pinned row, and a title that scrolls away",
+   "status": "Building"
+  },
+  {
+   "name": "Pictures in a record's Files card",
+   "status": "Building"
+  },
+  {
+   "name": "Phone bottom bar that hides while reading",
+   "status": "Building"
+  },
+  {
+   "name": "Phone record first screen: empty-fields fold in the Fields heading and smaller gaps",
+   "status": "Building"
+  },
+  {
+   "name": "Linked records as phone rows on a record page",
+   "status": "Building"
+  },
+  {
+   "name": "Phone record page edges",
+   "status": "Building"
+  },
+  {
+   "name": "Scroll cue on wide tables in a document",
    "status": "Building"
   }
  ],
@@ -21044,11 +21084,20 @@
   {
    "name": "v0.4.270",
    "date": "Dec 27, 2026",
+   "commit": "9376172d",
    "fixes": [
     "Looks broken: file links, + file and Remove on a phone record are 19 to 20 px tall",
     "Wrong data: leaving a record mid-upload reports stored document files as not saved, and Retry does nothing"
    ],
-   "description": "## v0.4.270 (2026-12-27)\n\nFixed:\n\n- [[Issue#2115]] Looks broken: file links, + file and Remove on a phone record are 19 to 20 px tall (GitHub PR 1687)\n- [[Issue#2104]] Wrong data: leaving a record mid-upload reports stored document files as not saved, and Retry does nothing (GitHub PR 1688)\n\n- On a phone, file links, Remove on a file chip, + file and the links on the Files card take a 44 px target, so opening or removing a file no longer needs a precise tap on a 20 px strip ([[Issue#2115]]).\n- A file dropped into a document that reaches the server after you open another record now counts as saved: no \"not saved\" toast and no dead Retry, and the document links the file in Vditor, Crepe and Tiptap ([[Issue#2104]]).\n"
+   "description": "## v0.4.270 (2026-12-27)\n\nFixed:\n\n- [[Issue#2115]] Looks broken: file links, + file and Remove on a phone record are 19 to 20 px tall (GitHub PR 1687)\n- [[Issue#2104]] Wrong data: leaving a record mid-upload reports stored document files as not saved, and Retry does nothing (GitHub PR 1688)\n\n- On a phone, file links, Remove on a file chip, + file and the links on the Files card take a 44 px target, so opening or removing a file no longer needs a precise tap on a 20 px strip ([[Issue#2115]]).\n- A file dropped into a document that reaches the server after you open another record now counts as saved: no \"not saved\" toast and no dead Retry, and the document links the file in Vditor, Crepe and Tiptap ([[Issue#2104]]).\n\n\n\nLanded on main as 9376172d865a2b7280634bf11f69bd3fc7701660."
+  },
+  {
+   "name": "v0.4.271",
+   "date": "Dec 27, 2026",
+   "fixes": [
+    "Error: security finding GHSA-h773-fr39-2r82, details held until the advisory is published"
+   ],
+   "description": "## v0.4.271 (2026-12-27)\n\n- A security fix. Upgrading is recommended; the details follow in a GitHub security advisory once the release is out ([[Issue#2095]]).\n- **Set state** leads the bar for ticked rows. It is named for the table's own field, so it reads **Set status** when the field is called Status. It opens the state picker above the bar and sets every ticked row at once. The message after it, and after **Set a field…**, now carries **Undo** for up to 200 rows, and the record open beside the table shows the new state too. When something newer, such as an automation's own change, keeps Undo from reaching every row, the message says how many went back ([[Feature#411]]).\n- Click anywhere in a row's number cell to open its record, at every row height. Before, only the number itself opened it ([[Feature#411]]).\n- You can see which record is open beside the table: a blue tint runs across its row and the number turns bold blue, ticked or not, in light and dark ([[Feature#411]]).\n- A state picker shows all five states without scrolling when the window has room ([[Feature#411]]).\n- A linked table on a record starts with the names, because its number column is now only as wide as its numbers ([[Feature#411]]).\n- Pressing **View** or **Share** with a record open puts the pane over the record when the window has no room for all three, so the table keeps its width ([[Feature#411]]).\n- On a record, section names, field names, document text, Files and the **+ New** links all start under the title. The drag grips still show on hover, in the space to the left ([[Feature#411]]).\n- A cut-off name in a table shows its full text once. The browser's own tooltip no longer opens on top of the preview ([[Feature#411]])."
   }
  ]
 }
