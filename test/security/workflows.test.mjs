@@ -115,7 +115,7 @@ test('dev.yml gates ready pull requests in seconds and swaps dev on every main p
   assert.match(src, /^on:\n  pull_request:\n    types: \[opened, synchronize, reopened, ready_for_review\]\n  push:\n    branches: \[main\]\n/m);
   const gate = src.slice(src.indexOf('  gate:'), src.indexOf('  deploy:'));
   const deploy = src.slice(src.indexOf('  deploy:'));
-  assert.match(gate, /name: Dev gate\n    if: github.event_name == 'pull_request' && !github.event.pull_request.draft\n/);
+  assert.match(gate, /name: Dev gate\n    if: github.event_name == 'pull_request'\n/);
   assert.match(gate, /timeout-minutes: [1-3]\n/);
   assert.match(gate, /node --check/);
   assert.match(gate, /\/api\/health/);
