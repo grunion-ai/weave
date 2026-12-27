@@ -10548,7 +10548,7 @@ export class Weave {
     const index = Number(String(id).slice(at + 1));
     const e = own(this.state.entities, entityId);
     const a = e?.activity?.[index];
-    if (!a) throw new WeaveError(`Activity '${id}' not found`, 'not-found');
+    if (!a || this.#rowHidden(e)) throw new WeaveError(`Activity '${id}' not found`, 'not-found');
     return this.activityFeed({ entityId, limit: -1 }).items.find((r) => r.id === `${entityId}:${index}`);
   }
 
@@ -12479,7 +12479,7 @@ export class Weave {
     const reg = this.#reg;
     const t = reg.#sysTable('deliveries');
     const row = t && (own(reg.state.entities, ref) ?? reg.findEntity(t.id, ref));
-    if (!row || row.dbId !== t.id || row.deletedAt) throw new WeaveError(`No failed delivery '${ref}'`, 'not-found');
+    if (!row || row.dbId !== t.id || row.deletedAt || reg.#rowHidden(row)) throw new WeaveError(`No failed delivery '${ref}'`, 'not-found');
     const name = reg.entityName(row);
     const statusF = reg.#sysField(t, 'Status');
     const status = statusF.config.options.find((o) => o.id === row.values[statusF.id])?.name ?? null;

@@ -738,7 +738,12 @@ async function buildAccessHelpers(c, fromRequest) {
     } catch {}
     return null;
   });
-  const targetSpace = role && !share ? pathSpace() : null;
+  const rowHidden = () => {
+    const ref = path.match(/^\/api\/entities\/([^/]+)/)?.[1];
+    try { return !!ref && !weave.canSee(unrestricted(() => weave.getEntity(decodeURIComponent(ref)).id)); } catch { return false; }
+  };
+  const pathTarget = role && !share ? pathSpace() : null;
+  const targetSpace = pathTarget && weave.canSee(pathTarget) && rowHidden() ? null : pathTarget;
   if (requestAccount?.space && localAccount(weave, requestAccount)) viewers.tokenWrite = { engine: weave, accountId: requestAccount.accountId ?? requestAccount.id };
   const actorForRequest = role || share || !guarded() ? actor : 'anonymous';
   weave.actor = actorForRequest;
