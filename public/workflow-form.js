@@ -420,11 +420,13 @@ const workflowPage = (() => {
     function notes() {
       if (S.tried) return [el('div', { class: 'wf-note' }, lucideEl('info'), el('span', {}, 'Dry run. Nothing saved, nothing sent.'), el('button', { type: 'button', class: 'btn btn-sm btn-ghost-primary tiny', dataset: { k: 'untry' }, onclick: () => { S.tried = false; draw(); } }, 'Clear'))];
       const ill = S.rule.state === 'Ready' && ['Failed', 'Warning'].includes(S.rule.health) ? S.rule.healthReason : null;
-      const skipped = W.unsentSay(S.runs?.[0]?.unsent);
-      const why = lastFailed() ? W.runSay(S.runs[0], table(), { zone: LOCAL_ZONE }).more : skipped ? null : ill;
+      const health = W.healthSay(ill);
+      const failed = lastFailed();
+      const skipped = failed?.type === 'email' ? '' : W.unsentSay(health.unsent ?? S.runs?.[0]?.unsent);
+      const why = failed ? W.runSay(S.runs[0], table(), { zone: LOCAL_ZONE }).more : health.fault;
       return [
         why ? el('div', { class: 'wf-note bad' }, lucideEl('circle-alert'), el('span', {}, why)) : null,
-        skipped && !(why && S.runs[0].outcome !== 'failed') ? el('div', { class: 'wf-note' }, lucideEl('info'), el('span', {}, skipped)) : null,
+        skipped ? el('div', { class: 'wf-note' }, lucideEl('info'), el('span', {}, skipped)) : null,
       ];
     }
     function runsBody() {

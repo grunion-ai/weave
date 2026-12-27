@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { launch } from './lib/browser.mjs';
 
 const ISSUER = 'https://idp.example.com';
@@ -17,11 +18,11 @@ const s = await launch('workflow page skipped email', (w) => {
   w.setSpaceMember('Clients', 'Priya');
   w.setRequireAuth(true);
   const rule = (name, to) => w.createAutomation(invoice.id, { name, trigger: { type: 'schedule', cron: '0 8 * * 1-5' }, actions: [], email: { to, on: ['every-run'] } });
-  return { people, rule };
+  return { people, rule, invoice };
 });
 
 if (s) {
-  const { weave, base, browser, people, rule } = s;
+  const { weave, base, browser, people, rule, invoice } = s;
   const visit = async (id, who, viewport) => {
     const ctx = await browser.newContext({ viewport });
     await ctx.addCookies([{ name: `wv_session_${weave.state.meta.id}`, value: weave.createSession(people[who].id).token, url: base }]);
@@ -67,6 +68,40 @@ if (s) {
     await page.reload({ waitUntil: 'networkidle' });
     assert.deepEqual(await said(page.locator('.wf-note.bad')), ['Email: the mail provider answered 401']);
     weave.removeSpaceMember('Clients', 'Theo');
+    await close();
+  });
+
+  test('a fault that is not about the email stays on the page, above the people skipped', async () => {
+    const auto = weave.createAutomation(invoice.id, { name: 'Intake', trigger: { type: 'webhook-inbound', key: 'id' }, actions: [{ type: 'upsert-row', table: 'Clients/Invoice', key: 'Name', fields: { Name: 'trigger.body.title' } }], email: { to: ['Maya', 'Theo'], on: ['every-run'] } });
+    const { secret, endpoint } = weave.revealHookSecret(auto.id);
+    const post = async (key, id) => {
+      const bytes = Buffer.from(JSON.stringify({ id, title: `Intake ${id}` }));
+      const stamp = String(Math.floor(Date.now() / 1000));
+      const headers = { 'x-weave-timestamp': stamp, 'x-weave-signature': `sha256=${createHmac('sha256', key).update(`${stamp}.${bytes}`).digest('hex')}` };
+      try { await weave.receiveHook(endpoint.split('/').at(-1), { bytes, header: (name) => headers[name.toLowerCase()], size: bytes.length }); } catch {}
+      await weave.automationsSettled();
+    };
+    await post(secret, 'one');
+    await send();
+    await post('wrong', 'two');
+    for (const viewport of [{ width: 1440, height: 1200 }, { width: 390, height: 844 }]) {
+      const { page, close } = await visit(auto.id, 'Maya', viewport);
+      await page.locator('.wf-cards').waitFor();
+      const notes = await said(page.locator('.wf-note'));
+      assert.match(notes[0], /refused: .*signature/);
+      assert.deepEqual([notes.length, notes[1]], [2, LINE]);
+      assert.deepEqual([await page.locator('.wf-note.bad').count(), await page.locator('.wf-note').first().evaluate((n) => n.classList.contains('bad'))], [1, true]);
+      await close();
+    }
+  });
+
+  test('a person skipped by the email about turning it off reads in the same calm words', async () => {
+    const { id } = weave.createAutomation(invoice.id, { name: 'Switched', trigger: { type: 'schedule', cron: '0 8 * * 1-5' }, actions: [{ type: 'add-comment', text: 'x' }], email: { to: ['Maya', 'Theo'], on: ['turned-off'] } });
+    weave.updateAutomation(id, { enabled: false });
+    await send();
+    const { page, close } = await visit(id, 'Maya', { width: 1440, height: 1200 });
+    await page.locator('.wf-cards').waitFor();
+    assert.deepEqual([await said(page.locator('.wf-note')), await page.locator('.wf-note.bad').count()], [[LINE], 0]);
     await close();
   });
 

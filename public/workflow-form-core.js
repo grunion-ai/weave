@@ -275,6 +275,15 @@
       return names.length ? `${namesSay(names)} ${would ? 'would get no email' : 'did not get the last email'} because ${words}${would ? '' : '.'}` : '';
     }).filter(Boolean).join(' ');
   }
+  const SKIPS = { 'cannot open the table this workflow runs on': 'no-access', 'has no email address in weave': 'no-address', 'has no account in this workspace any more': 'no-account' };
+  function healthSay(reason) {
+    const [, before = '', mail = ''] = /^(?:(.*)\. )?Email was not sent: (.*)$/s.exec(reason ?? '') ?? [];
+    const unsent = mail.split('; ').map((said) => {
+      const words = Object.keys(SKIPS).find((x) => said.endsWith(` ${x}`));
+      return words ? { name: said.slice(0, -words.length - 1), why: SKIPS[words] } : null;
+    });
+    return unsent.every(Boolean) ? { fault: before, unsent } : { fault: reason ?? '', unsent: null };
+  }
   const ended = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
   const failedAt = (failed) => (failed.step ? `step ${failed.step}` : failed.type === 'email' ? 'Email' : 'the start');
   function statusSay({ enabled, missing: gap, problem, trigger, next, failed }) {
@@ -308,6 +317,6 @@
     parseSchedule, cronOf, daysSay, clockSay, zoneSay, momentSay,
     choices, conditionFields, openGroups, conditions, setChoice, dropTerm,
     settable, tokens, startValue, newStep, pickTrigger, moveTable, setMail,
-    missing, whenSay, recordsSay, valueSay, stepSay, thenSay, mailSay, unsentSay, skippedOnly, statusSay, runSay, partsOf, scriptText,
+    missing, whenSay, recordsSay, valueSay, stepSay, thenSay, mailSay, unsentSay, skippedOnly, healthSay, statusSay, runSay, partsOf, scriptText,
   };
 })(globalThis);

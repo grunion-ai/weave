@@ -271,6 +271,17 @@ test('people an email skipped are named with the reason, in one sentence for eac
   assert.deepEqual([W.skippedOnly({ unsent: who('no-access', 'Theo') }), W.skippedOnly({ unsent: who('error', 'Theo') }), W.skippedOnly({})], [true, false, false]);
 });
 
+test('a Health Reason gives up the people an email skipped and keeps every other fault', () => {
+  const said = (reason) => { const { fault, unsent } = W.healthSay(reason); return [fault, unsent]; };
+  const theo = [{ name: 'Theo', why: 'no-access' }];
+  const skip = 'Email was not sent: Theo cannot open the table this workflow runs on';
+  assert.deepEqual(said(skip), ['', theo]);
+  assert.deepEqual(said(`${skip}; Lena has no email address in weave; Ana has no account in this workspace any more`), ['', [...theo, { name: 'Lena', why: 'no-address' }, { name: 'Ana', why: 'no-account' }]]);
+  assert.deepEqual(said(`POST a.example: HTTP 404. ${skip}`), ['POST a.example: HTTP 404', theo]);
+  for (const fault of ['refused: bad signature', 'Email was not sent: the mail provider answered 401', `${skip}; Maya: the mail provider answered 401`]) assert.deepEqual(said(fault), [fault, null], fault);
+  assert.deepEqual(said(null), ['', null]);
+});
+
 test('the Script shown is the rule with its parts in order and no empty ones', () => {
   assert.equal(W.scriptText({ actions: [], email: undefined, trigger: { type: 'entity-created' }, table: 'Backlog/Tasks' }), JSON.stringify({ table: 'Backlog/Tasks', trigger: { type: 'entity-created' }, actions: [] }, null, 2));
 });
