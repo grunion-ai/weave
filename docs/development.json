@@ -1,6 +1,6 @@
 {
- "version": "0.4.267",
- "generatedAt": "2026-12-26T20:57:48.784Z",
+ "version": "0.4.268",
+ "generatedAt": "2026-12-27T13:49:56.803Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -12984,7 +12984,7 @@
   },
   {
    "name": "Error: test/phone-matrix-sheet-browser.test.mjs flakes on main",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -13404,7 +13404,7 @@
   },
   {
    "name": "Error: test/page-loader-browser.test.mjs flakes on main",
-   "status": "Fixed",
+   "status": "Open",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -14245,7 +14245,7 @@
   },
   {
    "name": "Error: a draft PR marked ready merges before its Dev gate runs, because the draft-time skipped checks satisfy branch protection",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "High",
    "symptom": [
     "Error"
@@ -15344,6 +15344,482 @@
    "name": "Issue #2096: details held until a fix ships",
    "status": "Open",
    "held": true
+  },
+  {
+   "name": "Wrong data: search finds nothing when the words are in a different order from the record",
+   "status": "Fixed",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: a broad search returns the oldest matching records and drops the newest",
+   "status": "Fixed",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Slow: one CSV import with 200 unmatched relation names holds the whole server for about 6 s",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Slow"
+   ]
+  },
+  {
+   "name": "Slow: a renamed workspace served from a ./ --data path is reopened from disk on every page load",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Slow"
+   ]
+  },
+  {
+   "name": "Slow: PDF export of a document with 40,000 unclosed link openers holds the server for 3.9 s",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Slow"
+   ]
+  },
+  {
+   "name": "Issue #2102: details held until a fix ships",
+   "status": "Open",
+   "held": true
+  },
+  {
+   "name": "Issue #2103: details held until a fix ships",
+   "status": "Open",
+   "held": true
+  },
+  {
+   "name": "Wrong data: leaving a record mid-upload reports stored document files as not saved, and Retry does nothing",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Error: an upload to a server that stops answering stays on Uploading and blocks the rest of the batch",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Wrong data: a refused look-up counts as file not stored, so the automatic retry stores a second copy",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: a bulk edit reports a record as failed when its change was kept and saved later",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Error: a failed cover upload after Add a Photo field shows a bare 502, and trying again is refused",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Error: a failed picture upload in the Crepe image block shows the person nothing",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Wrong data: three upload safeguards can be removed with every upload test still green",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: a file removed from a record field stays on screen and is missing from the Files card until the record reopens",
+   "status": "Open",
+   "severity": "High",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Error: a file dropped on the Files card opens in a new browser tab and is not attached",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Wrong data: on a phone a tap on the corner of a photo removes it through an invisible button",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Looks broken: closing or expanding the record panel drops keyboard focus to the page body",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Looks broken"
+   ]
+  },
+  {
+   "name": "Looks broken: file links, + file and Remove on a phone record are 19 to 20 px tall",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Looks broken"
+   ]
+  },
+  {
+   "name": "Wrong data: the \"was not saved\" toast stays up after a retry has stored the file",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Error: a panel link to a missing record opens the bare table with no message",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Wrong data: a scheduled rule that runs past the next minute tick fires again, while the Handbook says a due minute fires once",
+   "status": "Fixed",
+   "severity": "High",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: no Handbook page says a second server on one data directory can repeat scheduled automations",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: schedules never fire when only `weave mcp` is running, and the docs do not say so",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: read-model.md says the scales cache holds one number per displayed field, but it holds one per field, time zone, day and hidden-space set",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: weave_query answers total 0 for a state, option or number value the field cannot hold",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: weave_query drops an unknown sort key, so {field, direction: \"desc\"} sorts ascending",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: weave_link on a to-one relation keeps the last target and reports success",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Error: six MCP refusals reject a value without listing the valid ones",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Error: weave_create_automation marks trigger.field optional, then answers Field 'undefined' not found",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Error: weave_import_csv fails every row over a Chip or Card column its description says is skipped",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Error: weave_call with args as a malformed string answers a raw JSON parser message classed internal",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Slow: the documented local security scan takes 4 min 9 s, and DEVELOPMENT.md gives only the workflow's one minute",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Slow"
+   ]
+  },
+  {
+   "name": "Decision: Wrong data: a save in the app and a save by a local agent or the CLI overwrite each other, and both answer success",
+   "status": "Open",
+   "severity": "High",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Issue #2131: details held until a fix ships",
+   "status": "Open",
+   "held": true
+  },
+  {
+   "name": "Wrong data: a save refused because the database is locked still shows, and is saved later",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Issue #2133: details held until a fix ships",
+   "status": "Open",
+   "held": true
+  },
+  {
+   "name": "Slow: a large CLI import freezes the whole app until it ends",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Slow"
+   ]
+  },
+  {
+   "name": "Decision: Wrong data: attachment bytes left by a crash are never removed",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Slow: the first non-architect read after any schema or automation edit rebuilds the whole audit history",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Slow"
+   ]
+  },
+  {
+   "name": "Slow: each one-minute schedule tick scans every minute since the last run for every weekly or monthly rule",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Slow"
+   ]
+  },
+  {
+   "name": "Security: a space observer can replay a failed delivery, resending its webhook and running the later steps",
+   "status": "Fixed",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Issue #2139: details held until a fix ships",
+   "status": "Open",
+   "held": true
+  },
+  {
+   "name": "Error: an every-run email goes silent when a run fails before it reaches a record",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Wrong data: webhook step refuses HTTPS:// that the http-request step accepts",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: the workflow form calls a step complete when its address has no http(s) scheme",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Focus drops to the page body after picking a table or a trigger on the workflow page",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Looks broken"
+   ]
+  },
+  {
+   "name": "Decision: Off switches nearly vanish: track at about 1.3:1 against the panel in both themes",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Looks broken"
+   ]
+  },
+  {
+   "name": "Workflow page says 'the email below is enough' when the email card can send to nobody",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: Handbook says a run reads waiting only for an outside request, but a schedule run over 200 records also reads waiting",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: Handbook says a rule that emails every run needs no action, but webhook-inbound without record and listener-changed refuse it",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: regions.md says code since the pin shifts a range by a few lines; at the served SHA app.js ranges sit 63 lines off and engine.js is 270 lines longer",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: weave_create_automation and weave_automations update take enabled \"false\" as On",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Looks broken: refusal sealing wraps engine words that match any stored name, so a field named not garbles every 'not found'",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Looks broken"
+   ]
+  },
+  {
+   "name": "Error: weave_build drops a workflow field's options with no reason, then blames the record",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Wrong data: weave_activity since takes any string and compares it as text, so 'yesterday' answers 0 and '12/26/2026' answers everything",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: weave_set_state description says multistate field, a type weave refuses",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: a CSV export of a table with a currency, percent or unit number cannot be imported back, and every row with a value in that field is lost",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data",
+    "Error"
+   ]
+  },
+  {
+   "name": "Error: a daterange column can never be imported from CSV, not even one weave exported itself",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Error",
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: re-importing an exported CSV refuses the whole row when the attachments column holds a file name",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Error",
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: replaying an old failed delivery of a scheduled rule moves Last Run backwards, and the next tick runs the day's slot again",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
   }
  ],
  "features": [
@@ -20507,7 +20983,17 @@
   {
    "name": "v0.4.267",
    "date": "Dec 26, 2026",
-   "description": "## v0.4.267 (2026-12-26)\n\n- The tracker file that ships with weave, `docs/development.json`, holds names and states only, so the repository, the source tarball and the container image are about 8 MB lighter.\n- Sample data in tests, mockups and guides uses invented names.\n- A new check in the security scan holds tracked files to both rules."
+   "commit": "49e49033026554fa7962b686ce1d5767faa0740f",
+   "description": "## v0.4.267 (2026-12-26)\n\n- The tracker file that ships with weave, `docs/development.json`, holds names and states only, so the repository, the source tarball and the container image are about 8 MB lighter.\n- Sample data in tests, mockups and guides uses invented names.\n- A new check in the security scan holds tracked files to both rules.\n\n\n\nLanded on main as 49e49033026554fa7962b686ce1d5767faa0740f."
+  },
+  {
+   "name": "v0.4.268",
+   "date": "Dec 27, 2026",
+   "fixes": [
+    "Security: a space observer can replay a failed delivery, resending its webhook and running the later steps",
+    "Wrong data: a scheduled rule that runs past the next minute tick fires again, while the Handbook says a due minute fires once"
+   ],
+   "description": "## v0.4.268 (2026-12-27)\n\nFixed:\n\n- [[Issue#2138]] Security: a space observer can replay a failed delivery, resending its webhook and running the later steps (GitHub PR 1680)\n- [[Issue#2118]] Wrong data: a scheduled rule that runs past the next minute tick fires again, while the Handbook says a due minute fires once (GitHub PR 1681)\n\n- `Dev gate` and `PR gate` now fail on a draft pull request instead of skipping, and run again when it is marked ready for review, so a draft marked ready can no longer merge on the draft-time skips before its gates run (Issue #1954).\n- A replay of a failed delivery needs an editor of the rule's space, as running the rule by hand does, so an observer of that space is refused on the replay route, the replay tool and every way of setting `Status` to `Replay`, and the receiver gets no second request ([[Issue#2138]]).\n- A scheduled rule whose run is still waiting on a webhook or http-request step, or on a retry of one, no longer fires again on the next minute tick, so a slow endpoint gets each row once per due minute instead of once per tick, and a minute that came due meanwhile fires once when the run ends ([[Issue#2118]]).\n- Search breaks equal scores by last edit, newest first, so a broad query keeps today's records inside the limit, and `GET /api/search` reports how many records matched in an `X-Total-Count` header while its body stays a list ([[Issue#2098]]).\n- Search finds a record whose name and text hold every word of the query in any order, each word matched at the start of a word and ranked under a whole-phrase match, and reads `task 12` as `task#12` when no record matches the phrase, in ⌘K, the table search box, the API and `weave_search` ([[Issue#2097]]).\n"
   }
  ]
 }

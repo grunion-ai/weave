@@ -1,1 +1,0 @@
-- Search finds a record whose name and text hold every word of the query in any order, each word matched at the start of a word and ranked under a whole-phrase match, and reads `task 12` as `task#12` when no record matches the phrase, in ⌘K, the table search box, the API and `weave_search` ([[Issue#2097]]).
