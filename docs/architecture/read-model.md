@@ -43,7 +43,7 @@ These are the slots of the same object that `#forgetDerived` clears.
 | Slot | Holds | Filled by |
 | --- | --- | --- |
 | `byKey` | Rows by a field's value, for name references and upsert keys | `#rowsByKey`, then kept current row by row by `#rekeyRow`; also dropped when a save renumbers rows |
-| `liveCounts` | Untrashed row count per table | `#liveRowCounts` |
+| `liveCounts` | Untrashed row count per table, before `#seenRowCounts` narrows the System tables to the rows a viewer can list | `#liveRowCounts` |
 | `scales` | The column maximum that a bar, ring or heat display is drawn against | `#scaleOf` |
 | `sortKeys` | One value per row for one sort path | `#sortKeys` |
 | `sortOrders` | The full sorted row list | `#queryIn`, only for a query with a sort and no filter, search or workspace scope |
