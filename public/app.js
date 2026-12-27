@@ -1362,8 +1362,24 @@ function iconButton(current, onPick) {
 function publishViewHeaderHeight() {
   publishHeaderOn(document.documentElement, document.querySelector('#main > .view-header'), document.querySelector('#main')?.clientHeight || innerHeight);
   const dock = document.querySelector('#dock');
-  publishHeaderOn(dock, dock?.querySelector('.dock-entity > .view-header'), dock?.clientHeight ?? 0);
+  publishHeaderOn(dock, dockBar(), dock?.clientHeight ?? 0, dock ? parseFloat(getComputedStyle(dock).getPropertyValue('--wv-bar-tuck')) : 0);
+  backDockBar();
 }
+const dockBar = () => document.querySelector('#dock > .dock-entity > .view-header > .crumb-row');
+function backDockBar() {
+  const dock = document.querySelector('#dock'), bar = dockBar();
+  if (!bar) return;
+  const top = dock.getBoundingClientRect().top;
+  const edge = bar.getBoundingClientRect().bottom;
+  const lifted = dock.scrollTop > 0 && !dock.classList.contains('view-header-loose');
+  const heads = lifted ? [...dock.querySelectorAll('.entity-body > .doc-section > .doc-section-head')].map((n) => n.getBoundingClientRect()) : [];
+  const held = heads.find((r) => r.top <= edge + 1 && r.bottom > edge);
+  dock.classList.toggle('bar-lifted', lifted);
+  dock.style.setProperty('--wv-back-h', `${(held?.bottom ?? edge) - top + 1}px`);
+}
+let backFrame = 0;
+const backDockBarSoon = () => { backFrame ||= requestAnimationFrame(() => { backFrame = 0; backDockBar(); }); };
+document.querySelector('#dock')?.addEventListener('scroll', backDockBarSoon, { passive: true });
 function keyboardInset() {
   const vv = window.visualViewport;
   return vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0;
@@ -1373,12 +1389,12 @@ function publishKeyboardInset() {
   const root = document.documentElement;
   if (root.style.getPropertyValue('--wv-keyboard') !== v) root.style.setProperty('--wv-keyboard', v);
 }
-function publishHeaderOn(holder, box, pane) {
+function publishHeaderOn(holder, box, pane, tuck = 0) {
   if (!holder || !box) return;
-  const h = box.getBoundingClientRect().height;
+  const h = box.getBoundingClientRect().height - tuck;
   const keyboard = keyboardInset();
   const writing = keyboard > 0 && dockCoversScreen.matches;
-  const banner = !!box.querySelector(':scope > .entity-cover');
+  const banner = !!box.closest('.view-header').querySelector(':scope > .entity-cover');
   const holds = !banner && h <= (pane - keyboard) / (writing ? 4 : 2);
   holder.classList.toggle('view-header-loose', !holds);
   const v = holds ? `${h}px` : '0px';
@@ -1396,6 +1412,8 @@ function sharedResize(run) {
 const watchViewHeader = sharedResize(() => publishViewHeaderHeight());
 function stickViewHeader(box) {
   watchViewHeader(box);
+  const bar = box.querySelector(':scope > .crumb-row');
+  if (bar) watchViewHeader(bar);
   return box;
 }
 addEventListener('resize', publishViewHeaderHeight);
