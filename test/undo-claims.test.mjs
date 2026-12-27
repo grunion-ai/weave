@@ -208,3 +208,23 @@ test("a stack that settles while the refusal travels lets the recount step back 
   ], 'one recount, no more');
   assert.equal(g.keys.size, 0, 'the gesture is spent');
 });
+
+test('an Undo that an automation cuts short says how many rows went back, and never says Restored (Feature #411)', async () => {
+  const mine = ['r1', 'r2', 'r3'].map((id, i) => entry('update', id, `01.${i + 1}50`));
+  const auto = ['a1', 'a2', 'a3'].map((id, i) => entry('create', id, `01.${i + 1}20`));
+  const press = async (stack) => {
+    const t = tab(stack);
+    const g = Object.assign(t.gesture(), { kind: 'update' });
+    for (const u of mine) t.wrote(g, 'update', u.entityId, ['01.000', '01.900']);
+    const said = [];
+    const undoGesture = liftAsync('undoGesture', {
+      saves: { flush: async () => {} }, undoOwn: t.stepBackOwn, api: null, toast: (msg, err = false) => said.push([msg, err]), UNDO_REFUSED: 'refused',
+      refreshView: async () => {}, undoPatch: () => null, dockShows: () => false, drawDock: null, focusGridRow: () => {},
+    });
+    await undoGesture(g);
+    return { said, left: [...g.keys] };
+  };
+  assert.deepEqual(await press([mine[2], auto[2], mine[1], auto[1], mine[0], auto[0]]),
+    { said: [['Changed since, so 1 of 3 was undone', true]], left: [undoKey(mine[1]), undoKey(mine[0])] });
+  assert.deepEqual(await press([mine[2], mine[1], mine[0]]), { said: [['Restored', false]], left: [] });
+});

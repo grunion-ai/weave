@@ -229,7 +229,7 @@ Once a record is chosen, a bar sits at the bottom centre of the window saying ho
 | **Roll up into a new …** | pick a relation, name one new parent in its table, and every chosen record is linked to it |
 | **Copy links** | one permalink per chosen record on the clipboard; the selection stays |
 
-Set state, Set a field, Link to, Move to table and Roll up are each one write (`POST /api/bulk`, `weave bulk`, `weave_bulk`), reported per record. The message after a set carries **Undo**, which puts every record it changed back at once; past 200 records there is no Undo, because weave keeps the last 200 steps. If part of it fails, the bar says what did **not** land rather than reporting a success it cannot vouch for, and each record keeps its own undo step. A `set` also reports `changed` — the records whose value actually moved, which is how deep the undo stack it left goes, and what the grid's fill and paste count before offering to step one back.
+Set state, Set a field, Link to, Move to table and Roll up are each one write (`POST /api/bulk`, `weave bulk`, `weave_bulk`), reported per record. The message after a set carries **Undo**, which puts the records it changed back at once, and says how many went back when a newer change, such as an automation's, stands in the way; past 200 records there is no Undo, because weave keeps the last 200 steps. If part of it fails, the bar says what did **not** land rather than reporting a success it cannot vouch for, and each record keeps its own undo step. A `set` also reports `changed` — the records whose value actually moved, which is how deep the undo stack it left goes, and what the grid's fill and paste count before offering to step one back.
 
 ## Column order, width, and what is on screen at all
 

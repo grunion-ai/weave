@@ -10801,11 +10801,13 @@ async function undoGesture(g) {
     if (g.kind === 'delete') {
       for (const id of new Set(g.ids)) if (!back.has(id)) await api('POST', `/entities/${id}/restore`, undefined, { gesture: false });
     } else if (!r?.undone) return toast(UNDO_REFUSED, true);
-    g.keys.clear();
+    const left = g.kind === 'update' ? g.keys.size : 0;
+    if (!left) g.keys.clear();
     await refreshView(undoPatch(r));
     if (g.kind === 'update' && dockShows(g.ids)) await drawDock();
     focusGridRow(g.ids[0]);
-    toast('Restored');
+    if (left) toast(`Changed since, so ${r.popped.length} of ${r.popped.length + left} was undone`, true);
+    else toast('Restored');
   } catch (err) { toast(err.message, true); }
 }
 
