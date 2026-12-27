@@ -1,0 +1,1 @@
+- A replay of a failed delivery needs an editor of the rule's space, as running the rule by hand does, so an observer of that space is refused on the replay route, the replay tool and every way of setting `Status` to `Replay`, and the receiver gets no second request ([[Issue#2138]]).

@@ -27,9 +27,10 @@ async function build({ listen = false } = {}) {
     w.createAutomation(tables[name].id, { name: `${name} sender`, trigger: { type: 'entity-created' }, actions: [{ type: 'webhook', url: hook.url }] });
   }
   const t = {};
-  for (const [name, role] of [['arc', 'architect'], ['sam', 'editor'], ['olive', 'editor'], ['obs', 'observer']]) t[name] = w.createAccount({ name, role }).token;
+  for (const [name, role] of [['arc', 'architect'], ['sam', 'editor'], ['olive', 'editor'], ['obs', 'observer'], ['vic', 'editor']]) t[name] = w.createAccount({ name, role }).token;
   w.updateSpace('Sales', { access: 'private' });
   w.setSpaceMember('Sales', 'sam');
+  w.setSpaceMember('Ops', 'vic', { role: 'observer' });
   t.bot = w.createAccount({ name: 'bot', role: 'editor', space: 'Ops' }).token;
   w.setRequireAuth(true);
   w.createEntity(tables.Ledger.id, { Name: 'Acme first' });
@@ -168,4 +169,27 @@ test('failed deliveries: a space member and an architect replay by id and by num
       }
     }
   }
+});
+
+test('failed deliveries: an observer of the rule\'s space is refused a replay on every way, as a run by hand refuses them, and nothing is sent', async () => {
+  const base = await build({ listen: true });
+  try {
+    const { id } = base.letter('Call');
+    const before = JSON.stringify(base.w.readEntity(id));
+    const sent = base.hook.seen.length;
+    const automation = base.w.listAutomations().find((a) => a.name === 'Task sender');
+    const run = await base.post('vic', `/api/automations/${automation.id}/run`, { record: 'Call' });
+    assert.equal(run.status, 403, JSON.stringify(run.json));
+    const { 'the entry of its history': _, ...ways } = replays(base);
+    assert.equal(Object.keys(ways).length, 6);
+    for (const [way, replay] of Object.entries(ways)) {
+      const res = await replay('vic', id);
+      assert.equal(res.json?.code ?? res.structuredContent?.code, 'forbidden', `${way}: ${JSON.stringify(res.json ?? res)}`);
+    }
+    const vic = Object.values(base.w.state.meta.accounts).find((a) => a.name === 'vic');
+    assert.throws(() => base.w.asAccount(vic, () => base.w.updateEntity(id, { Status: 'Replay' })), (err) => err.code === 'forbidden' && /observer/.test(err.message));
+    await base.w.automationsSettled();
+    assert.equal(base.hook.seen.length, sent, 'the receiver sees no second request');
+    assert.equal(JSON.stringify(base.w.readEntity(id)), before, 'the record is as it was');
+  } finally { await base.hook.close(); }
 });
