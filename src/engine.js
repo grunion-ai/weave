@@ -10140,7 +10140,7 @@ export class Weave {
 
   #groupTargets(f) {
     const target = f.type === 'relation' && !f.config.targetDbs ? this.state.tables[f.config.targetDb] : null;
-    if (!target) return null;
+    if (!target || this.#tableHidden(target)) return null;
     const first = target.tableViews?.[0];
     const sort = first?.sort?.length ? first.sort : [];
     let rows = this.#queryIn(target.id, { sort, select: ['id'] }).items;
@@ -13726,25 +13726,25 @@ export class Weave {
           if (f.type === 'relation' && f.config.targetDbs) {
             const members = f.config.targetDbs.map((tid) => this.state.tables[tid]).filter(Boolean);
             out.targetDbs = members.map((t) => (this.#tableHidden(t) ? LOCKED_NAME : this.qualifiedName(t)));
-            out.targetDbIds = members.map((t) => t.id);
+            out.targetDbIds = members.map((t) => (this.#tableHidden(t) ? null : t.id));
             out.many = f.config.many;
           } else if (f.type === 'relation') {
             const target = this.state.tables[f.config.targetDb];
             const locked = this.#tableHidden(target);
             out.targetDb = locked ? LOCKED_NAME : this.qualifiedName(target);
-            out.targetDbId = target.id;
+            out.targetDbId = locked ? null : target.id;
             out.many = f.config.many;
-            out.inverseFieldId = f.config.inverseFieldId;
+            out.inverseFieldId = locked ? null : f.config.inverseFieldId;
             out.inverseField = locked ? null : target.fields[f.config.inverseFieldId]?.name ?? null;
             if (locked) out.locked = true;
-            if (f.config.subtable) out.subtable = structuredClone(f.config.subtable);
+            if (f.config.subtable && !locked) out.subtable = structuredClone(f.config.subtable);
           }
           if (f.type === 'rollup' && f.config.via) {
             const found = this.#tableAnywhere(f.config.via)?.table;
             const tdb = this.#tableHidden(found) ? null : found;
             if (tdb) { out.viaTable = this.qualifiedName(tdb); out.viaTableId = tdb.id; }
             if (f.config.targetField) out.targetField = tdb?.fields[f.config.targetField]?.name;
-            if (f.config.where) out.where = f.config.where;
+            if (f.config.where && tdb) out.where = f.config.where;
             out.aggregate = f.config.aggregate;
           } else if (f.type === 'lookup' || f.type === 'rollup') {
             const rel = db.fields[f.config.relationField];
