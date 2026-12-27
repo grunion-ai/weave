@@ -2,6 +2,7 @@ export const BUDGET_FILE = 'test/view-pane-click-budget.json';
 
 const chip = (field, value) => `#view-pane .filter-group[aria-label="${field}"] .filter-chip:has(.filter-chip-label:text-is("${value}"))`;
 const acc = (section) => `#view-pane .vp-acc[data-section="${section}"]`;
+const sectionsChanged = () => Number(document.querySelector('#main .table-view-btn .view-count:not([hidden])')?.textContent ?? 0);
 const written = (page, test) => page.waitForFunction(test, null, { polling: 'raf' });
 
 async function levels(h, page, kind, fields) {
@@ -28,9 +29,10 @@ export const GOALS = [
   {
     name: 'filter one value',
     async run(page, h) {
+      const before = await page.evaluate(sectionsChanged);
       await h.click('#main .table-view-btn');
       await h.click(chip('Workstream', 'Home'));
-      await written(page, () => document.querySelector('#main .table-view-btn .view-count')?.textContent === '1');
+      await page.waitForFunction((n) => Number(document.querySelector('#main .table-view-btn .view-count:not([hidden])')?.textContent ?? 0) === n, before + 1, { polling: 'raf' });
     },
   },
   {
