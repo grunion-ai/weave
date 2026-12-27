@@ -12201,7 +12201,7 @@ export class Weave {
     run.waited = true;
     this.#openRuns.add(run.id);
     this.#logRun(run, 'waiting', i);
-    this.#inFlight.add(request.delivery);
+    this.#inFlight.set(request.delivery, run.rule.row.id);
     const job = this.#send(request).then(
       (answer) => {
         this.#dropDelivery(request.delivery);
@@ -12243,7 +12243,11 @@ export class Weave {
     if (reg !== this) reg.save();
   }
 
-  #inFlight = new Set();
+  #inFlight = new Map();
+
+  #stillRunning(ruleId) {
+    return this.#chunkedRules.has(ruleId) || [...this.#inFlight.values()].includes(ruleId) || (this.state.meta.deliveries ?? []).some((d) => d.workflow === ruleId);
+  }
 
   claimInbound(source, key, { now = this.now(), windowMs = INBOUND_WINDOW_MS } = {}) {
     if (typeof source !== 'string' || !source) throw new WeaveError('An inbound delivery names its source', 'invalid');
@@ -12591,7 +12595,7 @@ export class Weave {
       this.#scheduleSince.set(row.id, seen ?? now.getTime());
       if (seen === undefined && lastRun == null) continue;
       const since = new Date(Math.max(lastRun ? Date.parse(lastRun) : 0, seen ?? 0));
-      if (this.#chunkedRules.has(row.id)) continue;
+      if (this.#stillRunning(row.id)) continue;
       if (!dueBetween(parseCron(rule.trigger.cron), rule.trigger.zone, since, now)) continue;
       const db = this.state.tables[rule.dbId];
       const rows = this.#orFailed(rule, () => this.#dueRows(rule, db, now), now.toISOString());
