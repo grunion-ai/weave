@@ -209,3 +209,16 @@ test('a scanner that cannot be downloaded reads as a network failure, not as a f
   assert.ok(cleared > 0, 'the trap is cleared again');
   assert.ok(cleared < firstChecksum, 'the trap is cleared before the first checksum, so a bad pin is never blamed on the network');
 });
+
+test('release pushes the image at most twice, and the second push runs only after the first one failed', () => {
+  const src = text('release.yml');
+  const image = src.slice(src.indexOf('  image:\n')).split(/\n(?=  \S)/)[0];
+  const pushes = image.split(/\n(?=      - )/).filter((s) => /uses: docker\/build-push-action@/.test(s));
+  assert.equal(pushes.length, 2);
+  const [first, retry] = pushes;
+  assert.match(first, /^      - id: push\n        continue-on-error: true\n        uses: /);
+  assert.match(retry, /^      - if: steps\.push\.outcome == 'failure'\n        uses: /);
+  assert.equal(retry.match(/uses: (\S+)/)[1], first.match(/uses: (\S+)/)[1]);
+  const inputs = (s) => s.slice(s.indexOf('        with:\n')).trimEnd();
+  assert.equal(inputs(retry), inputs(first));
+});
