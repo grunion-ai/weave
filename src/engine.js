@@ -8386,6 +8386,7 @@ export class Weave {
         const workflow = own(owner.state.entities, e.run?.workflow);
         return (!!record && hidden.has(owner.state.tables[record.dbId]?.spaceId)) || (!!workflow && owner.#sysRowHidden(workflow, owner.state.tables[workflow.dbId], depth + 1));
       }
+      case 'deliveries': return !!e.delivery && !owner.#spacesSeen([own(owner.state.tables, e.delivery.dbId)?.spaceId ?? null]);
       case 'users':
       case 'workspaces': return false;
       default: {

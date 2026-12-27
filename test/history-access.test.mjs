@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { tempDir } from './lib/temp.mjs';
 process.env.WEAVE_KEYSTORE = join(tempDir('weave-ks-'), 'keystore.json');
+process.env.WEAVE_WEBHOOK_ALLOW_PRIVATE = '1';
 const { Weave } = await import('../src/engine.js');
 const { createWorkspaceHub } = await import('../src/server.js');
 const { client } = await import('./lib/fixtures.mjs');
+const { endpoint } = await import('./lib/receiver.mjs');
 
 const WITHOUT = ['obs', 'olive', 'bot'];
 const WITHIN = ['sam', 'arc'];
@@ -162,4 +164,32 @@ test('linked records in history: entries written before the audit log kept space
     assert.deepEqual(has(feed, 'Memo first'), ['Memo first'], who);
   }
   for (const who of WITHIN) assert.deepEqual(has((await reads(who)).feed, ...ACME), ACME, who);
+});
+
+test('failed deliveries: the log holds the deliveries of the tables the viewer can list', async () => {
+  const hook = await endpoint();
+  try {
+    const { w, call, t, feed, ledger, task } = build();
+    let clock = Date.parse('2026-12-20T10:00:00Z');
+    w.now = () => new Date(clock);
+    w.deliveryAttempts = 1;
+    hook.fail(503, 503);
+    for (const [table, name] of [[ledger, 'Bill sender'], [task, 'Task sender']]) w.createAutomation(table.id, { name, trigger: { type: 'entity-created' }, actions: [{ type: 'webhook', url: hook.url }] });
+    w.createEntity(ledger.id, { Name: 'Acme first' });
+    w.createEntity(task.id, { Name: 'Call' });
+    await w.automationsSettled();
+    clock += 60_000;
+    w.runDeliveries();
+    await w.automationsSettled();
+    const letters = w.getTable('System/Failed Deliveries').id;
+    const query = async (who) => (await call('POST', `/api/tables/${letters}/query`, { token: t[who], body: {} })).json;
+    for (const who of WITHOUT) {
+      const seen = await query(who);
+      assert.equal(seen.total, 1, who);
+      assert.deepEqual(has([seen, await feed(who)], 'Acme first', 'Sales/Ledger'), [], who);
+      const [hidden] = w.listEntities(letters).filter((e) => e.id !== seen.items[0].id);
+      assert.equal((await call('GET', `/api/entities/${hidden.id}`, { token: t[who] })).status, 404, who);
+    }
+    for (const who of WITHIN) assert.equal((await query(who)).total, 2, who);
+  } finally { await hook.close(); }
 });
