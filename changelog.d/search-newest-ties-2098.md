@@ -1,1 +1,0 @@
-- Search breaks equal scores by last edit, newest first, so a broad query keeps today's records inside the limit, and `GET /api/search` reports how many records matched in an `X-Total-Count` header while its body stays a list ([[Issue#2098]]).

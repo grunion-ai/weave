@@ -1,1 +1,0 @@
-- A scheduled rule whose run is still waiting on a webhook or http-request step, or on a retry of one, no longer fires again on the next minute tick, so a slow endpoint gets each row once per due minute instead of once per tick, and a minute that came due meanwhile fires once when the run ends ([[Issue#2118]]).

@@ -1,1 +1,0 @@
-- `Dev gate` and `PR gate` now fail on a draft pull request instead of skipping, and run again when it is marked ready for review, so a draft marked ready can no longer merge on the draft-time skips before its gates run (Issue #1954).
