@@ -411,6 +411,56 @@ const TOAST_LIMIT = 3;
 const TOAST_ICON = { info: 'lucide:info', success: 'lucide:check', warn: 'lucide:triangle-alert', err: 'lucide:circle-alert', automation: 'lucide:workflow' };
 const toastsUp = [];
 
+const EXIT_MS = 200;
+const EXIT_LOOK = ['opacity', 'transform', 'color', 'background-color', 'border-color', 'box-shadow', 'outline', 'outline-offset', 'text-decoration'];
+let exitStage = null;
+
+function clearExits(kind) {
+  if (!exitStage) {
+    const host = el('div', { id: 'wv-exits' });
+    exitStage = host.attachShadow({ mode: 'closed' });
+    exitStage.append(...[...document.querySelectorAll('link[rel="stylesheet"]')].map((l) => l.cloneNode()), el('div', { class: 'wv-exits', inert: '', 'aria-hidden': 'true' }));
+    document.body.append(host);
+  }
+  for (const n of exitStage.querySelectorAll(kind)) n.remove();
+}
+
+function drawExit(node) {
+  const styled = exitStage && [...exitStage.querySelectorAll('link')].every((l) => l.sheet);
+  if (!styled || document.hidden || !node.getClientRects().length) return;
+  const twin = node.cloneNode(true);
+  const from = [node, ...node.querySelectorAll('*')];
+  const to = [twin, ...twin.querySelectorAll('*')];
+  const moving = new Set(node.getAnimations({ subtree: true }).map((a) => a.effect.target));
+  from.forEach((n, i) => {
+    if (!moving.has(n) && !n.matches(':hover, :focus-within, :is(:hover, :focus-within) > *')) return;
+    const now = getComputedStyle(n);
+    for (const p of EXIT_LOOK) to[i].style.setProperty(p, now.getPropertyValue(p));
+  });
+  if (node.matches('.wv-toast')) {
+    const { width, transform } = getComputedStyle(node);
+    const { left, top } = node.getBoundingClientRect();
+    Object.assign(twin.style, { position: 'fixed', left: `${left}px`, top: `${top - new DOMMatrix(transform).f}px`, width });
+  }
+  twin.style.zIndex = Number(getComputedStyle(node.closest('#wv-toasts') ?? node).zIndex) + 1;
+  twin.classList.add('wv-exit');
+  const stage = exitStage.lastElementChild;
+  for (const n of [exitStage.host, stage]) n.dataset.bsTheme = document.documentElement.dataset.bsTheme;
+  stage.append(twin);
+  from.forEach((n, i) => {
+    if (n.scrollTop || n.scrollLeft) Object.assign(to[i], { scrollTop: n.scrollTop, scrollLeft: n.scrollLeft });
+    if (n.localName === 'select') to[i].selectedIndex = n.selectedIndex;
+  });
+  setTimeout(() => twin.remove(), EXIT_MS);
+}
+
+function withExit(pop) {
+  clearExits('.chip-pop');
+  const remove = pop.remove.bind(pop);
+  pop.remove = () => { drawExit(pop); remove(); };
+  return pop;
+}
+
 function toastLayer() {
   let layer = document.querySelector('#wv-toasts');
   if (layer) return layer;
@@ -467,6 +517,7 @@ function toast(msg, isErr = false, action = null, { kind, key = null, mono = nul
   toastsUp.push(item);
   layer.append(node);
   while (toastsUp.length > TOAST_LIMIT) dropToast(toastsUp.find((t) => t.kind !== 'err' && t.kind !== 'warn') ?? toastsUp[0]);
+  clearExits('.wv-toast');
   const live = layer.querySelector(kind === 'err' ? '#wv-live-alert' : '#wv-live-status');
   live.textContent = '';
   setTimeout(() => { live.textContent = text; }, 50);
@@ -478,6 +529,7 @@ function dropToast(item) {
   const i = toastsUp.indexOf(item);
   if (i === -1) return;
   toastsUp.splice(i, 1);
+  if (!i) drawExit(item.node);
   item.node.remove();
 }
 
@@ -621,10 +673,12 @@ function modal(title, bodyNodes, onSubmit, submitLabel = 'Create', submitClass =
 function tray(title, bodyNodes, onSubmit, submitLabel = 'Create', { stay = false, autofocus = true } = {}) {
   document.querySelector('#tray-back')?.remove();
   document.querySelector('#modal-back')?.remove();
+  clearExits('#tray-back');
   const opener = document.activeElement;
   const close = () => {
     const at = document.activeElement;
     const held = !at || at === document.body || back.contains(at);
+    drawExit(back);
     back.remove();
     releasePage();
     if (held && opener?.isConnected) opener.focus();
@@ -727,6 +781,7 @@ function externalLinksOpenInTabs(e) {
   a.rel = 'noopener';
 }
 addEventListener('click', externalLinksOpenInTabs, true);
+addEventListener('touchstart', () => {}, { passive: true });
 
 const NATIVE_CLICK_KEEPS = 'a[href], input, textarea, select, button, label, [contenteditable], .text-dressed';
 function openNativeClick(e) {
@@ -2096,15 +2151,23 @@ function swallowClick(ms = 600) {
   addEventListener('click', eat, true);
 }
 
+function restRect(node) {
+  const r = node.getBoundingClientRect();
+  const pressed = parseFloat(getComputedStyle(node).scale) || 1;
+  const width = r.width / pressed;
+  const height = r.height / pressed;
+  return new DOMRect(r.x - (width - r.width) / 2, r.y - (height - r.height) / 2, width, height);
+}
+
 function placeNear(pop, anchor, { gap = 4 } = {}) {
-  const r = anchor.getBoundingClientRect();
+  const r = restRect(anchor);
   const h = pop.offsetHeight;
   pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + 'px';
   pop.style.top = (r.bottom + gap + h > innerHeight ? Math.max(8, r.top - h - gap) : r.bottom + gap) + 'px';
 }
 function showPopover(trigger, rows, { owns = (t) => trigger.contains(t) } = {}) {
   document.querySelector('.chip-pop')?.remove();
-  const pop = el('div', { class: 'chip-pop' }, ...rows);
+  const pop = withExit(el('div', { class: 'chip-pop' }, ...rows));
   document.body.append(pop);
   placeNear(pop, trigger);
   dismissOutside({ open: () => pop.isConnected, inside: (t) => pop.contains(t), swallow: owns, close: () => pop.remove() });
@@ -2262,9 +2325,9 @@ function searchPicker({ anchor = null, title = '', placeholder: given = null, op
   const box = el('div', { class: 'picker-box' }, chips, input, readout);
   const list = el('div', { class: 'picker-list' });
   const foot = el('div', { class: 'picker-foot', hidden: '' });
-  const pop = el('div', { class: 'chip-pop picker-pop' + (quiet ? ' picker-quiet' : '') + (quiet && !multi ? ' picker-short' : '') },
+  const pop = withExit(el('div', { class: 'chip-pop picker-pop' + (quiet ? ' picker-quiet' : '') + (quiet && !multi ? ' picker-short' : '') },
     heading ? el('div', { class: 'picker-title' }, heading) : null,
-    box, list, foot);
+    box, list, foot));
   const commit = async () => { pop.remove(); await multi.onCommit(core.ids(st)); };
   const dismiss = () => { if (multi) commit(); else pop.remove(); anchor?.focus?.(); };
   if (sheet) pop.prepend(sheetGrip(pop, dismiss));
@@ -2445,12 +2508,12 @@ function anchorPop(pop, anchor) {
 function valuePop({ anchor = null, title = '', type = 'text', placeholder = '', apply = 'Apply', value = '', onApply }) {
   document.querySelector('.chip-pop')?.remove();
   const input = el('input', { class: 'form-control form-control-sm', type, placeholder, enterkeyhint: 'done', value: value ?? '' });
-  const pop = el('div', { class: 'chip-pop picker-pop value-pop' },
+  const pop = withExit(el('div', { class: 'chip-pop picker-pop value-pop' },
     title ? el('div', { class: 'picker-title' }, title) : null,
     el('form', {
       class: 'value-form',
       onsubmit: async (ev) => { ev.preventDefault(); pop.remove(); await onApply(input.value); },
-    }, input, el('button', { class: 'btn btn-primary btn-sm', type: 'submit' }, apply)));
+    }, input, el('button', { class: 'btn btn-primary btn-sm', type: 'submit' }, apply))));
   input.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); pop.remove(); anchor?.focus?.(); } });
   document.body.append(pop);
   anchorPop(pop, anchor);
@@ -3266,10 +3329,10 @@ function menu(items, { anchor = null, point = null, sheet = dockCoversScreen.mat
   openMenu?.close();
   for (const p of document.querySelectorAll('.chip-pop')) p.remove();
   const sections = globalThis.menuCore.plan(items, { sheet });
-  const pop = el('div', {
+  const pop = withExit(el('div', {
     class: ['chip-pop', 'wv-menu', sheet ? 'wv-menu-sheet' : '', className].filter(Boolean).join(' '),
     role: 'menu', 'aria-label': label ?? head?.title ?? trigger?.title ?? 'Actions', tabindex: '-1',
-  });
+  }));
   let off = () => {};
   const close = ({ focus = false } = {}) => {
     if (openMenu?.pop !== pop) return;
@@ -3312,7 +3375,7 @@ function menu(items, { anchor = null, point = null, sheet = dockCoversScreen.mat
       left = fitX(point.x);
       top = point.y + h > innerHeight - 8 ? Math.max(8, point.y - h) : point.y;
     } else {
-      const a = anchor.getBoundingClientRect();
+      const a = restRect(anchor);
       const bounds = menuBounds(anchor);
       const side = menuSide({ anchorLeft: a.left, anchorRight: a.right, width: w, boundsLeft: bounds.left, boundsRight: bounds.right, prefer: align });
       left = fitX(side === 'right' ? a.right - w : a.left);
@@ -5438,14 +5501,14 @@ function tableControlPopover(anchor, db, className, rows, { selector = `.${[...a
   const same = old?.classList.contains(className) && old.tableId === db.id;
   old?.remove();
   if (same) return null;
-  const pop = el('div', { class: `chip-pop table-control-popover ${className}`, role: 'dialog', 'aria-label': anchor.getAttribute('aria-label') || anchor.textContent.trim() }, ...rows);
+  const pop = withExit(el('div', { class: `chip-pop table-control-popover ${className}`, role: 'dialog', 'aria-label': anchor.getAttribute('aria-label') || anchor.textContent.trim() }, ...rows));
   pop.tableId = db.id;
   pop.viewId = db.view?.id;
   pop.triggerSelector = selector;
   const home = anchor.closest('#main, #dock');
   const trigger = () => (home ?? document.querySelector('#main'))?.querySelector(selector) || anchor;
   const position = () => {
-    const r = trigger().getBoundingClientRect();
+    const r = restRect(trigger());
     if (['table-fields-popover', 'table-filter-popover', 'subtable-popover'].includes(className)) pop.style.maxHeight = `${dockCoversScreen.matches && className === 'table-filter-popover' ? innerHeight - 16 : Math.max(220, innerHeight - r.bottom - 22)}px`;
     pop.style.left = `${Math.max(8, Math.min(r.right - pop.offsetWidth, innerWidth - pop.offsetWidth - 8))}px`;
     pop.style.top = `${Math.max(8, Math.min(r.bottom + 6, innerHeight - pop.offsetHeight - 8))}px`;
@@ -6292,7 +6355,7 @@ function tableToolsButton(header, ref) {
   };
   btn.addEventListener('click', () => {
     if (row().classList.contains('tools-open')) return shut();
-    const r = btn.getBoundingClientRect();
+    const r = restRect(btn);
     row().style.setProperty('--tools-top', `${r.bottom + 8}px`);
     row().style.setProperty('--tools-right', `${document.documentElement.clientWidth - r.right}px`);
     row().classList.add('tools-open');
@@ -8198,7 +8261,8 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     for (const name of new Set(names)) {
       const f = fieldNamed(name);
       if (f?.type !== 'relation') continue;
-      const dbIds = f.targetDbIds ?? (f.targetDbId ? [f.targetDbId] : []);
+      const dbIds = f.targetDbIds ?? [f.targetDbId];
+      if (!dbIds.every(Boolean)) continue;
       try {
         const lists = await Promise.all(dbIds.map((id) => api('POST', `/tables/${id}/query`, { select: ['Name'] })));
         out.set(name, { rows: lists.flatMap((l) => l.items), many: !!f.many });
@@ -9849,7 +9913,7 @@ function nextStateFor(entity, f, named, refresh) {
         toast(named ? `Moved ${f.name} to ${next.name}` : `Moved to ${next.name}`, false, { label: 'Undo', run: () => move(was).catch((err) => toast(err.message, true)) });
       } catch (err) { btn.disabled = false; toast(err.message, true); }
     },
-  }, label);
+  }, el('span', { class: 'next-state-label' }, label));
 }
 
 function pageGo(next) {
@@ -11195,8 +11259,8 @@ function sheetGrip(sheet, close) {
     from = null;
     grip.releasePointerCapture?.(e.pointerId);
     if (reach > height * 0.3 || (reach > 24 && speed > 0.5)) {
-      settle();
       close();
+      settle();
       return;
     }
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || !at) return settle();
