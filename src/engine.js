@@ -12709,10 +12709,28 @@ export class Weave {
   #searchHits(text, dbId = null) {
     const needle = String(text ?? '').toLowerCase().trim();
     if (!needle) return [];
+    const results = this.#searchPass(needle, dbId);
+    const spaced = !needle.includes('#') && /^(\S.*?)\s+(\d+)$/.exec(needle);
+    if (!spaced || results.some((r) => r.phrase)) return results;
+    for (const hit of this.#searchPass(`${spaced[1]}#${spaced[2]}`, dbId)) {
+      const had = results.find((r) => r.e.id === hit.e.id);
+      if (had) had.score += hit.score;
+      else results.push(hit);
+    }
+    return results;
+  }
+
+  #searchPass(needle, dbId) {
     const idm = /^(.*?)#\s*(\d+)$/.exec(needle) ?? /^()(\d+)$/.exec(needle);
     const idNum = idm ? Number(idm[2]) : null;
     const idTable = idm ? idm[1].trim() : '';
     const exact = pastedEntityId(needle);
+    const words = needle.split(/\s+/).map((w) => ({ w, re: new RegExp(`(?:^|[^\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u') }));
+    const wordAt = (s, { w, re }) => {
+      if (!s.includes(w)) return -1;
+      const m = re.exec(s);
+      return m ? m.index + m[0].length - w.length : -1;
+    };
     const results = [];
     const hidden = this.#hiddenSpaces();
     for (const e of dbId ? this.listEntities(dbId) : Object.values(this.state.entities)) {
@@ -12733,14 +12751,23 @@ export class Weave {
           || home.name.toLowerCase().startsWith(idTable)
           || this.qualifiedName(home).toLowerCase().includes(idTable)) score += 20;
       }
-      if (name.toLowerCase().includes(needle)) score += 10;
+      const lowName = name.toLowerCase();
+      const inName = lowName.includes(needle);
+      if (inName) score += 10;
       const hay = textValues + '\n' + docText + '\n' + comments;
-      const idx = hay.toLowerCase().indexOf(needle);
-      if (idx >= 0) {
-        score += 5;
-        snippet = hay.slice(Math.max(0, idx - 40), idx + needle.length + 40).replace(/\n+/g, ' ').trim();
+      const lowHay = hay.toLowerCase();
+      let idx = lowHay.indexOf(needle);
+      let found = needle;
+      const phrase = inName || idx >= 0;
+      if (idx >= 0) score += 5;
+      else if (!inName && words.length > 1 && words.every((w) => wordAt(lowName, w) >= 0 || wordAt(lowHay, w) >= 0)) {
+        score += 3;
+        const inText = words.find((w) => wordAt(lowName, w) < 0);
+        found = inText?.w ?? '';
+        idx = inText ? wordAt(lowHay, inText) : -1;
       }
-      if (score > 0) results.push({ e, score, snippet });
+      if (idx >= 0) snippet = hay.slice(Math.max(0, idx - 40), idx + found.length + 40).replace(/\n+/g, ' ').trim();
+      if (score > 0) results.push({ e, score, snippet, phrase });
     }
     return results;
   }
