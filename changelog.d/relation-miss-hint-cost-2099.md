@@ -1,1 +1,0 @@
-- A CSV import or build with many unmatched related names no longer holds the server for seconds: the closest-names hint is worked out for the first three misses of a call, the rest say only that no record has that name, and a build's valid forward references compute no hint at all ([[Issue#2099]]).

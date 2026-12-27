@@ -1,6 +1,6 @@
 {
- "version": "0.4.268",
- "generatedAt": "2026-12-27T13:49:56.803Z",
+ "version": "0.4.269",
+ "generatedAt": "2026-12-27T18:16:12.443Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -14963,7 +14963,7 @@
   },
   {
    "name": "Error: test/crepe-editor-browser.test.mjs flakes on main",
-   "status": "Fixed",
+   "status": "Open",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -15363,7 +15363,7 @@
   },
   {
    "name": "Slow: one CSV import with 200 unmatched relation names holds the whole server for about 6 s",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Slow"
@@ -15453,7 +15453,7 @@
   },
   {
    "name": "Wrong data: a file removed from a record field stays on screen and is missing from the Files card until the record reopens",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "High",
    "symptom": [
     "Wrong data"
@@ -15469,7 +15469,7 @@
   },
   {
    "name": "Wrong data: on a phone a tap on the corner of a photo removes it through an invisible button",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -15819,6 +15819,30 @@
    "severity": "Medium",
    "symptom": [
     "Wrong data"
+   ]
+  },
+  {
+   "name": "Slow: a long run of spaces followed by any character renders markdown in quadratic time",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Slow"
+   ]
+  },
+  {
+   "name": "Wrong data: a server restart in the middle of a scheduled run sends some rows twice and others never",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Error: test/button-press-browser.test.mjs flakes on main",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Error"
    ]
   }
  ],
@@ -20989,11 +21013,22 @@
   {
    "name": "v0.4.268",
    "date": "Dec 27, 2026",
+   "commit": "511a528c2ced456aa4c102a1fed31c451bb001fb",
    "fixes": [
     "Security: a space observer can replay a failed delivery, resending its webhook and running the later steps",
     "Wrong data: a scheduled rule that runs past the next minute tick fires again, while the Handbook says a due minute fires once"
    ],
-   "description": "## v0.4.268 (2026-12-27)\n\nFixed:\n\n- [[Issue#2138]] Security: a space observer can replay a failed delivery, resending its webhook and running the later steps (GitHub PR 1680)\n- [[Issue#2118]] Wrong data: a scheduled rule that runs past the next minute tick fires again, while the Handbook says a due minute fires once (GitHub PR 1681)\n\n- `Dev gate` and `PR gate` now fail on a draft pull request instead of skipping, and run again when it is marked ready for review, so a draft marked ready can no longer merge on the draft-time skips before its gates run (Issue #1954).\n- A replay of a failed delivery needs an editor of the rule's space, as running the rule by hand does, so an observer of that space is refused on the replay route, the replay tool and every way of setting `Status` to `Replay`, and the receiver gets no second request ([[Issue#2138]]).\n- A scheduled rule whose run is still waiting on a webhook or http-request step, or on a retry of one, no longer fires again on the next minute tick, so a slow endpoint gets each row once per due minute instead of once per tick, and a minute that came due meanwhile fires once when the run ends ([[Issue#2118]]).\n- Search breaks equal scores by last edit, newest first, so a broad query keeps today's records inside the limit, and `GET /api/search` reports how many records matched in an `X-Total-Count` header while its body stays a list ([[Issue#2098]]).\n- Search finds a record whose name and text hold every word of the query in any order, each word matched at the start of a word and ranked under a whole-phrase match, and reads `task 12` as `task#12` when no record matches the phrase, in ⌘K, the table search box, the API and `weave_search` ([[Issue#2097]]).\n"
+   "description": "## v0.4.268 (2026-12-27)\n\nFixed:\n\n- [[Issue#2138]] Security: a space observer can replay a failed delivery, resending its webhook and running the later steps (GitHub PR 1680)\n- [[Issue#2118]] Wrong data: a scheduled rule that runs past the next minute tick fires again, while the Handbook says a due minute fires once (GitHub PR 1681)\n\n- `Dev gate` and `PR gate` now fail on a draft pull request instead of skipping, and run again when it is marked ready for review, so a draft marked ready can no longer merge on the draft-time skips before its gates run (Issue #1954).\n- A replay of a failed delivery needs an editor of the rule's space, as running the rule by hand does, so an observer of that space is refused on the replay route, the replay tool and every way of setting `Status` to `Replay`, and the receiver gets no second request ([[Issue#2138]]).\n- A scheduled rule whose run is still waiting on a webhook or http-request step, or on a retry of one, no longer fires again on the next minute tick, so a slow endpoint gets each row once per due minute instead of once per tick, and a minute that came due meanwhile fires once when the run ends ([[Issue#2118]]).\n- Search breaks equal scores by last edit, newest first, so a broad query keeps today's records inside the limit, and `GET /api/search` reports how many records matched in an `X-Total-Count` header while its body stays a list ([[Issue#2098]]).\n- Search finds a record whose name and text hold every word of the query in any order, each word matched at the start of a word and ranked under a whole-phrase match, and reads `task 12` as `task#12` when no record matches the phrase, in ⌘K, the table search box, the API and `weave_search` ([[Issue#2097]]).\n\n\n\nLanded on main as 511a528c2ced456aa4c102a1fed31c451bb001fb."
+  },
+  {
+   "name": "v0.4.269",
+   "date": "Dec 27, 2026",
+   "fixes": [
+    "Wrong data: a file removed from a record field stays on screen and is missing from the Files card until the record reopens",
+    "Wrong data: on a phone a tap on the corner of a photo removes it through an invisible button",
+    "Slow: one CSV import with 200 unmatched relation names holds the whole server for about 6 s"
+   ],
+   "description": "## v0.4.269 (2026-12-27)\n\nFixed:\n\n- [[Issue#2111]] Wrong data: a file removed from a record field stays on screen and is missing from the Files card until the record reopens (GitHub PR 1683)\n- [[Issue#2113]] Wrong data: on a phone a tap on the corner of a photo removes it through an invisible button (GitHub PR 1684)\n- [[Issue#2099]] Slow: one CSV import with 200 unmatched relation names holds the whole server for about 6 s (GitHub PR 1685)\n\n- A file removed from an attachments field on a record leaves the field and joins the Files card at once, focus moves to the next file or to + file, and a second removal no longer writes the first file back ([[Issue#2111]]).\n- On a phone, the remove control on a photo in an attachments field is drawn and takes a 44 px target, so a tap on the corner of a photo no longer takes it out of the field through an invisible button ([[Issue#2113]]).\n- A CSV import or build with many unmatched related names no longer holds the server for seconds: the closest-names hint is worked out for the first three misses of a call, the rest say only that no record has that name, and a build's valid forward references compute no hint at all ([[Issue#2099]]).\n"
   }
  ]
 }
