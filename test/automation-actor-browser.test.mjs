@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Weave } from '../src/engine.js';
 import { launch, toggleActivity } from './lib/browser.mjs';
 
-const TOKEN = 'VMH4hSRpVOhCwUno';
+const TOKEN = 'clientclient0001';
 const member = new Weave();
 let memberTable, memberRow;
 const s = await launch('automation actor', (w) => {
@@ -13,13 +13,13 @@ const s = await launch('automation actor', (w) => {
   w.addField(t.id, { name: 'Resolved', type: 'checkbox' });
   w.updateTable(t.id, { systemFields: ['Created By', 'Modified By'] });
   const rule = w.createAutomation(t.id, { name: 'Close out on Done', trigger: { type: 'state-changed', field: 'Stage', toState: 'Done' }, actions: [{ type: 'set-field', field: 'Resolved', value: true }] });
-  w.actor = `kyle via ${TOKEN}`;
+  w.actor = `kara via ${TOKEN}`;
   const rows = ['Printer', 'Badge', 'Desk'].map((name) => w.createEntity(t.id, { name }));
   w.updateEntity(rows[0].id, { Resolved: true });
   w.actor = 'local';
   w.addComment(rows[0].id, { author: 'automation', text: 'Logged by an old rule.' });
   w.addComment(rows[0].id, { author: `workflow:${rule.id}`, text: 'Logged by the rule.' });
-  w.addComment(rows[0].id, { author: `kyle via ${TOKEN}`, text: 'Logged through MCP.' });
+  w.addComment(rows[0].id, { author: `kara via ${TOKEN}`, text: 'Logged through MCP.' });
   const workflows = Object.values(w.state.tables).find((x) => x.system === 'workflows');
   const broken = w.createAutomation(t.id, { name: 'Ping the webhook', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'pinged' }], enabled: false });
   w.updateEntity(broken.id, { Health: 'Failed', 'Health Reason': 'The webhook answered 500' });
@@ -62,8 +62,8 @@ if (s) {
     await page.goto(`${base}/#/table/${table.id}`, { waitUntil: 'networkidle' });
     const cell = page.locator(`tr[data-eid="${rows[0].id}"] td[data-sys="Created By"] .k-actor`);
     await cell.waitFor();
-    assert.equal(await cell.locator('.k-label').textContent(), 'Kyle', 'the name, not the handle');
-    assert.equal(await cell.locator('.av, .actor-av').count(), 0, 'no Users row for kyle: a quiet chip, no initials (Feature #326)');
+    assert.equal(await cell.locator('.k-label').textContent(), 'Kara', 'the name, not the handle');
+    assert.equal(await cell.locator('.av, .actor-av').count(), 0, 'no Users row for kara: a quiet chip, no initials (Feature #326)');
     assert.match(await cell.locator('.k-actor-via').textContent(), /via MCP/);
     assert.doesNotMatch(await page.locator('body').innerText(), new RegExp(TOKEN), 'the grid prints no token id');
     await page.goto(`${base}/#/entity/${rows[0].id}`, { waitUntil: 'networkidle' });

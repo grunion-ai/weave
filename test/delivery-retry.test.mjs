@@ -12,7 +12,7 @@ const MINUTE = 60_000;
 const SECRET = 'whsec-retry-never-stored-7788';
 
 function workspace(dir = tempDir('weave-delivery-'), path = undefined) {
-  const w = new Weave({ actor: 'kyle', path, keystorePath: join(dir, 'keystore.json') });
+  const w = new Weave({ actor: 'kara', path, keystorePath: join(dir, 'keystore.json') });
   let clock = Date.parse('2026-11-09T14:00:00Z');
   w.now = () => new Date(clock);
   const tick = (ms) => { clock += ms; return w.now(); };

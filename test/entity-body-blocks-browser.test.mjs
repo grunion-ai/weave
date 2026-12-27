@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch } from './lib/browser.mjs';
+import { launch, styleOf } from './lib/browser.mjs';
 
 let people;
 
@@ -60,6 +60,119 @@ if (s) {
     assert.deepEqual(anchored, ['@values', 'Description', 'Brief', 'Files', 'Peers'],
       'a document and a related table are as movable as the field block');
     await page.close();
+  });
+
+  const lined = () => {
+    const { db } = build();
+    const mate = weave.createEntity(people, { name: 'Ada' });
+    const id = weave.createEntity(db, { name: 'Sensor board', values: { Vendor: 'Nordic' }, doc: 'A short description.' }).id;
+    weave.link(id, 'Peers', [mate.id]);
+    return { db, id };
+  };
+  const starts = (page) => page.evaluate(() => {
+    const dock = document.querySelector('#dock');
+    const pane = dock.hidden ? document.querySelector('#main') : dock;
+    const from = pane.getBoundingClientRect();
+    const seen = (n) => n.getClientRects().length > 0;
+    const textX = (n) => {
+      const walk = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        if (!walk.currentNode.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(walk.currentNode);
+        const r = range.getBoundingClientRect();
+        if (r.width > 1) return Math.round(r.x - from.x);
+      }
+      return null;
+    };
+    const title = pane.querySelector('.name-edit');
+    const cs = getComputedStyle(title);
+    const edge = Math.round(title.getBoundingClientRect().x - from.x + parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth));
+    const read = (sel) => [...pane.querySelectorAll(sel)].filter(seen).map(textX).filter((x) => x != null);
+    const middle = (sel) => { const r = pane.querySelector(sel).getBoundingClientRect(); return r.y + r.height / 2; };
+    const values = pane.querySelector('.entity-values').getBoundingClientRect();
+    return {
+      edge,
+      sections: read('.block-name, .doc-section-name, .related-name'),
+      fields: [...pane.querySelectorAll('.entity-values .fieldrow-name')].filter((n) => seen(n) && n.getBoundingClientRect().x < values.x + 60).map(textX),
+      text: read('.doc-section:not(.doc-section-empty) p'),
+      add: read('.doc-add'),
+      files: read('.attach-block .fieldrow-name'),
+      number: read('.related-section :is(th.pid-head, td.pid-cell)'),
+      made: read('.related-section .add-entity-btn:first-child'),
+      grips: [...pane.querySelectorAll('.opt-grip')].filter(seen).map((n) => { const r = n.getBoundingClientRect(); return [Math.round(r.x - from.x), Math.round(r.right - from.x)]; }),
+      line: Math.abs(middle('.attach-block .fieldrow-name') - middle('.attach-block .attach-chips button')),
+      over: pane.scrollWidth - pane.clientWidth,
+    };
+  });
+  const underTitle = (at, where) => {
+    for (const part of ['sections', 'fields', 'text', 'files', 'number', 'made']) {
+      assert.ok(at[part].length, `${where}: ${part} are on the page`);
+      assert.deepEqual([...new Set(at[part].map((x) => Math.abs(x - at.edge) <= 1))], [true], `${where}: ${part} start at ${at[part]}, the title at ${at.edge}`);
+    }
+    assert.ok(at.add.every((x) => x >= at.edge), `${where}: an empty document's button is not left of the title (${at.add})`);
+    assert.ok(at.line <= 1, `${where}: Files and + file share one line (${at.line}px apart)`);
+    assert.ok(at.over <= 0, `${where}: nothing runs past the pane`);
+  };
+
+  test('every part of a record starts under its title, docked, narrow, on its own page and read only (Feature #411)', async () => {
+    const { db, id } = lined();
+    const cases = [
+      ['docked', { hash: `#/table/${db.id}?e=${id}` }],
+      ['docked at 400px', { hash: `#/table/${db.id}?e=${id}`, dock: 400 }],
+      ['full page', { hash: `#/entity/${id}` }],
+      ['read only', { hash: `#/entity/${id}`, readOnly: true }],
+      ['touch tablet', { hash: `#/entity/${id}`, touch: true }],
+    ];
+    for (const [where, { hash, dock, readOnly, touch }] of cases) {
+      const context = await browser.newContext(touch ? { viewport: { width: 820, height: 1100 }, hasTouch: true, isMobile: true } : { viewport: { width: 1400, height: 900 } });
+      try {
+        if (dock) await context.addInitScript((px) => { try { localStorage.setItem('wv-dock-width', String(px)); } catch {} }, dock);
+        if (readOnly) await context.route(/\/api\/entities\/[0-9a-f-]+$/, async (route) => {
+          const res = await route.fetch();
+          await route.fulfill({ json: { ...await res.json(), readOnly: true } });
+        });
+        const page = await context.newPage();
+        await page.goto(`${base}/${hash}`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('[data-block="Peers"] .related-head');
+        await page.waitForSelector('.doc-section p');
+        const at = await starts(page);
+        underTitle(at, where);
+        if (!touch) assert.ok(at.grips.every(([left]) => left >= 0), `${where}: every grip is inside the pane (${JSON.stringify(at.grips)})`);
+      } finally { await context.close(); }
+    }
+  });
+
+  test('a grip shows on hover in the space left of the text (Feature #411)', async () => {
+    const { db, id } = lined();
+    const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    try {
+      await page.goto(`${base}/#/table/${db.id}?e=${id}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('#dock [data-block="Peers"] .related-head');
+      for (const [row, text] of [['.entity-values .fieldrow', '.fieldrow-name'], ['.attach-block', '.fieldrow-name'], ['.doc-section-head', '.doc-section-name'], ['.related-head', '.related-name']]) {
+        const line = page.locator(`#dock ${row}`).first();
+        await line.locator(text).hover();
+        const grip = line.locator('.opt-grip');
+        assert.equal(await styleOf(grip, 'opacity', '1'), '1', `${row} lights its grip`);
+        const [g, t] = [await grip.boundingBox(), await line.locator(text).boundingBox()];
+        assert.ok(g.x + g.width <= t.x, `${row}: the grip ends at ${g.x + g.width}, the text starts at ${t.x}`);
+        assert.ok(await grip.evaluate((n) => { const r = n.getBoundingClientRect(); return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.opt-grip'); }), `${row}: the grip can be held`);
+      }
+    } finally { await page.close(); }
+  });
+
+  test('a phone keeps its own edges: nothing left of the page padding, Files and + file on one line (Feature #411)', async () => {
+    const { id } = lined();
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    try {
+      const page = await context.newPage();
+      await page.goto(`${base}/#/entity/${id}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('[data-block="Peers"] .related-head');
+      const at = await starts(page);
+      for (const part of ['sections', 'fields', 'text', 'files', 'number', 'made']) assert.ok(at[part].every((x) => x >= 16), `${part} start at ${at[part]}`);
+      assert.ok(at.line <= 1, `Files and + file share one line (${at.line}px apart)`);
+      assert.ok(at.over <= 0, 'nothing runs past the page');
+    } finally { await context.close(); }
   });
 
   test('the field block moves below a document and stays there', async () => {

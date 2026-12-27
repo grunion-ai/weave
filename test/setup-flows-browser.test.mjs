@@ -20,12 +20,12 @@ async function hub({ open = true, limit = 2, clerk = false } = {}) {
     taken.store.close?.();
     const oidc = createOidc({ issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, name: 'Clerk' });
     const s = await launch(`setup flows, ${open ? 'open' : 'invite-only'} sign-up${clerk ? ', Clerk pane' : ''}`, (main) => {
-      main.state.meta.name = 'Net';
+      main.state.meta.name = 'Loft';
       main.createAccount({ name: 'operator', role: 'architect' });
       main.setRequireAuth(true);
       main.save();
     }, {
-      weave: () => new Weave({ path: join(dir, 'workspace.db'), name: 'Net' }),
+      weave: () => new Weave({ path: join(dir, 'workspace.db'), name: 'Loft' }),
       server: () => ({ oidc, openSignup: { on: open, limit }, ...(clerk ? { clerkKey: idp.publishableKey } : {}), limits: { options: 1000, failed: 1000, slugs: 1000 } }),
     });
     const stop = () => { idp.stop(); rmSync(dir, { recursive: true, force: true }); };
@@ -499,8 +499,8 @@ if (openHub) {
   test('no access: a stranger who signs in at a workspace door is offered their own workspace and lands on it (Issue #1331)', async () => {
     const p = await page();
     person(openHub, { email: 'stranger1331@example.com' });
-    await p.goto(`${openHub.base}/w/Net/`);
-    await p.waitForSelector('main h1:text-is("No access to Net")');
+    await p.goto(`${openHub.base}/w/Loft/`);
+    await p.waitForSelector('main h1:text-is("No access to Loft")');
     assert.deepEqual(await actions(p), ['Start your own workspace', 'Find your workspaces', 'Use a different account', 'Back to sign in'], 'open sign-up offers a way out of the loop');
     await p.getByRole('link', { name: 'Start your own workspace' }).click();
     await nameIt(p, 'Stranger Place', 'stranger-place');
@@ -513,7 +513,7 @@ if (openHub) {
   test('workspace sign-in names no vendor or operator, and its Create an account link signs a new person up onto their own workspace (Issue #1335)', async () => {
     const p = await page();
     person(openHub, { email: 'newcomer1335@example.com' });
-    await p.goto(`${openHub.base}/w/Net/auth?signed-out=1`);
+    await p.goto(`${openHub.base}/w/Loft/auth?signed-out=1`);
     assert.equal((await p.locator('#oidc').textContent()).trim(), 'Sign in');
     assert.doesNotMatch(await p.locator('body').textContent(), /operator|Clerk/);
     await p.click('#signup');
@@ -529,8 +529,8 @@ if (openHub) {
   test('no access with closed sign-up still offers Find your workspaces, which signs in and lists what the login opens (Issue #1331)', async () => {
     const p = await page();
     person(closedHub, { email: 'closed1331@example.com' });
-    await p.goto(`${closedHub.base}/w/Net/`);
-    await p.waitForSelector('main h1:text-is("No access to Net")');
+    await p.goto(`${closedHub.base}/w/Loft/`);
+    await p.waitForSelector('main h1:text-is("No access to Loft")');
     assert.deepEqual(await actions(p), ['Find your workspaces', 'Use a different account', 'Back to sign in']);
     await p.getByRole('link', { name: 'Find your workspaces' }).click();
     await step(p, 'account');
@@ -633,10 +633,10 @@ if (openHub) {
       const p = await page();
       const slug = `door-${door}-1338`;
       person(openHub, { email: `${slug}@example.com` });
-      await p.goto(`${openHub.base}/w/Net/${door}`);
+      await p.goto(`${openHub.base}/w/Loft/${door}`);
       const signIn = p.getByRole('link', { name: 'Sign in', exact: true });
       const signUp = p.getByRole('link', { name: 'Create an account', exact: true });
-      assert.equal(new URL(await signIn.getAttribute('href'), p.url()).pathname, '/w/Net/auth');
+      assert.equal(new URL(await signIn.getAttribute('href'), p.url()).pathname, '/w/Loft/auth');
       assert.equal(new URL(await signUp.getAttribute('href'), p.url()).pathname, '/start');
       await signUp.click();
       await step(p, 'account');

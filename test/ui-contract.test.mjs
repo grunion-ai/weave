@@ -919,10 +919,10 @@ test('an embedded grid can add a record and link it in one step', () => {
   assert.equal(rulesFor('.entity-row:hover .unlink-btn').opacity, '.7');
 });
 
-test('Board is a layout of the table view, never a separate board view (Kyle: Issue #75, 2026-08-25; Net Task #122, 2026-10-19)', () => {
+test('Board is a layout of the table view, never a separate board view, and is picked in the Layout control (Issue #75)', () => {
   assert.ok(!APP.includes('view-switch'), 'no table/board switcher: Board is picked in the Layout control (Issue #75 still holds)');
   assert.match(fnBody('showDatabase'), /pickTableView\(table, view\)/, 'every #/table route lands on the table view');
-  assert.match(fnBody('readAndDrawTable'), /isBoardLayout\(db\)/, 'the view\'s layout key picks the board (Task #122)');
+  assert.match(fnBody('readAndDrawTable'), /isBoardLayout\(db\)/, 'the view\'s layout key picks the board');
   assert.match(fnBody('drawDatabase'), /renderBoard\(main, db, items, list\)/, 'renderBoard draws only through the table view');
   assert.match(fnBody('displayBlock'), /\{ id: 'board', label: 'Board'/, 'Board sits beside Table under Layout');
 });
@@ -1646,9 +1646,9 @@ test('dock: the panel is styled as the table\'s twin, its own scroller, and ligh
     assert.ok(rule.includes(decl), `#dock lacks ${decl}`);
   assert.doesNotMatch(rule, /position: sticky/, 'the dock is a plain column of the shell');
   assert.doesNotMatch(rule, /display:/, 'no display of its own, so the hidden attribute keeps working');
-  const light = CSS.match(/tr\.entity-row\.row-docked td \{[^}]+\}/)?.[0];
+  const light = CSS.match(/tr\.entity-row\.row-docked \{[^}]+\}/)?.[0];
   assert.ok(light, 'the docked row has a light');
-  assert.match(light, /var\(--tblr-active-bg/, 'the light is a theme token, so dark mode gets its own tint');
+  assert.match(light, /var\(--tblr-primary\) 14%, var\(--tblr-bg-surface\)/, 'the light mixes two theme tokens, so dark mode gets its own tint (Feature #411)');
   assert.match(CSS, /#dock \.dock-entity \.entity-grid \{ grid-template-columns: minmax\(0, 1fr\); \}/, 'the field grid single-columns in the narrow pane, and its track never grows past the pane (Issue #372)');
 });
 

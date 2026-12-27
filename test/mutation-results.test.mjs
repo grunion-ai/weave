@@ -24,7 +24,7 @@ test('deleteField, deleteComment, deleteAutomation and deleteFile each return wh
   const field = w.getField('P/Task', 'Notes');
   assert.deepEqual(w.deleteField('P/Task', 'Notes'), { id: field.id, name: 'Notes', db: 'P/Task', deleted: true });
 
-  const c = w.addComment(e.id, { author: 'kyle', text: 'hi' });
+  const c = w.addComment(e.id, { author: 'kara', text: 'hi' });
   assert.deepEqual(w.deleteComment(e.id, c.id), { id: c.id, deleted: true });
   assert.deepEqual(w.deleteComment(e.id, 'never-there'), { id: 'never-there', deleted: false },
     'a comment that was not there is reported, not invented');
@@ -40,7 +40,7 @@ test('deleteField, deleteComment, deleteAutomation and deleteFile each return wh
 
 test('MCP hands a delete back as a text item, never an item with no text', () => {
   const { w, e } = fixture();
-  const c = w.addComment(e.id, { author: 'kyle', text: 'hi' });
+  const c = w.addComment(e.id, { author: 'kara', text: 'hi' });
   const auto = w.createAutomation('P/Task', { name: 'x', trigger: { type: 'entity-created' }, actions: [{ type: 'append-doc', text: 'made' }] });
   const calls = [
     ['weave_delete_field', { db: 'P/Task', field: 'Notes' }],

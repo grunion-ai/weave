@@ -15,8 +15,8 @@ const BASE = 'weave.test';
 async function serveHub({ baseDomain = BASE, oidc = null, origin = null, before = () => {}, authenticated = false } = {}) {
   const dir = tempDir('weave-hosts-');
   before(dir);
-  const main = new Weave({ path: join(dir, 'workspace.db'), name: 'Net' });
-  main.state.meta.name = 'Net';
+  const main = new Weave({ path: join(dir, 'workspace.db'), name: 'Loft' });
+  main.state.meta.name = 'Loft';
   const token = authenticated ? main.createAccount({ name: 'owner', role: 'architect' }).token : null;
   if (authenticated) main.redeemIdentityInvite(main.linkIdentity('owner', { issuer: 'https://identity.example' }).code, { issuer: 'https://identity.example', subject: 'owner' });
   main.save();
@@ -35,7 +35,7 @@ test('slug rules: a workspace slug is a DNS label, and the reserved names are re
   assert.equal(workspaceSlug('ops_hub-2'), 'ops-hub-2', 'an underscore folds to a hyphen');
   assert.equal(workspaceSlug('x'.repeat(80)).length, 63, 'at most 63 characters');
   assert.equal(workspaceSlug('-Acme-'), 'acme');
-  for (const ok of ['net', 'a', 'acme-team', '9lives', 'x'.repeat(63)]) assert.equal(hostSlugRefusal(ok), null, ok);
+  for (const ok of ['loft', 'a', 'acme-team', '9lives', 'x'.repeat(63)]) assert.equal(hostSlugRefusal(ok), null, ok);
   for (const bad of ['www', 'app', 'api', 'mcp', 'auth', 'docs', 'status', 'admin', 'mail', 'clerk', 'accounts', 'clkmail', 'clk', 'clk2', '_dmarc', 'xn--bcher-kva', '-a', 'a-', 'a_b', 'A', 'x'.repeat(64), '']) {
     assert.ok(hostSlugRefusal(bad), JSON.stringify(bad));
   }
@@ -51,9 +51,9 @@ test('config: WEAVE_BASE_DOMAIN is a bare host name, and unset is null', () => {
 });
 
 test('allowed hosts: one label under the base domain answers only when the base domain is set', () => {
-  assert.equal(hostAllowed('net.weave.test', {}), false);
-  assert.equal(hostAllowed('net.weave.test', { baseDomain: BASE }), true);
-  assert.equal(hostAllowed('NET.weave.test:443', { baseDomain: BASE }), true);
+  assert.equal(hostAllowed('loft.weave.test', {}), false);
+  assert.equal(hostAllowed('loft.weave.test', { baseDomain: BASE }), true);
+  assert.equal(hostAllowed('LOFT.weave.test:443', { baseDomain: BASE }), true);
   assert.equal(hostAllowed('weave.test', { baseDomain: BASE }), true);
   for (const h of ['a.b.weave.test', 'evilweave.test', 'weave.test.evil.example', 'evil.example']) {
     assert.equal(hostAllowed(h, { baseDomain: BASE }), false, h);
@@ -66,16 +66,16 @@ test('host routing: <slug>.<base> serves that workspace, the apex the default, /
     const acme = s.at('acme.weave.test');
     assert.equal((await acme('GET', '/api/workspace')).json().name, 'acme');
     assert.equal((await s.at('ACME.weave.test')('GET', '/api/workspace')).json().name, 'acme');
-    assert.equal((await s.at('weave.test')('GET', '/api/workspace')).json().name, 'Net', 'the apex keeps the default workspace');
-    assert.equal((await s.at('net.weave.test')('GET', '/api/workspace')).json().name, 'Net', 'net reaches the default workspace named Net');
-    assert.equal((await acme('GET', '/w/Net/api/workspace')).json().name, 'Net', '/w/<slug>/ works on a slug host');
+    assert.equal((await s.at('weave.test')('GET', '/api/workspace')).json().name, 'Loft', 'the apex keeps the default workspace');
+    assert.equal((await s.at('loft.weave.test')('GET', '/api/workspace')).json().name, 'Loft', 'loft reaches the default workspace named Loft');
+    assert.equal((await acme('GET', '/w/Loft/api/workspace')).json().name, 'Loft', '/w/<slug>/ works on a slug host');
     assert.equal((await s.at('weave.test')('GET', '/w/acme/api/workspace')).json().name, 'acme');
     const id = s.main.state.meta.id;
-    assert.equal((await acme('GET', `/w/${id}/api/workspace`)).json().name, 'Net', '/w/<id>/ too');
+    assert.equal((await acme('GET', `/w/${id}/api/workspace`)).json().name, 'Loft', '/w/<id>/ too');
 
     const missing = await s.at('nosuch.weave.test')('GET', '/api/workspace');
     assert.equal(missing.status, 404);
-    assert.ok(!/nosuch|acme|Net/i.test(missing.text), `a 404 names no workspace: ${missing.text}`);
+    assert.ok(!/nosuch|acme|Loft/i.test(missing.text), `a 404 names no workspace: ${missing.text}`);
     assert.equal((await s.at('nosuch.weave.test')('GET', '/')).status, 404);
     assert.equal((await s.at(`${id}.weave.test`)('GET', '/api/workspace')).status, 404, 'a host answers to a slug, never an id');
     assert.equal((await s.at('a.b.weave.test')('GET', '/api/workspace')).status, 421);
@@ -99,7 +99,7 @@ test('host routing: a bare /e/ link on a host that does not hold the row moves t
     const row = made.json();
     assert.equal(row.url, `/e/${row.id}`, 'the host names the workspace, so the link carries none');
 
-    const moved = await s.at('net.weave.test')('GET', `/e/${row.id}`);
+    const moved = await s.at('loft.weave.test')('GET', `/e/${row.id}`);
     assert.equal(moved.status, 301);
     assert.equal(moved.headers.location, `http://acme.weave.test/e/${row.id}`, 'the row\'s own host, same path');
     assert.equal((await acme('GET', `/e/${row.id}`)).status, 200, 'its own host serves it');
@@ -109,8 +109,8 @@ test('host routing: a bare /e/ link on a host that does not hold the row moves t
 test('host routing: with no base domain a slug host is refused as before', async () => {
   const s = await serveHub({ baseDomain: null });
   try {
-    assert.equal((await s.at('net.weave.test')('GET', '/api/workspace')).status, 421);
-    assert.equal((await s.at('127.0.0.1')('GET', '/api/workspace')).json().name, 'Net');
+    assert.equal((await s.at('loft.weave.test')('GET', '/api/workspace')).status, 421);
+    assert.equal((await s.at('127.0.0.1')('GET', '/api/workspace')).json().name, 'Loft');
   } finally { s.stop(); }
 });
 
@@ -166,8 +166,8 @@ async function serveSignIn() {
         const ws = new Weave({ path: join(dir, `${name}.db`), name });
         ids[name] = ws.state.meta.id;
         ws.state.meta.name = name;
-        ws.createAccount({ name: 'kyle', role: 'writer' });
-        if (name === 'acme') ws.redeemIdentityInvite(ws.linkIdentity('kyle', { issuer: idp.issuer }).code, { issuer: idp.issuer, subject: 'user_kyle' });
+        ws.createAccount({ name: 'kara', role: 'writer' });
+        if (name === 'acme') ws.redeemIdentityInvite(ws.linkIdentity('kara', { issuer: idp.issuer }).code, { issuer: idp.issuer, subject: 'user_kara' });
         ws.setRequireAuth(true);
         ws.save();
         ws.store.close?.();
@@ -223,7 +223,7 @@ test('central sign-in: a slug host signs in at the apex and gets back a single-u
     const authorize = apexStart.headers.location;
     assert.equal(new URL(authorize).searchParams.get('redirect_uri'), 'http://weave.test/api/auth/oidc/callback', 'the one redirect URI the provider holds');
     const trip = cookieOf(apexStart, 'wv_oidc').split(';')[0];
-    const back = s.idp.approve(authorize, { sub: 'user_kyle' });
+    const back = s.idp.approve(authorize, { sub: 'user_kara' });
     const callback = await follow(s, back.href, { cookie: trip });
     assert.equal(callback.status, 302);
     const apexCookies = [callback.headers['set-cookie'] ?? []].flat();
@@ -243,7 +243,7 @@ test('central sign-in: a slug host signs in at the apex and gets back a single-u
     assert.ok(!/Domain=/i.test(session), 'host-only: no Domain attribute');
     const cookie = session.split(';')[0];
     assert.equal((await acme('GET', '/api/spaces', { cookie })).status, 200);
-    assert.equal((await acme('GET', '/api/auth/me', { cookie })).json().account.name, 'kyle');
+    assert.equal((await acme('GET', '/api/auth/me', { cookie })).json().account.name, 'kara');
 
     assert.equal((await follow(s, handoff.href)).status, 400, 'single use');
     assert.equal((await acme('GET', '/api/auth/handoff?code=made-up')).status, 400);
@@ -259,18 +259,18 @@ test('central sign-in: a code answers only on its own host and only for 60 secon
       const back = s.idp.approve(apexStart.headers.location, claims);
       return follow(s, back.href, { cookie: cookieOf(apexStart, 'wv_oidc').split(';')[0] });
     };
-    const first = new URL((await codeFor({ sub: 'user_kyle' })).headers.location);
+    const first = new URL((await codeFor({ sub: 'user_kara' })).headers.location);
     assert.equal((await s.at('other.weave.test')('GET', first.pathname + first.search)).status, 400, 'another host cannot redeem it');
     assert.equal((await follow(s, first.href)).status, 400, 'and the try spent it');
 
     mock.timers.enable({ apis: ['Date'], now: Date.now() });
     try {
-      const late = new URL((await codeFor({ sub: 'user_kyle' })).headers.location);
+      const late = new URL((await codeFor({ sub: 'user_kara' })).headers.location);
       mock.timers.tick(61_000);
       assert.equal((await follow(s, late.href)).status, 400, 'expired after 60 s');
     } finally { mock.timers.reset(); }
 
-    const fine = new URL((await codeFor({ sub: 'user_kyle' })).headers.location);
+    const fine = new URL((await codeFor({ sub: 'user_kara' })).headers.location);
     const landed = await follow(s, fine.href);
     assert.equal(landed.headers.location, '/#/x', 'next comes back with the code');
 
@@ -283,7 +283,7 @@ test('central sign-in: a code answers only on its own host and only for 60 secon
   } finally { s.stop(); }
 });
 
-const signIn = async (s, host, sub = 'user_kyle') => {
+const signIn = async (s, host, sub = 'user_kara') => {
   const start = await s.at(host)('GET', '/api/auth/oidc/start');
   const apexStart = await follow(s, start.headers.location);
   const back = s.idp.approve(apexStart.headers.location, { sub });
@@ -295,20 +295,20 @@ const sessionOf = (res) => [res.headers['set-cookie'] ?? []].flat().find((c) => 
 test('rail hop: only a target workspace session can produce its host handoff (Issue #1263)', async () => {
   const s = await serveSignIn();
   try {
-    s.main.createAccount({ name: 'kyle', role: 'writer' });
-    s.main.redeemIdentityInvite(s.main.linkIdentity('kyle', { issuer: s.idp.issuer }).code, { issuer: s.idp.issuer, subject: 'user_kyle' });
+    s.main.createAccount({ name: 'kara', role: 'writer' });
+    s.main.redeemIdentityInvite(s.main.linkIdentity('kara', { issuer: s.idp.issuer }).code, { issuer: s.idp.issuer, subject: 'user_kara' });
     s.main.save();
-    const net = s.at('net.weave.test');
+    const loft = s.at('loft.weave.test');
     const acme = s.at('acme.weave.test');
-    const cookie = await signIn(s, 'net.weave.test');
-    const held = (await net('GET', '/api/workspaces', { cookie })).json().find(w => w.name === 'acme');
+    const cookie = await signIn(s, 'loft.weave.test');
+    const held = (await loft('GET', '/api/workspaces', { cookie })).json().find(w => w.name === 'acme');
     assert.equal(held.held, true, 'the account opens acme, so acme is held with no rail cookie (Issue #1821)');
-    assert.ok(!(await net('GET', '/api/workspaces', { cookie: `${cookie}; wv_rail=other` })).json().some(w => w.name === 'other'), 'a rail cookie adds no workspace the account cannot open');
-    const ownSignIn = await net('GET', '/api/auth/open/acme', { cookie });
+    assert.ok(!(await loft('GET', '/api/workspaces', { cookie: `${cookie}; wv_rail=other` })).json().some(w => w.name === 'other'), 'a rail cookie adds no workspace the account cannot open');
+    const ownSignIn = await loft('GET', '/api/auth/open/acme', { cookie });
     assert.deepEqual([ownSignIn.status, ownSignIn.headers.location], [302, 'http://acme.weave.test/']);
     const targetCookie = await signIn(s, 'acme.weave.test');
     const both = `${cookie}; ${targetCookie}`;
-    const hop = await net('GET', '/api/auth/open/acme', { cookie: both });
+    const hop = await loft('GET', '/api/auth/open/acme', { cookie: both });
     assert.equal(hop.status, 302);
     const to = new URL(hop.headers.location);
     assert.equal(to.host, 'acme.weave.test', 'the hop lands on the workspace host');
@@ -321,12 +321,12 @@ test('rail hop: only a target workspace session can produce its host handoff (Is
     assert.equal((await acme('GET', '/api/spaces', { cookie: there })).status, 200, 'signed in on the acme host');
     assert.equal((await follow(s, to.href)).status, 400, 'the hop code is single use');
 
-    const cold = await net('GET', '/api/auth/open/acme');
+    const cold = await loft('GET', '/api/auth/open/acme');
     assert.deepEqual([cold.status, cold.headers.location], [302, 'http://acme.weave.test/'], 'no session: the bare host, which signs in on its own');
-    const shut = await net('GET', '/api/auth/open/other', { cookie });
+    const shut = await loft('GET', '/api/auth/open/other', { cookie });
     assert.deepEqual([shut.status, shut.headers.location], [302, 'http://other.weave.test/'], 'a session that does not open other hands nothing over');
-    assert.equal((await net('GET', '/api/auth/open/ACME', { cookie: both })).headers.location.startsWith('http://acme.weave.test/api/auth/handoff?code='), true, 'the slug is case-blind');
-    assert.equal((await net('GET', '/api/auth/open/nosuch', { cookie })).status, 404);
+    assert.equal((await loft('GET', '/api/auth/open/ACME', { cookie: both })).headers.location.startsWith('http://acme.weave.test/api/auth/handoff?code='), true, 'the slug is case-blind');
+    assert.equal((await loft('GET', '/api/auth/open/nosuch', { cookie })).status, 404);
 
   } finally { s.stop(); }
 });
@@ -334,7 +334,7 @@ test('rail hop: only a target workspace session can produce its host handoff (Is
 test('rail hop: with no base domain there is no hop route', async () => {
   const s = await serveHub({ baseDomain: null });
   try {
-    assert.equal((await s.at('127.0.0.1')('GET', '/api/auth/open/Net')).status, 404);
+    assert.equal((await s.at('127.0.0.1')('GET', '/api/auth/open/Loft')).status, 404);
   } finally { s.stop(); }
 });
 
@@ -348,7 +348,7 @@ test('host routing: a /w/ page asked on another workspace host moves to that wor
       ['HEAD', '/w/other/', 'http://other.weave.test/'],
       ['GET', '/w/other', 'http://other.weave.test/'],
       ['GET', `/w/${s.ids.other}/e/${row}?x=1`, `http://other.weave.test/e/${row}?x=1`],
-      ['GET', '/w/Net/', 'http://net.weave.test/'],
+      ['GET', '/w/Loft/', 'http://loft.weave.test/'],
     ]) {
       const moved = await acme(method, path);
       assert.deepEqual([moved.status, moved.headers.location], [301, to], `${method} ${path}`);
@@ -369,7 +369,7 @@ test('host routing: a /w/ page asked on another workspace host moves to that wor
 test('host routing: without sign-in configured a /w/ page on another host is served in place as before', async () => {
   const s = await serveHub({ before: seedAcme });
   try {
-    assert.equal((await s.at('acme.weave.test')('GET', '/w/Net/')).status, 200);
+    assert.equal((await s.at('acme.weave.test')('GET', '/w/Loft/')).status, 200);
   } finally { s.stop(); }
 });
 

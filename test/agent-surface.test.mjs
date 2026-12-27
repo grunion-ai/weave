@@ -301,8 +301,8 @@ test('every query option reaches every door', () => {
 
 test('every door emits the one permalink a row has, and no door builds its own (Feature #203)', async () => {
   const dir = tempDir('weave-permalink-');
-  const data = join(dir, 'uno.db');
-  const w = new Weave({ path: data, name: 'uno' });
+  const data = join(dir, 'studio.db');
+  const w = new Weave({ path: data, name: 'studio' });
   w.createSpace({ name: 'Ops' });
   const table = w.createTable({ space: 'Ops', name: 'Task' });
   const row = w.createEntity('Task', { Name: 'ship the zebrafinch' });
@@ -320,7 +320,7 @@ test('every door emits the one permalink a row has, and no door builds its own (
   };
   const docs = new Weave({ name: 'weave' });
   seedWeaver(docs);
-  const { server } = await startServer(new Weave({ name: 'main' }), { port: 0, workspaces: { uno: w, weave: docs } });
+  const { server } = await startServer(new Weave({ name: 'main' }), { port: 0, workspaces: { studio: w, weave: docs } });
   const base = `http://127.0.0.1:${server.address().port}`;
   const http = async (method, path, body) => (await fetch(base + path, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })).json();
   try {
@@ -334,16 +334,16 @@ test('every door emits the one permalink a row has, and no door builds its own (
       'engine search': w.search('zebrafinch')[0].url,
       'universal search': w.universalSearch('zebrafinch').find((h) => h.kind === 'entity').url,
       'scoped search': w.universalSearch('', { tables: ['Task'] })[0].url,
-      'GET /api/entities/:id': (await http('GET', `/w/uno/api/entities/${row.id}`)).url,
-      'GET /api/search': (await http('GET', '/w/uno/api/search?q=zebrafinch')).find((h) => h.kind === 'entity').url,
-      'GET /api/search?all (the parameter is ignored, Issue #1308)': (await http('GET', '/w/uno/api/search?all=1&q=zebrafinch')).find((h) => h.kind === 'entity').url,
+      'GET /api/entities/:id': (await http('GET', `/w/studio/api/entities/${row.id}`)).url,
+      'GET /api/search': (await http('GET', '/w/studio/api/search?q=zebrafinch')).find((h) => h.kind === 'entity').url,
+      'GET /api/search?all (the parameter is ignored, Issue #1308)': (await http('GET', '/w/studio/api/search?all=1&q=zebrafinch')).find((h) => h.kind === 'entity').url,
       'MCP weave_get_entity': rpc('weave_get_entity', { entity: row.id }).url,
       'MCP weave_update_entity': rpc('weave_update_entity', { entity: row.id, values: { Name: 'ship the zebrafinch' }, verbose: true }).url,
       'MCP weave_search': rpc('weave_search', { query: 'zebrafinch' }).find((h) => h.kind === 'entity').url,
     };
     for (const [door, url] of Object.entries(emitted)) assert.equal(url, link, `${door} emits the row permalink`);
 
-    const posted = await http('POST', '/w/uno/api/tables/Task/entities', { name: 'posted' });
+    const posted = await http('POST', '/w/studio/api/tables/Task/entities', { name: 'posted' });
     assert.equal(posted.url, w.permalink('entity', posted.id), 'POST /api/tables/:t/entities');
     const made = rpc('weave_create_entity', { db: 'Task', name: 'made', verbose: true });
     assert.equal(made.url, w.permalink('entity', made.id), 'MCP weave_create_entity');

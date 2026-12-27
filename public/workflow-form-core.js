@@ -261,6 +261,29 @@
     const when = on.includes('every-run') ? 'every run' : on.includes('failed') ? 'if it fails' : 'if turned off';
     return `${first}${more.length ? ` +${more.length}` : ''}, ${when}`;
   }
+  const WHY = { 'no-access': 'they cannot open this table', 'no-address': 'they have no email address here', 'no-account': 'they have no account here any more' };
+  const NAMES_SHOWN = 3;
+  function namesSay(names) {
+    const more = names.length - NAMES_SHOWN;
+    const list = more > 1 ? [...names.slice(0, NAMES_SHOWN), `${more} others`] : names;
+    return list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0] ?? '';
+  }
+  const skippedOnly = (run) => !!run?.unsent?.length && run.unsent.every((x) => Object.hasOwn(WHY, x.why));
+  function unsentSay(unsent, { would = false } = {}) {
+    return Object.entries(WHY).map(([why, words]) => {
+      const names = (unsent ?? []).filter((x) => x.why === why).map((x) => x.name);
+      return names.length ? `${namesSay(names)} ${would ? 'would get no email' : 'did not get the last email'} because ${words}${would ? '' : '.'}` : '';
+    }).filter(Boolean).join(' ');
+  }
+  const SKIPS = { 'cannot open the table this workflow runs on': 'no-access', 'has no email address in weave': 'no-address', 'has no account in this workspace any more': 'no-account' };
+  function healthSay(reason) {
+    const [, before = '', mail = ''] = /^(?:(.*)\. )?Email was not sent: (.*)$/s.exec(reason ?? '') ?? [];
+    const unsent = mail.split('; ').map((said) => {
+      const words = Object.keys(SKIPS).find((x) => said.endsWith(` ${x}`));
+      return words ? { name: said.slice(0, -words.length - 1), why: SKIPS[words] } : null;
+    });
+    return unsent.every(Boolean) ? { fault: before, unsent } : { fault: reason ?? '', unsent: null };
+  }
   const ended = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
   const failedAt = (failed) => (failed.step ? `step ${failed.step}` : failed.type === 'email' ? 'Email' : 'the start');
   function statusSay({ enabled, missing: gap, problem, trigger, next, failed }) {
@@ -277,9 +300,10 @@
     const { count = 0, sample = [] } = run.records ?? {};
     const term = db?.term ?? { singular: 'record', plural: 'records' };
     const what = count === 1 && sample[0] ? `#${sample[0].publicId} ${sample[0].name}` : count ? `${count} ${count === 1 ? term.singular : term.plural} matched` : `No ${term.singular} matched`;
-    const failure = run.failed ? `${run.failed.step ? `Step ${run.failed.step}` : run.failed.type === 'email' ? 'Email' : 'Not started'}: ${run.failed.error}` : '';
-    const mail = { sent: 'Email sent', failed: 'Email not sent', pending: 'Email on its way' }[run.email] ?? '';
-    const icon = run.outcome === 'failed' || run.email === 'failed' ? 'circle-alert' : run.outcome === 'waiting' ? 'clock' : 'check';
+    const failure = run.failed && (run.outcome === 'failed' || !skippedOnly(run)) ? `${run.failed.step ? `Step ${run.failed.step}` : run.failed.type === 'email' ? 'Email' : 'Not started'}: ${run.failed.error}` : '';
+    const skipped = run.outcome !== 'failed' && skippedOnly(run);
+    const mail = { sent: 'Email sent', failed: skipped ? `Not emailed: ${namesSay(run.unsent.map((x) => x.name))}` : 'Email not sent', pending: 'Email on its way' }[run.email] ?? '';
+    const icon = run.outcome === 'failed' || (run.email === 'failed' && !skipped) ? 'circle-alert' : run.outcome === 'waiting' ? 'clock' : 'check';
     return { icon, at: when, what, more: failure || (run.outcome === 'waiting' ? 'Waiting to send again' : mail) };
   }
 
@@ -293,6 +317,6 @@
     parseSchedule, cronOf, daysSay, clockSay, zoneSay, momentSay,
     choices, conditionFields, openGroups, conditions, setChoice, dropTerm,
     settable, tokens, startValue, newStep, pickTrigger, moveTable, setMail,
-    missing, whenSay, recordsSay, valueSay, stepSay, thenSay, mailSay, statusSay, runSay, partsOf, scriptText,
+    missing, whenSay, recordsSay, valueSay, stepSay, thenSay, mailSay, unsentSay, skippedOnly, healthSay, statusSay, runSay, partsOf, scriptText,
   };
 })(globalThis);

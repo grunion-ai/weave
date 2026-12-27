@@ -9,17 +9,17 @@ let quiet;
 let slide;
 
 const s = await launch('files sit directly under fields on the entity page', (weave) => {
-  weave.createSpace({ name: 'Net' });
-  const tasks = weave.createTable({ space: 'Net', name: 'Task' });
+  weave.createSpace({ name: 'Loft' });
+  const tasks = weave.createTable({ space: 'Loft', name: 'Task' });
   weave.addField(tasks, { name: 'Owner', type: 'text' });
   weave.addField(tasks, { name: 'Spec', type: 'document' });
-  report = weave.createEntity(tasks, { name: 'Quarterly report', values: { Owner: 'Kyle' } });
+  report = weave.createEntity(tasks, { name: 'Quarterly report', values: { Owner: 'Kara' } });
   weave.setDoc(report.id, LONG, 'Description');
   weave.setDoc(report.id, 'A short spec.', 'Spec');
   weave.attachFile(report.id, { name: 'report.html', mime: 'text/html', bytes: Buffer.from('<h1>Report</h1>') });
-  quiet = weave.createEntity(tasks, { name: 'No attachments', values: { Owner: 'Kyle' } });
+  quiet = weave.createEntity(tasks, { name: 'No attachments', values: { Owner: 'Kara' } });
   weave.setDoc(quiet.id, LONG, 'Description');
-  const slides = weave.createTable({ space: 'Net', name: 'Slide' });
+  const slides = weave.createTable({ space: 'Loft', name: 'Slide' });
   weave.addField(slides, { name: 'Model', type: 'document' });
   slide = weave.createEntity(slides, { name: 'Title slide' });
   weave.setDoc(slide.id, LONG, 'Description');

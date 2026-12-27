@@ -10,7 +10,7 @@ import { tempDir } from './lib/temp.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const TABLE = '7f3c2a10-4b5e-4c8d-9a1b-2c3d4e5f6a7b';
-const ROW = 'e75eebc7-262f-4d5e-924d-aa3325cd02d1';
+const ROW = 'bbbbbbbb-1111-4222-8333-444455556666';
 
 test('normalise drops the origin, the workspace prefix and every id, and reads the hash route', () => {
   assert.equal(normalise(`https://weave.grunion.ai/w/weave/#/table/${TABLE}?e=${ROW}`), '/table/:id?e=:id');

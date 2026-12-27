@@ -18,6 +18,29 @@ const s = await launch('row selection', (weave) => {
     ids.push(weave.createEntity(tasks, { name, values: { Estimate: est } }).id);
   }
 });
+const signed = await launch('row selection, signed in', (weave) => {
+  weave.createSpace({ name: 'Product' });
+  const table = weave.createTable({ space: 'Product', name: 'Task' });
+  weave.addField(table, { name: 'State', type: 'workflow', config: { states: [
+    { name: 'Open', category: 'not-started', default: true }, { name: 'Done', category: 'done' }] } });
+  weave.createEntity(table, { name: 'Only row' });
+  return { table, editor: weave.createAccount({ name: 'writer', role: 'editor' }), observer: weave.createAccount({ name: 'reader', role: 'observer' }) };
+});
+if (signed) {
+  test('a person who can read the table but not edit it gets no Set state button (Feature #411)', async () => {
+    const { base, browser, weave, table } = signed;
+    for (const [role, first] of [['editor', 'Set state'], ['observer', 'Set a field…'], ['visitor', 'Set a field…']]) {
+      const context = await browser.newContext({ viewport: { width: 1100, height: 900 } });
+      try {
+        if (role !== 'visitor') await context.addCookies([{ name: `wv_session_${weave.state.meta.id}`, value: weave.createSession(signed[role].account.id).token, url: base }]);
+        const page = await context.newPage();
+        await page.goto(`${base}/#/table/${table.id}`, { waitUntil: 'networkidle' });
+        await page.locator('.wv-grid tbody .sel-box').first().check();
+        assert.equal(await page.locator('.sel-puck .sel-act').first().getAttribute('aria-label'), first, role);
+      } finally { await context.close(); }
+    }
+  });
+}
 if (s) {
   const { base, browser } = s;
 
@@ -49,6 +72,33 @@ if (s) {
       assert.ok(geo.headSel < geo.headPid, 'the header checkbox is left of #');
       assert.ok(geo.linkVisible, 'the # link is still on the page');
     } finally { await page.close(); }
+  });
+
+  test('the whole number cell opens the record at every density, and the checkbox cell stays its own (Feature #411)', async () => {
+    try {
+      for (const density of ['compact', 'comfortable', 'spacious']) {
+        s.weave.tableView(`${tasks.id}/Standard`, { density });
+        const page = await grid();
+        try {
+          const at = await page.evaluate(() => {
+            const row = document.querySelectorAll('.wv-grid tbody tr.entity-row')[1];
+            const link = row.querySelector('a.open-link');
+            const spots = (n) => {
+              const b = n.getBoundingClientRect();
+              return [[b.left + 1, b.top + 1], [b.right - 3, b.top + 1], [b.left + 1, b.bottom - 2], [b.right - 3, b.bottom - 2], [b.left + b.width / 2, b.top + b.height / 2]];
+            };
+            const hit = ([x, y]) => document.elementFromPoint(x, y) === link;
+            const cell = spots(row.querySelector('td.pid-cell'));
+            return { density: document.querySelector('.wv-grid').dataset.density, cell: cell.map(hit), box: spots(row.querySelector('td.sel-cell')).filter(hit).length, corner: cell[2] };
+          });
+          assert.equal(at.density, density);
+          assert.deepEqual(at.cell, [true, true, true, true, true], `${density}: four corners and the middle are the link`);
+          assert.equal(at.box, 0, `${density}: no part of the checkbox cell is`);
+          await page.mouse.click(at.corner[0] + 1, at.corner[1] - 1);
+          await page.waitForSelector('#dock:not([hidden]) .name-edit');
+        } finally { await page.close(); }
+      }
+    } finally { s.weave.tableView(`${tasks.id}/Standard`, { density: null }); }
   });
 
   test('the column is invisible at rest and shows itself on hover', async () => {
@@ -212,7 +262,7 @@ if (s) {
       await boxes(page).nth(0).check();
       const labels = await page.locator('.sel-puck .sel-act').evaluateAll(
         (bs) => bs.map((b) => b.getAttribute('aria-label')));
-      assert.deepEqual(labels, ['Set a field…', 'Link to…', 'Duplicate', 'More', 'Move to trash'],
+      assert.deepEqual(labels, ['Set status', 'Set a field…', 'Link to…', 'Duplicate', 'More', 'Move to trash'],
         'slice 3: the full designed set is built');
       assert.equal(await page.locator('.sel-puck .sel-sep').count(), 1);
       assert.equal(await page.locator('.sel-puck .sel-act.danger').count(), 1);
@@ -277,6 +327,182 @@ if (s) {
       const states = await page.locator('.wv-grid tbody tr.entity-row td[data-field="Status"] button').allTextContents();
       assert.equal(states.filter((t) => /Done/.test(t)).length, 2, 'both chosen rows are Done, the rest untouched');
       assert.equal(await page.locator('.sel-puck').count(), 0, 'the bar goes with the selection');
+    } finally { await page.close(); }
+  });
+
+  const statusOf = (id) => s.weave.readEntity(id).fields.Status;
+  const barLabels = (page) => page.locator('.sel-puck .sel-act').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label')));
+
+  test('Set status opens the state picker above the bar, writes every ticked row once, and one Undo puts them back (Feature #411)', async () => {
+    const made = ['Golf', 'Hotel', 'India'].map((name) => s.weave.createEntity(tasks, { name }).id);
+    const page = await grid();
+    try {
+      for (const id of made) await page.locator(`tr[data-eid="${id}"] .sel-box`).check();
+      const named = page.locator('.sel-puck .sel-act').first();
+      assert.equal((await named.textContent()).trim(), 'Set status', 'the first button says what it does');
+      await page.locator('.sel-puck').evaluate((n) => Promise.all(n.getAnimations().map((a) => a.finished)));
+      await named.click();
+      await page.waitForSelector('.picker-pop .picker-search:focus');
+      await page.locator('.picker-pop').evaluate((n) => Promise.all(n.getAnimations().map((a) => a.finished)));
+      const at = await page.evaluate(() => ({
+        pop: document.querySelector('.picker-pop').getBoundingClientRect().bottom,
+        bar: document.querySelector('.sel-puck').getBoundingClientRect().top,
+        groups: [...document.querySelectorAll('.picker-divider-label')].map((n) => n.textContent),
+      }));
+      assert.ok(at.pop <= at.bar, `the picker stands above the bar (${at.pop} over ${at.bar})`);
+      assert.equal(at.groups.length, 2, 'it is the picker a state cell opens, with its category lines');
+      await page.keyboard.type('do');
+      await page.waitForFunction(() => document.querySelectorAll('.picker-pop .picker-row').length === 1);
+      assert.equal(await page.evaluate(() => document.querySelector('.picker-pop').getBoundingClientRect().bottom), at.pop, 'a shorter list stays on the bar');
+      const writes = [];
+      page.on('request', (r) => { if (r.method() !== 'GET' && !r.url().endsWith('/query')) writes.push(`${r.method()} ${new URL(r.url()).pathname}`); });
+      await pickRow(page, 'Done');
+      await page.waitForFunction(() => !document.querySelector('.sel-puck'));
+      assert.deepEqual(made.map(statusOf), ['Done', 'Done', 'Done']);
+      assert.deepEqual(writes, ['POST /api/bulk'], 'one write for three rows');
+      const toast = page.locator('.wv-toast', { hasText: '3 records moved to Done' });
+      await toast.locator('.wv-toast-action', { hasText: 'Undo' }).click();
+      await page.waitForFunction((ids) => ids.every((id) => /Open/.test(document.querySelector(`tr[data-eid="${id}"] td[data-field="Status"]`)?.textContent ?? '')), made);
+      assert.deepEqual(made.map(statusOf), ['Open', 'Open', 'Open'], 'one press puts all three back');
+    } finally {
+      await page.close();
+      for (const id of made) s.weave.deleteEntity(id);
+    }
+  });
+
+  test('Undo is offered only while it can bring every row back: up to the 200 steps weave keeps (Feature #411)', async () => {
+    for (const [count, offered] of [[200, 1], [201, 0]]) {
+      const page = await grid();
+      try {
+        await page.route('**/api/bulk', async (route) => {
+          const res = await route.fetch();
+          await route.fulfill({ json: { ...await res.json(), changed: Array.from({ length: count }, (_, i) => `row-${i}`) } });
+        });
+        await boxes(page).first().check();
+        await act(page, 'Set status').click();
+        await pickRow(page, 'Open');
+        await page.locator('.wv-toast', { hasText: 'moved to Open' }).waitFor();
+        assert.equal(await page.locator('.wv-toast-action', { hasText: 'Undo' }).count(), offered, `${count} changed rows`);
+      } finally { await page.close(); }
+    }
+  });
+
+  test('Undo pressed before the table has caught up is not painted over by the late refresh (Feature #411)', async () => {
+    const id = s.weave.createEntity(tasks, { name: 'Kilo' }).id;
+    const page = await grid();
+    try {
+      await page.locator(`tr[data-eid="${id}"] .sel-box`).check();
+      await act(page, 'Set status').click();
+      let reads = 0;
+      await page.route('**/tables/*/query', async (route) => {
+        if (reads++) return route.continue();
+        const response = await route.fetch();
+        await new Promise((r) => setTimeout(r, 1200));
+        return route.fulfill({ response });
+      });
+      await pickRow(page, 'Done');
+      await page.locator('.wv-toast-action', { hasText: 'Undo' }).click();
+      await page.locator('.wv-toast', { hasText: 'Restored' }).waitFor({ timeout: 8000 });
+      await page.waitForTimeout(1600);
+      assert.equal(statusOf(id), 'Open');
+      assert.match(await page.locator(`tr[data-eid="${id}"] td[data-field="Status"]`).textContent(), /Open/, 'the row reads what the server holds');
+    } finally {
+      await page.close();
+      s.weave.deleteEntity(id);
+    }
+  });
+
+  test('the open record shows the state its row was just set to, and follows both ways back (Feature #411)', async () => {
+    const id = s.weave.createEntity(tasks, { name: 'Juliet' }).id;
+    const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    const reads = (state) => page.waitForFunction((t) => document.querySelector('#dock .fieldrow[data-field="Status"] .k-state')?.textContent.includes(t), state, { timeout: 8000 });
+    const set = async () => {
+      await page.locator(`tr[data-eid="${id}"] .sel-box`).check();
+      await act(page, 'Set status').click();
+      await pickRow(page, 'Done');
+      await reads('Done');
+    };
+    try {
+      await page.goto(`${base}/#/table/${tasks.id}?e=${id}`, { waitUntil: 'networkidle' });
+      await reads('Open');
+      await set();
+      await page.locator('.wv-toast-action', { hasText: 'Undo' }).click();
+      await reads('Open');
+      await set();
+      await page.keyboard.press('ControlOrMeta+z');
+      await reads('Open');
+      assert.equal(statusOf(id), 'Open');
+    } finally {
+      await page.close();
+      s.weave.deleteEntity(id);
+    }
+  });
+
+  test('a state field too long for the button is whole in its title, and the bar still fits a phone (Feature #411)', async () => {
+    const name = 'Approval status of the quarterly vendor review';
+    const long = s.weave.createTable({ space: 'Product', name: 'Vendor review' });
+    s.weave.addField(long, { name, type: 'workflow', config: { states: [{ name: 'New', category: 'not-started', default: true }, { name: 'Over', category: 'done' }] } });
+    s.weave.createEntity(long, { name: 'First' });
+    const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
+    try {
+      await page.goto(`${base}/#/table/${long.id}`, { waitUntil: 'networkidle' });
+      await boxes(page).first().check();
+      const named = page.locator('.sel-named');
+      assert.equal(await named.getAttribute('title'), `Set approval status of the quarterly vendor review`);
+      await page.setViewportSize({ width: 390, height: 844 });
+      const at = await page.locator('.sel-puck').evaluate((n) => { const r = n.getBoundingClientRect(); return [r.left, r.right, r.height].map(Math.round); });
+      assert.ok(at[0] >= 4 && at[1] <= 386 && at[2] <= 54, `clear of both edges, one line tall (${at})`);
+      await page.goto(`${base}/#/table/${tasks.id}`, { waitUntil: 'networkidle' });
+    } finally {
+      await page.close();
+      s.weave.deleteTable(long.id);
+    }
+  });
+
+  test('a table with no state field has no such button, and with two the first one shown names it (Feature #411)', async () => {
+    const states = { config: { states: [{ name: 'New', category: 'not-started', default: true }, { name: 'Over', category: 'done' }] } };
+    const two = s.weave.createTable({ space: 'Product', name: 'Build' });
+    s.weave.addField(two, { name: 'Stage', type: 'workflow', ...states });
+    s.weave.addField(two, { name: 'QA State', type: 'workflow', ...states });
+    s.weave.createEntity(two, { name: 'First' });
+    const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
+    const first = async (id) => {
+      await page.goto(`${base}/#/table/${id}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('.wv-grid tbody tr.entity-row');
+      await boxes(page).first().check();
+      await page.waitForSelector('.sel-puck');
+      return (await barLabels(page))[0];
+    };
+    try {
+      assert.equal(await first(people.id), 'Set a field…', 'people have no state');
+      s.weave.tableView(`${two.id}/Standard`, { fields: ['Name', 'QA State', 'Stage'] });
+      assert.equal(await first(two.id), 'Set QA State', 'the view shows QA State first');
+      s.weave.tableView(`${two.id}/Standard`, { fields: ['Name'] });
+      await page.reload({ waitUntil: 'networkidle' });
+      assert.equal(await first(two.id), 'Set stage', 'a view that shows neither falls back to the table');
+    } finally {
+      await page.close();
+      s.weave.deleteTable(two.id);
+    }
+  });
+
+  test('the bar keeps to one row on a phone, Set status included (Feature #411)', async () => {
+    const page = await grid();
+    try {
+      await boxes(page).nth(0).check();
+      await boxes(page).nth(1).check();
+      for (const width of [390, 360]) {
+        await page.setViewportSize({ width, height: 844 });
+        const at = await page.locator('.sel-puck').evaluate((n) => {
+          const kids = [...n.querySelectorAll('.sel-count, .sel-act')].map((k) => k.getBoundingClientRect());
+          const b = n.getBoundingClientRect();
+          return { left: b.left, right: b.right, height: b.height, rows: new Set(kids.map((k) => Math.round(k.top + k.height / 2))).size, last: kids.at(-1).right, first: kids[0].left };
+        });
+        assert.ok(at.left >= 0 && at.right <= width, `${width}px: the bar is inside the window (${at.left} to ${at.right})`);
+        assert.ok(at.first >= at.left && at.last <= at.right, `${width}px: every button is inside the bar (${at.last} of ${at.right})`);
+        assert.equal(at.rows, 1, `${width}px: on one line`);
+        assert.ok(at.height <= 54, `${width}px: one line tall (${at.height})`);
+      }
     } finally { await page.close(); }
   });
 

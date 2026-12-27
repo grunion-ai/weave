@@ -47,11 +47,11 @@ test('an id hit still ranks on top once hierarchy is kept', () => {
 });
 
 test('GET /api/search keeps hierarchy past the limit, scoped and across workspaces', async () => {
-  const { w: uno } = crowded();
-  uno.state.meta.name = 'uno';
+  const { w: studio } = crowded();
+  studio.state.meta.name = 'studio';
   const { w: other } = crowded('Issue');
   other.state.meta.name = 'issues';
-  await withServer(uno, { workspaces: { issues: other } }, async ({ base }) => {
+  await withServer(studio, { workspaces: { issues: other } }, async ({ base }) => {
     const scoped = await (await fetch(`${base}/api/search?q=issue&limit=4`)).json();
     assert.ok(scoped.some((h) => h.kind === 'table'), 'scoped: the table is returned');
     assert.ok(scoped.some((h) => h.kind === 'view'), 'scoped: the view is returned');

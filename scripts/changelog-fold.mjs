@@ -96,7 +96,7 @@ export function fragmentGuard({ subject = '', message = '', files = [], fragment
 }
 
 export function openSecurityCitations(fragments, issues) {
-  const held = new Map(issues.filter((i) => i.status !== 'Fixed' && /\bsecurity finding\b/i.test(i.name)).map((i) => [i.number, i]));
+  const held = new Map(issues.filter((i) => i.status !== 'Fixed' && (i.held || /\bsecurity finding\b/i.test(i.name))).map((i) => [i.number, i]));
   const hits = [];
   for (const f of fragments) {
     for (const [refs] of f.text.matchAll(/\bIssues? #\d+(?:(?:,| and|, and) #\d+)*/g)) {

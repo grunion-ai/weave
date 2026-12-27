@@ -51,6 +51,7 @@ const MarkIcons = sharedGlobal('weaveMarkIcons');
 const ChipCore = sharedGlobal('chipCore');
 const Term = sharedGlobal('WeaveTerm');
 const ListCore = sharedGlobal('weaveListCore');
+const RELATION_HINTS_PER_CALL = 3;
 const ViewPane = sharedGlobal('weaveViewPane');
 const BoardCore = sharedGlobal('weaveBoardCore');
 const LAYOUTS = ['table', 'board'];
@@ -153,6 +154,10 @@ function writtenWall(raw) {
   const two = (n) => String(n).padStart(2, '0');
   const iso = `${String(y).padStart(4, '0')}-${two(m + 1)}-${two(day)}`;
   return /\d:\d{2}|\d\s*[ap]\.?m\b/i.test(text) ? `${iso}T${two(h)}:${two(mi)}` : iso;
+}
+function plainDay(config, raw) {
+  if (typeof raw !== 'string' || config.grain != null || config.zone === 'instant' || DG.partsOf(raw) || Number.isNaN(Date.parse(raw))) return raw;
+  return writtenWall(raw);
 }
 const shownValue = (raw) => (typeof raw === 'string' ? `'${raw}'` : JSON.stringify(raw) ?? String(raw));
 function notFound(message, kind, given, names) {
@@ -423,6 +428,12 @@ const SCHEMA_AUDIT_ACTIONS = ['space-created', 'space-updated', 'space-trashed',
   'table-created', 'table-updated', 'table-moved', 'table-duplicated', 'table-trashed', 'table-deleted', 'table-restored',
   'field-added', 'field-updated', 'field-config-updated', 'field-config-undo', 'field-migrated', 'field-trashed', 'field-deleted', 'field-restored', 'relation-added'];
 const UNTAGGED_SCHEMA_ACTIONS = new Set(SCHEMA_AUDIT_ACTIONS.filter((a) => a !== 'field-updated' && a !== 'table-updated'));
+const AUTOMATION_AUDIT_ACTIONS = ['automation-created', 'automation-updated', 'automation-deleted', 'hook-secret-revealed'];
+const VIEW_AUDIT_ACTIONS = ['table-view-created', 'table-view-updated', 'table-view-deleted'];
+const LINK_AUDIT_ACTIONS = ['relation-added', 'field-migrated'];
+const HISTORY_AUDIT_ACTIONS = [...SCHEMA_AUDIT_ACTIONS, ...LINK_AUDIT_ACTIONS, ...VIEW_AUDIT_ACTIONS, ...AUTOMATION_AUDIT_ACTIONS, 'workspace-imported'];
+const REGISTRY_HOMES = { spaces: 'spaces', tables: 'tables', fields: 'fields', views: 'views', workflows: 'automations' };
+const REGISTRY_SHARED = ['workspaces', 'users', 'integrations'];
 const ONTOLOGY_TYPES = { number: 'num', daterange: 'dates', checkbox: 'check', document: 'doc', attachments: 'files', select: 'one', multiselect: 'many', workflow: 'flow' };
 const ONTOLOGY_LEGEND = 'one/many/flow[..] are select/multiselect/workflow; a -> T (b) is a relation to T, T* many, b its inverse; a = .. is a lookup, rollup or formula. Every table also has Name, Description, Chip and Card.';
 function ontologyEtag(counts) {
@@ -1891,6 +1902,7 @@ export class Weave {
 
   #schemaVersion = null;
   #buildProven = null;
+  #hintsLeft = Infinity;
   #saveHold = 0;
   #saveOwed = false;
   #rows = null;
@@ -4026,7 +4038,21 @@ export class Weave {
     return copy;
   }
 
-  #buildRun(spec, { keepGoing, skipExistingRows, enforceFill = false }) {
+  #withHints(n, run) {
+    const was = this.#hintsLeft;
+    this.#hintsLeft = Math.min(was, n);
+    try {
+      return run();
+    } finally {
+      this.#hintsLeft = was;
+    }
+  }
+
+  #buildRun(spec, opts) {
+    return this.#withHints(RELATION_HINTS_PER_CALL, () => this.#buildRunHinted(spec, opts));
+  }
+
+  #buildRunHinted(spec, { keepGoing, skipExistingRows, enforceFill = false }) {
     const created = { spaces: 0, tables: 0, fields: 0, relations: 0, rows: 0 };
     const existing = [];
     const ignored = [];
@@ -4180,7 +4206,7 @@ export class Weave {
       return f?.type === 'relation' ? f : null;
     };
     const resolves = (f, v) => {
-      try { this.#normalizeRelationInput(f, v); return true; } catch { return false; }
+      try { this.#withHints(0, () => this.#normalizeRelationInput(f, v)); return true; } catch { return false; }
     };
     const needs = new Map(tables.map((tb) => [tb, new Set()]));
     for (const tb of tables) {
@@ -4726,12 +4752,123 @@ export class Weave {
   }
 
   listAudit(opts = {}) {
-    const hidden = this.#hiddenSpaces();
-    const named = (r) => ({ ...r, actor: this.actorName(r.actor), detail: this.#namedDetail(Weave.#publicDetail(r.detail)) });
-    if (!hidden) return this.store.listAudit(opts).map(named);
-    const { limit = 100, offset = 0, ...rest } = opts;
-    const seen = this.store.listAudit({ ...rest, limit: -1, offset: 0 }).filter((r) => !(r.detail?.spaces ?? []).some((id) => hidden.has(id)));
-    return seen.slice(offset, limit < 0 ? undefined : offset + limit).map(named);
+    return this.#framed(() => {
+      const hidden = this.#hiddenSpaces();
+      const all = this.#seesAll();
+      const placed = (r) => this.#history().homes.place(r);
+      const away = (r) => r.action === 'space-from-template' && r.detail.from !== this.state.meta.name && this.#belowArchitect();
+      const locked = (r) => {
+        if (away(r)) r = { ...r, detail: { ...r.detail, template: LOCKED_NAME, from: LOCKED_NAME } };
+        const ids = all ? null : placed(r);
+        return ids && !this.#spacesSeen(ids) ? { ...r, detail: { table: LOCKED_NAME, name: LOCKED_NAME } } : r;
+      };
+      const named = (r) => ({ ...r, actor: this.actorName(r.actor), detail: this.#namedDetail(Weave.#publicDetail(r.detail)) });
+      const { limit = 100, offset = 0, ...rest } = opts;
+      const rows = !hidden ? this.store.listAudit(opts)
+        : this.store.listAudit({ ...rest, limit: -1, offset: 0 }).filter((r) => !placed(r)?.some((id) => hidden.has(id))).slice(offset, limit < 0 ? undefined : offset + limit);
+      return rows.map(locked).map(named);
+    });
+  }
+
+  #historyHeld = null;
+
+  #history() {
+    if (this.#query?.histories?.has(this)) return this.#query.histories.get(this);
+    const key = [this.store.auditEdits, ...this.#reg.#rulesParts()];
+    const top = this.store.auditTop();
+    const held = this.#historyHeld;
+    const fresh = held?.key.length === key.length && held.key.every((k, i) => k === key[i])
+      && (held.top === top || !this.store.listAudit({ limit: 1, after: held.top, actions: HISTORY_AUDIT_ACTIONS }).length);
+    const out = fresh ? held.out : { gone: this.#goneSpaces(), homes: this.#historyHomes(), links: null };
+    if (!fresh) out.links = this.#relationHistory(out);
+    this.#historyHeld = { key, top, out };
+    if (this.#query) (this.#query.histories ??= new Map()).set(this, out);
+    return out;
+  }
+
+  #goneSpaces() {
+    const gone = new Map();
+    const rows = this.store.listAudit({ limit: -1, actions: ['space-created', 'space-deleted', 'space-updated', 'workspace-imported'] });
+    const imported = rows.find((r) => r.action === 'workspace-imported')?.seq ?? 0;
+    if (imported) gone.set(null, 'private');
+    for (const { action, detail: d } of rows) if (action === 'space-deleted') gone.set(d.spaces?.[0] ?? null, 'private');
+    for (const { action, seq, detail: d } of rows) if (action === 'space-created' && seq > imported && gone.has(d.spaces?.[0])) gone.set(d.spaces[0], 'open');
+    for (const { action, detail: d } of rows) if (action === 'space-updated' && d.patch?.includes('access') && gone.has(d.spaces?.[0])) gone.set(d.spaces[0], 'private');
+    return gone;
+  }
+
+  #spaceSeen(id) {
+    const v = viewerOf(this);
+    if (!v) return true;
+    if (own(this.state.spaces, id)) return !this.#hiddenSpaces()?.has(id);
+    return spaceRole(this, v, { id, access: this.#history().gone.get(id) ?? 'private' }) != null;
+  }
+
+  #seesAll() {
+    return !this.#hiddenSpaces() && (!this.#belowArchitect() || [...this.#history().gone.keys()].every((id) => this.#spaceSeen(id)));
+  }
+
+  #spacesSeen(ids) { return ids.length > 0 && ids.every((id) => this.#spaceSeen(id)); }
+
+  #historyHomes() {
+    const homes = Object.fromEntries(Object.values(REGISTRY_HOMES).map((kind) => [kind, new Map()]));
+    const tie = (kind, name, ids) => { if (name && ids.length) homes[kind].set(name, [...new Set([...(homes[kind].get(name) ?? []), ...ids])]); };
+    const any = (kind, holds) => {
+      const known = new Map();
+      return (path) => {
+        const text = String(path);
+        if (!known.has(text)) known.set(text, [...homes[kind]].filter(([name]) => holds(text, name)).flatMap(([, ids]) => ids));
+        const ids = known.get(text);
+        return ids.length ? ids : [null];
+      };
+    };
+    homes.of = (kind, name) => homes[kind].get(name) ?? [null];
+    homes.place = (r) => this.#placeEntry(r, homes);
+    for (const sp of Object.values(this.state.spaces)) tie('spaces', sp.name, [sp.id]);
+    for (const db of Object.values(this.state.tables)) {
+      tie('tables', db.name, [db.spaceId]);
+      for (const x of Object.values(db.fields)) tie('fields', x.name, [db.spaceId]);
+      for (const v of db.tableViews ?? []) tie('views', v.name, [db.spaceId]);
+    }
+    const history = this.store.listAudit({ limit: -1, actions: [...SCHEMA_AUDIT_ACTIONS, ...VIEW_AUDIT_ACTIONS, ...AUTOMATION_AUDIT_ACTIONS] });
+    for (const { action, detail: d } of history) {
+      if (action.startsWith('space-')) tie('spaces', d.name, (d.spaces ?? []).slice(0, 1));
+      else if (SCHEMA_AUDIT_ACTIONS.includes(action) && action.startsWith('table-')) tie('tables', d.name, (d.spaces ?? []).slice(0, action === 'table-moved' ? 2 : 1));
+    }
+    homes.under = any('spaces', (path, name) => path.startsWith(`${name}/`));
+    homes.ending = any('tables', (path, name) => path === name || path.endsWith(`/${name}`));
+    homes.numbered = any('tables', (title, name) => title.startsWith(`${name} #`));
+    const known = (r) => (homes.place(r) ?? []).filter(Boolean);
+    for (const r of history) {
+      const d = r.detail;
+      if (VIEW_AUDIT_ACTIONS.includes(r.action)) tie('views', d.name, known(r));
+      else if (AUTOMATION_AUDIT_ACTIONS.includes(r.action)) tie('automations', d.name, known(r));
+      else if (/^(field|relation)-/.test(r.action)) for (const name of [d.name, d.before?.name, d.after?.name]) tie('fields', name, known(r).slice(0, 1));
+    }
+    for (const r of this.#myRules()) {
+      const db = this.state.tables[r.dbId ?? r.row.rule?.dbId];
+      if (db) tie('automations', this.#reg.entityName(r.row), [db.spaceId]);
+    }
+    return homes;
+  }
+
+  #placeEntry({ action, detail: d }, { of, under, ending, numbered }) {
+    const each = (kind, names) => names.filter((n) => n != null).flatMap((n) => of(kind, n));
+    if (action === 'space-from-template') return [...(d.spaces ?? of('spaces', d.name)), ...(d.from === this.state.meta.name ? of('spaces', d.template) : [])];
+    if (d.spaces) return d.spaces;
+    if (d.automation != null) return of('automations', d.automation);
+    if (AUTOMATION_AUDIT_ACTIONS.includes(action)) return of('tables', d.table);
+    if (action.startsWith('share-')) {
+      if (d.kind === 'space') return of('spaces', d.scope);
+      if (d.kind === 'table') return under(d.scope);
+      if (d.kind === 'entity') return numbered(d.scope);
+      return d.kind === 'entities' && d.label ? [null] : null;
+    }
+    if (action.startsWith('space-')) return of('spaces', d.space ?? d.name);
+    if (VIEW_AUDIT_ACTIONS.includes(action)) return under(d.table);
+    if (action.startsWith('table-')) return [...each('tables', [d.name, d.source]), ...each('spaces', [d.space, d.from, d.to])];
+    if (own(this.state.tables, d.tableId)) return [this.state.tables[d.tableId].spaceId];
+    return d.table == null ? null : [d.table, d.target, ...(d.targets ?? [])].filter((n) => n != null).flatMap(ending);
   }
 
   createAccount({ name, role: asked = 'editor', space = null } = {}) {
@@ -4834,22 +4971,77 @@ export class Weave {
     return Object.fromEntries(Object.entries(detail).map(([k, v]) => [k, typeof v === 'string' ? this.actorName(v) : v]));
   }
 
-  #namedActivity(a) {
-    return { ...a, actor: this.actorName(a.actor ?? null), detail: this.#namedDetail(this.#lockedNames(a.detail)) };
+  #namedActivity(a, e = own(this.state.entities, a.entityId)) {
+    return { ...a, actor: this.actorName(a.actor ?? null), detail: this.#namedDetail(a.kind === 'moved' ? this.#movedFrom(a.detail) : this.#lockedNames(a.detail, e)) };
   }
 
-  #lockedNames(detail) {
+  #movedFrom(detail) {
+    if (this.#seesAll() || this.#spacesSeen(this.#history().homes.under(detail.from))) return detail;
+    return { ...detail, from: LOCKED_NAME, skipped: [] };
+  }
+
+  #relationHistory({ gone, homes: { ending } }) {
+    const renamed = new Map();
+    const spaces = new Map();
+    const inbound = new Map();
+    const add = (map, key, ids) => map.set(key, new Set([...(map.get(key) ?? []), ...ids]));
+    for (const r of this.#fieldConfigRows()) if (r.detail.before?.name) add(renamed, `${r.dbId}\n${r.detail.before.name}`, [r.detail.fieldId]);
+    for (const { action, detail: d } of this.store.listAudit({ limit: -1, actions: LINK_AUDIT_ACTIONS })) {
+      if (action !== 'relation-added' && d.to !== 'relation') continue;
+      const far = (d.targets ?? [d.target]).map(String);
+      const ids = d.spaces ?? [d.table, ...far].flatMap(ending);
+      add(spaces, `${d.table}\n${d.name}`, ids);
+      for (const name of far) add(inbound, name.split('/').at(-1), gone.has(null) ? [...ids, null] : ids);
+    }
+    return { renamed, spaces, inbound };
+  }
+
+  #linkLock(e, fieldName) {
+    const db = e && this.state.tables[e.dbId];
+    if (!db) return null;
+    const owner = this.#ownerOf(e);
+    const viewer = viewerOf(this);
+    if (this.#query && this.#query.linkViewer !== viewer) Object.assign(this.#query, { linkViewer: viewer, linkLocks: new Map(), lockedNames: null });
+    const locks = this.#query?.linkLocks ?? new Map();
+    const key = [owner.state.meta.id, db.id, fieldName].join('\n');
+    if (!locks.has(key)) locks.set(key, this.#linkLockIn(owner, db, fieldName));
+    return locks.get(key);
+  }
+
+  #linkLockIn(owner, db, fieldName) {
+    if (owner.#seesAll() && this.#seesAll()) return null;
+    const { renamed, spaces, inbound } = this.#history().links;
+    const past = renamed.get(`${db.id}\n${fieldName}`);
+    const binned = Object.values(this.state.tables).flatMap((t) => Object.values(t.trashedFields ?? {})
+      .flatMap((x) => [...(t.id === db.id ? [x.field.field] : []), ...(x.inverse?.dbId === db.id ? [x.inverse.field] : [])]));
+    const targets = [...Object.values(db.fields), ...binned].filter((f) => f.type === 'relation' && (f.name === fieldName || past?.has(f.id)))
+      .flatMap((f) => f.config.targetDbs ?? [f.config.targetDb]).map((id) => this.state.tables[id]);
+    const tagged = spaces.get(`${db.name}\n${fieldName}`) ?? (targets.length ? [] : inbound.get(db.name) ?? []);
+    const homes = [...targets.map((t) => t?.spaceId ?? null), ...tagged];
+    const linked = this.#spacesSeen(homes);
+    const system = targets.length ? targets.some((t) => t?.system && !REGISTRY_SHARED.includes(t.system)) : !!db.system || homes.some((id) => this.state.spaces[id]?.system);
+    if (linked && !system) return null;
+    let rows = null;
+    const listed = (name) => (rows ??= new Set(targets.filter((t) => t && !this.#tableHidden(t)).flatMap((t) => this.#seenLiveRows(t).map((r) => this.entityName(r))))).has(name);
+    const history = owner.#history().homes;
+    const kinds = targets.length ? targets.map((t) => REGISTRY_HOMES[t?.system]).filter(Boolean) : Object.values(REGISTRY_HOMES);
+    const tied = (name) => (linked || !!db.system) && kinds.some((kind) => owner.#spacesSeen(history[kind].get(name) ?? []));
+    return (name) => !!name && !tied(name) && !listed(name);
+  }
+
+  #lockedNames(detail, e) {
     if (!Array.isArray(detail?.added) && !Array.isArray(detail?.removed)) return detail;
     const hidden = this.#hiddenSpaces();
-    if (!hidden) return detail;
+    const link = this.#linkLock(e, detail.field);
+    if (!hidden && !link) return detail;
     const memo = this.#query;
     let names = memo?.lockedNames;
     if (!names) {
       names = new Set();
-      for (const e of Object.values(this.state.entities)) if (hidden.has(this.state.tables[e.dbId]?.spaceId)) names.add(this.entityName(e));
+      if (hidden) for (const row of Object.values(this.state.entities)) if (hidden.has(this.state.tables[row.dbId]?.spaceId)) names.add(this.entityName(row));
       if (memo) memo.lockedNames = names;
     }
-    const lock = (list) => (Array.isArray(list) ? list.map((n) => (names.has(n) ? LOCKED_NAME : n)) : list);
+    const lock = (list) => (Array.isArray(list) ? list.map((n) => (names.has(n) || link?.(n) ? LOCKED_NAME : n)) : list);
     return { ...detail, added: lock(detail.added), removed: lock(detail.removed) };
   }
 
@@ -7182,6 +7374,18 @@ export class Weave {
     return out;
   }
 
+  #viewFilterRenames(db, field, renames) {
+    if (!renames) return false;
+    let hit = false;
+    for (const v of db.tableViews ?? []) {
+      const was = v.filters?.[field.name];
+      if (!Array.isArray(was) || !was.some((n) => renames.has(n))) continue;
+      v.filters[field.name] = [...new Set(was.map((n) => renames.get(n) ?? n))];
+      hit = true;
+    }
+    return hit;
+  }
+
   #ruleRenames(db, field, to) {
     const reg = this.#reg;
     if (!reg.#sysTable('workflows')) return [];
@@ -7396,7 +7600,8 @@ export class Weave {
     }
     this.#syncFieldRow(db, field);
     for (const r of [...rewritten, ...settings]) this.#syncFieldRow(r.t ?? db, r.f);
-    if (renamed) this.#syncTableRow(db);
+    const refiltered = before.type === field.type && this.#viewFilterRenames(db, field, choiceRenames(namesBefore, field));
+    if (renamed || refiltered) this.#syncTableRow(db);
     const after = fieldDefinition(field);
     const changed = definitionChanges(before, after);
     const orphaned = before.type === after.type && choicesBefore ? this.#orphanedChoices(db, field, choicesBefore) : null;
@@ -7515,6 +7720,17 @@ export class Weave {
     return row;
   }
 
+  #fieldEntry(r) {
+    if (this.#seesAll()) return r;
+    const { spaces = [], ...d } = r.detail;
+    const db = this.state.tables[r.dbId];
+    if (!this.#spacesSeen(db ? [db.spaceId] : spaces)) return null;
+    if (spaces.every((id) => this.#spaceSeen(id))) return r;
+    const { rewritten, recipe, ...detail } = d;
+    const plain = (x) => (x && ['relation', 'lookup', 'rollup'].includes(x.type) ? { name: x.name, type: x.type, config: {} } : x);
+    return { ...r, detail: { ...detail, before: plain(d.before), after: plain(d.after) } };
+  }
+
   #rollbackCheck(row, rows) {
     const d = row.detail;
     const db = this.state.tables[d.tableId];
@@ -7538,6 +7754,7 @@ export class Weave {
     const rows = this.#fieldConfigRows();
     const row = this.#fieldConfigRow(id, rows);
     const d = row.detail;
+    this.#mayShape(d.tableId);
     if (table != null && this.getTable(table).id !== d.tableId) throw new WeaveError(`Activity '${id}' belongs to ${d.table}, not ${table}`, 'invalid');
     if (field != null && this.getField(d.tableId, field).id !== d.fieldId) throw new WeaveError(`Activity '${id}' is a change to ${d.field}, not ${field}`, 'invalid');
     const check = this.#rollbackCheck(row, rows);
@@ -8150,6 +8367,23 @@ export class Weave {
     return table ? [...table.values()] : [];
   }
 
+  #seenRows(db, rows = this.#tableRows(db.id)) {
+    return db.system ? this.#framed(() => rows.filter((e) => !this.#rowHidden(e))) : rows;
+  }
+
+  #seenLiveRows(db) { return this.#seenRows(db).filter((e) => !e.deletedAt); }
+
+  #seenRowCounts() {
+    const counts = this.#liveRowCounts();
+    if (this.#seesAll()) return counts;
+    const seen = new Map(counts);
+    for (const id of counts.keys()) {
+      const db = this.state.tables[id];
+      if (db?.system) seen.set(id, this.#seenLiveRows(db).length);
+    }
+    return seen;
+  }
+
   #rowsByPublicId(dbId, publicId) {
     const index = this.#rowIndex();
     let pids = index.byPublicId.get(dbId);
@@ -8233,18 +8467,37 @@ export class Weave {
     return !!db.system && this.#sysRowHidden(e, db);
   }
 
+  #ruleLost(e, db, owner) {
+    const dbId = e.rule?.dbId;
+    if (!dbId || this.#tableAnywhere(dbId) || this.#relationIds(e, this.#sysField(db, 'Spaces')).length) return false;
+    return !owner.#seesAll() && !owner.#spacesSeen(owner.#history().homes.automations.get(this.entityName(e)) ?? []);
+  }
+
+  #deliveryHidden(e, recordF) {
+    if (this.#seesAll()) return false;
+    const table = own(this.state.tables, e.delivery?.dbId);
+    if (table) return !this.#spacesSeen([table.spaceId]);
+    const record = String(e.values[recordF?.id] ?? '');
+    const listed = this.listSpaces().some((sp) => record.startsWith(`${sp.name}/`));
+    const homes = [...this.#history().homes.tables].filter(([name]) => record.includes(`/${name} #`)).flatMap(([, ids]) => ids);
+    return !listed || !this.#spacesSeen(homes);
+  }
+
   #sysRowHidden(e, db, depth = 0) {
     const owner = this.#ownerOf(e);
+    if (db.system === 'deliveries') return owner.#deliveryHidden(e, this.#sysField(db, 'Record'));
     const hidden = owner.#hiddenSpaces();
+    if (db.system === 'workflows' && this.#ruleLost(e, db, owner)) return true;
     if (!hidden || depth > 2) return false;
-    const tableOf = (id) => own(owner.state.tables, id)
-      ?? Object.values(owner.state.tables).find((t) => own(t.fields, id) || t.tableViews?.some((v) => v.id === id));
+    const holderOf = (id) => own(owner.state.tables, id)
+      ?? Object.values(owner.state.tables).find((t) => own(t.fields, id) || t.tableViews?.some((v) => v.id === id)
+        || Object.values(t.trashedFields ?? {}).some((x) => [x.field, ...x.dependents].some((y) => y.field.id === id)));
     switch (db.system) {
       case 'spaces': return hidden.has(e.sysId);
       case 'tables':
       case 'fields':
       case 'views': {
-        const t = tableOf(e.sysId);
+        const t = holderOf(e.sysId);
         return !!t && hidden.has(t.spaceId);
       }
       case 'runs': {
@@ -8353,8 +8606,8 @@ export class Weave {
     if (m && this.findTable(m[1])) {
       const found = this.findEntity(m[1], '#' + m[2]);
       if (found) return found;
-      const dbId = this.findTable(m[1]).id;
-      const trashed = this.#rowsByPublicId(dbId, Number(m[2])).find((x) => x.deletedAt && x.publicId === Number(m[2]));
+      const db = this.findTable(m[1]);
+      const trashed = this.#seenRows(db, this.#rowsByPublicId(db.id, Number(m[2]))).find((x) => x.deletedAt && x.publicId === Number(m[2]));
       if (trashed) return trashed;
     }
     throw new WeaveError(`Entity '${id}' not found`, 'not-found');
@@ -8369,18 +8622,18 @@ export class Weave {
     if (q) {
       const qt = this.findTable(q[1]);
       if (qt && qt.id === db.id) {
-        const byPid = this.#rowsByPublicId(db.id, q[2]).find((e) => !e.deletedAt);
+        const byPid = this.#seenRows(db, this.#rowsByPublicId(db.id, q[2])).find((e) => !e.deletedAt);
         if (byPid) return byPid;
       }
     }
     const pid = String(ref).replace(/^#/, '');
     if (/^\d+$/.test(pid)) {
-      const byPid = this.#rowsByPublicId(db.id, pid).find((e) => !e.deletedAt);
+      const byPid = this.#seenRows(db, this.#rowsByPublicId(db.id, pid)).find((e) => !e.deletedAt);
       if (byPid) return byPid;
     }
     const nf = db.fields?.[db.nameFieldId];
     if (!nf || nf.type === 'formula') {
-      const list = this.listEntities(db.id);
+      const list = this.#seenLiveRows(db);
       return list.find((e) => this.entityName(e) === ref)
         ?? list.find((e) => this.entityName(e).toLowerCase() === String(ref).toLowerCase());
     }
@@ -8390,7 +8643,7 @@ export class Weave {
   }
 
   #firstNamed(db, rows, named) {
-    const hits = rows.filter((e) => !e.deletedAt && named(this.entityName(e)));
+    const hits = this.#seenRows(db, rows.filter((e) => !e.deletedAt && named(this.entityName(e))));
     if (hits.length < 2) return hits[0];
     const held = new Set(hits);
     return this.listEntities(db.id).find((e) => held.has(e));
@@ -8826,8 +9079,10 @@ export class Weave {
 
   #relationMiss(field, memberIds, given) {
     const tables = memberIds.map((id) => this.state.tables[id]).filter((t) => t && !t.deletedAt);
-    const names = tables.flatMap((t) => this.listEntities(t.id).filter((e) => !this.#rowHidden(e)).map((e) => this.entityName(e)).filter(Boolean));
-    const near = nearestNames(given, names, 3);
+    const hint = this.#hintsLeft > 0;
+    if (hint) this.#hintsLeft -= 1;
+    const names = hint ? tables.flatMap((t) => this.listEntities(t.id).filter((e) => !this.#rowHidden(e)).map((e) => this.entityName(e)).filter(Boolean)) : [];
+    const near = hint ? nearestNames(given, names, 3) : [];
     const err = new WeaveError(`${field.name}: no ${tables.map((t) => t.name).join(' or ')} record named '${given}'${near.length ? `; closest: ${near.join(', ')}` : ''} (weave_search to find one)`, 'not-found');
     if (near.length) err.detail = { closest: near };
     return err;
@@ -9472,7 +9727,7 @@ export class Weave {
   tableStats(dbRef, { by = null, where = null, field = null, search = null } = {}) {
     const db = this.getTable(dbRef);
     const only = field == null ? null : this.getField(db.id, field);
-    let rows = this.listEntities(db.id);
+    let rows = this.#seenLiveRows(db);
     let narrowed = false;
     if (where && (Array.isArray(where) ? where.length : true)) {
       this.#checkWhere(db, where);
@@ -9710,7 +9965,7 @@ export class Weave {
       docs,
       ...(face ? { avatar: face } : {}),
       comments: e.comments.map((c) => ({ ...c, author: this.actorName(c.author) })),
-      activity: (e.activity ?? []).filter((a) => !hidesChange(withheld, a)).map((a) => this.#namedActivity(a)),
+      activity: (e.activity ?? []).filter((a) => !hidesChange(withheld, a)).map((a) => this.#namedActivity(a, e)),
       activityDropped: e.activityDropped ?? 0,
       files: e.files.map((f) => (this.#hasBlob(f.id) ? f : { ...f, missing: true })),
       createdAt: e.createdAt,
@@ -9743,7 +9998,7 @@ export class Weave {
     const index = this.#derived();
     const key = this.#derivedKey(db, f.id);
     if (!index.scales.has(key)) {
-      const vals = this.listEntities(db.id).map((r) => this.#resolve(r, db, f, 0)).filter((v) => typeof v === 'number' && Number.isFinite(v));
+      const vals = this.#seenLiveRows(db).map((r) => this.#resolve(r, db, f, 0)).filter((v) => typeof v === 'number' && Number.isFinite(v));
       index.scales.set(key, vals.length ? aggregateValues('max', vals) : null);
       index.cached.add(db.id);
     }
@@ -9821,7 +10076,7 @@ export class Weave {
       else if (!Object.hasOwn(SYSTEM_SORT_KEYS, name)) this.getField(db.id, name);
     }
     const chips = relations === 'chip' && !select ? Object.create(null) : null;
-    const table = scoped(db.system ? this.#tableRows(db.id).filter((e) => !this.#rowHidden(e)) : this.#tableRows(db.id));
+    const table = scoped(this.#seenRows(db));
     let live = 0;
     for (const e of table) if (!e.deletedAt) live++;
     let rows = includeDeleted ? table : table.filter((e) => !e.deletedAt);
@@ -9903,7 +10158,7 @@ export class Weave {
 
   #groupTargets(f) {
     const target = f.type === 'relation' && !f.config.targetDbs ? this.state.tables[f.config.targetDb] : null;
-    if (!target) return null;
+    if (!target || this.#tableHidden(target)) return null;
     const first = target.tableViews?.[0];
     const sort = first?.sort?.length ? first.sort : [];
     let rows = this.#queryIn(target.id, { sort, select: ['id'] }).items;
@@ -10073,7 +10328,7 @@ export class Weave {
         if (isLast) {
           const bare = undressed || numbers;
           results.push(bare && typeof resolved === 'number' ? resolved
-            : bare && this.#storesDate(cdb, f, resolved) ? resolved
+            : bare && this.#storesDate(cdb, f, resolved) ? (f.type === 'date' ? plainDay(f.config, resolved) : resolved)
             : bare && f.type === 'daterange' ? DG.rangeKey(resolved)
             : undressed && (f.type === 'select' || f.type === 'workflow') ? this.#definitionRank(f, resolved)
             : this.#displayValue(cdb, f, resolved, ce));
@@ -10245,9 +10500,10 @@ export class Weave {
     let dropped = 0;
     const hidden = this.#hiddenSpaces();
     if (!entityId || tableOnly) {
-      for (const r of this.#fieldConfigRows()) {
-        if ((tableOnly ?? dbId) && r.dbId !== (tableOnly ?? dbId)) continue;
-        if (hidden && this.#tableHidden(this.state.tables[r.dbId], hidden)) continue;
+      for (const row of this.#fieldConfigRows()) {
+        if ((tableOnly ?? dbId) && row.dbId !== (tableOnly ?? dbId)) continue;
+        const r = this.#fieldEntry(row);
+        if (!r) continue;
         if (wanted && !wanted.has(r.kind)) continue;
         if (after != null ? (r.seq ?? 0) <= after : since && r.ts < since) continue;
         rows.push(r);
@@ -10257,7 +10513,7 @@ export class Weave {
       if (tableOnly) break;
       if (entityId && e.id !== entityId) continue;
       if (dbId && e.dbId !== dbId) continue;
-      if (hidden && this.#rowHidden(e, hidden)) continue;
+      if (this.#rowHidden(e, hidden)) continue;
       dropped += e.activityDropped ?? 0;
       const db = this.state.tables[e.dbId];
       const withheld = this.#withheld(db);
@@ -10302,13 +10558,15 @@ export class Weave {
     if (String(id).slice(at + 1).startsWith('f')) {
       const rows = this.#fieldConfigRows();
       const row = this.#fieldConfigRow(id, rows);
+      const seen = this.#fieldEntry(row);
+      if (!seen) throw new WeaveError(`Activity '${id}' not found`, 'not-found');
       const { code, ...rollback } = this.#rollbackCheck(row, rows);
-      return { ...this.#namedActivity(row), rollback };
+      return { ...this.#namedActivity(seen), rollback };
     }
     const index = Number(String(id).slice(at + 1));
     const e = own(this.state.entities, entityId);
     const a = e?.activity?.[index];
-    if (!a) throw new WeaveError(`Activity '${id}' not found`, 'not-found');
+    if (!a || this.#rowHidden(e)) throw new WeaveError(`Activity '${id}' not found`, 'not-found');
     return this.activityFeed({ entityId, limit: -1 }).items.find((r) => r.id === `${entityId}:${index}`);
   }
 
@@ -10317,7 +10575,7 @@ export class Weave {
       const sp = this.getSpace(ref);
       return {
         space: { id: sp.id, name: sp.name, icon: sp.icon || null, description: sp.description ?? '' },
-        tables: this.#homeTables(sp.id, this.#liveRowCounts()),
+        tables: this.#homeTables(sp.id, this.#seenRowCounts()),
         runs: this.#homeRuns((id) => id === sp.id),
       };
     });
@@ -10326,7 +10584,7 @@ export class Weave {
   workspaceHome() {
     return this.#framed(() => {
       const ws = this.getWorkspace();
-      const counts = this.#liveRowCounts();
+      const counts = this.#seenRowCounts();
       const spaces = this.listSpaces().filter((sp) => !sp.system);
       const ids = new Set(spaces.map((sp) => sp.id));
       return {
@@ -10468,7 +10726,7 @@ export class Weave {
     const wsRow = this.#sysRow('workspaces', this.state.meta.id);
     const values = { Name: name ?? 'Automation', On: enabled !== false, ...(wsRow ? { Workspace: wsRow.id } : {}) };
     const row = this.#asReg(() => reg.createEntity(t.id, { values, docs: { Script: workflowScript(this.#renderSpec(compiled)) } }));
-    if (!db.system) this.#audit('automation-created', { table: db.name, name: values.Name, trigger: compiled.trigger.type });
+    if (!db.system) this.#audit('automation-created', { table: db.name, name: values.Name, trigger: compiled.trigger.type }, db.spaceId);
     return this.#ruleOut(reg.#allRules().find((r) => r.row === row));
   }
 
@@ -10810,6 +11068,8 @@ export class Weave {
     return this.#cacheRules(unrestricted(() => rows.map((row) => this.#workflowRule(row, undefined, false)).filter(Boolean)));
   }
 
+  #rulesParts() { return [this.#wfEpoch, ...this.#engines().flatMap((w) => [w, w.state])]; }
+
   #rulesKey() { return [this.state, this.#wfEpoch, ...this.#engines().flatMap((w) => [w, w.schemaVersion()])]; }
 
   #cacheRules(rules) {
@@ -11010,7 +11270,7 @@ export class Weave {
   #myRules() { return this.#reg.#allRules().filter((r) => r.owner === this); }
 
   listAutomations(dbRef = null) {
-    const mine = this.#myRules();
+    const mine = this.#myRules().filter((r) => !this.#reg.#rowHidden(r.row));
     const db = dbRef ? this.getTable(dbRef) : null;
     return mine.filter((r) => !db || r.dbId === db.id).map((r) => this.#ruleOut(r));
   }
@@ -11132,7 +11392,7 @@ export class Weave {
       const changed = RULE_AUDITED.filter((k) => p[k] !== undefined);
       const after = reg.#allRules().find((r) => r.row === row);
       const db = after.dbId ? after.owner.state.tables[after.dbId] : null;
-      if (changed.length && !db?.system) this.#audit('automation-updated', { table: db?.name ?? null, name: reg.entityName(row), patch: changed });
+      if (changed.length && !db?.system) this.#audit('automation-updated', { table: db?.name ?? null, name: reg.entityName(row), patch: changed }, db?.spaceId);
       return this.#wholeRule(row);
     });
   }
@@ -11144,7 +11404,7 @@ export class Weave {
     const rule = reg.#allRules().find((r) => r.row === row);
     const db = rule.dbId ? rule.owner.state.tables[rule.dbId] : null;
     this.#asReg(() => reg.deleteEntity(row.id));
-    if (!db?.system) this.#audit('automation-deleted', { table: db?.name ?? null, name: reg.entityName(row) });
+    if (!db?.system) this.#audit('automation-deleted', { table: db?.name ?? null, name: reg.entityName(row) }, db?.spaceId);
     return { id: row.id, deleted: true };
   }
 
@@ -11291,6 +11551,16 @@ export class Weave {
     return { sent };
   }
 
+  #opensRule(account, rowId, recordId = null) {
+    const reg = this.#reg;
+    const rule = own(reg.state.entities, rowId);
+    const record = own(this.state.entities, recordId);
+    const viewer = viewerFor(account);
+    return withViewers({ of: (w) => (w === this ? viewer : undefined) }, () => (rule || record
+      ? !(rule && reg.#rowHidden(rule)) && !this.#tableHidden(this.state.tables[rule?.rule?.dbId]) && !(record && this.#rowHidden(record))
+      : !this.#belowArchitect()));
+  }
+
   #runLetter(id) {
     return {
       key: `weave-run-${id}`, home: this, lacks: RUN_MAIL_LACKS, waits: true,
@@ -11302,6 +11572,10 @@ export class Weave {
           this.#saveRun(row);
         }
         return RUN_TERMINAL.has(r.status) ? r : null;
+      },
+      lost: (r) => {
+        const people = r.workflow ? Object.values(this.state.meta.accounts ?? {}).filter((a) => mailOf(a)?.toLowerCase() === r.recipient) : [];
+        return people.length && !people.some((a) => this.#opensRule(a, r.workflow, r.record)) ? 'The person at this address cannot open the table this workflow runs on.' : null;
       },
       save: () => this.#saveRun(this.#runRow(id)),
       compose: (r, base) => ({ to: r.recipient, ...runEmail({ ...runOut(this.#runRow(id)), runUrl: `${base.origin}${this.permalink('entity', id)}`, origin: base.origin }) }),
@@ -11385,7 +11659,10 @@ export class Weave {
       key: `weave-rule-${jobId}-${accountId}`, home: this.#reg, lacks: RULE_MAIL_LACKS, waits: false,
       open: () => find().part ?? null,
       lost: (part, now) => {
-        if (!own(this.state.meta.accounts ?? {}, accountId)) return `${part.name} has no account in this workspace any more`;
+        const account = own(this.state.meta.accounts ?? {}, accountId);
+        const skip = (why, words) => { part.why = why; return `${part.name} ${words}`; };
+        if (!account) return skip('no-account', 'has no account in this workspace any more');
+        if (!this.#opensRule(account, rowId)) return skip('no-access', 'cannot open the table this workflow runs on');
         const waited = now.getTime() - Date.parse(find().job.queuedAt);
         return !part.mailFirstAttempt && waited >= RUN_MAIL_WINDOW_MS ? 'it waited more than 23 hours for a server to send it' : null;
       },
@@ -11402,13 +11679,14 @@ export class Weave {
     const reg = this.#reg;
     const done = !job.parts.some(mailOpen);
     const lost = done ? job.parts.filter((p) => p.mailStatus === 'failed') : [];
+    const unsent = lost.map((p) => ({ name: p.name, why: p.why ?? 'error' }));
     const alike = lost.length === job.parts.length && new Set(lost.map((p) => p.mailError)).size === 1;
     const error = alike ? lost[0].mailError : lost.map((p) => (p.mailError.startsWith(p.name) ? p.mailError : `${p.name}: ${p.mailError}`)).join('; ');
     reg.#stamp(row, () => {
       if (!done) return;
       row.mail = row.mail.filter((x) => x !== job);
       if (!row.mail.length) delete row.mail;
-      row.runLog = row.runLog?.map((x) => (job.runs.includes(x.id) ? { ...x, email: error ? 'failed' : 'sent', mailError: error || null } : x));
+      row.runLog = row.runLog?.map((x) => (job.runs.includes(x.id) ? { ...x, email: error ? 'failed' : 'sent', mailError: error || null, unsent } : x));
     });
     if (error && (!job.runs.length || job.runs.includes(row.runLog?.[0]?.id))) {
       const failed = reg.#wfOption(row, 'Health') === 'Failed';
@@ -11438,7 +11716,10 @@ export class Weave {
   #ruleMessage(row, job, part, base) {
     const a = this.state.meta.accounts[part.account];
     const to = mailOf(a);
-    if (!to) return { refused: `${a.name} has no email address in weave` };
+    if (!to) {
+      part.why = 'no-address';
+      return { refused: `${a.name} has no email address in weave` };
+    }
     const viewer = viewerFor(a);
     const reg = this.#reg;
     const { trigger, dbId } = row.rule;
@@ -11559,7 +11840,7 @@ export class Weave {
     const { email } = run.rule;
     const was = row.runLog?.find((x) => x.id === run.id);
     const kind = was?.email || outcome === 'waiting' ? null : this.#mailKind(email, failed, ids.length);
-    const entry = { id: run.id, at: run.at, by: run.by, outcome, count: ids.length, sample, stop, ...(was?.email ? { email: was.email, mailError: was.mailError } : kind ? { email: 'pending' } : {}) };
+    const entry = { id: run.id, at: run.at, by: run.by, outcome, count: ids.length, sample, stop, ...(was?.email ? { email: was.email, mailError: was.mailError, unsent: was.unsent } : kind ? { email: 'pending' } : {}) };
     run.entry = entry;
     reg.#stamp(row, () => {
       if (kind) this.#queueMail(row, email, { kind, by: run.by, run: run.id, at: run.at, ids: failed ? ids.slice(-1) : ids, count: ids.length, stop });
@@ -11572,12 +11853,12 @@ export class Weave {
     });
   }
 
-  #runItem({ id, at, by, outcome, count, sample, stop, email = null, mailError = null }) {
+  #runItem({ id, at, by, outcome, count, sample, stop, email = null, mailError = null, unsent = null }) {
     const seen = sample.map((rid) => own(this.state.entities, rid)).filter((e) => e && !this.#rowHidden(e));
     return {
       id, at, by, outcome,
       records: { count, sample: seen.map((e) => ({ id: e.id, publicId: e.publicId, name: this.entityName(e) })) },
-      failed: outcome === 'failed' ? stop : mailError ? { step: null, type: 'email', error: mailError } : null, email,
+      failed: outcome === 'failed' ? stop : mailError ? { step: null, type: 'email', error: mailError } : null, email, ...(unsent?.length ? { unsent } : {}),
     };
   }
 
@@ -11717,7 +11998,14 @@ export class Weave {
     if (!kind) return null;
     const count = trigger.type === 'schedule' ? records.matched : rows.length;
     const { notes, ...card } = this.#mailCard({ trigger, dbId }, name, { kind, by: RULE_RUN_BY[trigger.type] ?? 'record', rows, count, stop: failed });
-    return { to: this.#emailOut(email).to, subject: ruleSubject(card), ...card };
+    const opens = ({ id }) => {
+      const account = own(this.state.meta.accounts ?? {}, id);
+      const viewer = account && viewerFor(account);
+      return !account || withViewers({ of: (w) => (w === this ? viewer : undefined) }, () => !this.#tableHidden(this.state.tables[dbId]));
+    };
+    const { to } = this.#emailOut({ ...email, to: email.to.filter(opens) });
+    const unsent = this.#emailOut({ ...email, to: email.to.filter((x) => !opens(x)) }).to.map((who) => ({ name: who, why: 'no-access' }));
+    return { to, ...(unsent.length ? { unsent } : {}), subject: ruleSubject(card), ...card };
   }
 
   #uncounted(db) { return { total: db ? this.query(db.id, { select: [], limit: 1 }).total : null, matched: null, sample: null }; }
@@ -11943,7 +12231,7 @@ export class Weave {
     run.waited = true;
     this.#openRuns.add(run.id);
     this.#logRun(run, 'waiting', i);
-    this.#inFlight.add(request.delivery);
+    this.#inFlight.set(request.delivery, run.rule.row.id);
     const job = this.#send(request).then(
       (answer) => {
         this.#dropDelivery(request.delivery);
@@ -11985,7 +12273,11 @@ export class Weave {
     if (reg !== this) reg.save();
   }
 
-  #inFlight = new Set();
+  #inFlight = new Map();
+
+  #stillRunning(ruleId) {
+    return this.#chunkedRules.has(ruleId) || [...this.#inFlight.values()].includes(ruleId) || (this.state.meta.deliveries ?? []).some((d) => d.workflow === ruleId);
+  }
 
   claimInbound(source, key, { now = this.now(), windowMs = INBOUND_WINDOW_MS } = {}) {
     if (typeof source !== 'string' || !source) throw new WeaveError('An inbound delivery names its source', 'invalid');
@@ -12049,7 +12341,7 @@ export class Weave {
       reg.keyStore.write(data);
     });
     entry.revealedAt = nowISO();
-    this.#audit('hook-secret-revealed', { automation: this.#reg.entityName(rule.row), hook: id, rotated: !!rotate });
+    this.#audit('hook-secret-revealed', { automation: this.#reg.entityName(rule.row), hook: id, rotated: !!rotate }, this.state.tables[rule.dbId]?.spaceId);
     this.save();
     return { automation: rule.row.id, url: path, endpoint: `/api/hooks/${id}`, secret };
   }
@@ -12237,7 +12529,7 @@ export class Weave {
     const reg = this.#reg;
     const t = reg.#sysTable('deliveries');
     const row = t && (own(reg.state.entities, ref) ?? reg.findEntity(t.id, ref));
-    if (!row || row.dbId !== t.id || row.deletedAt) throw new WeaveError(`No failed delivery '${ref}'`, 'not-found');
+    if (!row || row.dbId !== t.id || row.deletedAt || reg.#rowHidden(row)) throw new WeaveError(`No failed delivery '${ref}'`, 'not-found');
     const name = reg.entityName(row);
     const statusF = reg.#sysField(t, 'Status');
     const status = statusF.config.options.find((o) => o.id === row.values[statusF.id])?.name ?? null;
@@ -12248,6 +12540,7 @@ export class Weave {
     const owner = rule?.owner;
     const run = owner?.#reviveRun(d);
     if (!run) throw new WeaveError(`The workflow behind the delivery '${name}' is gone or no longer sends this step, so it cannot be replayed`, 'invalid');
+    owner.#mayWriteTable(rule.dbId);
     if (owner.#inFlight.has(d.request.delivery) || (owner.state.meta.deliveries ?? []).some((x) => x.request.delivery === d.request.delivery)) {
       throw new WeaveError(`The delivery '${name}' is being sent already`, 'conflict');
     }
@@ -12332,7 +12625,7 @@ export class Weave {
       this.#scheduleSince.set(row.id, seen ?? now.getTime());
       if (seen === undefined && lastRun == null) continue;
       const since = new Date(Math.max(lastRun ? Date.parse(lastRun) : 0, seen ?? 0));
-      if (this.#chunkedRules.has(row.id)) continue;
+      if (this.#stillRunning(row.id)) continue;
       if (!dueBetween(parseCron(rule.trigger.cron), rule.trigger.zone, since, now)) continue;
       const db = this.state.tables[rule.dbId];
       const rows = this.#orFailed(rule, () => this.#dueRows(rule, db, now), now.toISOString());
@@ -12683,18 +12976,39 @@ export class Weave {
 
   search(text, { limit = 25, table = null } = {}) {
     const scope = table == null ? null : this.getTable(table).id;
-    return this.#searchHits(text, scope)
-      .map(({ e, score, snippet }) => ({ ...this.#summary(e.id), url: this.permalink('entity', e.id), score, snippet }))
-      .sort((a, b) => b.score - a.score).slice(0, limit);
+    return Weave.#ranked(this.#searchHits(text, scope)).slice(0, limit)
+      .map(({ e, score, snippet }) => ({ ...this.#summary(e.id), url: this.permalink('entity', e.id), score, snippet }));
+  }
+
+  static #ranked(hits) {
+    return hits.sort((a, b) => b.score - a.score || String(b.e.updatedAt ?? '').localeCompare(String(a.e.updatedAt ?? '')));
   }
 
   #searchHits(text, dbId = null) {
     const needle = String(text ?? '').toLowerCase().trim();
     if (!needle) return [];
+    const results = this.#searchPass(needle, dbId);
+    const spaced = !needle.includes('#') && /^(\S.*?)\s+(\d+)$/.exec(needle);
+    if (!spaced || results.some((r) => r.phrase)) return results;
+    for (const hit of this.#searchPass(`${spaced[1]}#${spaced[2]}`, dbId)) {
+      const had = results.find((r) => r.e.id === hit.e.id);
+      if (had) had.score += hit.score;
+      else results.push(hit);
+    }
+    return results;
+  }
+
+  #searchPass(needle, dbId) {
     const idm = /^(.*?)#\s*(\d+)$/.exec(needle) ?? /^()(\d+)$/.exec(needle);
     const idNum = idm ? Number(idm[2]) : null;
     const idTable = idm ? idm[1].trim() : '';
     const exact = pastedEntityId(needle);
+    const words = needle.split(/\s+/).map((w) => ({ w, re: new RegExp(`(?:^|[^\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u') }));
+    const wordAt = (s, { w, re }) => {
+      if (!s.includes(w)) return -1;
+      const m = re.exec(s);
+      return m ? m.index + m[0].length - w.length : -1;
+    };
     const results = [];
     const hidden = this.#hiddenSpaces();
     for (const e of dbId ? this.listEntities(dbId) : Object.values(this.state.entities)) {
@@ -12715,22 +13029,31 @@ export class Weave {
           || home.name.toLowerCase().startsWith(idTable)
           || this.qualifiedName(home).toLowerCase().includes(idTable)) score += 20;
       }
-      if (name.toLowerCase().includes(needle)) score += 10;
+      const lowName = name.toLowerCase();
+      const inName = lowName.includes(needle);
+      if (inName) score += 10;
       const hay = textValues + '\n' + docText + '\n' + comments;
-      const idx = hay.toLowerCase().indexOf(needle);
-      if (idx >= 0) {
-        score += 5;
-        snippet = hay.slice(Math.max(0, idx - 40), idx + needle.length + 40).replace(/\n+/g, ' ').trim();
+      const lowHay = hay.toLowerCase();
+      let idx = lowHay.indexOf(needle);
+      let found = needle;
+      const phrase = inName || idx >= 0;
+      if (idx >= 0) score += 5;
+      else if (!inName && words.length > 1 && words.every((w) => wordAt(lowName, w) >= 0 || wordAt(lowHay, w) >= 0)) {
+        score += 3;
+        const inText = words.find((w) => wordAt(lowName, w) < 0);
+        found = inText?.w ?? '';
+        idx = inText ? wordAt(lowHay, inText) : -1;
       }
-      if (score > 0) results.push({ e, score, snippet });
+      if (idx >= 0) snippet = hay.slice(Math.max(0, idx - 40), idx + found.length + 40).replace(/\n+/g, ' ').trim();
+      if (score > 0) results.push({ e, score, snippet, phrase });
     }
     return results;
   }
 
-  universalSearch(text, { limit = 25, tables = null } = {}) {
-    if (tables != null) return this.#scopedSearch(text, { limit, tables });
+  universalSearch(text, { limit = 25, tables = null, counted = false } = {}) {
+    if (tables != null) return this.#scopedSearch(text, { limit, tables, counted });
     const needle = String(text).toLowerCase().trim();
-    if (!needle) return [];
+    if (!needle) return counted ? { hits: [], total: 0 } : [];
     const results = [];
     if (this.state.meta.name.toLowerCase().includes(needle)) {
       results.push({ kind: 'workspace', id: 'workspace', name: this.state.meta.name, url: this.permalink('workspace'), score: 8 });
@@ -12743,7 +13066,7 @@ export class Weave {
     let tableCounts = null;
     for (const db of this.listTables()) {
       if (db.name.toLowerCase().includes(needle) || this.qualifiedName(db).toLowerCase().includes(needle)) {
-        tableCounts ??= this.#liveRowCounts();
+        tableCounts ??= this.#seenRowCounts();
         results.push({
           kind: 'table', id: db.id, name: this.qualifiedName(db),
           url: this.permalink('table', db.id), entityCount: tableCounts.get(db.id) ?? 0, score: 9,
@@ -12755,28 +13078,28 @@ export class Weave {
         results.push({ kind: 'view', id: v.id, name: v.name, url: this.permalink('view', v.id), score: 8 });
       }
     }
-    const rows = this.#searchHits(text)
-      .filter(({ e }) => !REGISTRY_HITS.has(this.state.tables[e.dbId]?.system))
-      .sort((a, b) => b.score - a.score).slice(0, limit);
-    for (const { e, score, snippet } of rows) {
+    const matched = Weave.#ranked(this.#searchHits(text)
+      .filter(({ e }) => !REGISTRY_HITS.has(this.state.tables[e.dbId]?.system)));
+    for (const { e, score, snippet } of matched.slice(0, limit)) {
       results.push({ kind: 'entity', url: this.permalink('entity', e.id), ...this.#summary(e.id), score, snippet });
     }
-    return Weave.capRows(results, limit);
+    const hits = Weave.capRows(results, limit);
+    return counted ? { hits, total: matched.length } : hits;
   }
 
-  #scopedSearch(text, { limit, tables }) {
+  #scopedSearch(text, { limit, tables, counted = false }) {
     const ids = [...new Set((Array.isArray(tables) ? tables : [tables]).map((t) => this.getTable(t).id))];
     const hit = (e, score = 0, snippet = '') => ({ kind: 'entity', url: this.permalink('entity', e.id), ...this.#summary(e.id), score, snippet });
+    const out = (all, row) => {
+      const hits = all.slice(0, limit).map(row);
+      return counted ? { hits, total: all.length } : hits;
+    };
     if (!String(text ?? '').trim()) {
-      return ids.flatMap((id) => this.listEntities(id))
+      return out(ids.flatMap((id) => this.listEntities(id))
         .filter((e) => this.#liveEntity(e.id))
-        .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')))
-        .slice(0, limit)
-        .map((e) => hit(e));
+        .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''))), (e) => hit(e));
     }
-    return ids.flatMap((id) => this.#searchHits(text, id))
-      .sort((a, b) => b.score - a.score).slice(0, limit)
-      .map(({ e, score, snippet }) => hit(e, score, snippet));
+    return out(Weave.#ranked(ids.flatMap((id) => this.#searchHits(text, id))), ({ e, score, snippet }) => hit(e, score, snippet));
   }
 
   static capRows(hits, limit) {
@@ -13194,7 +13517,7 @@ export class Weave {
       }
       return f;
     });
-    return this.store.batch(() => this.#importRows(db, rows, writable, ignored));
+    return this.#withHints(RELATION_HINTS_PER_CALL, () => this.store.batch(() => this.#importRows(db, rows, writable, ignored)));
   }
 
   #importRows(db, rows, writable, ignored = []) {
@@ -13342,7 +13665,7 @@ export class Weave {
   }
 
   #ontologyConcept(db, counts) {
-    const rows = this.#liveRowCounts().get(db.id) ?? 0;
+    const rows = this.#seenRowCounts().get(db.id) ?? 0;
     const sp = this.state.spaces[db.spaceId];
     const qualified = (t) => (!t ? '?' : this.#tableHidden(t) ? LOCKED_NAME : this.qualifiedName(t));
     const lines = [`${this.qualifiedName(db)}: ${rows} record${rows === 1 ? '' : 's'}, space ${sp?.name ?? '?'} v${counts.get(db.spaceId) ?? 0}.${db.description ? ` ${db.description}` : ''}`];
@@ -13382,7 +13705,7 @@ export class Weave {
   }
 
   describeSchema() {
-    const counts = this.#liveRowCounts();
+    const counts = this.#seenRowCounts();
     return this.listSpaces().map((sp) => ({
       space: sp.name,
       spaceId: sp.id,
@@ -13426,25 +13749,25 @@ export class Weave {
           if (f.type === 'relation' && f.config.targetDbs) {
             const members = f.config.targetDbs.map((tid) => this.state.tables[tid]).filter(Boolean);
             out.targetDbs = members.map((t) => (this.#tableHidden(t) ? LOCKED_NAME : this.qualifiedName(t)));
-            out.targetDbIds = members.map((t) => t.id);
+            out.targetDbIds = members.map((t) => (this.#tableHidden(t) ? null : t.id));
             out.many = f.config.many;
           } else if (f.type === 'relation') {
             const target = this.state.tables[f.config.targetDb];
             const locked = this.#tableHidden(target);
             out.targetDb = locked ? LOCKED_NAME : this.qualifiedName(target);
-            out.targetDbId = target.id;
+            out.targetDbId = locked ? null : target.id;
             out.many = f.config.many;
-            out.inverseFieldId = f.config.inverseFieldId;
+            out.inverseFieldId = locked ? null : f.config.inverseFieldId;
             out.inverseField = locked ? null : target.fields[f.config.inverseFieldId]?.name ?? null;
             if (locked) out.locked = true;
-            if (f.config.subtable) out.subtable = structuredClone(f.config.subtable);
+            if (f.config.subtable && !locked) out.subtable = structuredClone(f.config.subtable);
           }
           if (f.type === 'rollup' && f.config.via) {
             const found = this.#tableAnywhere(f.config.via)?.table;
             const tdb = this.#tableHidden(found) ? null : found;
             if (tdb) { out.viaTable = this.qualifiedName(tdb); out.viaTableId = tdb.id; }
             if (f.config.targetField) out.targetField = tdb?.fields[f.config.targetField]?.name;
-            if (f.config.where) out.where = f.config.where;
+            if (f.config.where && tdb) out.where = f.config.where;
             out.aggregate = f.config.aggregate;
           } else if (f.type === 'lookup' || f.type === 'rollup') {
             const rel = db.fields[f.config.relationField];
@@ -13640,7 +13963,7 @@ export class Weave {
       return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
     };
     const lines = [header.map(esc).join(',')];
-    for (const e of this.listEntities(db.id)) {
+    for (const e of this.#seenLiveRows(db)) {
       const read = this.readEntity(e.id);
       lines.push([e.publicId, ...fieldNames.map((n) => read.fields[n]), e.createdAt, e.updatedAt].map(esc).join(','));
     }

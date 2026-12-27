@@ -11,24 +11,24 @@ import { withServer } from './lib/fixtures.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ORIGIN = 'https://weave.example.com';
 const LINK = `${ORIGIN}/api/auth/oidc/start?invite=wvi_abc`;
-const invite = (over = {}) => inviteEmail({ inviter: 'kyle', workspace: 'weave', role: 'editor', expires: 'October 10', link: LINK, origin: ORIGIN, ...over });
+const invite = (over = {}) => inviteEmail({ inviter: 'kara', workspace: 'weave', role: 'editor', expires: 'October 10', link: LINK, origin: ORIGIN, ...over });
 const BILLING = `${ORIGIN}/w/weave/billing`;
 const trial = (over = {}) => trialEmail({ workspace: 'weave', stage: 'ending', daysLeft: 3, endsAt: '2026-10-10T00:00:00.000Z', billing: BILLING, origin: ORIGIN, ...over });
 
 test('invite: subject, preheader and plain text are the approved copy', () => {
   const m = invite();
-  assert.equal(m.subject, 'Invite from kyle to the weave workspace');
+  assert.equal(m.subject, 'Invite from kara to the weave workspace');
   assert.equal(m.preheader, "You're invited as an Editor. The invite works once and expires on October 10.");
-  assert.equal(m.text, `You have an invite from kyle to join the weave workspace on weave. As an Editor, you can view, create and edit entries.
+  assert.equal(m.text, `You have an invite from kara to join the weave workspace on weave. As an Editor, you can view, create and edit entries.
 
 Accept the invite here:
 ${LINK}
 
 The link opens Clerk, weave's sign-in service, where you can use your Google account. Your first sign-in creates your weave account and opens the workspace.
 
-The invite works once and expires on October 10. Replies to this email don't reach anyone, so ask kyle if you have questions or need a new invite.
+The invite works once and expires on October 10. Replies to this email don't reach anyone, so ask kara if you have questions or need a new invite.
 
-You got this email because kyle entered your address to invite you to a workspace on weave.example.com. If you weren't expecting it, you can ignore it and the invite will expire unused. weave keeps your address only on the pending invite and deletes it once the invite is used, revoked or expired.
+You got this email because kara entered your address to invite you to a workspace on weave.example.com. If you weren't expecting it, you can ignore it and the invite will expire unused. weave keeps your address only on the pending invite and deletes it once the invite is used, revoked or expired.
 `);
   for (const line of ['>Workspace invite<', '>Join the weave workspace<', '>Accept invite<', '>Works once. Expires October 10.<',
     "The button opens Clerk, weave's sign-in service, where you can use your Google account.",
@@ -159,7 +159,7 @@ test('longDate names the month and day', () => {
 test('preview: Architect only, sample values, ?role and ?theme', async () => {
   const w = new Weave();
   w.updateWorkspace({ name: 'home' });
-  const architect = w.createAccount({ name: 'kyle', role: 'architect' }).token;
+  const architect = w.createAccount({ name: 'kara', role: 'architect' }).token;
   const editor = w.createAccount({ name: 'ed', role: 'editor' }).token;
   w.setRequireAuth(true);
   await withServer(w, { origin: 'https://weave.example.com' }, async ({ base }) => {
@@ -170,7 +170,7 @@ test('preview: Architect only, sample values, ?role and ?theme', async () => {
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type'), /^text\/html/);
     const html = await res.text();
-    assert.equal(html, inviteEmail({ inviter: 'kyle', workspace: 'weave', role: 'editor', expires: 'October 10', link: 'https://weave.example.com/api/auth/oidc/start?invite=Zq7tK4mW2xR9pLc8', origin: 'https://weave.example.com' }).html);
+    assert.equal(html, inviteEmail({ inviter: 'kara', workspace: 'weave', role: 'editor', expires: 'October 10', link: 'https://weave.example.com/api/auth/oidc/start?invite=Zq7tK4mW2xR9pLc8', origin: 'https://weave.example.com' }).html);
     assert.match(await (await get('/api/mail/preview/invite?role=observer', architect)).text(), />Observer</);
     assert.match(await (await get('/api/mail/preview/invite?theme=dark', architect)).text(), /background:#0b1220/);
     assert.equal((await get('/api/mail/preview/accepted', architect)).status, 404, 'the unsent invite-accepted email has no preview (Issue #656)');

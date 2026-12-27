@@ -160,7 +160,7 @@ test('a logged path keeps the route, masks what could open a door and stays one 
   try {
     await withServer(new Weave(), { accessLog: true }, async ({ fetch, base }) => {
       await fetch('/api/entities/Task%2399?fields=Name');
-      await fetch('/e/0b9e8f0e-5a0c-4d51-9a55-4b7d5a5c3e11');
+      await fetch('/e/99999999-1111-4222-8333-444455556666');
       await fetch('/w/acme/s/wvs_abcDEF-123_x/api/spaces');
       await fetch('/s/wvv%5Fabc/api/forms/f/submit');
       await fetch('/w/acme/api/start/invites/acme/abc123', { method: 'POST' });
@@ -176,7 +176,7 @@ test('a logged path keeps the route, masks what could open a door and stays one 
   const paths = records(log.lines).map((r) => r.path);
   assert.deepEqual(paths.slice(0, 8), [
     '/api/entities/Task#99',
-    '/e/0b9e8f0e-5a0c-4d51-9a55-4b7d5a5c3e11',
+    '/e/99999999-1111-4222-8333-444455556666',
     '/w/acme/s/wvs_…/api/spaces',
     '/s/wvv_…/api/forms/f/submit',
     '/w/acme/api/start/invites/acme/…',

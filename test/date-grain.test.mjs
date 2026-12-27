@@ -143,6 +143,25 @@ test('three spellings of one day filter and sort as that day (Issue #2058)', () 
   assert.deepEqual(names({ sort: [{ field: 'D', dir: 'desc' }] })[0], 'later');
 });
 
+test('a plain date stored as text before Issue #2058 filters and sorts as its day, left as stored (Issue #2085)', () => {
+  const w = fresh({});
+  const id = fieldOf(w).id;
+  const legacy = (name, raw) => {
+    const e = w.createEntity('T', { name, values: { D: '2000-01-01' } });
+    w.state.entities[e.id].values[id] = raw;
+    return e.id;
+  };
+  for (const day of ['2026-12-19', '2026-12-20', '2026-12-21']) w.createEntity('T', { name: day, values: { D: day } });
+  const text = legacy('Dec 20, 2026', 'Dec 20, 2026');
+  legacy('12/20/2026 9:30 PM', '12/20/2026 9:30 PM');
+  legacy('nonsense', 'not a date');
+  const names = (q) => w.query('T', q).items.map((it) => it.name);
+  assert.deepEqual(names({ where: [['D', '=', '2026-12-20']] }), ['2026-12-20', 'Dec 20, 2026']);
+  assert.deepEqual(names({ where: [['D', '<', '2026-12-21']] }), ['2026-12-19', '2026-12-20', 'Dec 20, 2026', '12/20/2026 9:30 PM']);
+  assert.deepEqual(names({ sort: [{ field: 'D', dir: 'asc' }] }), ['2026-12-19', '2026-12-20', 'Dec 20, 2026', '12/20/2026 9:30 PM', '2026-12-21', 'nonsense']);
+  assert.equal(w.getEntity(text).values[id], 'Dec 20, 2026', 'the stored text is never rewritten');
+});
+
 test('today() and now() defaults resolve to the field\'s grain', () => {
   const at = (config) => {
     const w = fresh({ ...config, default: config.time ? 'now()' : 'today()' });

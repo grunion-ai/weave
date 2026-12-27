@@ -108,8 +108,8 @@ test('a hostile file name cannot break out of the disposition header', async () 
 test('the task applet serves its files the same way', async () => {
   const prior = process.env.WEAVE_APPLET_PASSCODE;
   process.env.WEAVE_APPLET_PASSCODE = '11243947';
-  const w = new Weave({ path: join(dir, 'uno.json') });
-  w.state.meta.name = 'uno';
+  const w = new Weave({ path: join(dir, 'studio.json') });
+  w.state.meta.name = 'studio';
   const space = w.createSpace({ name: 'Product' });
   const db = w.createTable({ space: space.id, name: 'Task' });
   const task = w.createEntity(db.id, { Name: 'T' });

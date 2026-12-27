@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { launch } from './lib/browser.mjs';
 
 const s = await launch('the Users new-row form and the token dialog name the workspace', (weave) => {
-  weave.updateWorkspace({ name: 'net' });
+  weave.updateWorkspace({ name: 'loft' });
   weave.markOnboarded();
   return { usersId: weave.listTables().find((t) => t.system === 'users').id };
 });
@@ -24,8 +24,8 @@ if (s) {
       const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
       await openForm(page, theme);
       const face = page.locator('#modal .wv-user-workspace .picker-face');
-      assert.equal((await face.innerText()).trim(), 'net', 'the field is filled with the default workspace');
-      assert.equal(await page.locator('#modal input[name=workspace]').inputValue(), 'net');
+      assert.equal((await face.innerText()).trim(), 'loft', 'the field is filled with the default workspace');
+      assert.equal(await page.locator('#modal input[name=workspace]').inputValue(), 'loft');
       assert.match(await page.locator('#modal .wv-user-workspace-hint').textContent(), /cannot move/);
       await page.close();
     });
@@ -40,7 +40,7 @@ if (s) {
     await page.waitForFunction(() => !document.querySelector('.picker-pop'));
     assert.equal((await page.locator('#modal .wv-user-role .picker-face').innerText()).trim(), 'Architect');
     await page.click('#modal button[type=submit]');
-    await page.locator('#modal h2', { hasText: 'Architect token for net' }).waitFor();
+    await page.locator('#modal h2', { hasText: 'Architect token for loft' }).waitFor();
     assert.match(await page.locator('#modal p').first().textContent(), /agent-architect/);
     assert.match(await page.locator('#modal .wv-user-secret').inputValue(), /^wv_/);
     await page.close();

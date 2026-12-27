@@ -28,6 +28,20 @@ function foldCaret(title, scope, key, nodes, { stop = false, also = null, onTogg
   return caret;
 }
 
+function attachFocus(node) {
+  const chips = (root) => [...root.querySelectorAll('.attach-item, .attach-cell')];
+  const idOf = (chip) => chip.dataset.fileId ?? chip.querySelector('[data-file-id]')?.dataset.fileId;
+  const before = chips(node).map(idOf);
+  const from = document.activeElement?.closest?.('.attach-item, .attach-cell');
+  const at = from ? before.indexOf(idOf(from)) : -1;
+  return (next) => {
+    const after = new Map(chips(next).map((chip) => [idOf(chip), chip]));
+    const chip = at < 0 ? null : before.slice(at).map((fid) => after.get(fid)).find(Boolean);
+    const add = [...next.querySelectorAll('.attach-chips > button')].find((b) => b.textContent.trim() === '+ file');
+    (chip?.querySelector('button') ?? chip?.querySelector('a') ?? add)?.focus();
+  };
+}
+
 async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPeek = false, onClose = null, editors = null, crumbs = null, dockControls = null, later = null, openLinks = new Set() }) {
   const id = entity.id;
   const db = allTables().find((d) => d.id === entity.dbId);
@@ -40,16 +54,21 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   const holds = (name) => weaveEntityView.arrived(later, entity.fields, name);
   const holdsDoc = (name) => weaveEntityView.arrived(later, entity.docs, name);
   const asNode = (x) => (x?.nodeType ? x : document.createTextNode(x ?? ''));
+  const valueKey = (name) => JSON.stringify([entity.fields?.[name] ?? null, entity.raw?.[name] ?? null]);
   const streamed = (f, draw) => {
     let node = asNode(holds(f.name) ? draw() : el('span', { class: 'fieldrow-pending' }));
-    let was = holds(f.name) ? JSON.stringify(entity.fields[f.name] ?? null) : undefined;
-    repaint((reread) => {
-      const now = JSON.stringify(entity.fields?.[f.name] ?? null);
-      if (was === now || (!reread && node.contains(document.activeElement))) return;
+    let was = holds(f.name) ? valueKey(f.name) : undefined;
+    repaint((reread, written) => {
+      const now = valueKey(f.name);
+      const own = written === f.name && f.type === 'attachments';
+      const focused = node.contains(document.activeElement);
+      if (was === now || (!reread && !own && focused)) return;
+      const refocus = own && focused ? attachFocus(node) : null;
       const next = asNode(draw());
       node.replaceWith(next);
       node = next;
       was = now;
+      refocus?.(next);
     });
     return node;
   };
@@ -95,7 +114,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     if (!nameInput.isConnected) return;
     if (fresh?.id !== id || frame(fresh) !== frame(entity)) return refresh();
     Object.assign(entity, fresh);
-    for (const fill of repaints) fill(!field);
+    for (const fill of repaints) fill(!field, field);
   };
   if (inPeek) mount.wvSaved = saved;
 
@@ -555,14 +574,19 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     blocks.set(DECK_BLOCK, section);
   }
   let filesCard = null;
+  let filesKey = null;
   let placed = false;
   const drawFiles = () => {
-    if (filesCard) return;
     const inFields = new Set((db.fields ?? [])
       .filter((f) => f.type === 'attachments')
       .flatMap((f) => (Array.isArray(entity.raw?.[f.name]) ? entity.raw[f.name] : [])));
     const loose = (entity.files ?? []).filter((f) => !inFields.has(f.id));
-    if (!loose.length) return;
+    const key = JSON.stringify(loose.map((f) => [f.id, f.name, !!f.missing]));
+    if (key === filesKey) return;
+    filesKey = key;
+    const old = filesCard;
+    filesCard = null;
+    if (!loose.length) { old?.remove(); return; }
     const filesBody = el('div', { class: 'attach-chips' }, ...loose.map((file) => attachItemEl(file, { group: loose })));
     const introTable = db.fields.some((f) => f.type === 'attachments' && (f.displayInline || f.preview === 'intro'));
     const pages = (introTable ? [] : loose.filter((file) => !file.missing && fileKind(file) === 'html')).map((file) => el('div', { class: 'entity-files-page' }, fileViewerEl(file)));
@@ -570,12 +594,13 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     const filesHead = el('div', { class: 'block-head' },
       handle('the files'), filesCaret, el('span', { class: 'block-name' }, `Files · ${loose.length}`));
     filesCard = wireBlock(FILES_BLOCK, el('div', { class: 'entity-files-card' }, filesHead, filesBody, ...pages), [filesHead.querySelector('.opt-grip'), filesHead]);
+    if (old?.isConnected) { old.replaceWith(filesCard); return; }
     if (!placed) return;
     const next = weaveEntityView.blocksAfter(FILES_BLOCK, db.bodyBlocks, [...blocks.keys()]).map((k) => blocks.get(k)).find((n) => n.isConnected);
     if (next) next.before(filesCard); else left.append(filesCard);
   };
   drawFiles();
-  if (later) fills.push(drawFiles);
+  repaint(drawFiles);
 
   for (const key of weaveEntityView.blockOrder(db.bodyBlocks, [...blocks.keys()])) {
     const node = blocks.get(key);

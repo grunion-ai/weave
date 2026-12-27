@@ -1,1 +1,0 @@
-- A record, table or space link that carries no workspace, such as `/e/<id>`, moves to the workspace that holds it only for a caller who can open that workspace, or when the workspace is open to everyone or has Link preview before sign-in turned on. With a sign-in provider set up, everyone else signs in first and then lands on the record (Issue #2079).
