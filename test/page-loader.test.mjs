@@ -183,7 +183,7 @@ test('the table skeleton draws the destination table\'s real columns', () => {
 });
 
 test('a cold table open paints its chrome before the rows and the skeleton beneath it (Issue #1056)', () => {
-  assert.match(APP, /if \(!again\) \{ renderNav\(\); paintTableChrome\(db\); \}\n\s*const release = again \? gridHold\(\) : \(\) => \{\};\n\s*try \{ await readAndDrawTable\(db, dbId, search, !again, gen\); \}/,
+  assert.match(APP, /if \(!again\) \{ renderNav\(\); paintTableChrome\(db\); \}\n\s*const release = again \? gridHold\(\) : \(\) => \{\};\n\s*try \{ await readAndDrawTable\(db, dbId, search, !again, gen, kept\); \}/,
     'showDatabase paints the table chrome from the schema before the rows request');
   const paint = APP.slice(APP.indexOf('function paintTableChrome'), APP.indexOf('function drawDatabase'));
   assert.match(paint, /main\.replaceChildren\(chrome\.header\);/, 'the header replaces the old page in the same frame');

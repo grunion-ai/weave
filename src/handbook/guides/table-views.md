@@ -9,7 +9,7 @@ The header has two rows. Row 1 is the breadcrumb and **Copy permalink**. Row 2 s
 | Control | What it does |
 | --- | --- |
 | **Search** | Narrows this table by name, public id or text. Click the visible search box or press **/** when not editing. When the header runs short of room, beside a docked record for example, the box folds to its magnifier; click the magnifier to open the box again. A box that holds a query stays open. It searches all pages, combines with filters and preserves sorting. **Escape** clears the search. **⌘K / Ctrl+K** remains workspace search. |
-| **View** | Opens the View pane beside the table, and closes it again. Its badge counts the active filters, deleted records included. Closing the pane gives the table the full width. |
+| **View** | Opens the View pane beside the table, and closes it again. Its badge counts the active filters, deleted records included. Closing the pane gives the table the full width. Pressed while a record is open, in a window with no room for all three, it opens the pane over the record and the table keeps its width; `Esc` in the pane closes it. **Share** does the same. |
 | **New** | Adds a record to this table. On a phone the round **+** button at the foot of the screen does the same. |
 
 ## The View pane
@@ -73,6 +73,8 @@ In the view that opens with the table, columns that hold nothing in any of the v
 ## Filters
 
 Open **Filters** in the View pane and tick options under a workflow, toggle, single-select or multi-select field. Each tick applies at once and saves into the current view; the pane stays open as results update. Untick an option to remove it. Several options in one field include any of them, and filters on different fields must all match. A multi-select record matches when it has any ticked option. A field with nothing ticked adds no restriction. The footer counts what is left as **X of N**, in the table's own word for its records (`7 of 413 bugs`): X after the filters and the search, N every record that is not deleted.
+
+A record you change so that it stops matching keeps its row, dimmed, until you open another record. A notice says where it went, such as **#413 moved to Review and left this view**, and **Undo** puts the old value back. In Board layout the card goes at once and the notice is the same.
 
 **Clear all** removes all filters from the view while keeping search, sorting and column layout. If the table has no workflow, toggle or select fields, the popover offers **New field**, opening the usual field tray.
 

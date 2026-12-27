@@ -25,10 +25,10 @@ async function serve() {
     acme.setRequireAuth(true);
     acme.save();
     acme.store.close?.();
-    const main = new Weave({ path: join(dir, 'workspace.db'), name: 'Net' });
-    main.state.meta.name = 'Net';
-    main.createAccount({ name: 'kyle', role: 'architect' });
-    main.redeemIdentityInvite(main.linkIdentity('kyle', { issuer: idp.issuer }).code, { issuer: idp.issuer, subject: 'user_kyle' });
+    const main = new Weave({ path: join(dir, 'workspace.db'), name: 'Loft' });
+    main.state.meta.name = 'Loft';
+    main.createAccount({ name: 'kara', role: 'architect' });
+    main.redeemIdentityInvite(main.linkIdentity('kara', { issuer: idp.issuer }).code, { issuer: idp.issuer, subject: 'user_kara' });
     main.setRequireAuth(true);
     main.save();
     const { server, port } = await startServer(main, { port: 0, baseDomain: 'weave.test', origin: 'http://weave.test', oidc, limits: { options: 1000, failed: 1000, slugs: 1000 } });
@@ -56,32 +56,32 @@ test('oidc: the verified email and the profile name come back normalised; an unv
       const back = idp.approve(trip.url, claims);
       return oidc.redeem({ code: back.searchParams.get('code'), redirectUri: 'http://localhost/cb', verifier: trip.verifier, nonce: trip.nonce });
     };
-    const extra = { name: '  Kyle   A ', picture: 'https://img.example/k.png', given_name: 'Kyle' };
-    assert.deepEqual(await redeem({ sub: 'u1', email: ' Kyle@Example.COM ', email_verified: true, ...extra }), { issuer: idp.issuer, subject: 'u1', email: 'kyle@example.com', name: 'Kyle A' });
-    assert.deepEqual(await redeem({ sub: 'u2', email: 'kyle@example.com', email_verified: false, ...extra }), { issuer: idp.issuer, subject: 'u2', name: 'Kyle A' });
-    assert.deepEqual(await redeem({ sub: 'u3', email: 'kyle@example.com', email_verified: 'true' }), { issuer: idp.issuer, subject: 'u3' }, 'only a boolean true counts');
+    const extra = { name: '  Kara   N ', picture: 'https://img.example/k.png', given_name: 'Kara' };
+    assert.deepEqual(await redeem({ sub: 'u1', email: ' Kara@Example.COM ', email_verified: true, ...extra }), { issuer: idp.issuer, subject: 'u1', email: 'kara@example.com', name: 'Kara N' });
+    assert.deepEqual(await redeem({ sub: 'u2', email: 'kara@example.com', email_verified: false, ...extra }), { issuer: idp.issuer, subject: 'u2', name: 'Kara N' });
+    assert.deepEqual(await redeem({ sub: 'u3', email: 'kara@example.com', email_verified: 'true' }), { issuer: idp.issuer, subject: 'u3' }, 'only a boolean true counts');
     assert.deepEqual(await redeem({ sub: 'u4', name: '   ', picture: 'https://img.example/k.png' }), { issuer: idp.issuer, subject: 'u4' }, 'a blank name is no name');
   } finally { idp.stop(); }
 });
 
 test('engine: a later sign-in backfills the address, deleting the account deletes it, export leaves it out and import keeps it', () => {
   const w = new Weave();
-  w.createAccount({ name: 'kyle', role: 'architect' });
-  w.redeemIdentityInvite(w.linkIdentity('kyle', { issuer: 'https://idp.example' }).code, { issuer: 'https://idp.example', subject: 'u1' });
+  w.createAccount({ name: 'kara', role: 'architect' });
+  w.redeemIdentityInvite(w.linkIdentity('kara', { issuer: 'https://idp.example' }).code, { issuer: 'https://idp.example', subject: 'u1' });
   assert.equal(w.listAccounts()[0].identities[0].verifiedEmail, undefined, 'nothing guessed from old data');
-  assert.equal(w.accountForIdentity({ issuer: 'https://idp.example', subject: 'u1', email: 'Kyle@example.com' }).name, 'kyle');
-  assert.equal(w.listAccounts()[0].identities[0].verifiedEmail, 'kyle@example.com', 'backfilled at sign-in');
-  assert.equal(w.accountForIdentity({ issuer: 'https://idp.example', subject: 'u1' }).identities[0].verifiedEmail, 'kyle@example.com', 'a sign-in with no address keeps the one on file');
+  assert.equal(w.accountForIdentity({ issuer: 'https://idp.example', subject: 'u1', email: 'Kara@example.com' }).name, 'kara');
+  assert.equal(w.listAccounts()[0].identities[0].verifiedEmail, 'kara@example.com', 'backfilled at sign-in');
+  assert.equal(w.accountForIdentity({ issuer: 'https://idp.example', subject: 'u1' }).identities[0].verifiedEmail, 'kara@example.com', 'a sign-in with no address keeps the one on file');
 
   const dump = w.exportJSON();
   assert.ok(!mail.test(JSON.stringify(dump.meta)), 'export carries no email');
   w.importJSON(dump);
-  assert.equal(w.listAccounts()[0].identities[0].verifiedEmail, 'kyle@example.com', 'importing an export into the same workspace keeps the address');
+  assert.equal(w.listAccounts()[0].identities[0].verifiedEmail, 'kara@example.com', 'importing an export into the same workspace keeps the address');
   const far = new Weave();
   far.importJSON(dump);
   assert.ok(!mail.test(JSON.stringify(far.state.meta)), 'another workspace gets none');
 
-  w.deleteAccount('kyle');
+  w.deleteAccount('kara');
   assert.ok(!mail.test(JSON.stringify(w.state.meta)), 'deleting the account deletes the address');
 });
 

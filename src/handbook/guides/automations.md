@@ -114,7 +114,7 @@ A `schedule` trigger fires on a timer instead of a row change:
 
 `cron` is the five-field expression: minute, hour, day, month, weekday, with `*`, lists, ranges and `*/n` steps. It is read on the wall clock of `zone`, an IANA name, UTC when you leave it out. At each due minute the rule runs its actions on every live row of its table, or on the rows its `where` clause admits, as in [Which records a rule runs on](#which-records-a-rule-runs-on). `{{Today}}` reads the clock of the run and `event.type` is `schedule`.
 
-The server checks every minute, and a due minute fires once. A box that slept through several due minutes does one catch-up pass when it wakes, reaching back seven days at most. A new rule starts at the moment it is saved, so a rule saved a few seconds before its minute fires on that minute. A rule switched On after its minute waits for the next one, and a never-run rule the server first sees after a restart starts at that tick.
+The server checks every minute, and a due minute fires once. A box that slept through several due minutes does one catch-up pass when it wakes, reaching back seven days at most. A run still waiting on a webhook or http-request step, or on a retry of one, holds its rule: no tick starts another run of it, and a minute that came due meanwhile fires once when the run ends. A new rule starts at the moment it is saved, so a rule saved a few seconds before its minute fires on that minute. A rule switched On after its minute waits for the next one, and a never-run rule the server first sees after a restart starts at that tick.
 
 ## When a polled source changes
 
@@ -387,7 +387,7 @@ Replay a record to send it again: set its `Status` to `Replay` in the grid, or r
 | MCP | `weave_automations` with `action: replay`, `delivery: <record>` |
 | Grid | set `Status` to `Replay` |
 
-`<record>` is the id, the public id or the Name of the Failed Deliveries record. A replay runs against the rule's current Script: if the rule was deleted, or the step that failed is no longer a webhook or http-request, the replay is refused with the reason.
+`<record>` is the id, the public id or the Name of the Failed Deliveries record. A replay runs against the rule's current Script: if the rule was deleted, or the step that failed is no longer a webhook or http-request, the replay is refused with the reason. A replay needs an editor of the rule's space, as running the rule by hand does: an observer of that space is refused.
 
 ## A worked example
 
@@ -461,7 +461,7 @@ weave automation try --record 'Request#12' --spec '{"table":"Request",
 | `records` | `total`, the live records of the table; `matched`, how many of them the `where` filter admits now, all of them when the rule has none; and `sample`, the records the dry run used: up to 50 for a schedule, one for a rule that a record fires |
 | `steps` | one entry per action: `say` puts the step in a sentence, `records` counts the records it ran on, and `writes` lists up to 50 changes as `{id, field, from, to}` |
 | `failed` | `{step, type, error}` when a step would fail; nothing after it is tried |
-| `email` | the email the run would send, as `{to, subject, heading, summary, lines, count}`, or `null` when it would send none. `lines` holds the listed records as `{id, publicId, name, detail}`. A `spec` may carry a `name` for the heading |
+| `email` | the email the run would send, as `{to, subject, heading, summary, lines, count}`, or `null` when it would send none. `to` holds the people who can open the table, and `unsent` names the others as `{name, why}`. `lines` holds the listed records as `{id, publicId, name, detail}`. A `spec` may carry a `name` for the heading |
 
 For a rule that a record fires, `record` names the one to try. Leave it out and `try` picks the newest record that could fire the rule. With a `state-changed` trigger that has a `toState`, that is the newest record outside the state, and both the `where` filter and the steps read it as if it had just moved there.
 
@@ -501,6 +501,7 @@ weave automation runs 'Weekday nudge' --limit 5
 | `records` | the count of records the run reached and up to ten of them. The last record of a failed run is the one it stopped on. A run on a posted or polled item lists the records its `upsert-row` steps wrote |
 | `failed` | the step that stopped the run, its type and the reason. `step` is `null` when the `where` filter itself failed |
 | `email` | `pending`, `sent` or `failed` for the email about the run, or `null` when it sends none |
+| `unsent` | the people who got no email, as `{name, why}`, once the email is done and only when there are any. `why` is `no-access` for a person who cannot open the table, `no-address`, `no-account` for one who left, or `error` when the email could not be sent |
 
 A schedule that matched nothing is a run of 0 records. A delivery that weave sends again, or that you replay, stays one run, and its `outcome` changes when the retry lands. A run cut off by a server restart reads `failed` once the server is back. `sample` names only the records the reader may open, and a purged record leaves it.
 
@@ -526,9 +527,9 @@ weave emails people about workflows only where a rule asks for it. The `email` p
 
 A rule with `every-run` needs no action, so a reminder is a schedule, a filter and an `email`. It touches no record.
 
-The email opens with the workflow's Name and a line such as `5 tasks matched`, or what happened, such as `Status moves to Done`. Each record follows with one detail: the first date the `where` filter names, or without one the first date field of the table, or else its status. Runs of one workflow in the same minute share an email, so editing 40 records at once sends one. Everyone in `to` gets their own copy. A record they cannot open is counted in it and not named.
+The email opens with the workflow's Name and a line such as `5 tasks matched`, or what happened, such as `Status moves to Done`. Each record follows with one detail: the first date the `where` filter names, or without one the first date field of the table, or else its status. Runs of one workflow in the same minute share an email, so editing 40 records at once sends one. Everyone in `to` who can open the workflow's table gets their own copy. weave checks that as each email leaves, so a person who lost access gets none, and the run says so: `Olive cannot open the table this workflow runs on`. A record in another table that they cannot open is counted in the email and not named.
 
-The server sends within a minute, through the provider that `WEAVE_MAIL_KEY` and `WEAVE_MAIL_FROM` set, with links to `WEAVE_ORIGIN`. A provider that is down gets the same email again later, up to eight times in all. The email never decides how a run ended: when it cannot be sent, the run keeps its `outcome`, its `email` reads `failed` with the reason in `failed` as `{"step": null, "type": "email", "error"}`, and Health turns to `Warning`. That is also what a server with no mail provider shows, and what you see for a person whose account has no address yet.
+The server sends within a minute, through the provider that `WEAVE_MAIL_KEY` and `WEAVE_MAIL_FROM` set, with links to `WEAVE_ORIGIN`. A provider that is down gets the same email again later, up to eight times in all. The email never decides how a run ended: when it cannot be sent, the run keeps its `outcome`, its `email` reads `failed` with the reason in `failed` as `{"step": null, "type": "email", "error"}`, and Health turns to `Warning`. That is also what a server with no mail provider shows, and what you see for a person who cannot open the table or whose account has no address yet. The others in `to` still get theirs. The workflow's page names the people the last email skipped and says why.
 
 ## Every door reaches it
 
@@ -570,7 +571,7 @@ A workflow can start the record with `{ "type": "start-run", "name": "Review {{N
 }
 ```
 
-Add `recipient` to the start call or `start-run` action to request a confirmation. Omit it to keep email off. A terminal outcome queues an HTML email with a plain-text alternative, result, summary and error, start and finish times, duration, and links to the run and external session. No real task or recipient is installed automatically.
+Add `recipient` to the start call or `start-run` action to request a confirmation. Omit it to keep email off. When a workflow started the run and the address belongs to an account that cannot open the workflow's table, no email is sent and `Mail Error` says so. An address with no account here still gets it. A terminal outcome queues an HTML email with a plain-text alternative, result, summary and error, start and finish times, duration, and links to the run and external session. No real task or recipient is installed automatically.
 
 The server uses its existing `WEAVE_MAIL_KEY`, `WEAVE_MAIL_FROM` and public origin configuration. The minute sweep sends queued confirmations and retries failed attempts. Email state means provider acceptance, not proof of inbox delivery. Missing mail configuration remains visible on the run. Email uses a stable provider idempotency key and a saved payload across retries; an uncertain delivery beyond the provider's deduplication window is left failed for inspection rather than sent again. An email failure never changes the task's outcome.
 

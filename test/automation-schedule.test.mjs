@@ -4,6 +4,7 @@ import { Weave, SCHEDULE_ROW_BUDGET } from '../src/engine.js';
 import { dispatchTool } from '../src/mcp.js';
 import { parseCron, cronMatches, zonedParts, dueBetween, nextDue, armSchedules } from '../src/schedule.js';
 import { startServer } from '../src/server.js';
+import { receiver, reply } from './lib/receiver.mjs';
 
 const read = (w, id) => w.readEntity(id);
 const lastRun = (w, id) => w.state.entities[id].values[w.getField('System/Workflows', 'Last Run').id];
@@ -349,4 +350,64 @@ test('a workspace whose Workflows table is trashed ticks without throwing, and o
   clock = T('2027-03-10T17:00:10Z');
   assert.equal(w.runSchedules(), 1, 'the guard leaves a healthy workspace firing');
   assert.equal(read(w, a.id).fields.Flag, true);
+});
+
+async function slowHook() {
+  const held = [];
+  let hold = true;
+  const hook = await receiver((req, res) => (hold ? held.push(res) : reply(res)));
+  const names = () => hook.seen.map((r) => JSON.parse(r.body).entity.name);
+  const release = () => { hold = false; held.splice(0).forEach((res) => reply(res)); };
+  return { hook, names, release, url: `${hook.base}/hook` };
+}
+
+const until = async (ok) => { for (let i = 0; i < 400 && !ok(); i++) await new Promise((r) => setTimeout(r, 5)); };
+
+test('a scheduled run still waiting on its webhook is not fired again on the next minute ticks (Issue #2118)', async () => {
+  process.env.WEAVE_WEBHOOK_ALLOW_PRIVATE = '1';
+  const slow = await slowHook();
+  try {
+    const { w, t, a, b } = demo();
+    w.webhookTimeoutMs = 60_000;
+    let clock = T('2027-03-10T16:59:30Z');
+    w.now = () => clock;
+    w.createAutomation(t.id, { ...nudge, actions: [{ type: 'add-comment', text: 'sent' }, { type: 'webhook', url: slow.url }] });
+    assert.equal(w.runSchedules(), 0);
+    clock = T('2027-03-10T17:00:10Z');
+    assert.equal(w.runSchedules(), 1);
+    await until(() => slow.hook.seen.length === 1);
+    for (const at of ['2027-03-10T17:01:10Z', '2027-03-10T17:02:10Z']) {
+      clock = T(at);
+      assert.equal(w.runSchedules(), 0, `${at}: the 09:00 run is still sending`);
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    slow.release();
+    await w.automationsSettled();
+    clock = T('2027-03-10T17:03:10Z');
+    assert.equal(w.runSchedules(), 0, 'the run ended, and its slot is spent');
+    await w.automationsSettled();
+    assert.deepEqual(slow.names().sort(), ['A', 'B'], 'each row gets one delivery');
+    for (const e of [a, b]) assert.equal(read(w, e.id).comments.length, 1);
+  } finally { slow.release(); await slow.hook.close(); }
+});
+
+test('an hourly rule whose 09:00 delivery lands by retry at 10:03 runs the 10:00 slot once, after it (Issue #2118)', async () => {
+  process.env.WEAVE_WEBHOOK_ALLOW_PRIVATE = '1';
+  const plan = [503, 503, 503, 503, 503, 503];
+  const hook = await receiver((req, res) => reply(res, plan.length ? plan.shift() : 200));
+  try {
+    const { w, t } = demo();
+    let clock = T('2027-03-10T15:59:30Z');
+    w.now = () => clock;
+    w.createAutomation(t.id, { name: 'Hourly', trigger: { type: 'schedule', cron: '0 * * * *', zone: LA, where: [['Name', '=', 'A']] }, actions: [{ type: 'webhook', url: `${hook.base}/hook` }] });
+    w.runSchedules();
+    const started = [];
+    for (let m = 0; m <= 65; m++) {
+      clock = new Date(Date.parse('2027-03-10T16:00:10Z') + m * 60_000);
+      if (w.runSchedules()) started.push(clock.toISOString().slice(11, 16));
+      await w.automationsSettled();
+    }
+    assert.deepEqual(started, ['16:00', '17:04']);
+    assert.equal(hook.seen.length, 8, 'seven attempts for the 09:00 slot, one for the 10:00 slot');
+  } finally { await hook.close(); }
 });

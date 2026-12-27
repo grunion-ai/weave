@@ -4,7 +4,7 @@ import { launch } from './lib/browser.mjs';
 import { WIDTH } from './lib/viewports.mjs';
 
 const LONG = (i) => `Row ${i}: a name long enough that the grid column has to clip it before the end`;
-const SQUIRREL = 'Design a weekly squirrel digest run it from net.weave workflows';
+const SQUIRREL = 'Design a weekly squirrel digest run it from the weave workflows';
 const SPILL = 'A name no window leaves the spill editor room for: it runs from the first column past the last one and still needs a second line to reach its final word.';
 let tasks, squirrel;
 const s = await launch('cell spill', (weave) => {
@@ -13,7 +13,7 @@ const s = await launch('cell spill', (weave) => {
   weave.addField(tasks, { name: 'Notes', type: 'text' });
   for (const n of ['Owner', 'Stage', 'Tail']) weave.addField(tasks, { name: n, type: 'text' });
   weave.updateField(tasks, 'Name', { config: { width: 150 } });
-  squirrel = weave.createEntity(tasks, { name: SQUIRREL, values: { Notes: 'short', Owner: 'Kyle', Stage: 'Open', Tail: LONG(0) } });
+  squirrel = weave.createEntity(tasks, { name: SQUIRREL, values: { Notes: 'short', Owner: 'Kara', Stage: 'Open', Tail: LONG(0) } });
   for (let i = 1; i <= 9; i++) weave.createEntity(tasks, { name: LONG(i), values: { Notes: LONG(i), Owner: 'Mia', Stage: 'Open', Tail: LONG(i) } });
   weave.createEntity(tasks, { name: SPILL, values: { Notes: 'short', Owner: 'Mia', Stage: 'Open', Tail: 'short' } });
 });
@@ -165,6 +165,36 @@ if (s) {
       assert.equal(state.focusIn, true, 'the click put focus in the cell');
       assert.equal(state.pop, 0, 'no copy opens over a cell being edited');
     } finally { await page.close(); }
+  });
+
+  const titleOf = (cell) => cell.locator('.text-dressed').first().getAttribute('title');
+
+  test('a cut-off name has one preview: no browser title beside one that shows it whole (Feature #411)', async () => {
+    const page = await grid();
+    try {
+      const cell = await tag(page, 5);
+      assert.equal(await titleOf(cell), null, 'nothing waits to open over the preview');
+      const got = await hoverAndRead(page, cell);
+      assert.equal(got.cut, false, 'the preview shows the whole name');
+      assert.equal(await titleOf(cell), null, 'and no second copy follows it');
+    } finally { await page.close(); }
+  });
+
+  test('a preview the grid edge cuts, and a screen with no hover, keep the full value in the title (Feature #411)', async () => {
+    const page = await grid({ width: WIDTH.narrowestDesktop });
+    try {
+      const cell = await tag(page, 2, 'Tail');
+      const got = await hoverAndRead(page, cell);
+      assert.equal(got.cut, true, 'the preview runs out of room');
+      assert.match(await titleOf(cell), /^Row \d+: .* before the end$/, 'so the title still holds the whole value');
+    } finally { await page.close(); }
+    const context = await browser.newContext({ viewport: { width: 1024, height: 900 }, hasTouch: true, isMobile: true });
+    try {
+      const touch = await context.newPage();
+      await touch.goto(`${base}/#/table/${tasks.id}`, { waitUntil: 'networkidle' });
+      await touch.waitForSelector('.wv-grid tbody td.name-cell .text-dressed');
+      assert.ok(await titleOf(touch.locator('.wv-grid tbody td.name-cell').first()), 'a touch screen has no preview, so its title stays');
+    } finally { await context.close(); }
   });
 
   test('focus moving into the grid takes the spill down', async () => {

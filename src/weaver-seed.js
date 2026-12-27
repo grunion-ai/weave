@@ -214,7 +214,7 @@ export function seedWeaver(w) {
     doc: `# Quickstart
 
 \`\`\`bash
-node bin/weave.js serve --port 4400 --data ./uno.json
+node bin/weave.js serve --port 4400 --data ./workspace.json
 \`\`\`
 
 Open http://127.0.0.1:4400 — the sidebar lists spaces and tables. Press **⌘K** to search everything with permalinks.
@@ -387,7 +387,7 @@ export function syncDevelopment(w, manifest) {
       }
     }
   };
-  apply(issuesT, manifest.issues, ['Severity', 'Symptom']);
+  apply(issuesT, manifest.issues.filter((i) => !i.held), ['Severity', 'Symptom']);
   apply(featuresT, manifest.features, ['Milestone']);
   if (releases.length) {
     const relT = ensureReleaseTable(w);

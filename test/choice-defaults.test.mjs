@@ -116,3 +116,12 @@ test('the REST create route leaves an unset choice empty', async () => {
     assert.equal(row.fields.Kind, null);
   });
 });
+
+test('a tray save keeps the option icons it sends and stores a picked one (Issue #2087)', () => {
+  const { w, t } = ws();
+  const f = w.addField(t, { name: 'P', type: 'select', config: { options: [{ name: 'Low', icon: 'lucide:star' }, { name: 'High' }] } });
+  const ids = f.config.options.map((o) => o.id);
+  w.updateField(t, f.id, { config: { options: [{ id: ids[0], name: 'Low', color: '', icon: 'lucide:star' }, { id: ids[1], name: 'High', color: '', icon: 'lucide:zap' }] } });
+  const opts = w.getField(t, f.id).config.options;
+  assert.deepEqual(opts.map((o) => [o.name, o.icon]), [['Low', 'lucide:star'], ['High', 'lucide:zap']]);
+});

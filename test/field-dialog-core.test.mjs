@@ -889,3 +889,18 @@ test('the next state skips canceled states and stops at a done or canceled one (
   assert.equal(core.nextState({ type: 'workflow', states: [{ name: 'Open', category: 'not-started' }, { name: 'Canceled', category: 'canceled' }] }, 'Open'), null, 'nothing left but canceled');
   assert.equal(core.nextState({ type: 'workflow' }, 'Open'), null);
 });
+
+test('the settings tray keeps each option icon through a save (Issue #2087)', () => {
+  const view = { type: 'select', options: ['Low', 'High'], optionsFull: [{ id: 'lo', name: 'Low', hue: '', icon: 'lucide:star', color: '' }, { id: 'hi', name: 'High', hue: '', icon: '', color: '#e5484d' }] };
+  const state = core.stateFromDefinition(core.definitionFromFieldView(view));
+  assert.equal(state.options[0].icon, 'lucide:star');
+  state.options[1].icon = 'lucide:zap';
+  const patch = core.editPatchConfig(view, core.definitionFromState(state), state);
+  assert.deepEqual(patch.options.map((o) => [o.name, o.icon]), [['Low', 'lucide:star'], ['High', 'lucide:zap']]);
+  state.options[0].icon = '';
+  const cleared = core.editPatchConfig(view, core.definitionFromState(state), state);
+  assert.equal(cleared.options[0].icon, '', 'a cleared icon is sent as empty so the engine drops it');
+  const multi = core.stateFromDefinition({ type: 'multiselect', config: { options: [{ name: 'a', color: '', icon: 'lucide:tag' }] } });
+  assert.equal(core.definitionFromState(multi).config.options[0].icon, 'lucide:tag');
+  assert.deepEqual(core.definitionFromState({ type: 'select', options: [{ name: 'New', color: '' }] }).config.options, [{ name: 'New', color: '' }], 'an option never given an icon sends none');
+});

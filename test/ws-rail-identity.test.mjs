@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { Weave } from '../src/engine.js';
 import { startIdp, serveOidc, cookieOf } from './lib/idp.mjs';
 
-const KYLE = { sub: 'user_kyle', email: 'kyle@example.com', email_verified: true };
+const KARA = { sub: 'user_kara', email: 'kara@example.com', email_verified: true };
 const EVE = { sub: 'user_eve', email: 'eve@example.com', email_verified: true };
 
 function workspace(name, issuer) {
   const w = new Weave();
   w.state.meta.name = name;
   w.createSpace({ name: 'Dev' });
-  for (const [account, who] of [['kyle', KYLE], ['eve', EVE]]) {
+  for (const [account, who] of [['kara', KARA], ['eve', EVE]]) {
     w.createAccount({ name: account, role: 'editor' });
     w.redeemIdentityInvite(w.linkIdentity(account, { issuer }).code, { issuer, subject: who.sub });
   }
@@ -55,7 +55,7 @@ test('the app shell stamps a readable rail identity that names nobody (Issue #18
   const s = await serve();
   try {
     const b = browser(s);
-    await b.signIn('alpha', KYLE);
+    await b.signIn('alpha', KARA);
     const page = await b.call('GET', '/w/alpha/');
     assert.equal(page.status, 200);
     const stamp = b.sets.findLast((c) => c.startsWith('wv_rail_id='));
@@ -63,10 +63,10 @@ test('the app shell stamps a readable rail identity that names nobody (Issue #18
     assert.match(stamp, /^wv_rail_id=[0-9a-f]{16}; SameSite=Lax; Path=\/; Max-Age=\d+$/, 'host-only, readable by the boot script, an opaque hex digest');
     assert.doesNotMatch(stamp, /HttpOnly/);
     const value = b.jar.get('wv_rail_id');
-    for (const secret of ['user_kyle', 'kyle', 'example.com', ...[...b.jar].filter(([k]) => k.startsWith('wv_session')).map(([, v]) => v)]) {
+    for (const secret of ['user_kara', 'kara', 'example.com', ...[...b.jar].filter(([k]) => k.startsWith('wv_session')).map(([, v]) => v)]) {
       assert.ok(!value.includes(secret), `the stamp carries no ${secret}`);
     }
-    await b.signIn('beta', KYLE);
+    await b.signIn('beta', KARA);
     await b.call('GET', '/w/beta/');
     assert.equal(b.jar.get('wv_rail_id'), value, 'one person keeps one stamp across the workspaces of an origin, so a switch still paints from the cache');
     const before = b.sets.length;
@@ -79,13 +79,13 @@ test('a second account signing in on the same browser rotates the stamp (Issue #
   const s = await serve();
   try {
     const b = browser(s);
-    await b.signIn('alpha', KYLE);
+    await b.signIn('alpha', KARA);
     await b.call('GET', '/w/alpha/');
-    const kyle = b.jar.get('wv_rail_id');
+    const kara = b.jar.get('wv_rail_id');
     await b.signIn('alpha', EVE);
     await b.call('GET', '/w/alpha/');
     assert.ok(b.jar.get('wv_rail_id'), 'eve gets a stamp of her own');
-    assert.notEqual(b.jar.get('wv_rail_id'), kyle, 'a cache kyle wrote no longer matches, so eve never sees his chips');
+    assert.notEqual(b.jar.get('wv_rail_id'), kara, 'a cache kara wrote no longer matches, so eve never sees her chips');
   } finally { s.stop(); }
 });
 
@@ -93,7 +93,7 @@ test('signing out clears the rail identity (Issue #1850)', async () => {
   const s = await serve();
   try {
     const b = browser(s);
-    await b.signIn('alpha', KYLE);
+    await b.signIn('alpha', KARA);
     await b.call('GET', '/w/alpha/');
     assert.ok(b.jar.has('wv_rail_id'));
     const bye = await b.call('POST', '/w/alpha/api/auth/logout');

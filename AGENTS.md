@@ -75,7 +75,7 @@ MCP server: 66 tools, 17 listed by default. `weave mcp --tools all` or `WEAVE_MC
 | Read and search | `weave_ontology` | short schema: outline, one table, changes |
 |  | `weave_schema` | the full schema as JSON |
 |  | `weave_query` | records of one table, where and sort, 200 a page |
-|  | `weave_get_entity` | one record in full: values, document, comments, activity |
+|  | `weave_get_entity` | one record: values, each document once, comments; shape full adds activity |
 |  | `weave_search` | find records, tables and spaces by text; each hit has a permalink |
 | Write rows | `weave_create_entity` | create one record |
 |  | `weave_update_entity` | change one record's values |
@@ -793,6 +793,7 @@ Every file in `bin/`, `src/` and `public/` has a row. A file's tests usually car
 | `public/app.js` | The web UI in one classic script: the router, every page, and the grid's DOM work in `renderTable`. [docs/regions.md](docs/regions.md) cuts it into regions of at most 200 lines and places each grid behaviour by line |
 | `public/style.css`, `public/chip.css`, `public/button-sizes.js` | Styles on Tabler tokens in both themes, chip styles, and the button size table the tests read. Read the surface table in [brand/README.md](brand/README.md) first |
 | `public/grid-window.js`, `public/grid-range.js`, `public/grid-keymap.js`, `public/column-resize.js`, `public/selection-core.js`, `public/list-core.js`, `public/phone-row.js` | The grid's pure cores: windowing, ranges, the keymap, column widths, selection, grouping and the phone row. Read [docs/grid.md](docs/grid.md) first: it maps each grid behaviour to its names |
+| `public/repeat-core.js` | The rules of a repeating record: parse, words, the dates a rule names, and folding the open dates of one series into a pile. No DOM and no engine |
 | `public/board-core.js`, `public/board-view.js`, `public/view-core.js`, `public/view-pane-core.js`, `public/cell-graphics.js`, `public/reorder.js` | The Board layout, view shapes, the view pane, number cells drawn as bars, rings and heat, drag to reorder |
 | `public/entity-view.js`, `public/entity-surface-core.js`, `public/entity-view-core.js`, `public/breadcrumbs.js`, `public/history-core.js`, `public/field-diff-core.js`, `public/activity-log.js`, `public/activity-panel.js`, `public/actor-core.js` | The record page: the docked record panel, the block order and fold state, the breadcrumb trail, history diffs, activity and undo, actor names |
 | `public/doc-editor.js`, `public/editor-lib.js`, `public/whiteboard.js` | The three document editors (Vditor by default, Crepe and Tiptap behind a per-browser switch), their text helpers, and the whiteboard view of a diagram. Read [DEVELOPMENT.md › Document editors](DEVELOPMENT.md#document-editors) first: it says which editor a user gets, how to switch and which browser tests cover each |
@@ -803,7 +804,7 @@ Every file in `bin/`, `src/` and `public/` has a row. A file's tests usually car
 | `public/space-home-core.js`, `public/space-home-view.js`, `public/space-launcher-view.js`, `public/starter-core.js`, `public/starter-gallery.js` | The space home and launcher, the starter templates and their gallery |
 | `public/relation-map.js`, `public/relmap-layout.js`, `public/automation-map.js` | The relation map and its layout, automations on the map |
 | `public/workflow-form.js`, `public/workflow-form-core.js`, `public/workflows-cells.js` | The workflow record page as a form, the form's logic, workflow table cells |
-| `public/share-panel.js`, `public/forms-dialog.js`, `public/form.js`, `public/invite-dialog.js`, `public/settings-view.js`, `public/usage-core.js`, `public/bug-core.js` | Sharing, forms (the dialog and the public form page), invites and seats, settings and the trash, consented usage events, bug reports |
+| `public/share-panel.js`, `public/forms-dialog.js`, `public/form.js`, `public/invite-dialog.js`, `public/onboarding.js`, `public/settings-view.js`, `public/usage-core.js`, `public/bug-core.js` | Sharing, forms (the dialog and the public form page), invites and seats, the welcome in an empty workspace, settings and the trash, consented usage events, bug reports |
 | `public/start.html`, `public/start.js`, `public/setup-core.js`, `public/slug-core.js`, `public/slug-form.js`, `public/agent-connect-core.js`, `public/consent.js` | `/start`: sign-up and first-workspace setup, workspace addresses, connecting an AI app, the cookie consent banner. Read [docs/onboarding-verification.md](docs/onboarding-verification.md) first |
 | `public/status.html`, `public/status.js`, `public/status.css`, `public/billing.html`, `public/billing.js`, `public/paywall-core.js`, `public/paywall.css`, `public/paint.js` | The status page ([DESIGN.md](DESIGN.md)), the billing page, the trial paywall shared by `/start` and the billing page (Feature #391), the opt-in paint timing log |
 | `public/vendor/`, `public/brand/`, `public/showcase/` | Vendored third-party assets, which README.md lists with their licenses; brand marks; Showcase icons |

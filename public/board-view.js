@@ -116,7 +116,17 @@ function renderBoard(main, db, items, ctx) {
   const everyRow = (everyone ?? items).map((it) => ({ id: it.id }));
   const effective = () => listCore.applyManual(everyRow, manual).map((r) => r.id);
   const reload = () => ctx.reload ? ctx.reload() : keepScroll(() => showDatabase(db.id, db.view.id));
-  const edited = (written) => (!ctx.embedded && queuedWrites.has(written) ? null : reload());
+  const gone = new Set();
+  const told = async (written, field = null) => {
+    const wrote = field ?? written?.wrote ?? null;
+    const was = !ctx.embedded && written?.id && !written.theirs && !gone.has(written.id) ? items.find((it) => it.id === written.id) : null;
+    if (was && leavesBy(db, written, wrote)) { gone.add(was.id); noteLeft(db, was, written, wrote); }
+    const unsure = was && !gone.has(was.id) && passesFilters(db, written) && tableSearchText(db);
+    await reload();
+    const now = $('#main').wvDraw;
+    if (unsure && now?.db.id === db.id && !now.items.some((it) => it.id === was.id)) noteLeft(db, was, written, wrote);
+  };
+  const edited = (written) => (!ctx.embedded && queuedWrites.has(written) ? null : told(written));
   const write = async (item, values, order, undo = null, settled = null) => {
     const release = gridHold();
     try {
@@ -295,8 +305,8 @@ function renderBoard(main, db, items, ctx) {
       else if (fresh) card.querySelector('.tile-body').append(fresh);
     }
   };
-  wrap.wvRefresh = () => reload();
-  wrap.wvSaved = async (written) => { if (known.has(written.id)) await reload(); };
+  wrap.wvRefresh = (written = null, field = null) => told(written, field);
+  wrap.wvSaved = async (written, field) => { if (known.has(written.id)) await told(written, field); };
   main.append(wrap);
   syncPicks();
   board.style.setProperty('--board-top', `${Math.max(0, Math.round(board.getBoundingClientRect().top + scrollY))}px`);

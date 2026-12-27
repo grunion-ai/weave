@@ -28,7 +28,7 @@ function build() {
 }
 
 function onDisk() {
-  const path = join(tempDir('weave-view-'), 'uno.json');
+  const path = join(tempDir('weave-view-'), 'studio.json');
   const w = new Weave({ path });
   w.createSpace({ name: 'Dev' });
   const tasks = w.createTable({ space: 'Dev', name: 'Task' });

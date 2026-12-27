@@ -3,16 +3,16 @@ import assert from 'node:assert/strict';
 import { launch, engineOf, eventually } from './lib/browser.mjs';
 
 const NAMES = [
-  'Roll the Clerk live secret that landed in a transcript and confirm the old key is dead',
+  'Pick the photos for the spring catalogue and confirm the printer has the final page size',
   'Ship the board tile loading clip fix with a browser regression test',
-  'Write up the Railway cost model for production and the serverless option that was dropped',
-  'Move the five iCloud git checkouts under a nosync path so fileproviderd stops syncing agent writes',
-  'Confirm the Delaware registered agent renewal before the deadline',
+  'Write up the delivery plan for the garden centre and the courier option that was turned down',
+  'Move the five sample display shelves next to the front window so visitors notice seasonal arrivals',
+  'Confirm the community hall booking renewal before the deadline',
 ];
 let tasks;
 const s = await launch('board tile clip', (weave) => {
-  weave.createSpace({ name: 'Net' });
-  tasks = weave.createTable({ space: 'Net', name: 'Tasks' });
+  weave.createSpace({ name: 'Loft' });
+  tasks = weave.createTable({ space: 'Loft', name: 'Tasks' });
   weave.addField(tasks.id, { name: 'State', type: 'workflow', config: { states: [
     { id: 'open', name: 'Open', category: 'not-started', default: true },
     { id: 'in-progress', name: 'In Progress', category: 'in-progress' },
