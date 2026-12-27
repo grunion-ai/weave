@@ -1,0 +1,1 @@
+- On a phone, file links, Remove on a file chip, + file and the links on the Files card take a 44 px target, so opening or removing a file no longer needs a precise tap on a 20 px strip ([[Issue#2115]]).

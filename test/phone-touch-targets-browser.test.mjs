@@ -446,4 +446,48 @@ if (s) {
       assert.deepEqual(rest, { opacity: '0', w: 20 }, 'the desktop photo shows its remove control before hover');
     } finally { await page.close(); }
   });
+
+  let looseRow = null;
+  const fileRecord = () => {
+    if (looseRow) return looseRow;
+    const row = photoRecord();
+    s.weave.attachFile(row.id, { name: 'one.txt', mime: 'text/plain', bytes: Buffer.from('1') });
+    s.weave.attachFile(row.id, { name: 'two.txt', mime: 'text/plain', bytes: Buffer.from('2') });
+    looseRow = row;
+    return looseRow;
+  };
+  const FILE_CONTROLS = [
+    ['a file link in an attachments field', '.attach-box .attach-item > a'],
+    ['Remove on a file chip', '.attach-box .attach-item > button'],
+    ['+ file', '.attach-box .attach-chips > button'],
+    ['a Files card link', '.entity-files-card .attach-item > a'],
+  ];
+  for (const [engine, b, profile] of engines) {
+    for (const theme of themesOn(engine)) {
+      test(`on a phone file links, + file and Remove keep a ${MIN}px hit area (${engine}, ${theme}, Issue #2115)`, async () => {
+        const row = fileRecord();
+        const page = await open(b, profile, theme, { name: 'record files', hash: `#/entity/${row.id}`, roots: ['.entity-files-card .attach-item'] });
+        try {
+          const missed = [];
+          for (const [label, sel] of FILE_CONTROLS) {
+            const hits = await page.evaluate(KEPT_REACH, sel);
+            assert.ok(hits.length, `the record draws ${label} to measure`);
+            for (const h of hits.filter((x) => x.x < SPAN || x.y < SPAN)) missed.push(`${label} ${h.w}x${h.h} drawn, ${h.x}x${h.y} reached`);
+          }
+          assert.deepEqual(missed, [], `${missed.length} file controls miss the ${MIN}px hit area`);
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the record fits the phone without horizontal scrolling');
+        } finally { await page.close(); }
+      });
+    }
+  }
+  test('on a desktop the file chips keep their drawn size (Issue #2115)', async () => {
+    const row = fileRecord();
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    try {
+      await page.goto(`${base}/#/entity/${row.id}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('.entity-files-card .attach-item');
+      const h = await page.$$eval('.attach-item', (ns) => Math.max(...ns.map((n) => Math.round(n.getBoundingClientRect().height))));
+      assert.ok(h < MIN, `a desktop file chip stays ${h}px tall`);
+    } finally { await page.close(); }
+  });
 }

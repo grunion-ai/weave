@@ -3008,9 +3008,11 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
     :is(.wf-page, .wf-side) :is(.btn, .vp-add-level, .wf-check, .wf-tokens .k, .wf-people, .wv-toggle),
     .bug-cat, .bug-mail, .bug-send, .av-pick:has(.head-av), #page-loader .loader-retry, .doc-editor .vditor-toolbar.wv-bar-dock button,
     .document-inline-options .doc-anchor, #share-pane :is(.btn, .form-control, .form-select), .share-link-actions button, #cmdk-results .result, #cmdk .copy-btn,
-    #modal:has(.wv-members) :is(.form-control, .picker-face, .btn)
+    #modal:has(.wv-members) :is(.form-control, .picker-face, .btn), .attach-item > :is(a, button), .attach-chips > button
   ):not(input[type="checkbox"], input[type="radio"]) { min-inline-size: var(--wv-hit); min-block-size: var(--wv-hit); }
   .date-grid .date-day { min-inline-size: auto; }
+  .attach-item { padding-block: 0; }
+  .attach-item > a { display: inline-flex; align-items: center; justify-content: center; }
   :is(.table-view-popover, #view-pane) .view-name { flex: 1 1 auto; align-content: center; min-inline-size: var(--wv-hit); }
   :is(.table-view-popover, #view-pane) .view-first { flex-shrink: 8; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :is(.table-view-popover, #view-pane) .view-acts { gap: 0; }
