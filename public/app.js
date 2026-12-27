@@ -8198,7 +8198,8 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     for (const name of new Set(names)) {
       const f = fieldNamed(name);
       if (f?.type !== 'relation') continue;
-      const dbIds = f.targetDbIds ?? (f.targetDbId ? [f.targetDbId] : []);
+      const dbIds = f.targetDbIds ?? [f.targetDbId];
+      if (!dbIds.every(Boolean)) continue;
       try {
         const lists = await Promise.all(dbIds.map((id) => api('POST', `/tables/${id}/query`, { select: ['Name'] })));
         out.set(name, { rows: lists.flatMap((l) => l.items), many: !!f.many });
