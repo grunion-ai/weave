@@ -1,1 +1,0 @@
-- A file removed from an attachments field on a record leaves the field and joins the Files card at once, focus moves to the next file or to + file, and a second removal no longer writes the first file back ([[Issue#2111]]).
