@@ -51,6 +51,7 @@ const MarkIcons = sharedGlobal('weaveMarkIcons');
 const ChipCore = sharedGlobal('chipCore');
 const Term = sharedGlobal('WeaveTerm');
 const ListCore = sharedGlobal('weaveListCore');
+const RELATION_HINTS_PER_CALL = 3;
 const ViewPane = sharedGlobal('weaveViewPane');
 const BoardCore = sharedGlobal('weaveBoardCore');
 const LAYOUTS = ['table', 'board'];
@@ -1901,6 +1902,7 @@ export class Weave {
 
   #schemaVersion = null;
   #buildProven = null;
+  #hintsLeft = Infinity;
   #saveHold = 0;
   #saveOwed = false;
   #rows = null;
@@ -4036,7 +4038,21 @@ export class Weave {
     return copy;
   }
 
-  #buildRun(spec, { keepGoing, skipExistingRows, enforceFill = false }) {
+  #withHints(n, run) {
+    const was = this.#hintsLeft;
+    this.#hintsLeft = Math.min(was, n);
+    try {
+      return run();
+    } finally {
+      this.#hintsLeft = was;
+    }
+  }
+
+  #buildRun(spec, opts) {
+    return this.#withHints(RELATION_HINTS_PER_CALL, () => this.#buildRunHinted(spec, opts));
+  }
+
+  #buildRunHinted(spec, { keepGoing, skipExistingRows, enforceFill = false }) {
     const created = { spaces: 0, tables: 0, fields: 0, relations: 0, rows: 0 };
     const existing = [];
     const ignored = [];
@@ -4190,7 +4206,7 @@ export class Weave {
       return f?.type === 'relation' ? f : null;
     };
     const resolves = (f, v) => {
-      try { this.#normalizeRelationInput(f, v); return true; } catch { return false; }
+      try { this.#withHints(0, () => this.#normalizeRelationInput(f, v)); return true; } catch { return false; }
     };
     const needs = new Map(tables.map((tb) => [tb, new Set()]));
     for (const tb of tables) {
@@ -9063,8 +9079,10 @@ export class Weave {
 
   #relationMiss(field, memberIds, given) {
     const tables = memberIds.map((id) => this.state.tables[id]).filter((t) => t && !t.deletedAt);
-    const names = tables.flatMap((t) => this.listEntities(t.id).filter((e) => !this.#rowHidden(e)).map((e) => this.entityName(e)).filter(Boolean));
-    const near = nearestNames(given, names, 3);
+    const hint = this.#hintsLeft > 0;
+    if (hint) this.#hintsLeft -= 1;
+    const names = hint ? tables.flatMap((t) => this.listEntities(t.id).filter((e) => !this.#rowHidden(e)).map((e) => this.entityName(e)).filter(Boolean)) : [];
+    const near = hint ? nearestNames(given, names, 3) : [];
     const err = new WeaveError(`${field.name}: no ${tables.map((t) => t.name).join(' or ')} record named '${given}'${near.length ? `; closest: ${near.join(', ')}` : ''} (weave_search to find one)`, 'not-found');
     if (near.length) err.detail = { closest: near };
     return err;
@@ -13487,7 +13505,7 @@ export class Weave {
       }
       return f;
     });
-    return this.store.batch(() => this.#importRows(db, rows, writable, ignored));
+    return this.#withHints(RELATION_HINTS_PER_CALL, () => this.store.batch(() => this.#importRows(db, rows, writable, ignored)));
   }
 
   #importRows(db, rows, writable, ignored = []) {
