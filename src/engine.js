@@ -4735,7 +4735,7 @@ export class Weave {
     return this.#framed(() => {
       const hidden = this.#hiddenSpaces();
       const automation = (r) => AUTOMATION_AUDIT_ACTIONS.includes(r.action);
-      const spacesOf = (r) => (automation(r) ? this.#automationHomes().of(r) : r.detail?.spaces ?? []);
+      const spacesOf = (r) => (automation(r) ? this.#automationHomes().placed(r.detail) : r.detail?.spaces ?? []);
       const locked = (r) => (!this.#seesAll() && automation(r) && !this.#spacesSeen(spacesOf(r)) ? { ...r, detail: { table: LOCKED_NAME, name: LOCKED_NAME } } : r);
       const named = (r) => ({ ...r, actor: this.actorName(r.actor), detail: this.#namedDetail(Weave.#publicDetail(r.detail)) });
       const { limit = 100, offset = 0, ...rest } = opts;
@@ -4758,7 +4758,7 @@ export class Weave {
     const tables = new Map();
     const automations = new Map();
     const tie = (map, name, ids) => map.set(name, [...new Set([...(map.get(name) ?? []), ...ids])]);
-    const of = ({ detail: d }) => d.spaces ?? (d.automation != null ? automations.get(d.automation) : tables.get(d.table)) ?? [];
+    const placed = (d) => d.spaces ?? (d.automation != null ? automations.get(d.automation) : tables.get(d.table)) ?? [];
     for (const db of Object.values(this.state.tables)) tie(tables, db.name, [db.spaceId]);
     const history = this.store.listAudit({ limit: -1, actions: [...TABLE_NAMING_ACTIONS, ...AUTOMATION_AUDIT_ACTIONS] });
     for (const { action, detail: d } of history) {
@@ -4766,11 +4766,11 @@ export class Weave {
     }
     for (const r of history) {
       if (r.detail.name == null || !AUTOMATION_AUDIT_ACTIONS.includes(r.action)) continue;
-      const ids = of(r);
+      const ids = placed(r.detail);
       tie(automations, r.detail.name, ids.length ? ids : [null]);
     }
     for (const r of this.#myRules()) tie(automations, this.#reg.entityName(r.row), [this.state.tables[r.dbId ?? r.row.rule?.dbId]?.spaceId]);
-    const homes = { automations, of };
+    const homes = { automations, placed };
     if (memo) (memo.automationHomes ??= new Map()).set(this, homes);
     return homes;
   }
