@@ -428,7 +428,9 @@ const SCHEMA_AUDIT_ACTIONS = ['space-created', 'space-updated', 'space-trashed',
   'field-added', 'field-updated', 'field-config-updated', 'field-config-undo', 'field-migrated', 'field-trashed', 'field-deleted', 'field-restored', 'relation-added'];
 const UNTAGGED_SCHEMA_ACTIONS = new Set(SCHEMA_AUDIT_ACTIONS.filter((a) => a !== 'field-updated' && a !== 'table-updated'));
 const TABLE_NAMING_ACTIONS = SCHEMA_AUDIT_ACTIONS.filter((a) => a.startsWith('table-'));
+const LINK_AUDIT_ACTIONS = ['relation-added', 'field-migrated'];
 const AUTOMATION_AUDIT_ACTIONS = ['automation-created', 'automation-updated', 'automation-deleted', 'hook-secret-revealed'];
+const HISTORY_AUDIT_ACTIONS = [...SCHEMA_AUDIT_ACTIONS, ...LINK_AUDIT_ACTIONS, ...AUTOMATION_AUDIT_ACTIONS, 'workspace-imported'];
 const ONTOLOGY_TYPES = { number: 'num', daterange: 'dates', checkbox: 'check', document: 'doc', attachments: 'files', select: 'one', multiselect: 'many', workflow: 'flow' };
 const ONTOLOGY_LEGEND = 'one/many/flow[..] are select/multiselect/workflow; a -> T (b) is a relation to T, T* many, b its inverse; a = .. is a lookup, rollup or formula. Every table also has Name, Description, Chip and Card.';
 function ontologyEtag(counts) {
@@ -4735,7 +4737,7 @@ export class Weave {
     return this.#framed(() => {
       const hidden = this.#hiddenSpaces();
       const automation = (r) => AUTOMATION_AUDIT_ACTIONS.includes(r.action);
-      const spacesOf = (r) => (automation(r) ? this.#automationHomes().placed(r.detail) : r.detail?.spaces ?? []);
+      const spacesOf = (r) => (automation(r) ? this.#history().homes.placed(r.detail) : r.detail?.spaces ?? []);
       const locked = (r) => (!this.#seesAll() && automation(r) && !this.#spacesSeen(spacesOf(r)) ? { ...r, detail: { table: LOCKED_NAME, name: LOCKED_NAME } } : r);
       const named = (r) => ({ ...r, actor: this.actorName(r.actor), detail: this.#namedDetail(Weave.#publicDetail(r.detail)) });
       const { limit = 100, offset = 0, ...rest } = opts;
@@ -4745,14 +4747,30 @@ export class Weave {
     });
   }
 
-  #goneSpaces(memo = this.#query) {
-    const held = memo?.goneSpaces?.get(this);
-    if (held) return held;
+  #historyHeld = null;
+
+  #history() {
+    if (this.#query?.histories?.has(this)) return this.#query.histories.get(this);
+    const key = [this.store.auditEdits, ...this.#reg.#rulesParts()];
+    const top = this.store.auditTop();
+    const held = this.#historyHeld;
+    const fresh = held?.key.length === key.length && held.key.every((k, i) => k === key[i])
+      && (held.top === top || !this.store.listAudit({ limit: 1, after: held.top, actions: HISTORY_AUDIT_ACTIONS }).length);
+    const out = fresh ? held.out : { gone: this.#goneSpaces(), homes: this.#automationHomes(), links: null };
+    if (!fresh) out.links = this.#relationHistory(out);
+    this.#historyHeld = { key, top, out };
+    if (this.#query) (this.#query.histories ??= new Map()).set(this, out);
+    return out;
+  }
+
+  #goneSpaces() {
     const gone = new Map();
-    const rows = this.store.listAudit({ limit: -1, actions: ['space-deleted', 'space-updated', 'workspace-imported'] });
-    for (const { action, detail: d } of rows) if (action !== 'space-updated') gone.set(d.spaces?.[0] ?? null, d.spaces ? 'open' : 'private');
+    const rows = this.store.listAudit({ limit: -1, actions: ['space-created', 'space-deleted', 'space-updated', 'workspace-imported'] });
+    const imported = rows.find((r) => r.action === 'workspace-imported')?.seq ?? 0;
+    if (imported) gone.set(null, 'private');
+    for (const { action, detail: d } of rows) if (action === 'space-deleted') gone.set(d.spaces?.[0] ?? null, 'private');
+    for (const { action, seq, detail: d } of rows) if (action === 'space-created' && seq > imported && gone.has(d.spaces?.[0])) gone.set(d.spaces[0], 'open');
     for (const { action, detail: d } of rows) if (action === 'space-updated' && d.patch?.includes('access') && gone.has(d.spaces?.[0])) gone.set(d.spaces[0], 'private');
-    if (memo) (memo.goneSpaces ??= new Map()).set(this, gone);
     return gone;
   }
 
@@ -4760,18 +4778,16 @@ export class Weave {
     const v = viewerOf(this);
     if (!v) return true;
     if (own(this.state.spaces, id)) return !this.#hiddenSpaces()?.has(id);
-    return spaceRole(this, v, { id, access: this.#goneSpaces().get(id) ?? 'private' }) != null;
+    return spaceRole(this, v, { id, access: this.#history().gone.get(id) ?? 'private' }) != null;
   }
 
   #seesAll() {
-    return !this.#hiddenSpaces() && (!this.#belowArchitect() || [...this.#goneSpaces().keys()].every((id) => this.#spaceSeen(id)));
+    return !this.#hiddenSpaces() && (!this.#belowArchitect() || [...this.#history().gone.keys()].every((id) => this.#spaceSeen(id)));
   }
 
   #spacesSeen(ids) { return ids.length > 0 && ids.every((id) => this.#spaceSeen(id)); }
 
-  #automationHomes(memo = this.#query) {
-    const held = memo?.automationHomes?.get(this);
-    if (held) return held;
+  #automationHomes() {
     const tables = new Map();
     const automations = new Map();
     const tie = (map, name, ids) => map.set(name, [...new Set([...(map.get(name) ?? []), ...ids])]);
@@ -4787,9 +4803,7 @@ export class Weave {
       tie(automations, r.detail.name, ids.length ? ids : [null]);
     }
     for (const r of this.#myRules()) tie(automations, this.#reg.entityName(r.row), [this.state.tables[r.dbId ?? r.row.rule?.dbId]?.spaceId]);
-    const homes = { tables, automations, placed };
-    if (memo) (memo.automationHomes ??= new Map()).set(this, homes);
-    return homes;
+    return { tables, automations, placed };
   }
 
   createAccount({ name, role: asked = 'editor', space = null } = {}) {
@@ -4896,27 +4910,29 @@ export class Weave {
     return { ...a, actor: this.actorName(a.actor ?? null), detail: this.#namedDetail(this.#lockedNames(a.detail, e)) };
   }
 
-  #relationHistory(memo = this.#query) {
-    if (memo?.relationHistory) return memo.relationHistory;
+  #relationHistory({ gone, homes: { tables } }) {
     const renamed = new Map();
     const spaces = new Map();
+    const inbound = new Map();
     const add = (map, key, ids) => map.set(key, new Set([...(map.get(key) ?? []), ...ids]));
-    const { tables } = this.#automationHomes(memo);
-    const named = (d) => (d.targets ?? [d.target]).flatMap((name) => tables.get(String(name).split('/').at(-1)) ?? [null]);
     for (const r of this.#fieldConfigRows()) if (r.detail.before?.name) add(renamed, `${r.dbId}\n${r.detail.before.name}`, [r.detail.fieldId]);
-    for (const { action, detail: d } of this.store.listAudit({ limit: -1, actions: ['relation-added', 'field-migrated'] })) {
-      if (action === 'relation-added' || d.to === 'relation') add(spaces, `${d.table}\n${d.name}`, d.spaces ?? named(d));
+    for (const { action, detail: d } of this.store.listAudit({ limit: -1, actions: LINK_AUDIT_ACTIONS })) {
+      if (action !== 'relation-added' && d.to !== 'relation') continue;
+      const far = (d.targets ?? [d.target]).map((name) => String(name).split('/').at(-1));
+      const ids = d.spaces ?? [...(tables.get(d.table) ?? [null]), ...far.flatMap((name) => tables.get(name) ?? [null])];
+      add(spaces, `${d.table}\n${d.name}`, ids);
+      for (const name of far) add(inbound, name, gone.has(null) ? [...ids, null] : ids);
     }
-    const out = { renamed, spaces };
-    if (memo) memo.relationHistory = out;
-    return out;
+    return { renamed, spaces, inbound };
   }
 
   #linkLock(e, fieldName) {
     const db = e && this.state.tables[e.dbId];
     if (!db) return null;
     const owner = this.#ownerOf(e);
-    const locks = this.#query ? (this.#query.linkLocks ??= new Map()) : new Map();
+    const viewer = viewerOf(this);
+    if (this.#query && this.#query.linkViewer !== viewer) Object.assign(this.#query, { linkViewer: viewer, linkLocks: new Map(), lockedNames: null });
+    const locks = this.#query?.linkLocks ?? new Map();
     const key = [owner.state.meta.id, db.id, fieldName].join('\n');
     if (!locks.has(key)) locks.set(key, this.#linkLockIn(owner, db, fieldName));
     return locks.get(key);
@@ -4924,15 +4940,18 @@ export class Weave {
 
   #linkLockIn(owner, db, fieldName) {
     if (owner.#seesAll() && this.#seesAll()) return null;
-    const { renamed, spaces } = this.#relationHistory();
+    const { renamed, spaces, inbound } = this.#history().links;
     const past = renamed.get(`${db.id}\n${fieldName}`);
-    const targets = Object.values(db.fields).filter((f) => f.type === 'relation' && (f.name === fieldName || past?.has(f.id)))
+    const binned = Object.values(this.state.tables).flatMap((t) => Object.values(t.trashedFields ?? {})
+      .flatMap((x) => [...(t.id === db.id ? [x.field.field] : []), ...(x.inverse?.dbId === db.id ? [x.inverse.field] : [])]));
+    const targets = [...Object.values(db.fields), ...binned].filter((f) => f.type === 'relation' && (f.name === fieldName || past?.has(f.id)))
       .flatMap((f) => f.config.targetDbs ?? [f.config.targetDb]).map((id) => this.state.tables[id]);
-    const homes = [...targets.map((t) => t?.spaceId ?? null), ...(spaces.get(`${db.name}\n${fieldName}`) ?? [])];
+    const tagged = spaces.get(`${db.name}\n${fieldName}`) ?? (targets.length ? [] : inbound.get(db.name) ?? []);
+    const homes = [...targets.map((t) => t?.spaceId ?? null), ...tagged];
     const open = targets.filter((t) => t && !this.#tableHidden(t));
     const rows = this.#spacesSeen(homes) ? null : new Set(open.flatMap((t) => this.listEntities(t.id).map((r) => this.entityName(r))));
     const strict = targets.some((t) => t?.system === 'workflows') || (!targets.length && !!db.system);
-    const { automations } = strict || !targets.length ? owner.#automationHomes(this.#query) : { automations: null };
+    const { automations } = strict || !targets.length ? owner.#history().homes : { automations: null };
     return (name) => (!!rows && !rows.has(name)) || ((strict || !!automations?.has(name)) && !owner.#spacesSeen(automations.get(name) ?? []));
   }
 
@@ -7627,8 +7646,15 @@ export class Weave {
     return row;
   }
 
-  #fieldEntrySeen({ dbId, detail }) {
-    return this.#seesAll() || this.#spacesSeen([this.state.tables[dbId]?.spaceId, ...(detail.spaces ?? [])].filter(Boolean));
+  #fieldEntry(r) {
+    if (this.#seesAll()) return r;
+    const { spaces = [], ...d } = r.detail;
+    const db = this.state.tables[r.dbId];
+    if (!this.#spacesSeen(db ? [db.spaceId] : spaces)) return null;
+    if (spaces.every((id) => this.#spaceSeen(id))) return r;
+    const { rewritten, recipe, ...detail } = d;
+    const plain = (x) => (x && ['relation', 'lookup', 'rollup'].includes(x.type) ? { name: x.name, type: x.type, config: {} } : x);
+    return { ...r, detail: { ...detail, before: plain(d.before), after: plain(d.after) } };
   }
 
   #rollbackCheck(row, rows) {
@@ -8373,7 +8399,7 @@ export class Weave {
     if (table) return !this.#spacesSeen([table.spaceId]);
     const record = String(e.values[recordF?.id] ?? '');
     const listed = this.listSpaces().some((sp) => record.startsWith(`${sp.name}/`));
-    const homes = [...this.#automationHomes().tables].filter(([name]) => record.includes(`/${name} #`)).flatMap(([, ids]) => ids);
+    const homes = [...this.#history().homes.tables].filter(([name]) => record.includes(`/${name} #`)).flatMap(([, ids]) => ids);
     return !listed || !this.#spacesSeen(homes);
   }
 
@@ -8397,7 +8423,6 @@ export class Weave {
         const workflow = own(owner.state.entities, e.run?.workflow);
         return (!!record && hidden.has(owner.state.tables[record.dbId]?.spaceId)) || (!!workflow && owner.#sysRowHidden(workflow, owner.state.tables[workflow.dbId], depth + 1));
       }
-      case 'deliveries': return !!e.delivery && !owner.#spacesSeen([own(owner.state.tables, e.delivery.dbId)?.spaceId ?? null]);
       case 'users':
       case 'workspaces': return false;
       default: {
@@ -10391,9 +10416,10 @@ export class Weave {
     let dropped = 0;
     const hidden = this.#hiddenSpaces();
     if (!entityId || tableOnly) {
-      for (const r of this.#fieldConfigRows()) {
-        if ((tableOnly ?? dbId) && r.dbId !== (tableOnly ?? dbId)) continue;
-        if (!this.#fieldEntrySeen(r)) continue;
+      for (const row of this.#fieldConfigRows()) {
+        if ((tableOnly ?? dbId) && row.dbId !== (tableOnly ?? dbId)) continue;
+        const r = this.#fieldEntry(row);
+        if (!r) continue;
         if (wanted && !wanted.has(r.kind)) continue;
         if (after != null ? (r.seq ?? 0) <= after : since && r.ts < since) continue;
         rows.push(r);
@@ -10448,9 +10474,10 @@ export class Weave {
     if (String(id).slice(at + 1).startsWith('f')) {
       const rows = this.#fieldConfigRows();
       const row = this.#fieldConfigRow(id, rows);
-      if (!this.#fieldEntrySeen(row)) throw new WeaveError(`Activity '${id}' not found`, 'not-found');
+      const seen = this.#fieldEntry(row);
+      if (!seen) throw new WeaveError(`Activity '${id}' not found`, 'not-found');
       const { code, ...rollback } = this.#rollbackCheck(row, rows);
-      return { ...this.#namedActivity(row), rollback };
+      return { ...this.#namedActivity(seen), rollback };
     }
     const index = Number(String(id).slice(at + 1));
     const e = own(this.state.entities, entityId);
@@ -10956,6 +10983,8 @@ export class Weave {
     if (c && c.key.length === key.length && c.key.every((k, i) => k === key[i])) return c.rules;
     return this.#cacheRules(unrestricted(() => rows.map((row) => this.#workflowRule(row, undefined, false)).filter(Boolean)));
   }
+
+  #rulesParts() { return [this.#wfEpoch, ...this.#engines().flatMap((w) => [w, w.state])]; }
 
   #rulesKey() { return [this.state, this.#wfEpoch, ...this.#engines().flatMap((w) => [w, w.schemaVersion()])]; }
 
