@@ -22,7 +22,7 @@ const s = await launch('pane scroll shell', (weave) => {
   weave.setDoc(first.id, para('Ledger', 80));
   const wide = weave.createTable({ space: 'Sales', name: 'Wide' });
   for (let i = 0; i < 24; i++) weave.addField(wide, { name: `Column ${i + 1}`, type: 'text' });
-  for (let i = 0; i < 80; i++) weave.createEntity(wide, { name: `Wide row ${i + 1}` });
+  for (let i = 0; i < 80; i++) weave.createEntity(wide, { name: `Wide row ${i + 1}`, values: i ? {} : Object.fromEntries(Array.from({ length: 24 }, (_, c) => [`Column ${c + 1}`, 'x'])) });
   const short = weave.createTable({ space: 'Sales', name: 'Short' });
   weave.createEntity(short, { name: 'Only row' });
   return { big, first, wide, short };
@@ -312,6 +312,25 @@ if (s) {
         wrap.replaceChildren();
         setTimeout(() => wrap.replaceChildren(...kids), 300);
       }, q));
+      await page.close();
+    });
+
+    test(`${name}: a grid keeps its horizontal bar inside the panel when the header above it grows after the fit (Issue #2073)`, async () => {
+      const engine = await barsOnEngine(name);
+      const page = await open(`#/table/${wide.id}`, { width: 1100, height: 700, engine });
+      await page.mouse.move(1, 1);
+      const q = '#main .table-wrap';
+      await settled(page.locator(`${q}.wv-grid-scroll`));
+      await page.evaluate(() => document.querySelector('#main > .view-header').append(Object.assign(document.createElement('div'), { style: 'height:40px' })));
+      const edges = () => page.evaluate((sel) => {
+        const wrap = document.querySelector(sel).getBoundingClientRect();
+        const main = document.querySelector('#main');
+        const clip = main.getBoundingClientRect().bottom - parseFloat(getComputedStyle(main).borderBottomWidth);
+        return { wrapBottom: Math.round(wrap.bottom), clip: Math.round(clip) };
+      }, q);
+      const fits = await eventually(async () => { const e = await edges(); return e.wrapBottom <= e.clip; }, true, { timeout: 3000 });
+      assert.ok(fits, `the grid's bottom edge, where its horizontal bar runs, stays inside the panel: ${JSON.stringify(await edges())}`);
+      await gridThumbs(page, q);
       await page.close();
     });
 

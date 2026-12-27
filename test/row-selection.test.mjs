@@ -119,6 +119,22 @@ test('an empty overflow takes the ⋯ off the bar', () => {
   assert.ok(withMore.includes('more'));
 });
 
+test('the state command comes first and is named, and a table with no state field has none (Feature #411)', () => {
+  const fields = [{ name: 'Name', type: 'text' }, { name: 'Stage', type: 'workflow' }, { name: 'State', type: 'workflow' }];
+  assert.equal(SEL.stateField(fields, ['Name', 'State', 'Stage']).name, 'State', 'the first state field the view shows');
+  assert.equal(SEL.stateField(fields, ['Name']).name, 'Stage', 'or the first the table has, when the view shows none');
+  assert.equal(SEL.stateField([{ name: 'Name', type: 'text' }], ['Name']), null);
+  const cmds = SEL.barCommands({ relations: ['P'], writableFields: ['Name'], state: { label: 'Set state', field: fields[2] } });
+  assert.deepEqual(cmds.map((c) => c.id).slice(0, 2), ['state', 'fields']);
+  assert.deepEqual([cmds[0].label, cmds[0].named, cmds[0].field.name], ['Set state', true, 'State']);
+});
+
+test('a set can say where the rows went, and a failure still reads as one (Feature #411)', () => {
+  const said = (result) => SEL.bulkToast({ verb: 'Set', count: 3, term: { singular: 'task', plural: 'tasks' }, said: 'moved to Done', result });
+  assert.deepEqual(said({ done: ['a', 'b', 'c'], failed: [] }), { msg: '3 tasks moved to Done', err: false });
+  assert.match(said({ done: ['a'], failed: [{ id: 'b', error: 'no such state' }] }).msg, /^Set: 1 of 3 failed/);
+});
+
 test('settable fields are the ones a single value fits', () => {
   const fields = [
     { name: 'Name', type: 'text' }, { name: 'Est', type: 'number' }, { name: 'Due', type: 'date' },

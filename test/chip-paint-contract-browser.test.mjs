@@ -57,7 +57,7 @@ if (s) {
       test(`every value chip paints the hue its data names (${engine}, ${theme})`, async () => {
         const rows = await paintedMatrix(engine, theme);
         assert.equal(rows.length, 64, 'k-select and k-multi for ten hues, k-state for four categories by ten hues plus none');
-        assert.ok(rows.some((r) => r.where === 'k-state cat=in-progress hue=green'), 'the Net case is in the matrix');
+        assert.ok(rows.some((r) => r.where === 'k-state cat=in-progress hue=green'), 'the reported case is in the matrix');
         assert.notEqual(rows.find((r) => r.hue === 'green').want.fill, rows.find((r) => r.hue === 'blue').want.fill,
           'the probe tells green from blue');
         assert.deepEqual(paintMisses(rows), [], `chips painted off their data in ${engine} ${theme}`);

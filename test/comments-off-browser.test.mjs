@@ -9,7 +9,7 @@ const s = await launch('comments off in the UI', (weave) => {
   weave.addField(table, { name: 'Priority', type: 'select', config: { options: ['P1', 'P2'] } });
   row = weave.createEntity(table, { name: 'Talked about', doc: 'first draft', values: { Priority: 'P2' } });
   weave.updateEntity(row.id, { Priority: 'P1' });
-  weave.addComment(row.id, { author: 'kyle', text: 'a remark the page keeps quiet' });
+  weave.addComment(row.id, { author: 'kara', text: 'a remark the page keeps quiet' });
   weave.addComment(row.id, { author: 'automation', text: 'a rule wrote this too' });
 });
 
@@ -72,7 +72,7 @@ if (s) {
     const ent = await (await fetch(`${base}/api/entities/${row.id}`)).json();
     assert.deepEqual(ent.comments.map((c) => c.text).sort(), ['a remark the page keeps quiet', 'a rule wrote this too']);
     const posted = await fetch(`${base}/api/entities/${row.id}/comments`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ author: 'kyle', text: 'through the API' }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ author: 'kara', text: 'through the API' }),
     });
     assert.ok(posted.ok, `the comments route still takes a comment (${posted.status})`);
     const after = await (await fetch(`${base}/api/entities/${row.id}`)).json();

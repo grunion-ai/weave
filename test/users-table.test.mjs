@@ -15,7 +15,7 @@ const BIN = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'weave.js
 const ISS = 'https://idp.test';
 
 function fresh() {
-  const w = new Weave({ actor: 'kyle' });
+  const w = new Weave({ actor: 'kara' });
   w.inviteIssuer = ISS;
   return w;
 }
@@ -153,7 +153,7 @@ function secretsOf(w) {
 async function served() {
   const w = fresh();
   w.updateWorkspace({ name: 'home' });
-  const architect = w.createAccount({ name: 'kyle', role: 'architect' }).token;
+  const architect = w.createAccount({ name: 'kara', role: 'architect' }).token;
   const editor = w.createAccount({ name: 'ed', role: 'editor' }).token;
   const observer = w.createAccount({ name: 'ob', role: 'observer' }).token;
   w.createSession('ed');
@@ -273,7 +273,7 @@ test('hub: the root Users table lists every member account under its Workspace, 
   const r = fresh();
   r.updateWorkspace({ name: 'root' });
   const m = new Weave();
-  m.updateWorkspace({ name: 'uno' });
+  m.updateWorkspace({ name: 'studio' });
   m.createAccount({ name: 'early' });
   m.joinRegistry(r);
   r.createAccount({ name: 'boss', role: 'architect' });
@@ -281,16 +281,16 @@ test('hub: the root Users table lists every member account under its Workspace, 
   const t = users(r);
   const wsOf = (name) => r.readEntity(r.findEntity(t.id, name).id).fields.Workspace?.name;
   assert.equal(wsOf('boss'), 'root');
-  assert.equal(wsOf('early'), 'uno');
-  assert.equal(wsOf('late'), 'uno');
-  const made = r.createEntity(t.id, { name: 'uno-bot', values: { Kind: 'Agent', Workspace: m.state.meta.id } });
+  assert.equal(wsOf('early'), 'studio');
+  assert.equal(wsOf('late'), 'studio');
+  const made = r.createEntity(t.id, { name: 'studio-bot', values: { Kind: 'Agent', Workspace: m.state.meta.id } });
   assert.match(r.takeOneTime(made.id).token, /^wv_/);
-  assert.ok(m.listAccounts().some((a) => a.name === 'uno-bot'), 'the account lives in the member');
-  assert.ok(!r.listAccounts().some((a) => a.name === 'uno-bot'));
+  assert.ok(m.listAccounts().some((a) => a.name === 'studio-bot'), 'the account lives in the member');
+  assert.ok(!r.listAccounts().some((a) => a.name === 'studio-bot'));
   r.updateEntity(made.id, { Role: 'Observer' });
-  assert.equal(m.listAccounts().find((a) => a.name === 'uno-bot').role, 'observer');
+  assert.equal(m.listAccounts().find((a) => a.name === 'studio-bot').role, 'observer');
   r.deleteEntity(made.id);
-  assert.ok(!m.listAccounts().some((a) => a.name === 'uno-bot'));
+  assert.ok(!m.listAccounts().some((a) => a.name === 'studio-bot'));
   assert.ok(r.findEntity(t.id, 'boss'), 'the root row is untouched');
 });
 
@@ -298,9 +298,9 @@ test('engine: Last Seen follows a signed-in session, at most once an hour per ac
   const t0 = Date.parse('2026-10-15T09:00:00.000Z');
   t.mock.timers.enable({ apis: ['Date'], now: t0 });
   const w = fresh();
-  w.createAccount({ name: 'kyle', role: 'architect' });
-  const { token } = w.createSession('kyle');
-  const lastSeen = () => row(w, 'kyle').raw['Last Seen'];
+  w.createAccount({ name: 'kara', role: 'architect' });
+  const { token } = w.createSession('kara');
+  const lastSeen = () => row(w, 'kara').raw['Last Seen'];
   assert.equal(lastSeen(), new Date(t0).toISOString(), 'sign-in writes Last Seen');
   t.mock.timers.tick(2 * 60 * 60_000);
   assert.ok(w.verifySession(token));
@@ -317,15 +317,15 @@ test('engine: an identity sign-in touches the account at most once a minute and 
   const t0 = Date.parse('2026-11-24T09:00:00.000Z');
   t.mock.timers.enable({ apis: ['Date'], now: t0 });
   const w = fresh();
-  w.createAccount({ name: 'kyle', role: 'architect' });
-  w.redeemIdentityInvite(w.linkIdentity('kyle', { issuer: ISS }).code, { issuer: ISS, subject: 'u1' });
+  w.createAccount({ name: 'kara', role: 'architect' });
+  w.redeemIdentityInvite(w.linkIdentity('kara', { issuer: ISS }).code, { issuer: ISS, subject: 'u1' });
   const who = { issuer: ISS, subject: 'u1' };
-  const lastSeen = () => row(w, 'kyle').raw['Last Seen'];
-  const used = () => w.listAccounts().find((a) => a.name === 'kyle').identities[0].lastUsedAt;
+  const lastSeen = () => row(w, 'kara').raw['Last Seen'];
+  const used = () => w.listAccounts().find((a) => a.name === 'kara').identities[0].lastUsedAt;
   let saves = 0;
   const save = w.save.bind(w);
   w.save = (...a) => { saves += 1; return save(...a); };
-  assert.equal(w.accountForIdentity(who).name, 'kyle');
+  assert.equal(w.accountForIdentity(who).name, 'kara');
   assert.equal(lastSeen(), new Date(t0).toISOString(), 'the first sign-in writes Last Seen');
   const first = saves;
   t.mock.timers.tick(30_000);
@@ -337,9 +337,9 @@ test('engine: an identity sign-in touches the account at most once a minute and 
   assert.equal(used(), new Date(t0 + 90_000).toISOString(), 'past the minute lastUsedAt moves');
   assert.equal(lastSeen(), new Date(t0).toISOString(), 'inside the hour Last Seen stays');
   t.mock.timers.tick(10_000);
-  w.accountForIdentity({ ...who, email: 'Kyle@Example.com' });
-  assert.equal(w.listAccounts()[0].identities[0].verifiedEmail, 'kyle@example.com', 'a new address is still written at once');
-  assert.equal(row(w, 'kyle').raw.Email, 'kyle@example.com');
+  w.accountForIdentity({ ...who, email: 'Kara@Example.com' });
+  assert.equal(w.listAccounts()[0].identities[0].verifiedEmail, 'kara@example.com', 'a new address is still written at once');
+  assert.equal(row(w, 'kara').raw.Email, 'kara@example.com');
   t.mock.timers.tick(60 * 60_000);
   w.accountForIdentity(who);
   assert.equal(lastSeen(), new Date(t0 + 100_000 + 60 * 60_000).toISOString(), 'past the hour Last Seen moves');

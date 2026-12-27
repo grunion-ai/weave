@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync, rmSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { Weave, FIELD_TYPES } from '../src/engine.js';
 import { startServer } from '../src/server.js';
+import { SCHEMA } from '../src/store.js';
 import { GUIDES } from '../src/handbook.js';
 import {
   streamTar, tarWriter, classify, heldOpen, isEncrypted, resolvePassphrase, unsealed,
@@ -16,6 +17,7 @@ import {
 } from '../src/backup.js';
 import { tempDir } from './lib/temp.mjs';
 import { packTar, readTar } from './lib/tar.mjs';
+import { BACKUP_LEAVES_OUT, backupContents, firstDifference } from './lib/backup-contents.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = join(ROOT, 'bin', 'weave.js');
@@ -112,11 +114,12 @@ test('the passphrase comes from WEAVE_BACKUP_PASSPHRASE, then the keystore passp
   assert.throws(() => resolvePassphrase({ env: {}, dataDir: dir, passphraseEnv: 'MISSING' }), /MISSING/);
 });
 
-test('backup → restore → boot: counts equal, attachment identical, orphan reported, keystore.key never leaves', async () => {
+test('backup → restore → boot: contents equal in every workspace, orphan reported, keystore.key never leaves', async () => {
   const src = seedDataDir();
   const outDir = tmp('out');
   const r = await backup({ dataDir: src.dir, out: outDir, env: {}, now: () => new Date('2026-09-12T04:00:00Z') });
   closeAll(src.alpha, src.beta);
+  const source = backupContents(src.dir);
 
   assert.equal(r.archive, `${ARCHIVE_PREFIX}all-2026-09-12T04-00-00Z.tar.enc`, 'named for the whole data dir and the instant');
   assert.equal(r.encrypted, true, 'a key file exists, so the archive is sealed with it');
@@ -153,6 +156,9 @@ test('backup → restore → boot: counts equal, attachment identical, orphan re
     assert.equal(probe.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
     probe.close();
   }
+
+  assert.deepEqual(Object.keys(source), ['alpha.db', 'beta.db', `files/${src.kept.id}`, 'keystore.json']);
+  assert.equal(firstDifference(source, backupContents(fresh)), null);
 
   const alpha = new Weave({ path: join(fresh, 'alpha.db'), keystorePath: join(fresh, 'keystore.json'), keystoreEnv: {} });
   const beta = new Weave({ path: join(fresh, 'beta.db') });
@@ -599,7 +605,9 @@ test('a part is 8 MiB by default and WEAVE_BACKUP_PART_BYTES moves it, never und
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a5f3a8d40000000049454e44ae426082', 'hex');
 const SPEC_BYTES = Buffer.from(Array.from({ length: 3000 }, (_, i) => (i * 7 + 3) % 256));
+const PAGE = Buffer.from('<!doctype html><title>page</title>');
 const UNCOVERED_TYPES = ['view'];
+const EMPTIED_ON_OPEN = ['automations'];
 
 const openFull = (dir) => new Weave({ path: join(dir, 'full.db'), keystorePath: join(dir, 'keystore.json'), revisionWindowMs: 0 });
 const snap = (w) => JSON.parse(JSON.stringify(w.state));
@@ -652,9 +660,14 @@ function seedEveryField() {
   w.setDoc(alpha.id, 'draft two, revised');
   const spec = w.attachToField(alpha.id, 'Files', { name: 'spec.bin', mime: 'application/octet-stream', bytes: SPEC_BYTES });
   const face = w.attachToField(alpha.id, 'Face', { name: 'face.png', mime: 'image/png', bytes: PNG });
+  const page = w.attachToField(alpha.id, 'Files', { name: 'page.html', mime: 'text/html', bytes: PAGE });
+  w.writeFileStorage(page.id, { theme: 'dark' });
   w.addComment(alpha.id, { author: 'ada', text: 'ship it' });
+  w.createSpace({ name: 'Annex' });
+  w.createView({ name: 'Overview', blocks: [{ table: 'Lab/Item', view: 'table' }] });
+  w.createAccount({ name: 'grace', role: 'observer' });
   const automation = w.createAutomation('Lab/Item', { name: 'Greet', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'hi' }] });
-  return { dir, w, group, alpha, beta, gone, spec, face, automation, blobs: { [spec.id]: SPEC_BYTES, [face.id]: PNG } };
+  return { dir, w, group, alpha, beta, gone, spec, face, automation, blobs: { [spec.id]: SPEC_BYTES, [face.id]: PNG, [page.id]: PAGE } };
 }
 
 const revisionsOf = (w, id) => w.listDocRevisions(id).revisions.map((r) => ({ ...r, text: w.getDocRevision(id, null, r.seq).text }));
@@ -665,15 +678,18 @@ async function roundTrip({ passphrase = null } = {}) {
   const reopened = openFull(src.dir);
   const before = { state: snap(reopened), revisions: revisionsOf(reopened, src.alpha.id) };
   closeAll(reopened);
+  const source = backupContents(src.dir);
   const env = passphrase ? { WEAVE_BACKUP_PASSPHRASE: passphrase } : {};
   const made = await backup({ dataDir: src.dir, out: tmp('rt-out'), env });
   const fresh = tmp('rt-fresh');
   const landed = await restore({ source: made.path, dataDir: fresh, env });
+  const restored = backupContents(fresh);
   const back = openFull(fresh);
-  return { src, before, made, landed, back, fresh };
+  return { src, before, source, restored, made, landed, back, fresh };
 }
 
-function assertRoundTrip({ src, before, back }) {
+function assertRoundTrip({ src, before, source, restored, back }) {
+  assert.equal(firstDifference(source, restored), null);
   assert.deepStrictEqual(snap(back), before.state, 'every table, field, row, doc, comment and automation survives with its ids');
   assert.deepStrictEqual(revisionsOf(back, src.alpha.id), before.revisions, 'the document keeps both revisions, text and sequence');
   assert.equal(before.revisions.length, 2);
@@ -694,6 +710,15 @@ test('the seed offers every field type the engine has', () => {
   src.w.store.close?.();
 });
 
+test('the seed puts a row in every storage table, so a new one must join the round trip', () => {
+  const src = seedEveryField();
+  src.w.store.close?.();
+  const rows = backupContents(src.dir)['full.db'];
+  const tables = [...SCHEMA.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1]);
+  assert.ok(tables.includes('entities'));
+  assert.deepEqual(tables.filter((t) => !Object.keys(rows[t] ?? {}).length && !EMPTIED_ON_OPEN.includes(t)), []);
+});
+
 test('backup → restore → boot keeps every field value, document revision, comment, automation and blob byte', async () => {
   const rt = await roundTrip();
   assert.equal(rt.made.encrypted, false);
@@ -708,6 +733,69 @@ test('the same round trip holds through an encrypted archive', async () => {
   assert.doesNotMatch(readFileSync(rt.made.path, 'latin1'), /first row|ship it/, 'nothing readable rides in the envelope');
   assertRoundTrip(rt);
   closeAll(rt.back);
+});
+
+function alter(dir, statement) {
+  const db = new DatabaseSync(join(dir, 'full.db'));
+  db.exec(statement);
+  db.close();
+}
+
+test('the comparison names the first difference when one part of a restored copy is damaged', async (t) => {
+  const rt = await roundTrip();
+  closeAll(rt.back);
+  const { source, src } = rt;
+  const pristine = tmp('pristine');
+  await restore({ source: rt.made.path, dataDir: pristine, env: {} });
+  const named = async (part, damage, expected) => t.test(part, () => {
+    const dir = tmp('damaged');
+    cpSync(pristine, dir, { recursive: true });
+    assert.equal(firstDifference(source, backupContents(dir)), null, 'the copy matches before the damage');
+    damage(dir);
+    assert.match(firstDifference(source, backupContents(dir)) ?? 'no difference', expected);
+  });
+
+  const tables = Object.values(source['full.db'].tables).map((r) => JSON.parse(r.json));
+  const field = (table, name) => Object.values(tables.find((x) => x.name === table).fields).find((f) => f.name === name).id;
+  const record = (id, path, value) => (dir) => alter(dir, `UPDATE entities SET json = json_set(json, '${path}', ${value}) WHERE id = '${id}'`);
+  const item = (path, value) => (dir) => alter(dir, `UPDATE tables SET json = json_set(json, '${path}', '${value}') WHERE json ->> '$.name' = 'Item'`);
+  const settings = (path, value) => (dir) => alter(dir, `UPDATE weave_meta SET json = json_set(json, '${path}', '${value}')`);
+  const sql = (statement) => (dir) => alter(dir, statement);
+  const { views, accounts } = JSON.parse(source['full.db'].weave_meta[1].json).meta;
+
+  await named('a value', record(src.alpha.id, `$.values."${field('Item', 'Price')}"`, 12.75), /^full\.db > entities > Alpha > json > values > Price: was 12\.5, now 12\.75$/);
+  await named('a document', record(src.alpha.id, `$.docs."${field('Item', 'Description')}"`, "'draft two, revisex'"), /^full\.db > entities > Alpha > json > docs > Description: was "draft two, revised", now "draft two, revisex"$/);
+  await named('a relation', record(src.alpha.id, `$.values."${field('Item', 'Group')}"`, `'${src.beta.id}'`), new RegExp(`^full\\.db > entities > Alpha > json > values > Group: was "${src.group.id}", now "${src.beta.id}"$`));
+  await named('a comment', record(src.alpha.id, '$.comments[0].text', "'skip it'"), /^full\.db > entities > Alpha > json > comments > 0 > text: was "ship it", now "skip it"$/);
+  await named('a workflow script', record(src.automation.id, `$.docs."${field('Workflows', 'Script')}"`, "'{}'"), /^full\.db > entities > Greet > json > docs > Script > table: was present, now missing$/);
+  await named('a table name', item('$.name', 'Itex'), /^full\.db > tables > Item > json > name: was "Item", now "Itex"$/);
+  await named('a field type', item(`$.fields."${field('Item', 'Price')}".type`, 'text'), /^full\.db > tables > Item > json > fields > Price > type: was "number", now "text"$/);
+  await named('a relation target', item(`$.fields."${field('Item', 'Group')}".config.targetDb`, 'elsewhere'), /^full\.db > tables > Item > json > fields > Group > config > targetDb: was ".+", now "elsewhere"$/);
+  await named('a workflow state', item(`$.fields."${field('Item', 'Stage')}".config.states[1].name`, 'Shut'), /^full\.db > tables > Item > json > fields > Stage > config > states > 1 > name: was "Done", now "Shut"$/);
+  await named('a table view', item('$.tableViews[0].name', 'Other'), /^full\.db > tables > Item > json > tableViews > 0 > name: was "Standard", now "Other"$/);
+  await named('a workspace view', settings(`$.meta.views."${Object.keys(views)[0]}".name`, 'Underview'), /^full\.db > weave_meta > 1 > json > meta > views > Overview > name: was "Overview", now "Underview"$/);
+  await named('an account role', settings(`$.meta.accounts."${Object.keys(accounts)[0]}".role`, 'architect'), /^full\.db > weave_meta > 1 > json > meta > accounts > grace > role: was "observer", now "architect"$/);
+  await named('a space', sql("UPDATE spaces SET json = json_set(json, '$.name', 'Annexe') WHERE json ->> '$.name' = 'Annex'"), /^full\.db > spaces > Annex > json > name: was "Annex", now "Annexe"$/);
+  await named('an earlier document revision', sql("UPDATE doc_revisions SET text = 'draft 0ne' WHERE text = 'draft one'"), /^full\.db > doc_revisions > \d+ > text: was "draft one", now "draft 0ne"$/);
+  await named('page storage', sql("UPDATE file_storage SET json = json_set(json, '$.theme', 'light')"), /^full\.db > file_storage > page\.html > json > theme: was "dark", now "light"$/);
+  await named('an audit entry', sql("UPDATE audit_log SET actor = 'nobody' WHERE seq = 1"), /^full\.db > audit_log > 1 > actor: was "local", now "nobody"$/);
+  await named('an undo entry', sql('DELETE FROM undo_log WHERE seq = 1'), /^full\.db > undo_log > 1: was present, now missing$/);
+  await named('an index', sql('DROP INDEX idx_entities_pid'), /^full\.db > definitions > index idx_entities_pid: was present, now missing$/);
+  await named('one attachment byte', (dir) => {
+    const path = join(dir, 'files', src.spec.id);
+    const bytes = readFileSync(path);
+    bytes[1700] ^= 0xff;
+    writeFileSync(path, bytes);
+  }, /^files\/spec\.bin > byte 1700: was 0x[0-9a-f]{2}, now 0x[0-9a-f]{2}$/);
+  await named('a missing attachment', (dir) => rmSync(join(dir, 'files', src.face.id)), /^files\/face\.png: was present, now missing$/);
+});
+
+test('the comparison skips only what a backup is documented to leave out', () => {
+  assert.deepEqual(Object.keys(BACKUP_LEAVES_OUT), ['keystore.key', '<workspace>.db-wal', '<workspace>.db-shm', 'files/<id>.<uuid>.tmp']);
+  const dir = tmp('left-out');
+  mkdirSync(join(dir, 'files'));
+  for (const n of ['keystore.key', 'a.db-wal', 'a.db-shm', 'files/1.2.tmp', '_hub.json', 'keystore.json', 'files/1']) writeFileSync(join(dir, n), n);
+  assert.deepEqual(Object.keys(backupContents(dir)), ['_hub.json', 'files/1', 'keystore.json']);
 });
 
 test('a restore with the wrong passphrase fails clearly and writes nothing into the target', async () => {

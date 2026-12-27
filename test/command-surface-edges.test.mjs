@@ -23,7 +23,7 @@ test('a person invited through weave_create_entity gets a sign-in link that is t
   const saved = process.env.WEAVE_ORIGIN;
   delete process.env.WEAVE_ORIGIN;
   try {
-    const w = new Weave({ actor: 'kyle' });
+    const w = new Weave({ actor: 'kara' });
     w.inviteIssuer = 'https://idp.test';
     const { invite } = dispatchTool(w, 'weave_create_entity', { db: 'Users', values: { Email: 'ann@example.com' } });
     assert.match(invite.code, /^wvi_/);
@@ -34,7 +34,7 @@ test('a person invited through weave_create_entity gets a sign-in link that is t
 });
 
 test('a person invited by a caller that supplies no origin still gets the bare sign-in path', () => {
-  const w = new Weave({ actor: 'kyle' });
+  const w = new Weave({ actor: 'kara' });
   w.inviteIssuer = 'https://idp.test';
   const create = COMMANDS.find((c) => c.name === 'entity.create');
   const { invite } = create.run(w, { db: 'Users', input: { values: { Email: 'bo@example.com' } } }, {});

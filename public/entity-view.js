@@ -28,7 +28,21 @@ function foldCaret(title, scope, key, nodes, { stop = false, also = null, onTogg
   return caret;
 }
 
-async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPeek = false, onClose = null, editors = null, crumbs = null, dockControls = null, later = null }) {
+function attachFocus(node) {
+  const chips = (root) => [...root.querySelectorAll('.attach-item, .attach-cell')];
+  const idOf = (chip) => chip.dataset.fileId ?? chip.querySelector('[data-file-id]')?.dataset.fileId;
+  const before = chips(node).map(idOf);
+  const from = document.activeElement?.closest?.('.attach-item, .attach-cell');
+  const at = from ? before.indexOf(idOf(from)) : -1;
+  return (next) => {
+    const after = new Map(chips(next).map((chip) => [idOf(chip), chip]));
+    const chip = at < 0 ? null : before.slice(at).map((fid) => after.get(fid)).find(Boolean);
+    const add = [...next.querySelectorAll('.attach-chips > button')].find((b) => b.textContent.trim() === '+ file');
+    (chip?.querySelector('button') ?? chip?.querySelector('a') ?? add)?.focus();
+  };
+}
+
+async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPeek = false, onClose = null, editors = null, crumbs = null, dockControls = null, later = null, openLinks = new Set() }) {
   const id = entity.id;
   const db = allTables().find((d) => d.id === entity.dbId);
   await workflowCells(db);
@@ -40,16 +54,21 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   const holds = (name) => weaveEntityView.arrived(later, entity.fields, name);
   const holdsDoc = (name) => weaveEntityView.arrived(later, entity.docs, name);
   const asNode = (x) => (x?.nodeType ? x : document.createTextNode(x ?? ''));
+  const valueKey = (name) => JSON.stringify([entity.fields?.[name] ?? null, entity.raw?.[name] ?? null]);
   const streamed = (f, draw) => {
     let node = asNode(holds(f.name) ? draw() : el('span', { class: 'fieldrow-pending' }));
-    let was = holds(f.name) ? JSON.stringify(entity.fields[f.name] ?? null) : undefined;
-    repaint((reread) => {
-      const now = JSON.stringify(entity.fields?.[f.name] ?? null);
-      if (was === now || (!reread && node.contains(document.activeElement))) return;
+    let was = holds(f.name) ? valueKey(f.name) : undefined;
+    repaint((reread, written) => {
+      const now = valueKey(f.name);
+      const own = written === f.name && f.type === 'attachments';
+      const focused = node.contains(document.activeElement);
+      if (was === now || (!reread && !own && focused)) return;
+      const refocus = own && focused ? attachFocus(node) : null;
       const next = asNode(draw());
       node.replaceWith(next);
       node = next;
       was = now;
+      refocus?.(next);
     });
     return node;
   };
@@ -86,8 +105,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     const written = await saveValues(id, { [nameF?.name ?? 'Name']: typed }, { paint });
     if (!written) return;
     entity.name = typed;
-    toast('Renamed');
-    tellSurface(written);
+    if (!(await saidLeft(Object.assign(written, { wrote: nameF?.name ?? 'Name' }), () => tellSurface(written)))) toast('Renamed');
   });
   const frame = (e) => JSON.stringify([e.name ?? '', e.avatar ?? null, boardCore.coverOf(db, e)?.id ?? null, (e.files ?? []).map((x) => x.id)]);
   const saved = async (fresh, field = null) => {
@@ -96,8 +114,9 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     if (!nameInput.isConnected) return;
     if (fresh?.id !== id || frame(fresh) !== frame(entity)) return refresh();
     Object.assign(entity, fresh);
-    for (const fill of repaints) fill(!field);
+    for (const fill of repaints) fill(!field, field);
   };
+  if (inPeek) mount.wvSaved = saved;
 
   const shed = {};
   const recordCtx = () => ({ db, inPeek, onClose, shed });
@@ -161,7 +180,14 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
       el('div', { class: 'wv-toolbar entity-head' }, entityAvatarEl(entity, db, refresh), nameInput))), 'record', entity, recordCtx, { skip: `${OWN_CONTEXT}, .crumb-path a` }),
   );
   let nextFab = null;
+  let nextHead = null;
   const drawFab = () => {
+    const head = locked ? null : nextStateHeader(entity, db, saved);
+    if (head?.outerHTML !== nextHead?.outerHTML) {
+      nextHead?.remove();
+      nextHead = head;
+      if (head) mount.querySelector(':scope > .view-header .record-bar > .crumb-actions').before(head);
+    }
     const fab = locked ? null : nextStateButton(entity, db, saved);
     if (nextFab && fab && nextFab.outerHTML === fab.outerHTML) return;
     nextFab?.remove();
@@ -392,8 +418,8 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         e.stopPropagation();
         RO().sortable(e, {
           source: node,
-          items: () => [...left.children].filter((n) => n.matches('[data-block]')),
-          onDrop: () => reorderBlocks(db, left, refresh),
+          items: () => [...left.children].filter((n) => n.matches('[data-block], .link-fold')),
+          onDrop: () => { foldsLinks.settle(node); reorderBlocks(db, left, refresh); },
         });
       });
     }
@@ -500,7 +526,9 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     wireBlock(VALUES_BLOCK, fields, [valuesHead.querySelector('.opt-grip'), valuesHead]);
   }
 
-  for (const f of shown.filter((x) => x.type === 'relation' && x.many && !x.targetDbIds)) {
+  const links = shown.filter((x) => x.type === 'relation' && x.many && !x.targetDbIds);
+  const drawLink = new Map();
+  for (const f of links) {
     const grip = handle(f.name);
     const slot = wireBlock(f.name, el('div', { class: 'related-block' }), [grip]);
     const drawRelated = () => relatedGrid(entity, f, refresh)
@@ -510,7 +538,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         slot.append(grid);
       })
       .catch((err) => toast(err.message, true));
-    if (holds(f.name)) drawRelated(); else fills.push(drawRelated);
+    drawLink.set(f.name, drawRelated);
   }
 
   const deckRole = deckRoleOf(db);
@@ -553,14 +581,19 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     blocks.set(DECK_BLOCK, section);
   }
   let filesCard = null;
+  let filesKey = null;
   let placed = false;
   const drawFiles = () => {
-    if (filesCard) return;
     const inFields = new Set((db.fields ?? [])
       .filter((f) => f.type === 'attachments')
       .flatMap((f) => (Array.isArray(entity.raw?.[f.name]) ? entity.raw[f.name] : [])));
     const loose = (entity.files ?? []).filter((f) => !inFields.has(f.id));
-    if (!loose.length) return;
+    const key = JSON.stringify(loose.map((f) => [f.id, f.name, !!f.missing]));
+    if (key === filesKey) return;
+    filesKey = key;
+    const old = filesCard;
+    filesCard = null;
+    if (!loose.length) { old?.remove(); return; }
     const filesBody = el('div', { class: 'attach-chips' }, ...loose.map((file) => attachItemEl(file, { group: loose })));
     const introTable = db.fields.some((f) => f.type === 'attachments' && (f.displayInline || f.preview === 'intro'));
     const pages = (introTable ? [] : loose.filter((file) => !file.missing && fileKind(file) === 'html')).map((file) => el('div', { class: 'entity-files-page' }, fileViewerEl(file)));
@@ -568,12 +601,13 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     const filesHead = el('div', { class: 'block-head' },
       handle('the files'), filesCaret, el('span', { class: 'block-name' }, `Files · ${loose.length}`));
     filesCard = wireBlock(FILES_BLOCK, el('div', { class: 'entity-files-card' }, filesHead, filesBody, ...pages), [filesHead.querySelector('.opt-grip'), filesHead]);
+    if (old?.isConnected) { old.replaceWith(filesCard); return; }
     if (!placed) return;
     const next = weaveEntityView.blocksAfter(FILES_BLOCK, db.bodyBlocks, [...blocks.keys()]).map((k) => blocks.get(k)).find((n) => n.isConnected);
     if (next) next.before(filesCard); else left.append(filesCard);
   };
   drawFiles();
-  if (later) fills.push(drawFiles);
+  repaint(drawFiles);
 
   for (const key of weaveEntityView.blockOrder(db.bodyBlocks, [...blocks.keys()])) {
     const node = blocks.get(key);
@@ -586,6 +620,10 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     left.prepend(form.page);
     right.prepend(form.side);
   }
+  const foldsLinks = foldEmptyLinks(links, entity, { db, body: left, blocks, holds, locked, kept: openLinks, draw: (f) => drawLink.get(f.name)() });
+  foldsLinks.sync();
+  if (later) fills.push(foldsLinks.sync);
+  emptyFieldsSync = () => { foldsEmpty.sync(); foldsLinks.sync(); };
   let appears = appearsAsPanel(db, entity, refresh);
   if (appears) left.prepend(appears);
   repaint(() => {

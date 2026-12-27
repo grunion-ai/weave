@@ -5,23 +5,35 @@ import { launch, eventually, phoneBrowser, phonePage } from './lib/browser.mjs';
 const s = await launch('phone next-state action', (weave) => {
   weave.createSpace({ name: 'Development' });
   const issues = weave.createTable({ space: 'Development', name: 'Issue' });
-  weave.addField(issues, { name: 'Status', type: 'workflow', config: { states: [
+  const states = [
     { name: 'Open', category: 'not-started', default: true },
     { name: 'In Progress', category: 'in-progress' },
-    { name: 'Fixed', category: 'done' }] } });
+    { name: 'Fixed', category: 'done' },
+    { name: 'Dropped', category: 'canceled' }];
+  weave.addField(issues, { name: 'Status', type: 'workflow', config: { nextStateButton: true, states } });
   const light = weave.createEntity(issues, { name: 'Light one', values: { Status: 'Open' } });
   const dark = weave.createEntity(issues, { name: 'Dark one', values: { Status: 'Open' } });
   const done = weave.createEntity(issues, { name: 'Done one', values: { Status: 'Fixed' } });
+  const dropped = weave.createEntity(issues, { name: 'Dropped one', values: { Status: 'Dropped' } });
+  const desk = weave.createEntity(issues, { name: 'Desktop one', values: { Status: 'Open' } });
+  const read = weave.createEntity(issues, { name: 'Read only one', values: { Status: 'Open' } });
   const notes = weave.createTable({ space: 'Development', name: 'Note' });
   const note = weave.createEntity(notes, { name: 'A note' });
+  const quiet = weave.createTable({ space: 'Development', name: 'Quiet' });
+  weave.addField(quiet, { name: 'Status', type: 'workflow', config: { states } });
+  const still = weave.createEntity(quiet, { name: 'Switch off', values: { Status: 'Open' } });
   const workflows = weave.getTable('System/Workflows');
   const flow = weave.createEntity(workflows, { name: 'Half set up' });
   const at = (t, e) => `#/table/${t.id}?e=${e.id}`;
-  return { rows: { light: [light.id, at(issues, light)], dark: [dark.id, at(issues, dark)] }, done: at(issues, done), note: at(notes, note), flow: at(workflows, flow) };
+  return {
+    rows: { light: [light.id, at(issues, light)], dark: [dark.id, at(issues, dark)] },
+    done: at(issues, done), dropped: at(issues, dropped), note: at(notes, note), off: at(quiet, still),
+    desk: [desk.id, at(issues, desk)], read: [read.id, at(issues, read)], quietId: quiet.id, offId: still.id, flow: at(workflows, flow),
+  };
 });
 
 if (s) {
-  const { base, browser, rows, done, note, flow } = s;
+  const { base, browser, weave, rows, done, dropped, note, off, desk, read, quietId, offId, flow } = s;
   const open = async (hash, { width, theme = 'light' } = {}) => {
     const page = width ? await browser.newPage({ viewport: { width, height: 844 } }) : await phonePage(await phoneBrowser());
     await page.addInitScript((t) => localStorage.setItem('weave-theme', t), theme);
@@ -60,8 +72,8 @@ if (s) {
     });
   }
 
-  test('on a phone a row in its last state or in a table with no workflow has no next-state button (Feature #273)', async () => {
-    for (const hash of [done, note]) {
+  test('on a phone a done or canceled row, a table with no workflow and a state field whose switch is off show no next-state button (Feature #273, Feature #413)', async () => {
+    for (const hash of [done, dropped, note, off]) {
       const page = await open(hash);
       try { assert.equal(await fab(page), null, hash); } finally { await page.close(); }
     }
@@ -92,8 +104,102 @@ if (s) {
     } finally { await page.close(); }
   });
 
-  test('on a desktop the row pane shows no next-state button (Feature #273)', async () => {
-    const page = await open(rows.light[1], { width: 1280 });
-    try { assert.equal(await fab(page), null); } finally { await page.close(); }
+  const header = (page, scope) => page.evaluate((scope) => {
+    const bar = document.querySelector(`${scope} .record-bar`);
+    const box = bar.querySelector('.record-states');
+    if (!box?.getClientRects().length) return null;
+    const mid = (n) => { const r = n.getBoundingClientRect(); return r.top + r.height / 2; };
+    const btn = box.querySelector('.next-state-btn');
+    return {
+      chip: box.querySelector('.k-state').textContent.trim(), button: btn.textContent.trim(), height: btn.getBoundingClientRect().height,
+      gap: Math.round(btn.getBoundingClientRect().left - box.querySelector('.k-state').getBoundingClientRect().right),
+      leftOfActions: box.getBoundingClientRect().right <= bar.querySelector('.crumb-actions').getBoundingClientRect().left,
+      sameRow: Math.abs(mid(btn) - mid(bar.querySelector('.crumb-actions'))) < 2,
+    };
+  }, scope);
+
+  test('on a desktop the panel and the full page show the state chip and the button at the left of the header\'s second row (Feature #413)', async () => {
+    const [id, hash] = desk;
+    for (const [scope, at, theme] of [['#dock', hash, 'light'], ['#main', `#/entity/${id}`, 'dark']]) {
+      weave.setState(id, 'Status', 'Open');
+      const page = await browser.newPage({ viewport: { width: 1280, height: 844 } });
+      try {
+        await page.addInitScript((t) => localStorage.setItem('weave-theme', t), theme);
+        await page.goto(`${base}/${at}`, { waitUntil: 'networkidle' });
+        await page.waitForSelector(`${scope} .record-states .next-state-btn`);
+        assert.equal(await fab(page), null, 'the floating button is for phones');
+        assert.deepEqual(await header(page, scope), { chip: 'Open', button: 'Move to In Progress', height: 28, gap: 8, leftOfActions: true, sameRow: true }, scope);
+        await page.focus(`${scope} .next-state-btn`);
+        await page.keyboard.press('Enter');
+        assert.equal(await eventually(() => status(page, id), 'In Progress'), 'In Progress');
+        await page.waitForFunction((sc) => document.querySelector(`${sc} .next-state-btn`)?.textContent.trim() === 'Move to Fixed', scope);
+        await page.waitForFunction((sc) => document.activeElement === document.querySelector(`${sc} .next-state-btn`), scope);
+        assert.equal((await header(page, scope)).chip, 'In Progress');
+        await page.locator('.wv-toast button', { hasText: 'Undo' }).click();
+        assert.equal(await eventually(() => status(page, id), 'Open'), 'Open', 'Undo puts the state back');
+        await page.waitForFunction((sc) => document.querySelector(`${sc} .next-state-btn`)?.textContent.trim() === 'Move to In Progress', scope);
+        await page.click(`${scope} .record-states .k-state`);
+        await page.locator('.picker-pop .picker-row', { hasText: 'Fixed' }).click();
+        assert.equal(await eventually(() => status(page, id), 'Fixed'), 'Fixed', 'the chip opens the state list');
+        await page.waitForFunction((sc) => !document.querySelector(`${sc} .record-states`), scope);
+      } finally { await page.close(); }
+    }
+  });
+
+  test('on a desktop the header stays bare on a done or canceled row and with the switch off (Feature #413)', async () => {
+    for (const hash of [done, dropped, off, note]) {
+      const page = await open(hash, { width: 1280 });
+      try { assert.equal(await header(page, '#dock'), null, hash); assert.equal(await fab(page), null, hash); } finally { await page.close(); }
+    }
+  });
+
+  test('the switch sits in the state field\'s settings, off, and turning it on stores the setting and shows the button (Feature #413)', async () => {
+    const page = await open(off, { width: 1280 });
+    const stored = () => Object.values(weave.getTable(quietId).fields).find((f) => f.name === 'Status').config.nextStateButton;
+    try {
+      const openDialog = async () => {
+        await page.locator('#dock .fieldrow[data-field="Status"] .fieldrow-label').click();
+        await page.waitForSelector('#tray .next-state-switch');
+      };
+      await openDialog();
+      const sw = page.locator('#tray .next-state-switch');
+      assert.equal(await sw.textContent(), 'Next-state buttonShows a button that moves a record to its next state.');
+      const input = sw.locator('input[role="switch"]');
+      assert.equal(await input.isChecked(), false);
+      await page.locator('#tray button', { hasText: 'Save changes' }).click();
+      await page.waitForSelector('#tray', { state: 'detached' });
+      assert.equal(stored(), undefined, 'saving without touching the switch stores nothing');
+      await openDialog();
+      await input.focus();
+      await page.keyboard.press('Space');
+      assert.equal(await input.isChecked(), true);
+      await page.locator('#tray button', { hasText: 'Save changes' }).click();
+      assert.equal(await eventually(stored, true), true);
+      await page.waitForSelector('#dock .record-states .next-state-btn');
+      assert.equal(await page.locator('#dock .next-state-btn').textContent(), 'Move to In Progress', 'the open panel shows the button at once');
+      await page.goto(`${base}/#/entity/${offId}`, { waitUntil: 'networkidle' });
+      await page.locator('#main .fieldrow[data-field="Status"] .fieldrow-label').click();
+      await page.waitForSelector('#tray .next-state-switch');
+      await page.locator('#tray .next-state-switch').click();
+      await page.locator('#tray button', { hasText: 'Save changes' }).click();
+      assert.equal(await eventually(stored, false), false, 'turned off by hand is stored');
+      await page.waitForFunction(() => document.querySelector('#main .name-edit') && !document.querySelector('.record-states'));
+    } finally {
+      await page.close();
+      weave.updateField(quietId, 'Status', { config: { nextStateButton: null } });
+    }
+  });
+
+  test('someone who can only read sees no next-state button, on a desktop or a phone (Feature #413)', async () => {
+    const grace = weave.createAccount({ name: 'Grace', role: 'observer' }).account;
+    for (const width of [1280, 390]) {
+      const ctx = await browser.newContext({ viewport: { width, height: 844 } });
+      await ctx.addCookies([{ name: `wv_session_${weave.state.meta.id}`, value: weave.createSession(grace.id).token, url: base }]);
+      const page = await ctx.newPage();
+      await page.goto(`${base}/${read[1]}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('#dock:not([hidden]) textarea.name-edit');
+      assert.equal(await page.locator('.next-state-btn, .next-state-fab').count(), 0, `read only at ${width}`);
+      await ctx.close();
+    }
   });
 }

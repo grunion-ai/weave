@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { runEmail } from '../src/mail.js';
 import { createMailer } from '../src/mail-send.js';
 
-const run = { name: 'Daily review', status: 'succeeded', summary: 'Reviewed three items.', error: '', startedAt: '2026-11-10T14:00:00Z', finishedAt: '2026-11-10T14:03:00Z', sessionUrl: 'https://claude.ai/code/session_example', runUrl: 'https://weave.example.com/w/work/e/run-example', origin: 'https://weave.example.com' };
+const run = { name: 'Daily review', status: 'succeeded', summary: 'Reviewed three items.', error: '', startedAt: '2026-11-10T14:00:00Z', finishedAt: '2026-11-10T14:03:00Z', sessionUrl: 'https://agent.example.com/code/session_example', runUrl: 'https://weave.example.com/w/work/e/run-example', origin: 'https://weave.example.com' };
 
 test('run confirmation has HTML and text with result, timing, summary and links', () => {
   const m = runEmail(run);

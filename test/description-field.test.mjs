@@ -6,7 +6,7 @@ import { build } from './lib/fixtures.mjs';
 import { tempDir } from './lib/temp.mjs';
 
 function onDisk() {
-  const path = join(tempDir('weave-desc-'), 'uno.json');
+  const path = join(tempDir('weave-desc-'), 'studio.json');
   const w = new Weave({ path });
   w.createSpace({ name: 'Product' });
   const tasks = w.createTable({ space: 'Product', name: 'Task' });

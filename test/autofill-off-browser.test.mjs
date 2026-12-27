@@ -10,7 +10,7 @@ const s = await launch('autofill off', (weave) => {
   table = weave.createTable({ space: 'Lab', name: 'Session' });
   weave.addField(table, { name: 'Owner', type: 'text' });
   weave.addField(table, { name: 'Phone', type: 'text' });
-  weave.createEntity(table, { name: 'Latest Plumbline demo', values: { Owner: 'Kyle', Phone: '555' } });
+  weave.createEntity(table, { name: 'Latest Sandpiper demo', values: { Owner: 'Kara', Phone: '555' } });
 });
 
 const unguarded = () => [...document.querySelectorAll('input, textarea')]

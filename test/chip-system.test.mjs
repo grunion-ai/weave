@@ -71,10 +71,10 @@ test('hueFromHex ignores case and stray whitespace', () => {
 });
 
 test('the same colleague is the same colour in every table', () => {
-  const a = chips.hueForName('Sajit Roshan');
-  assert.equal(a, chips.hueForName('Sajit Roshan'), 'the hash is deterministic');
+  const a = chips.hueForName('Tomas Reyes');
+  assert.equal(a, chips.hueForName('Tomas Reyes'), 'the hash is deterministic');
   assert.ok(chips.RAMP_ORDER.includes(a), 'an avatar never lands on slate');
-  assert.notEqual(chips.hueForName('Kyle Adriany'), chips.hueForName('Hayden Price'));
+  assert.notEqual(chips.hueForName('Kara Novak'), chips.hueForName('Noor Haddad'));
 });
 
 test('a nameless person still gets a chip instead of a crash', () => {
@@ -85,8 +85,8 @@ test('a nameless person still gets a chip instead of a crash', () => {
 });
 
 test('initials are at most two letters, upper case', () => {
-  assert.equal(chips.initialsFor('Sajit Roshan'), 'SR');
-  assert.equal(chips.initialsFor('kyle adriany'), 'KA');
+  assert.equal(chips.initialsFor('Tomas Reyes'), 'TR');
+  assert.equal(chips.initialsFor('kara novak'), 'KN');
   assert.equal(chips.initialsFor('Cher'), 'C');
   assert.equal(chips.initialsFor('Ana Maria de Souza'), 'AM', 'never more than two');
   assert.equal(chips.initialsFor('weave-fixer'), 'WF', 'a one-word handle splits on dashes');

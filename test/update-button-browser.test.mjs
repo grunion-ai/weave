@@ -12,7 +12,7 @@ const s = await launch('update button', (root) => {
   ada = root.createAccount({ name: 'Ada Lovelace', role: 'architect' }).account;
   ed = root.createAccount({ name: 'Ed Editor', role: 'editor' }).account;
   chris = root.createAccount({ name: 'Christopher Johnson', role: 'architect' }).account;
-  kyle = root.createAccount({ name: 'kyle.adriany', role: 'architect' }).account;
+  kyle = root.createAccount({ name: 'robin.adler', role: 'architect' }).account;
 });
 
 if (s) {

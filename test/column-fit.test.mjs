@@ -10,7 +10,7 @@ const s = await launch('column fit', (weave) => {
   weave.createSpace({ name: 'Scratch' });
   db = weave.createTable({ space: 'Scratch', name: 'Task' });
   weave.addField(db.id, { name: 'Owner', type: 'text' });
-  weave.createEntity(db.id, { name: LONG, values: { Owner: 'Kyle' } });
+  weave.createEntity(db.id, { name: LONG, values: { Owner: 'Kara' } });
   weave.createEntity(db.id, { name: 'Short', values: { Owner: 'Sam' } });
   wide = weave.createTable({ space: 'Scratch', name: 'Wide' });
   for (const n of ['B', 'C', 'D', 'E', 'F', 'G', 'H']) weave.addField(wide.id, { name: n, type: 'text' });

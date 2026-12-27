@@ -269,7 +269,7 @@ test('a built row is one write: its relations are in place when its on-create au
 
 test('an architect whose identity is bound to the live engine builds into a space it just made, on MCP (Issue #1799)', () => {
   const w = new Weave();
-  const { account } = w.createAccount({ name: 'kyle', role: 'architect' });
+  const { account } = w.createAccount({ name: 'kara', role: 'architect' });
   const call = (id, name, args) => JSON.parse(unwrapData(w.asAccount(account, () => handleMcpMessage(w, { jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } })).result.content[0].text));
   call(1, 'weave_create_space', { name: 'Training' });
   const spec = { spaces: [{ name: 'Training', tables: [{ name: 'Athlete', fields: [{ name: 'Age', type: 'number' }], records: [{ Name: 'Ada', Age: 30 }] }] }] };

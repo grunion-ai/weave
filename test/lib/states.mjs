@@ -89,7 +89,7 @@ function messy(weave) {
   weave.setDoc(activity, 'Spec text.', 'Spec');
   weave.setDoc(activity, 'Release text.', 'Release note');
   weave.setDoc(activity, 'Summary text.', 'Customer summary');
-  weave.updateEntity(activity, { Link: 'https://adriany.fibery.io/Task_Management/Task/a-path-that-keeps-going-past-the-panel-1234' });
+  weave.updateEntity(activity, { Link: 'https://tasks.example.com/Work_Management/Task/a-path-that-keeps-going-past-the-panel-1234' });
   return { ...handles, notes, activity };
 }
 
@@ -111,6 +111,7 @@ function a11y(weave) {
   weave.addField(issue, { name: 'Link', type: 'url' });
   weave.addField(issue, { name: 'Brief', type: 'document' });
   weave.addRelation(issue, { name: 'Task', targetDb: task, cardinality: 'many-to-one', inverseName: 'Issues' });
+  weave.tableView(`${task.id}/Standard`, { show: ['Issues'] });
   const t1 = weave.createEntity(task, { name: 'Write the plan', values: { Status: 'In progress', Notes: 'first pass' } });
   weave.createEntity(task, { name: 'Ship it', values: { Status: 'Open' } });
   const i1 = weave.createEntity(issue, { name: 'Grid is slow', values: {
@@ -758,6 +759,15 @@ const TOUCH_STATES = [
     await p.click('#dock .fieldrow[data-field="Status"] .fieldrow-label');
     await p.click('#tray .opt-row .icon-btn >> nth=0');
     await p.waitForSelector('.picker-pop .picker-cells');
+  } },
+  { name: 'share link form', route: 'entity', open: 'overlay', layout: null, root: '#share-pane', async act(p, ctx, cell) {
+    await OVERLAY_STATES.find((o) => o.name === 'share-row').act(p, ctx, cell);
+    await p.click('#share-pane .share-add');
+    await p.waitForSelector('#share-pane .share-editor form');
+  } },
+  { name: 'invite dialog', route: 'home', open: 'overlay', layout: null, ready: '#main .wv-invite-btn', root: '#modal-back', roots: ['#modal'], async act(p) {
+    await p.click('#main .wv-invite-btn');
+    await p.waitForSelector('#modal .wv-invite-form');
   } },
 ].map((s) => ({ ...s, cells: PHONE, seeds: TOUCH }));
 

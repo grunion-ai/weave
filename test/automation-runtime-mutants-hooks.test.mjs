@@ -7,7 +7,7 @@ process.env.WEAVE_WEBHOOK_ALLOW_PRIVATE = '1';
 const { Weave } = await import('../src/engine.js');
 const MINUTE = 60_000;
 function workspace({ dir = tempDir('weave-runtime-hooks-'), path } = {}) {
-  const w = new Weave({ actor: 'kyle', path, keystorePath: join(dir, 'keystore.json') });
+  const w = new Weave({ actor: 'kara', path, keystorePath: join(dir, 'keystore.json') });
   const state = { t: Date.parse('2026-11-09T15:00:00Z') };
   w.now = () => new Date(state.t);
   w.deliveryAttempts = 2;

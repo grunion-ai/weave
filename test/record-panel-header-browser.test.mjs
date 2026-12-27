@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launch, engineOf } from './lib/browser.mjs';
 
-const NAME = 'Railway undersight workspace';
+const NAME = 'Railway lighthouse workspace';
 let instance, row;
 const s = await launch('record panel header', (weave) => {
   weave.createSpace({ name: 'Stack', icon: 'lucide:briefcase' });
