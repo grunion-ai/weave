@@ -389,10 +389,11 @@ const workflowPage = (() => {
         const stop = got.failed;
         return got.steps.filter((x) => !stop || x.step <= stop.step).map((x) => (x.step === stop?.step ? would('circle-alert', `Step ${x.step} would fail: ${stop.error}`, 'no') : would('check', `Would ${lower(x.say)}`)));
       }
+      if (got?.email?.unsent) return [got.email.to.length ? would('check', `Would send ${got.email.to.join(', ')} 1 email`) : null, would('info', W.unsentSay(got.email.unsent, { would: true }), 'off')].filter(Boolean);
       return [got?.email ? would('check', `Would send ${got.email.to.join(', ')} 1 email`) : would('chevron-right', S.spec.email?.on.includes('failed') ? 'No email unless it fails' : 'No email', 'off')];
     }
 
-    const lastFailed = () => (S.runs?.[0]?.outcome === 'failed' || S.runs?.[0]?.email === 'failed' ? S.runs[0].failed ?? { step: null, type: 'email', error: 'Not sent' } : null);
+    const lastFailed = () => (S.runs?.[0]?.outcome === 'failed' || (S.runs?.[0]?.email === 'failed' && !W.skippedOnly(S.runs[0])) ? S.runs[0].failed ?? { step: null, type: 'email', error: 'Not sent' } : null);
     function card(part, icon, name, say, kids) {
       const failed = lastFailed();
       const bad = failed && (part === 'email' ? failed.type === 'email' : part === 'then' ? !!failed.step : false);
@@ -416,11 +417,15 @@ const workflowPage = (() => {
       ui.power = el('button', { type: 'button', class: `btn btn-sm${on ? '' : ' btn-primary'}`, dataset: { k: 'powerbtn' }, onclick: () => power(!S.rule.enabled) }, on ? 'Turn off' : 'Turn on');
       return el('div', { class: 'wf-bar' }, ui.toggle, ui.say, ui.try, locked ? null : ui.power);
     }
-    function note() {
-      if (S.tried) return el('div', { class: 'wf-note' }, lucideEl('info'), el('span', {}, 'Dry run. Nothing saved, nothing sent.'), el('button', { type: 'button', class: 'btn btn-sm btn-ghost-primary tiny', dataset: { k: 'untry' }, onclick: () => { S.tried = false; draw(); } }, 'Clear'));
+    function notes() {
+      if (S.tried) return [el('div', { class: 'wf-note' }, lucideEl('info'), el('span', {}, 'Dry run. Nothing saved, nothing sent.'), el('button', { type: 'button', class: 'btn btn-sm btn-ghost-primary tiny', dataset: { k: 'untry' }, onclick: () => { S.tried = false; draw(); } }, 'Clear'))];
       const ill = S.rule.state === 'Ready' && ['Failed', 'Warning'].includes(S.rule.health) ? S.rule.healthReason : null;
-      const why = lastFailed() ? W.runSay(S.runs[0], table(), { zone: LOCAL_ZONE }).more : ill;
-      return why ? el('div', { class: 'wf-note bad' }, lucideEl('circle-alert'), el('span', {}, why)) : null;
+      const skipped = W.unsentSay(S.runs?.[0]?.unsent);
+      const why = lastFailed() ? W.runSay(S.runs[0], table(), { zone: LOCAL_ZONE }).more : skipped ? null : ill;
+      return [
+        why ? el('div', { class: 'wf-note bad' }, lucideEl('circle-alert'), el('span', {}, why)) : null,
+        skipped && !(why && S.runs[0].outcome !== 'failed') ? el('div', { class: 'wf-note' }, lucideEl('info'), el('span', {}, skipped)) : null,
+      ];
     }
     function runsBody() {
       if (!S.runs?.length) return [ui.first = hint('Nothing has run yet.')];
@@ -499,7 +504,7 @@ const workflowPage = (() => {
       const say = says();
       const icons = { when: W.triggerOf(S.spec.trigger?.type)?.[1] ?? 'play', then: W.stepOf(S.spec.actions[0]?.type)?.[1] ?? 'square-check' };
       page.replaceChildren(...[
-        bar(), note(),
+        bar(), ...notes(),
         el('div', { class: 'wf-cards' },
           card('when', icons.when, 'When', say.when, whenBody()),
           card('records', 'list-filter', 'Records', say.records, recordsBody()),

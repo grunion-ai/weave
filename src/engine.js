@@ -11642,8 +11642,9 @@ export class Weave {
       open: () => find().part ?? null,
       lost: (part, now) => {
         const account = own(this.state.meta.accounts ?? {}, accountId);
-        if (!account) return `${part.name} has no account in this workspace any more`;
-        if (!this.#opensRule(account, rowId)) return `${part.name} cannot open the table this workflow runs on`;
+        const skip = (why, words) => { part.why = why; return `${part.name} ${words}`; };
+        if (!account) return skip('no-account', 'has no account in this workspace any more');
+        if (!this.#opensRule(account, rowId)) return skip('no-access', 'cannot open the table this workflow runs on');
         const waited = now.getTime() - Date.parse(find().job.queuedAt);
         return !part.mailFirstAttempt && waited >= RUN_MAIL_WINDOW_MS ? 'it waited more than 23 hours for a server to send it' : null;
       },
@@ -11660,13 +11661,14 @@ export class Weave {
     const reg = this.#reg;
     const done = !job.parts.some(mailOpen);
     const lost = done ? job.parts.filter((p) => p.mailStatus === 'failed') : [];
+    const unsent = lost.map((p) => ({ name: p.name, why: p.why ?? 'error' }));
     const alike = lost.length === job.parts.length && new Set(lost.map((p) => p.mailError)).size === 1;
     const error = alike ? lost[0].mailError : lost.map((p) => (p.mailError.startsWith(p.name) ? p.mailError : `${p.name}: ${p.mailError}`)).join('; ');
     reg.#stamp(row, () => {
       if (!done) return;
       row.mail = row.mail.filter((x) => x !== job);
       if (!row.mail.length) delete row.mail;
-      row.runLog = row.runLog?.map((x) => (job.runs.includes(x.id) ? { ...x, email: error ? 'failed' : 'sent', mailError: error || null } : x));
+      row.runLog = row.runLog?.map((x) => (job.runs.includes(x.id) ? { ...x, email: error ? 'failed' : 'sent', mailError: error || null, unsent } : x));
     });
     if (error && (!job.runs.length || job.runs.includes(row.runLog?.[0]?.id))) {
       const failed = reg.#wfOption(row, 'Health') === 'Failed';
@@ -11696,7 +11698,10 @@ export class Weave {
   #ruleMessage(row, job, part, base) {
     const a = this.state.meta.accounts[part.account];
     const to = mailOf(a);
-    if (!to) return { refused: `${a.name} has no email address in weave` };
+    if (!to) {
+      part.why = 'no-address';
+      return { refused: `${a.name} has no email address in weave` };
+    }
     const viewer = viewerFor(a);
     const reg = this.#reg;
     const { trigger, dbId } = row.rule;
@@ -11817,7 +11822,7 @@ export class Weave {
     const { email } = run.rule;
     const was = row.runLog?.find((x) => x.id === run.id);
     const kind = was?.email || outcome === 'waiting' ? null : this.#mailKind(email, failed, ids.length);
-    const entry = { id: run.id, at: run.at, by: run.by, outcome, count: ids.length, sample, stop, ...(was?.email ? { email: was.email, mailError: was.mailError } : kind ? { email: 'pending' } : {}) };
+    const entry = { id: run.id, at: run.at, by: run.by, outcome, count: ids.length, sample, stop, ...(was?.email ? { email: was.email, mailError: was.mailError, unsent: was.unsent } : kind ? { email: 'pending' } : {}) };
     run.entry = entry;
     reg.#stamp(row, () => {
       if (kind) this.#queueMail(row, email, { kind, by: run.by, run: run.id, at: run.at, ids: failed ? ids.slice(-1) : ids, count: ids.length, stop });
@@ -11830,12 +11835,12 @@ export class Weave {
     });
   }
 
-  #runItem({ id, at, by, outcome, count, sample, stop, email = null, mailError = null }) {
+  #runItem({ id, at, by, outcome, count, sample, stop, email = null, mailError = null, unsent = null }) {
     const seen = sample.map((rid) => own(this.state.entities, rid)).filter((e) => e && !this.#rowHidden(e));
     return {
       id, at, by, outcome,
       records: { count, sample: seen.map((e) => ({ id: e.id, publicId: e.publicId, name: this.entityName(e) })) },
-      failed: outcome === 'failed' ? stop : mailError ? { step: null, type: 'email', error: mailError } : null, email,
+      failed: outcome === 'failed' ? stop : mailError ? { step: null, type: 'email', error: mailError } : null, email, ...(unsent?.length ? { unsent } : {}),
     };
   }
 
@@ -11975,7 +11980,14 @@ export class Weave {
     if (!kind) return null;
     const count = trigger.type === 'schedule' ? records.matched : rows.length;
     const { notes, ...card } = this.#mailCard({ trigger, dbId }, name, { kind, by: RULE_RUN_BY[trigger.type] ?? 'record', rows, count, stop: failed });
-    return { to: this.#emailOut(email).to, subject: ruleSubject(card), ...card };
+    const opens = ({ id }) => {
+      const account = own(this.state.meta.accounts ?? {}, id);
+      const viewer = account && viewerFor(account);
+      return !account || withViewers({ of: (w) => (w === this ? viewer : undefined) }, () => !this.#tableHidden(this.state.tables[dbId]));
+    };
+    const { to } = this.#emailOut({ ...email, to: email.to.filter(opens) });
+    const unsent = this.#emailOut({ ...email, to: email.to.filter((x) => !opens(x)) }).to.map((who) => ({ name: who, why: 'no-access' }));
+    return { to, ...(unsent.length ? { unsent } : {}), subject: ruleSubject(card), ...card };
   }
 
   #uncounted(db) { return { total: db ? this.query(db.id, { select: [], limit: 1 }).total : null, matched: null, sample: null }; }
