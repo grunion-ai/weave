@@ -345,8 +345,8 @@
       "br": 10176
     },
     "/entity-view.js": {
-      "gzip": 9467,
-      "br": 8469
+      "gzip": 9975,
+      "br": 8995
     },
     "/onboarding.js": {
       "gzip": 1584,
@@ -390,7 +390,8 @@
     "/prefs-core.js": "One update button in the account row (Feature #408)",
     "/update.js": "One update button in the account row (Feature #408)",
     "/selection-core.js": "The bar for ticked rows takes a named state command and its own message (Feature #411)",
-    "/workflow-form-core.js": "The workflow page says who an email skipped and why: the sentence, its reasons and the list of names"
+    "/workflow-form-core.js": "The workflow page says who an email skipped and why: the sentence, its reasons and the list of names",
+    "/entity-view.js": "Links with nothing linked fold into one row on a record (Feature #412)"
   },
   "boot": {
     "gzip": 357084,
