@@ -8275,7 +8275,7 @@ export class Weave {
 
   #seenRowCounts() {
     const counts = this.#liveRowCounts();
-    if (!this.#hiddenSpaces()) return counts;
+    if (this.#seesAll()) return counts;
     const seen = new Map(counts);
     for (const id of counts.keys()) {
       const db = this.state.tables[id];
@@ -8367,8 +8367,19 @@ export class Weave {
     return !!db.system && this.#sysRowHidden(e, db);
   }
 
+  #deliveryHidden(e, recordF) {
+    if (this.#seesAll()) return false;
+    const table = own(this.state.tables, e.delivery?.dbId);
+    if (table) return !this.#spacesSeen([table.spaceId]);
+    const record = String(e.values[recordF?.id] ?? '');
+    const listed = this.listSpaces().some((sp) => record.startsWith(`${sp.name}/`));
+    const homes = [...this.#automationHomes().tables].filter(([name]) => record.includes(`/${name} #`)).flatMap(([, ids]) => ids);
+    return !listed || !this.#spacesSeen(homes);
+  }
+
   #sysRowHidden(e, db, depth = 0) {
     const owner = this.#ownerOf(e);
+    if (db.system === 'deliveries') return owner.#deliveryHidden(e, this.#sysField(db, 'Record'));
     const hidden = owner.#hiddenSpaces();
     if (!hidden || depth > 2) return false;
     const tableOf = (id) => own(owner.state.tables, id)
@@ -10392,7 +10403,7 @@ export class Weave {
       if (tableOnly) break;
       if (entityId && e.id !== entityId) continue;
       if (dbId && e.dbId !== dbId) continue;
-      if (hidden && this.#rowHidden(e, hidden)) continue;
+      if (this.#rowHidden(e, hidden)) continue;
       dropped += e.activityDropped ?? 0;
       const db = this.state.tables[e.dbId];
       const withheld = this.#withheld(db);
