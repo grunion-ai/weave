@@ -61,6 +61,17 @@ only in `limit`, `offset` or the fields they ask for share every entry.
 computed values and rollup rows so that a formula shared by many cells runs
 once. It ends with the call, so no write has to clear it.
 
+## The history index
+
+`#history()` answers which spaces a table, automation or relation name in the
+history has belonged to. It reads the audit log, so it is built once and kept in
+`#historyHeld`. It holds names and space ids and nothing about a viewer: each
+read asks `#spaceSeen` about the ids for its own viewer.
+
+The index is rebuilt when the audit log has a newer entry of a kind it reads,
+which every schema, access and automation change writes, when a workflow row or
+the loaded state changes, or when an old audit entry is edited.
+
 ## What a cache key holds
 
 `#derivedKey` builds the key for `sortKeys`, `sortOrders`, `whereHits` and
