@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withViewers } from '../src/access.js';
@@ -458,17 +459,22 @@ test('try answers the email a run would send, drawn from what the real one uses 
 });
 
 test('a person who may not open a record gets the count and not its name (Feature #409)', async () => {
-  const { w, box, send } = demo();
+  const { w, t, box, send } = demo();
   w.createSpace({ name: 'Sales' });
-  const deal = w.createTable({ space: 'Sales', name: 'Deal' });
-  w.createEntity(deal.id, { Name: 'Acme secret' });
-  const auto = make(w, deal, { type: 'schedule', cron: '0 9 * * *' }, { to: ['Kara', 'Sam'], on: ['every-run'] });
+  w.createTable({ space: 'Sales', name: 'Deal' });
+  w.addField('Sales/Deal', { name: 'Remote Id', type: 'text' });
+  const auto = make(w, t, { type: 'webhook-inbound', key: 'id' }, { to: ['Kara', 'Sam'], on: ['every-run'] }, [{ type: 'upsert-row', table: 'Sales/Deal', key: 'Remote Id', fields: { 'Remote Id': 'trigger.body.id', Name: 'trigger.body.title' } }]);
   w.updateSpace('Sales', { access: 'private' });
-  w.runAutomation(auto.id);
+  const { secret, endpoint: hook } = w.revealHookSecret(auto.id);
+  const bytes = Buffer.from(JSON.stringify({ id: 'r1', title: 'Acme secret' }));
+  const stamp = String(Math.floor(w.now().getTime() / 1000));
+  const headers = { 'x-weave-timestamp': stamp, 'x-weave-signature': `sha256=${createHmac('sha256', secret).update(`${stamp}.${bytes}`).digest('hex')}` };
+  await w.receiveHook(hook.split('/').at(-1), { bytes, header: (name) => headers[name.toLowerCase()], size: bytes.length });
+  await w.automationsSettled();
   await send();
   const [kara, sam] = box;
   assert.match(kara.text, /#1 Acme secret/);
-  assert.equal(sam.subject, 'Deadline Notification: 1 record matched');
+  assert.equal(sam.to, 'sam@example.com', 'Sam can open the table the rule runs on');
   assert.ok(!/Acme secret/.test(JSON.stringify(sam)));
   assert.match(sam.text, /\n1 you cannot open\n/);
 });

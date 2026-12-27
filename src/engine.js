@@ -11533,6 +11533,16 @@ export class Weave {
     return { sent };
   }
 
+  #opensRule(account, rowId, recordId = null) {
+    const reg = this.#reg;
+    const rule = own(reg.state.entities, rowId);
+    const record = own(this.state.entities, recordId);
+    const viewer = viewerFor(account);
+    return withViewers({ of: (w) => (w === this ? viewer : undefined) }, () => (rule || record
+      ? !(rule && reg.#rowHidden(rule)) && !this.#tableHidden(this.state.tables[rule?.rule?.dbId]) && !(record && this.#rowHidden(record))
+      : !this.#belowArchitect()));
+  }
+
   #runLetter(id) {
     return {
       key: `weave-run-${id}`, home: this, lacks: RUN_MAIL_LACKS, waits: true,
@@ -11544,6 +11554,10 @@ export class Weave {
           this.#saveRun(row);
         }
         return RUN_TERMINAL.has(r.status) ? r : null;
+      },
+      lost: (r) => {
+        const people = r.workflow ? Object.values(this.state.meta.accounts ?? {}).filter((a) => mailOf(a)?.toLowerCase() === r.recipient) : [];
+        return people.length && !people.some((a) => this.#opensRule(a, r.workflow, r.record)) ? 'The person at this address cannot open the table this workflow runs on.' : null;
       },
       save: () => this.#saveRun(this.#runRow(id)),
       compose: (r, base) => ({ to: r.recipient, ...runEmail({ ...runOut(this.#runRow(id)), runUrl: `${base.origin}${this.permalink('entity', id)}`, origin: base.origin }) }),
@@ -11627,7 +11641,9 @@ export class Weave {
       key: `weave-rule-${jobId}-${accountId}`, home: this.#reg, lacks: RULE_MAIL_LACKS, waits: false,
       open: () => find().part ?? null,
       lost: (part, now) => {
-        if (!own(this.state.meta.accounts ?? {}, accountId)) return `${part.name} has no account in this workspace any more`;
+        const account = own(this.state.meta.accounts ?? {}, accountId);
+        if (!account) return `${part.name} has no account in this workspace any more`;
+        if (!this.#opensRule(account, rowId)) return `${part.name} cannot open the table this workflow runs on`;
         const waited = now.getTime() - Date.parse(find().job.queuedAt);
         return !part.mailFirstAttempt && waited >= RUN_MAIL_WINDOW_MS ? 'it waited more than 23 hours for a server to send it' : null;
       },

@@ -526,9 +526,9 @@ weave emails people about workflows only where a rule asks for it. The `email` p
 
 A rule with `every-run` needs no action, so a reminder is a schedule, a filter and an `email`. It touches no record.
 
-The email opens with the workflow's Name and a line such as `5 tasks matched`, or what happened, such as `Status moves to Done`. Each record follows with one detail: the first date the `where` filter names, or without one the first date field of the table, or else its status. Runs of one workflow in the same minute share an email, so editing 40 records at once sends one. Everyone in `to` gets their own copy. A record they cannot open is counted in it and not named.
+The email opens with the workflow's Name and a line such as `5 tasks matched`, or what happened, such as `Status moves to Done`. Each record follows with one detail: the first date the `where` filter names, or without one the first date field of the table, or else its status. Runs of one workflow in the same minute share an email, so editing 40 records at once sends one. Everyone in `to` who can open the workflow's table gets their own copy. weave checks that as each email leaves, so a person who lost access gets none, and the run says so: `Olive cannot open the table this workflow runs on`. A record in another table that they cannot open is counted in the email and not named.
 
-The server sends within a minute, through the provider that `WEAVE_MAIL_KEY` and `WEAVE_MAIL_FROM` set, with links to `WEAVE_ORIGIN`. A provider that is down gets the same email again later, up to eight times in all. The email never decides how a run ended: when it cannot be sent, the run keeps its `outcome`, its `email` reads `failed` with the reason in `failed` as `{"step": null, "type": "email", "error"}`, and Health turns to `Warning`. That is also what a server with no mail provider shows, and what you see for a person whose account has no address yet.
+The server sends within a minute, through the provider that `WEAVE_MAIL_KEY` and `WEAVE_MAIL_FROM` set, with links to `WEAVE_ORIGIN`. A provider that is down gets the same email again later, up to eight times in all. The email never decides how a run ended: when it cannot be sent, the run keeps its `outcome`, its `email` reads `failed` with the reason in `failed` as `{"step": null, "type": "email", "error"}`, and Health turns to `Warning`. That is also what a server with no mail provider shows, and what you see for a person who cannot open the table or whose account has no address yet. The others in `to` still get theirs.
 
 ## Every door reaches it
 
@@ -570,7 +570,7 @@ A workflow can start the record with `{ "type": "start-run", "name": "Review {{N
 }
 ```
 
-Add `recipient` to the start call or `start-run` action to request a confirmation. Omit it to keep email off. A terminal outcome queues an HTML email with a plain-text alternative, result, summary and error, start and finish times, duration, and links to the run and external session. No real task or recipient is installed automatically.
+Add `recipient` to the start call or `start-run` action to request a confirmation. Omit it to keep email off. When a workflow started the run and the address belongs to an account that cannot open the workflow's table, no email is sent and `Mail Error` says so. An address with no account here still gets it. A terminal outcome queues an HTML email with a plain-text alternative, result, summary and error, start and finish times, duration, and links to the run and external session. No real task or recipient is installed automatically.
 
 The server uses its existing `WEAVE_MAIL_KEY`, `WEAVE_MAIL_FROM` and public origin configuration. The minute sweep sends queued confirmations and retries failed attempts. Email state means provider acceptance, not proof of inbox delivery. Missing mail configuration remains visible on the run. Email uses a stable provider idempotency key and a saved payload across retries; an uncertain delivery beyond the provider's deduplication window is left failed for inspection rather than sent again. An email failure never changes the task's outcome.
 
