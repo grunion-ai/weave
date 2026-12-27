@@ -387,7 +387,7 @@ Replay a record to send it again: set its `Status` to `Replay` in the grid, or r
 | MCP | `weave_automations` with `action: replay`, `delivery: <record>` |
 | Grid | set `Status` to `Replay` |
 
-`<record>` is the id, the public id or the Name of the Failed Deliveries record. A replay runs against the rule's current Script: if the rule was deleted, or the step that failed is no longer a webhook or http-request, the replay is refused with the reason.
+`<record>` is the id, the public id or the Name of the Failed Deliveries record. A replay runs against the rule's current Script: if the rule was deleted, or the step that failed is no longer a webhook or http-request, the replay is refused with the reason. A replay needs an editor of the rule's space, as running the rule by hand does: an observer of that space is refused.
 
 ## A worked example
 

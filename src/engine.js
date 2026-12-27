@@ -12506,6 +12506,7 @@ export class Weave {
     const owner = rule?.owner;
     const run = owner?.#reviveRun(d);
     if (!run) throw new WeaveError(`The workflow behind the delivery '${name}' is gone or no longer sends this step, so it cannot be replayed`, 'invalid');
+    owner.#mayWriteTable(rule.dbId);
     if (owner.#inFlight.has(d.request.delivery) || (owner.state.meta.deliveries ?? []).some((x) => x.request.delivery === d.request.delivery)) {
       throw new WeaveError(`The delivery '${name}' is being sent already`, 'conflict');
     }
