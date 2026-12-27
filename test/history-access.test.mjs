@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { tempDir } from './lib/temp.mjs';
 process.env.WEAVE_KEYSTORE = join(tempDir('weave-ks-'), 'keystore.json');
 const { Weave } = await import('../src/engine.js');
@@ -252,4 +253,234 @@ test('history reads: each viewer gets their own answer, and a change of access, 
       assert.deepEqual(all(engine), want, `step ${i}`);
     }
   }
+});
+
+const GREET = { trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'Hello' }] };
+const SECRETS = ['Sales', 'Ledger', 'Stage', 'Bill greeting', 'Margin view', 'Discount'];
+
+test('a purged space: its history and its automations stay with the architects when it was private', async () => {
+  const { w, get, call, t, audit, feed, ledger } = build();
+  w.createAutomation(ledger.id, { name: 'Bill greeting', ...GREET });
+  w.tableView('Sales/Ledger/Margin view', { fields: ['Name'] });
+  w.addField(ledger.id, { name: 'Discount', type: 'number' });
+  w.deleteSpace('Sales', { hard: true });
+  const flows = w.getTable('System/Workflows');
+  const reads = async (who) => ({
+    audit: await audit(who),
+    feed: await feed(who),
+    automations: (await get(who, '/api/automations')).json,
+    rows: (await call('POST', `/api/tables/${flows.id}/query`, { token: t[who], body: {} })).json,
+    stats: (await get(who, `/api/tables/${flows.id}/stats?by=Name`)).json,
+    schema: (await get(who, '/api/schema')).json.flatMap((s) => s.tables).filter((d) => d.id === flows.id).map((d) => d.entityCount),
+  });
+  for (const who of [...WITHOUT, 'sam']) {
+    const all = await reads(who);
+    for (const [surface, value] of Object.entries(all)) assert.deepEqual(has(value, ...SECRETS), [], `${surface} for ${who}`);
+    assert.deepEqual(all.schema, [0], who);
+    assert.ok(all.audit.some((r) => r.action === 'space-deleted' && r.detail.name === 'Private'), who);
+  }
+  const arc = await reads('arc');
+  assert.deepEqual(has(arc.audit, ...SECRETS), SECRETS);
+  assert.deepEqual(has(arc.automations, 'Bill greeting'), ['Bill greeting']);
+  assert.deepEqual(arc.schema, [1]);
+});
+
+test('a purged space: its history stays readable when it was open', async () => {
+  const { w, audit, feed, get } = build();
+  w.createSpace({ name: 'Archive' });
+  const box = w.createTable({ space: 'Archive', name: 'Box' });
+  w.createAutomation(box.id, { name: 'Box greeting', ...GREET });
+  w.deleteSpace('Archive', { hard: true });
+  for (const who of ['obs', 'olive', 'sam', 'arc']) {
+    assert.deepEqual(has([await audit(who), await feed(who)], 'Archive', 'Box'), ['Archive', 'Box'], who);
+    assert.deepEqual(has((await get(who, '/api/automations')).json, 'Box greeting'), ['Box greeting'], who);
+  }
+  assert.deepEqual(has([await audit('bot'), await feed('bot')], 'Archive', 'Box'), []);
+});
+
+test('workspace history: links to spaces, tables, views and fields name what the viewer can list', async () => {
+  const { w, feed, get, ledger, task } = build();
+  w.tableView('Sales/Ledger/Margin view', { fields: ['Name'] });
+  w.tableView('Ops/Task/Board view', { fields: ['Name'] });
+  w.addField(ledger.id, { name: 'Discount', type: 'number' });
+  w.deleteField(ledger.id, 'Discount', { hard: true });
+  w.addField(task.id, { name: 'Effort', type: 'number' });
+  w.deleteField(task.id, 'Effort', { hard: true });
+  const payroll = w.createTable({ space: 'Sales', name: 'Payroll' });
+  w.deleteTable(payroll.id, { hard: true });
+  const shared = w.createTable({ space: 'Sales', name: 'Shared' });
+  w.moveTable(shared.id, 'Ops');
+  const leaving = w.createTable({ space: 'Ops', name: 'Leaving' });
+  w.moveTable(leaving.id, 'Sales');
+  const system = (items) => items.filter((i) => i.db?.startsWith('System/') && i.kind === 'relation-updated');
+  const names = ['Sales', 'Margin view', 'Discount', 'Payroll', 'Leaving'];
+  const home = w.listEntities(w.getTable('System/Workspaces').id)[0];
+  for (const who of WITHOUT) {
+    const seen = system(await feed(who));
+    assert.deepEqual(has(seen.map((i) => i.detail), ...names), [], who);
+    assert.deepEqual(has(seen.map((i) => i.detail), 'Board view', 'Effort', 'Ops', 'Standard'), ['Board view', 'Effort', 'Ops', 'Standard'], who);
+    assert.deepEqual(has((await get(who, `/api/entities/${home.id}`)).json.activity, ...names), [], who);
+    assert.ok(seen.some((i) => i.detail.added.includes('')), 'a link made before its record had a name stays blank');
+  }
+  for (const who of WITHIN) assert.deepEqual(has(system(await feed(who)).map((i) => i.detail), ...names), names, who);
+});
+
+function logged() {
+  const base = build();
+  const { w, ledger, task } = base;
+  for (const [db, view, label] of [[ledger, 'Margin view', 'Bill link'], [task, 'Board view', 'Task link']]) {
+    const at = w.qualifiedName(db);
+    w.tableView(`${at}/${view}`, { fields: ['Name'] });
+    w.tableView(`${at}/${view}`, { delete: true });
+    w.importCSV(db.id, 'Name\nFirst row');
+    w.addField(db.id, { name: 'Size', type: 'number' });
+    w.updateField(db.id, 'Size', { description: 'How big' });
+    w.mintShare({ scope: { kind: 'table', id: db.id }, mode: 'read', label });
+    w.mintShare({ scope: { kind: 'space', id: db.spaceId }, mode: 'read', label });
+    const grant = w.mintShare({ scope: { kind: 'entity', id: w.listEntities(db.id)[0].id }, mode: 'read', label });
+    w.renewShare(grant.id);
+    w.revokeShare(grant.id);
+  }
+  return base;
+}
+const LOGGED = ['table-view-created', 'table-view-deleted', 'csv-imported', 'field-updated', 'share-minted', 'share-renewed', 'share-revoked'];
+
+test('audit log: view, import, field and share entries follow the table they name', async () => {
+  const { w, audit, rpc } = logged();
+  const counts = (rows) => LOGGED.map((a) => rows.filter((r) => r.action === a).length);
+  for (const who of WITHOUT) {
+    const rows = await audit(who);
+    assert.deepEqual(has(rows, 'Sales', 'Ledger', 'Margin view', 'Bill link'), [], who);
+    assert.deepEqual(has(rows, 'Ops/Task', 'Board view', 'Task link'), ['Ops/Task', 'Board view', 'Task link'], who);
+    assert.deepEqual(counts(rows), [1, 1, 1, 1, 3, 1, 1], who);
+    assert.deepEqual(has(await rpc(who, 'weave_audit', { limit: 500 }), 'Ledger', 'Margin view', 'Bill link'), [], who);
+  }
+  for (const who of WITHIN) assert.deepEqual(counts(await audit(who)), [2, 2, 2, 2, 6, 2, 2], who);
+  w.updateSpace('Sales', { name: 'Deals' });
+  w.updateTable('Deals/Ledger', { name: 'Books' });
+  for (const who of WITHOUT) assert.deepEqual(has(await audit(who), 'Sales', 'Ledger', 'Margin view', 'Bill link', 'Books'), [], who);
+});
+
+test('audit log: schema entries written without a space follow the names they hold', async () => {
+  const { w, audit, ledger, task } = build();
+  w.addRelation(task.id, { name: 'Bills', targetDb: ledger.id, cardinality: 'many-to-many', inverseName: 'Tasks' });
+  for (const r of w.store.listAudit({ limit: -1 })) {
+    const { spaces, ...detail } = r.detail;
+    w.store.setAuditDetail(r.seq, detail);
+  }
+  for (const who of WITHOUT) {
+    assert.deepEqual(has(await audit(who), 'Sales', 'Ledger', 'Stage'), [], who);
+    assert.deepEqual(has(await audit(who), 'Ops', 'Note'), ['Ops', 'Note'], who);
+  }
+  for (const who of WITHIN) assert.deepEqual(has(await audit(who), 'Sales', 'Ledger', 'Stage'), ['Sales', 'Ledger', 'Stage'], who);
+});
+
+test('moved records: the entry names the table the record left for the viewers of that table', async () => {
+  const { w, get, feed, ledger, note } = build();
+  const bill = w.createEntity(ledger.id, { Name: 'Call', Stage: 'Draft plan' });
+  const memo = w.createEntity(note.id, { Name: 'Memo' });
+  const [a, b] = [bill, memo].map((e) => w.bulk([e.id], 'move', { table: 'Ops/Task' }).moved[0].to);
+  for (const who of WITHOUT) {
+    const items = await feed(who);
+    const moved = (id) => items.find((i) => i.entityId === id && i.kind === 'moved').detail;
+    assert.deepEqual([moved(a).from, moved(a).skipped], ['Private', []], who);
+    assert.equal(moved(b).from, 'Ops/Note', who);
+    assert.deepEqual(has((await get(who, `/api/entities/${a}`)).json.activity, 'Sales', 'Ledger', 'Stage'), [], who);
+  }
+  for (const who of WITHIN) assert.deepEqual(has((await get(who, `/api/entities/${a}`)).json.activity, 'Sales/Ledger', 'Stage'), ['Sales/Ledger', 'Stage'], who);
+});
+
+test('audit log: entries written while a workspace opens follow the table they name', async () => {
+  const path = join(tempDir('weave-history-'), 'ws.db');
+  const first = new Weave({ path });
+  const tables = {};
+  for (const [space, name] of [['Sales', 'Ledger'], ['Ops', 'Task']]) {
+    first.createSpace({ name: space });
+    const db = (tables[name] = first.createTable({ space, name }));
+    first.addField(db.id, { name: `${name} total`, type: 'number', config: { display: 'bar' } });
+    tables[`${name} rows`] = ['One', 'Two'].map((Name) => first.createEntity(db.id, { Name }).id);
+  }
+  first.updateSpace('Sales', { access: 'private' });
+  first.createAccount({ name: 'sam', role: 'editor' });
+  first.setSpaceMember('Sales', 'sam');
+  for (const [name, role] of [['arc', 'architect'], ['olive', 'editor'], ['obs', 'observer']]) first.createAccount({ name, role });
+  first.createAccount({ name: 'bot', role: 'editor', space: 'Ops' });
+  first.store.close();
+  const raw = new DatabaseSync(path);
+  raw.exec('DROP INDEX idx_entities_pid; CREATE INDEX idx_entities_pid ON entities(db_id, public_id)');
+  for (const name of ['Ledger', 'Task']) {
+    raw.prepare("UPDATE entities SET public_id = 1, json = json_set(json, '$.publicId', 1) WHERE id = ?").run(tables[`${name} rows`][1]);
+    const row = JSON.parse(raw.prepare('SELECT json FROM tables WHERE id = ?').get(tables[name].id).json);
+    Object.values(row.fields).find((f) => f.name === `${name} total`).config.display = 'gauge';
+    raw.prepare('UPDATE tables SET json = ? WHERE id = ?').run(JSON.stringify(row), tables[name].id);
+  }
+  raw.close();
+  const warn = console.warn;
+  console.warn = () => {};
+  let w;
+  try { w = new Weave({ path }); } finally { console.warn = warn; }
+  const actions = ['field-config-tolerated', 'public-id-renumbered'];
+  const read = (who) => w.asAccount(w.listAccounts().find((a) => a.name === who), () => w.listAudit({ limit: 500 })).filter((r) => actions.includes(r.action));
+  for (const who of WITHOUT) assert.deepEqual(read(who).map((r) => [r.action, r.detail.table]).sort(), actions.map((a) => [a, 'Task']), who);
+  for (const who of WITHIN) assert.equal(read(who).length, 4, who);
+});
+
+test('audit log: a template copy names its source space for the viewers of that space', async () => {
+  const { w, audit } = build();
+  w.updateSpace('Sales', { template: true });
+  w.updateSpace('Ops', { template: true });
+  w.useTemplate('Sales', w, { name: 'Copy one' });
+  w.useTemplate('Ops', w, { name: 'Copy two' });
+  const copies = async (who) => (await audit(who)).filter((r) => r.action === 'space-from-template').map((r) => r.detail.template).sort();
+  for (const who of ['obs', 'olive']) assert.deepEqual(await copies(who), ['Ops'], who);
+  assert.deepEqual(await copies('bot'), []);
+  for (const who of WITHIN) assert.deepEqual(await copies(who), ['Ops', 'Sales'], who);
+  const other = new Weave();
+  other.updateWorkspace({ name: 'other' });
+  w.useTemplate('Sales', other, { name: 'Copy three' });
+  const away = (role) => other.asAccount(other.listAccounts().find((a) => a.name === role) ?? other.createAccount({ name: role, role }).account, () => other.listAudit({ limit: 500 })).find((r) => r.action === 'space-from-template').detail;
+  assert.deepEqual([away('observer').name, away('editor').template, away('architect').template], ['Copy three', 'Private', 'Sales']);
+});
+
+test('audit log: a name that holds a slash or a number sign stays with its own space and table', async () => {
+  const { w, audit, feed } = build();
+  w.createSpace({ name: 'Ops/Board' });
+  const pay = w.createTable({ space: 'Ops/Board', name: 'Task #2' });
+  w.updateSpace('Ops/Board', { access: 'private' });
+  const row = w.createEntity(pay.id, { Name: 'Raise' });
+  w.tableView(`${pay.id}/Pay view`, { fields: ['Name'] });
+  w.mintShare({ scope: { kind: 'table', id: pay.id }, mode: 'read' });
+  w.mintShare({ scope: { kind: 'entity', id: row.id }, mode: 'read' });
+  w.bulk([row.id], 'move', { table: 'Ops/Task' });
+  for (const who of [...WITHOUT, 'sam']) assert.deepEqual(has([await audit(who), await feed(who)], 'Ops/Board', 'Task #2', 'Pay view'), [], who);
+  assert.deepEqual(has(await audit('arc'), 'Ops/Board', 'Task #2', 'Pay view'), ['Ops/Board', 'Task #2', 'Pay view']);
+});
+
+test('automations: one whose table was purged stays with its space', async () => {
+  const { w, get, ledger, task } = build();
+  w.createAutomation(ledger.id, { name: 'Bill greeting', ...GREET });
+  w.createAutomation(task.id, { name: 'Task greeting', ...GREET });
+  w.deleteTable(ledger.id, { hard: true });
+  w.deleteTable(task.id, { hard: true });
+  for (const who of WITHOUT) assert.deepEqual((await get(who, '/api/automations')).json.map((a) => a.name), ['Task greeting'], who);
+  for (const who of WITHIN) assert.equal((await get(who, '/api/automations')).json.length, 2, who);
+});
+
+test('trashed fields: a field in the trash stays with the viewers of its table', async () => {
+  const { w, call, t, get, feed, ledger, task } = build();
+  w.addRelation(ledger.id, { name: 'Payer', targetDb: task.id, cardinality: 'many-to-one', inverseName: 'Paid' });
+  w.addField(ledger.id, { name: 'Payer name', type: 'lookup', config: { relationField: 'Payer', targetField: 'Name' } });
+  w.addField(task.id, { name: 'Effort', type: 'number' });
+  for (const [db, name] of [[ledger, 'Stage'], [ledger, 'Payer name'], [ledger, 'Payer'], [task, 'Effort']]) w.deleteField(db.id, name);
+  const fields = w.getTable('System/Fields').id;
+  const reads = async (who) => [
+    (await feed(who)).filter((i) => i.db === 'System/Fields').map((i) => i.entityName),
+    (await get(who, '/api/trash')).json,
+    (await call('POST', `/api/tables/${fields}/query`, { token: t[who], body: { includeDeleted: true } })).json.items.map((i) => i.name),
+  ];
+  for (const who of WITHOUT) {
+    assert.deepEqual(has(await reads(who), 'Stage', 'Payer'), [], who);
+    assert.deepEqual(has((await reads(who))[0], 'Effort'), ['Effort'], who);
+  }
+  for (const who of WITHIN) assert.deepEqual(has(await reads(who), 'Stage', 'Payer'), ['Stage', 'Payer'], who);
 });
