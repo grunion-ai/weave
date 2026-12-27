@@ -12,7 +12,7 @@ const { endpoint } = await import('./lib/receiver.mjs');
 
 const WITHOUT = ['obs', 'olive', 'bot'];
 
-async function build() {
+async function build({ listen = false } = {}) {
   const hook = await endpoint();
   hook.fail(503, 503);
   const w = new Weave();
@@ -38,7 +38,7 @@ async function build() {
   clock += 60_000;
   w.runDeliveries();
   await w.automationsSettled();
-  await hook.close();
+  if (!listen) await hook.close();
   const call = client(createWorkspaceHub(w));
   const letters = w.getTable('System/Failed Deliveries');
   const rows = w.listEntities(letters.id).map((e) => w.readEntity(e.id));
@@ -56,7 +56,7 @@ async function build() {
     number: (await get(who, `/api/entities/${encodeURIComponent(`Failed Deliveries#${letter('Acme').publicId}`)}`)).status,
     doc: !!(await rpc(who, 'weave_get_doc', { entity: letter('Acme').id, field: 'Request' })).isError,
   });
-  return { w, tables, letter, get, reads };
+  return { w, tables, letter, get, reads, rpc, hook, post: (who, path, body = {}) => call('POST', path, { token: t[who], body }), patch: (who, path, body) => call('PATCH', path, { token: t[who], body }) };
 }
 
 const outside = async ({ reads, letter, get }, who, open) => {
@@ -111,4 +111,61 @@ test('space access: a space with no id admits an architect only', () => {
   for (const name of ['observer', 'editor']) assert.equal(role(viewerFor({ id: name, role: name })), null, name);
   assert.equal(role(ANONYMOUS), null);
   assert.equal(role(viewerFor({ id: 'arc', role: 'architect' })), 'architect');
+});
+
+const replays = ({ post, patch, rpc }) => ({
+  'the replay route': (who, ref) => post(who, `/api/automations/deliveries/${encodeURIComponent(ref)}/replay`),
+  'the replay tool': (who, ref) => rpc(who, 'weave_automations', { action: 'replay', delivery: ref }),
+  'the status over REST': (who, ref) => patch(who, `/api/entities/${encodeURIComponent(ref)}`, { Status: 'Replay' }),
+  'the status route': (who, ref) => post(who, `/api/entities/${encodeURIComponent(ref)}/state`, { field: 'Status', state: 'Replay' }),
+  'the status over MCP': (who, ref) => rpc(who, 'weave_update_entity', { entity: ref, values: { Status: 'Replay' } }),
+  'the status in bulk': (who, ref) => post(who, '/api/bulk', { op: 'set', ids: [ref], values: { Status: 'Replay' } }),
+  'the entry of its history': (who, ref) => rpc(who, 'weave_activity', { id: `${ref}:0` }),
+});
+const answer = (res, ref) => JSON.stringify([res.status, res.json ?? res.content]).replaceAll(ref, 'REF');
+
+test('failed deliveries: a replay by a viewer outside the space answers as for an unknown id and sends nothing', async () => {
+  for (const purge of [() => {}, ({ w, tables }) => w.deleteTable(tables.Ledger.id, { hard: true })]) {
+    const base = await build({ listen: true });
+    try {
+      purge(base);
+      const ways = replays(base);
+      const { id, publicId } = base.letter('Acme');
+      const before = JSON.stringify(base.w.readEntity(id));
+      const sent = base.hook.seen.length;
+      for (const who of WITHOUT) {
+        for (const [way, replay] of Object.entries(ways)) {
+          for (const [ref, unknown] of [[id, '00000000-0000-4000-8000-000000000000'], [`Failed Deliveries#${publicId}`, 'Failed Deliveries#999']]) {
+            const res = await replay(who, ref);
+            assert.equal(answer(res, ref), answer(await replay(who, unknown), unknown), `${way} for ${who}`);
+            assert.ok(!JSON.stringify(res).includes('127.0.0.1'), `${way} for ${who}`);
+          }
+        }
+        for (const ref of [String(publicId), `#${publicId}`]) assert.notEqual((await ways['the replay route'](who, ref)).status, 200, `${ref} for ${who}`);
+      }
+      await base.w.automationsSettled();
+      assert.equal(base.hook.seen.length, sent, 'nothing is sent');
+      assert.equal(JSON.stringify(base.w.readEntity(id)), before, 'the record is as it was');
+    } finally { await base.hook.close(); }
+  }
+});
+
+test('failed deliveries: a space member and an architect replay by id and by number, an outsider replays its own', async () => {
+  const refs = (r) => [r.id, String(r.publicId), `Failed Deliveries#${r.publicId}`];
+  for (const [who, name] of [['sam', 'Acme'], ['arc', 'Acme'], ['olive', 'Call']]) {
+    for (const [i] of refs({}).entries()) {
+      for (const way of ['the replay route', 'the replay tool']) {
+        const base = await build({ listen: true });
+        try {
+          const row = base.letter(name);
+          const sent = base.hook.seen.length;
+          const res = await replays(base)[way](who, refs(row)[i]);
+          assert.ok(way === 'the replay route' ? res.status === 200 : !res.isError, `${way} for ${who}: ${JSON.stringify(res)}`);
+          await base.w.automationsSettled();
+          assert.equal(base.hook.seen.length, sent + 1, `${way} for ${who}`);
+          assert.equal(base.w.readEntity(row.id).fields.Status, 'Delivered', `${way} for ${who}`);
+        } finally { await base.hook.close(); }
+      }
+    }
+  }
 });
