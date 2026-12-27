@@ -237,7 +237,7 @@ test('an edited rule is audited by the parts that changed, and the edit has a re
   w.actor = 'agent';
   w.updateAutomation(auto.id, { trigger: { type: 'entity-created' }, name: 'Filed' });
   const entry = w.listAudit({ limit: 20 }).find((x) => x.action === 'automation-updated');
-  assert.deepEqual(entry.detail, { table: 'Request', name: 'Filed', patch: ['name', 'trigger'] });
+  assert.deepEqual(entry.detail, { table: 'Request', name: 'Filed', patch: ['name', 'trigger'], spaces: [t.spaceId] });
   assert.equal(entry.actor, 'agent');
   const { revisions } = w.listDocRevisions(auto.id, 'Script');
   assert.deepEqual(revisions.map((r) => r.actor), ['agent', 'kara']);

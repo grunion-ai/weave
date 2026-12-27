@@ -427,6 +427,8 @@ const SCHEMA_AUDIT_ACTIONS = ['space-created', 'space-updated', 'space-trashed',
   'table-created', 'table-updated', 'table-moved', 'table-duplicated', 'table-trashed', 'table-deleted', 'table-restored',
   'field-added', 'field-updated', 'field-config-updated', 'field-config-undo', 'field-migrated', 'field-trashed', 'field-deleted', 'field-restored', 'relation-added'];
 const UNTAGGED_SCHEMA_ACTIONS = new Set(SCHEMA_AUDIT_ACTIONS.filter((a) => a !== 'field-updated' && a !== 'table-updated'));
+const TABLE_NAMING_ACTIONS = SCHEMA_AUDIT_ACTIONS.filter((a) => a.startsWith('table-'));
+const AUTOMATION_AUDIT_ACTIONS = ['automation-created', 'automation-updated', 'automation-deleted', 'hook-secret-revealed'];
 const ONTOLOGY_TYPES = { number: 'num', daterange: 'dates', checkbox: 'check', document: 'doc', attachments: 'files', select: 'one', multiselect: 'many', workflow: 'flow' };
 const ONTOLOGY_LEGEND = 'one/many/flow[..] are select/multiselect/workflow; a -> T (b) is a relation to T, T* many, b its inverse; a = .. is a lookup, rollup or formula. Every table also has Name, Description, Chip and Card.';
 function ontologyEtag(counts) {
@@ -4730,12 +4732,47 @@ export class Weave {
   }
 
   listAudit(opts = {}) {
+    return this.#framed(() => {
+      const hidden = this.#hiddenSpaces();
+      const automation = (r) => AUTOMATION_AUDIT_ACTIONS.includes(r.action);
+      const spacesOf = (r) => (automation(r) ? this.#automationHomes().placed(r.detail) : r.detail?.spaces ?? []);
+      const locked = (r) => (!this.#seesAll() && automation(r) && !this.#spacesSeen(spacesOf(r)) ? { ...r, detail: { table: LOCKED_NAME, name: LOCKED_NAME } } : r);
+      const named = (r) => ({ ...r, actor: this.actorName(r.actor), detail: this.#namedDetail(Weave.#publicDetail(r.detail)) });
+      const { limit = 100, offset = 0, ...rest } = opts;
+      const rows = !hidden ? this.store.listAudit(opts)
+        : this.store.listAudit({ ...rest, limit: -1, offset: 0 }).filter((r) => !spacesOf(r).some((id) => hidden.has(id))).slice(offset, limit < 0 ? undefined : offset + limit);
+      return rows.map(locked).map(named);
+    });
+  }
+
+  #seesAll() { return !this.#hiddenSpaces() && !this.#belowArchitect(); }
+
+  #spacesSeen(ids) {
     const hidden = this.#hiddenSpaces();
-    const named = (r) => ({ ...r, actor: this.actorName(r.actor), detail: this.#namedDetail(Weave.#publicDetail(r.detail)) });
-    if (!hidden) return this.store.listAudit(opts).map(named);
-    const { limit = 100, offset = 0, ...rest } = opts;
-    const seen = this.store.listAudit({ ...rest, limit: -1, offset: 0 }).filter((r) => !(r.detail?.spaces ?? []).some((id) => hidden.has(id)));
-    return seen.slice(offset, limit < 0 ? undefined : offset + limit).map(named);
+    return ids.length > 0 && ids.every((id) => own(this.state.spaces, id) && !hidden?.has(id));
+  }
+
+  #automationHomes(memo = this.#query) {
+    const held = memo?.automationHomes?.get(this);
+    if (held) return held;
+    const tables = new Map();
+    const automations = new Map();
+    const tie = (map, name, ids) => map.set(name, [...new Set([...(map.get(name) ?? []), ...ids])]);
+    const placed = (d) => d.spaces ?? (d.automation != null ? automations.get(d.automation) : tables.get(d.table)) ?? [];
+    for (const db of Object.values(this.state.tables)) tie(tables, db.name, [db.spaceId]);
+    const history = this.store.listAudit({ limit: -1, actions: [...TABLE_NAMING_ACTIONS, ...AUTOMATION_AUDIT_ACTIONS] });
+    for (const { action, detail: d } of history) {
+      if (TABLE_NAMING_ACTIONS.includes(action)) tie(tables, d.name, (d.spaces ?? []).slice(0, action === 'table-moved' ? 2 : 1));
+    }
+    for (const r of history) {
+      if (r.detail.name == null || !AUTOMATION_AUDIT_ACTIONS.includes(r.action)) continue;
+      const ids = placed(r.detail);
+      tie(automations, r.detail.name, ids.length ? ids : [null]);
+    }
+    for (const r of this.#myRules()) tie(automations, this.#reg.entityName(r.row), [this.state.tables[r.dbId ?? r.row.rule?.dbId]?.spaceId]);
+    const homes = { automations, placed };
+    if (memo) (memo.automationHomes ??= new Map()).set(this, homes);
+    return homes;
   }
 
   createAccount({ name, role: asked = 'editor', space = null } = {}) {
@@ -4838,22 +4875,33 @@ export class Weave {
     return Object.fromEntries(Object.entries(detail).map(([k, v]) => [k, typeof v === 'string' ? this.actorName(v) : v]));
   }
 
-  #namedActivity(a) {
-    return { ...a, actor: this.actorName(a.actor ?? null), detail: this.#namedDetail(this.#lockedNames(a.detail)) };
+  #namedActivity(a, e = own(this.state.entities, a.entityId)) {
+    return { ...a, actor: this.actorName(a.actor ?? null), detail: this.#namedDetail(this.#lockedNames(a.detail, e)) };
   }
 
-  #lockedNames(detail) {
+  #automationLock(e, fieldName) {
+    const db = e && this.state.tables[e.dbId];
+    const owner = db && this.#ownerOf(e);
+    if (!owner || owner.#seesAll()) return null;
+    const f = Object.values(db.fields).find((x) => x.type === 'relation' && x.name === fieldName);
+    if (f && ![f.config.targetDb, ...(f.config.targetDbs ?? [])].some((id) => this.#reg.state.tables[id]?.system === 'workflows')) return null;
+    const { automations } = owner.#automationHomes(this.#query);
+    return (name) => (automations.has(name) || !!f || !!db.system) && !owner.#spacesSeen(automations.get(name) ?? []);
+  }
+
+  #lockedNames(detail, e) {
     if (!Array.isArray(detail?.added) && !Array.isArray(detail?.removed)) return detail;
     const hidden = this.#hiddenSpaces();
-    if (!hidden) return detail;
+    const automation = this.#automationLock(e, detail.field);
+    if (!hidden && !automation) return detail;
     const memo = this.#query;
     let names = memo?.lockedNames;
     if (!names) {
       names = new Set();
-      for (const e of Object.values(this.state.entities)) if (hidden.has(this.state.tables[e.dbId]?.spaceId)) names.add(this.entityName(e));
+      if (hidden) for (const row of Object.values(this.state.entities)) if (hidden.has(this.state.tables[row.dbId]?.spaceId)) names.add(this.entityName(row));
       if (memo) memo.lockedNames = names;
     }
-    const lock = (list) => (Array.isArray(list) ? list.map((n) => (names.has(n) ? LOCKED_NAME : n)) : list);
+    const lock = (list) => (Array.isArray(list) ? list.map((n) => (names.has(n) || automation?.(n) ? LOCKED_NAME : n)) : list);
     return { ...detail, added: lock(detail.added), removed: lock(detail.removed) };
   }
 
@@ -9745,7 +9793,7 @@ export class Weave {
       docs,
       ...(face ? { avatar: face } : {}),
       comments: e.comments.map((c) => ({ ...c, author: this.actorName(c.author) })),
-      activity: (e.activity ?? []).filter((a) => !hidesChange(withheld, a)).map((a) => this.#namedActivity(a)),
+      activity: (e.activity ?? []).filter((a) => !hidesChange(withheld, a)).map((a) => this.#namedActivity(a, e)),
       activityDropped: e.activityDropped ?? 0,
       files: e.files.map((f) => (this.#hasBlob(f.id) ? f : { ...f, missing: true })),
       createdAt: e.createdAt,
@@ -10503,7 +10551,7 @@ export class Weave {
     const wsRow = this.#sysRow('workspaces', this.state.meta.id);
     const values = { Name: name ?? 'Automation', On: enabled !== false, ...(wsRow ? { Workspace: wsRow.id } : {}) };
     const row = this.#asReg(() => reg.createEntity(t.id, { values, docs: { Script: workflowScript(this.#renderSpec(compiled)) } }));
-    if (!db.system) this.#audit('automation-created', { table: db.name, name: values.Name, trigger: compiled.trigger.type });
+    if (!db.system) this.#audit('automation-created', { table: db.name, name: values.Name, trigger: compiled.trigger.type }, db.spaceId);
     return this.#ruleOut(reg.#allRules().find((r) => r.row === row));
   }
 
@@ -11167,7 +11215,7 @@ export class Weave {
       const changed = RULE_AUDITED.filter((k) => p[k] !== undefined);
       const after = reg.#allRules().find((r) => r.row === row);
       const db = after.dbId ? after.owner.state.tables[after.dbId] : null;
-      if (changed.length && !db?.system) this.#audit('automation-updated', { table: db?.name ?? null, name: reg.entityName(row), patch: changed });
+      if (changed.length && !db?.system) this.#audit('automation-updated', { table: db?.name ?? null, name: reg.entityName(row), patch: changed }, db?.spaceId);
       return this.#wholeRule(row);
     });
   }
@@ -11179,7 +11227,7 @@ export class Weave {
     const rule = reg.#allRules().find((r) => r.row === row);
     const db = rule.dbId ? rule.owner.state.tables[rule.dbId] : null;
     this.#asReg(() => reg.deleteEntity(row.id));
-    if (!db?.system) this.#audit('automation-deleted', { table: db?.name ?? null, name: reg.entityName(row) });
+    if (!db?.system) this.#audit('automation-deleted', { table: db?.name ?? null, name: reg.entityName(row) }, db?.spaceId);
     return { id: row.id, deleted: true };
   }
 
@@ -12084,7 +12132,7 @@ export class Weave {
       reg.keyStore.write(data);
     });
     entry.revealedAt = nowISO();
-    this.#audit('hook-secret-revealed', { automation: this.#reg.entityName(rule.row), hook: id, rotated: !!rotate });
+    this.#audit('hook-secret-revealed', { automation: this.#reg.entityName(rule.row), hook: id, rotated: !!rotate }, this.state.tables[rule.dbId]?.spaceId);
     this.save();
     return { automation: rule.row.id, url: path, endpoint: `/api/hooks/${id}`, secret };
   }
