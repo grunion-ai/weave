@@ -12701,9 +12701,12 @@ export class Weave {
 
   search(text, { limit = 25, table = null } = {}) {
     const scope = table == null ? null : this.getTable(table).id;
-    return this.#searchHits(text, scope)
-      .map(({ e, score, snippet }) => ({ ...this.#summary(e.id), url: this.permalink('entity', e.id), score, snippet }))
-      .sort((a, b) => b.score - a.score).slice(0, limit);
+    return Weave.#ranked(this.#searchHits(text, scope)).slice(0, limit)
+      .map(({ e, score, snippet }) => ({ ...this.#summary(e.id), url: this.permalink('entity', e.id), score, snippet }));
+  }
+
+  static #ranked(hits) {
+    return hits.sort((a, b) => b.score - a.score || String(b.e.updatedAt ?? '').localeCompare(String(a.e.updatedAt ?? '')));
   }
 
   #searchHits(text, dbId = null) {
@@ -12772,10 +12775,10 @@ export class Weave {
     return results;
   }
 
-  universalSearch(text, { limit = 25, tables = null } = {}) {
-    if (tables != null) return this.#scopedSearch(text, { limit, tables });
+  universalSearch(text, { limit = 25, tables = null, counted = false } = {}) {
+    if (tables != null) return this.#scopedSearch(text, { limit, tables, counted });
     const needle = String(text).toLowerCase().trim();
-    if (!needle) return [];
+    if (!needle) return counted ? { hits: [], total: 0 } : [];
     const results = [];
     if (this.state.meta.name.toLowerCase().includes(needle)) {
       results.push({ kind: 'workspace', id: 'workspace', name: this.state.meta.name, url: this.permalink('workspace'), score: 8 });
@@ -12800,28 +12803,28 @@ export class Weave {
         results.push({ kind: 'view', id: v.id, name: v.name, url: this.permalink('view', v.id), score: 8 });
       }
     }
-    const rows = this.#searchHits(text)
-      .filter(({ e }) => !REGISTRY_HITS.has(this.state.tables[e.dbId]?.system))
-      .sort((a, b) => b.score - a.score).slice(0, limit);
-    for (const { e, score, snippet } of rows) {
+    const matched = Weave.#ranked(this.#searchHits(text)
+      .filter(({ e }) => !REGISTRY_HITS.has(this.state.tables[e.dbId]?.system)));
+    for (const { e, score, snippet } of matched.slice(0, limit)) {
       results.push({ kind: 'entity', url: this.permalink('entity', e.id), ...this.#summary(e.id), score, snippet });
     }
-    return Weave.capRows(results, limit);
+    const hits = Weave.capRows(results, limit);
+    return counted ? { hits, total: matched.length } : hits;
   }
 
-  #scopedSearch(text, { limit, tables }) {
+  #scopedSearch(text, { limit, tables, counted = false }) {
     const ids = [...new Set((Array.isArray(tables) ? tables : [tables]).map((t) => this.getTable(t).id))];
     const hit = (e, score = 0, snippet = '') => ({ kind: 'entity', url: this.permalink('entity', e.id), ...this.#summary(e.id), score, snippet });
+    const out = (all, row) => {
+      const hits = all.slice(0, limit).map(row);
+      return counted ? { hits, total: all.length } : hits;
+    };
     if (!String(text ?? '').trim()) {
-      return ids.flatMap((id) => this.listEntities(id))
+      return out(ids.flatMap((id) => this.listEntities(id))
         .filter((e) => this.#liveEntity(e.id))
-        .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')))
-        .slice(0, limit)
-        .map((e) => hit(e));
+        .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''))), (e) => hit(e));
     }
-    return ids.flatMap((id) => this.#searchHits(text, id))
-      .sort((a, b) => b.score - a.score).slice(0, limit)
-      .map(({ e, score, snippet }) => hit(e, score, snippet));
+    return out(Weave.#ranked(ids.flatMap((id) => this.#searchHits(text, id))), ({ e, score, snippet }) => hit(e, score, snippet));
   }
 
   static capRows(hits, limit) {

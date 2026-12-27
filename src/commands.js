@@ -1691,9 +1691,11 @@ export const COMMANDS = [
     cli: { command: 'search', rest: 'words', args: (a, flags) => ({ query: a.words.join(' '), limit: cliNumber('limit', flags.limit, 25), [RECORDS]: true }) },
     http: {
       method: 'GET', path: '/api/search',
-      args: (a, body, q) => defined({ query: q.get('q') ?? '', limit: boundedLimit(q.get('limit'), 25), tables: q.get('tables') == null ? undefined : list(q.get('tables')) }),
+      args: (a, body, q) => defined({ query: q.get('q') ?? '', limit: boundedLimit(q.get('limit'), 25), tables: q.get('tables') == null ? undefined : list(q.get('tables')), counted: true }),
+      result: (r) => r.hits,
+      headers: (r) => ({ 'X-Total-Count': String(r.total) }),
     },
-    run: (w, a) => (a[RECORDS] ? w.search(a.query, { limit: a.limit }) : w.universalSearch(a.query, defined({ limit: a.limit ?? 25, tables: a.tables }))),
+    run: (w, a) => (a[RECORDS] ? w.search(a.query, { limit: a.limit }) : w.universalSearch(a.query, defined({ limit: a.limit ?? 25, tables: a.tables, counted: a.counted }))),
   },
   {
     name: 'undo.list',
@@ -2565,7 +2567,7 @@ export function httpReply(w, hit, body, searchParams, ctx = {}) {
     a = httpArgs(hit, body, searchParams, ctx);
     const run = () => w.inZone(ctx.viewerZone, () => hit.cmd.run(w, a, ctx));
     const result = ctx.required === 'off' ? w.waivingRequired(run) : run();
-    return { status: statusOf(hit.cmd.http.status, result, a), data: hit.cmd.http.result ? hit.cmd.http.result(result, a, ctx, w) : result, headers };
+    return { status: statusOf(hit.cmd.http.status, result, a), data: hit.cmd.http.result ? hit.cmd.http.result(result, a, ctx, w) : result, headers: { ...headers, ...hit.cmd.http.headers?.(result, a) } };
   } catch (err) {
     const failed = hit.cmd.http.fail?.(err, w, a, ctx);
     if (!failed) throw err;
