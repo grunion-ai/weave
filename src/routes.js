@@ -290,7 +290,7 @@ async function openHookDoor(c, fromRequest) {
   return { next: { updateWorkspace, member, actor } };
 }
 async function buildPagePreviews(c, fromRequest) {
-  const { apexOrigin, baseDomain, clearCookie, hostSuffix, hub, jar, LEGACY_COOKIE, notFound, oidc, origin, out, rx, scheme } = c;
+  const { apexOrigin, baseDomain, clearCookie, hostSuffix, hub, isStaticFile, jar, LEGACY_COOKIE, notFound, oidc, origin, out, rx, scheme } = c;
   const { path, weave, wsPrefix } = fromRequest;
   {
     const shareM = path.match(/^\/view\/([A-Za-z0-9_-]+)$/);
@@ -400,14 +400,15 @@ async function buildPagePreviews(c, fromRequest) {
   const carried = weavePrefill.clip(rx.searchParams).query;
   const authHref = `${wsPrefix}/auth?next=${encodeURIComponent(wsPrefix + path + (carried ? `?${carried}` : ''))}`;
   const wallPage = () => out(401, wallPageHtml(authHref), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-  const wall = () => (oidc ? { status: 302, headers: { Location: authHref, 'Cache-Control': 'no-store' }, body: '' } : wallPage());
+  const assetPath = ['GET', 'HEAD'].includes(rx.method) && /\.(css|js|mjs|map|woff2?|ttf|otf|svg|png|jpe?g|gif|webp|ico)$/i.test(path);
+  const wall = () => (oidc && !assetPath ? { status: 302, headers: { Location: authHref, 'Cache-Control': 'no-store' }, body: '' } : wallPage());
   const statusPage = ['GET', 'HEAD'].includes(rx.method) && (path === '/status' || path === '/status/');
   const legalPage = ['GET', 'HEAD'].includes(rx.method) && (path === '/privacy' || path === '/terms' || path === '/support' || path === '/docs');
   const previewLogo = path === '/api/workspace/logo' && ['GET', 'HEAD'].includes(rx.method) && !!weave.state.meta.linkPreview;
   const startDoor = path === '/start' || path === '/api/start' || path.startsWith('/api/start/');
   const formDoor = (['GET', 'HEAD'].includes(rx.method) && /^\/(?:f|api\/forms)\/[^/]+$/.test(path)) || (rx.method === 'POST' && /^\/api\/forms\/[^/]+\/submit$/.test(path));
   const openDoor = path === '/api/health' || path === '/auth' || path.startsWith('/api/auth/') || legalPage || statusPage || previewLogo || startDoor || formDoor
-    || (['GET', 'HEAD'].includes(rx.method) && (/\.(css|js|mjs|map|woff2?|ttf|otf|svg|png|jpe?g|gif|webp|ico)$/i.test(path) || /^\/brand\/[\w-]+\.html$/.test(path)));
+    || ((assetPath || (['GET', 'HEAD'].includes(rx.method) && /^\/brand\/[\w-]+\.html$/.test(path))) && isStaticFile(path));
   let role = null;
   let session = null;
   let accountName = null;
@@ -416,7 +417,7 @@ async function buildPagePreviews(c, fromRequest) {
   if (cookies[LEGACY_COOKIE]) jar.push(clearCookie(LEGACY_COOKIE, rx));
   const startRoot = baseDomain ? apexOrigin : '';
   return { next: {
-    shellMarker, linkPreview, authHref, wallPage, wall, statusPage, legalPage, startDoor, openDoor, cookies, startRoot, role, session, accountName,
+    shellMarker, linkPreview, authHref, wallPage, wall, statusPage, legalPage, startDoor, openDoor, assetPath, cookies, startRoot, role, session, accountName,
     requestAccount,
   } };
 }
@@ -632,7 +633,7 @@ async function resolveUploadAndMcpDoors(c, fromRequest) {
 }
 async function resolveSessionRole(c, fromRequest) {
   const { authz, clearCookie, cookieName, deny, oauth, out, rx, sessionOn, share, upload } = c;
-  const { authHref, cookies, docsToken, linkPreview, openDoor, path, startRoot, wall, wallPage, weave, wsPrefix } = fromRequest;
+  const { assetPath, authHref, cookies, docsToken, linkPreview, openDoor, path, startRoot, wall, wallPage, weave, wsPrefix } = fromRequest;
   let { accountName, actor, requestAccount, role, session } = fromRequest;
   if (share) role = null;
   else if (authz && /^Bearer /i.test(authz) && !(upload && !oauth)) {
@@ -659,6 +660,7 @@ async function resolveSessionRole(c, fromRequest) {
     }
     return { hit: path.startsWith('/api/')
       ? deny(401, 'Session expired or revoked')
+      : assetPath ? wallPage()
       : { status: 302, headers: { Location: authHref, 'Set-Cookie': clearCookie(cookieName(weave), rx), 'Cache-Control': 'no-store' }, body: '' } };
   } else if (weave.state.meta.requireAuth && !openDoor) {
     if (path.startsWith('/api/')) return { hit: deny(401, 'This workspace requires authentication') };
@@ -1823,7 +1825,7 @@ async function registeredAndSpaceRoutes(c, fromRequest) {
   }
   return NEXT;
 }
-export function createRequestHandler(hub, { version = 'unknown', uptime = () => 0, build = () => null, backup = () => null, installer = null, updates = true, cloudBackups = null, serveStatic = null, origin = null, trustProxy = false, limits = LIMITS, oidc = null, mcpOrigins = [], mail = null, baseDomain = null, openSignup = { on: false, limit: 1 }, clerkKey = null, billing = null, posthog = null, paintLog = null, signIn = () => null, anonymousForms = ['1', 'true'].includes(String(process.env.WEAVE_ANONYMOUS_FORMS ?? '').toLowerCase()) } = {}) {
+export function createRequestHandler(hub, { version = 'unknown', uptime = () => 0, build = () => null, backup = () => null, installer = null, updates = true, cloudBackups = null, serveStatic = null, isStaticFile = () => false, origin = null, trustProxy = false, limits = LIMITS, oidc = null, mcpOrigins = [], mail = null, baseDomain = null, openSignup = { on: false, limit: 1 }, clerkKey = null, billing = null, posthog = null, paintLog = null, signIn = () => null, anonymousForms = ['1', 'true'].includes(String(process.env.WEAVE_ANONYMOUS_FORMS ?? '').toLowerCase()) } = {}) {
   const clerkPane = (() => {
     if (!clerkKey || !oidc) return null;
     let host;
@@ -2012,9 +2014,9 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
     const deny = (code, error) => out(code, { error, code: code === 401 ? 'unauthorized' : 'forbidden' },
       code === 401 && mcpChallenge ? { 'WWW-Authenticate': mcpChallenge } : {});
 
-    const step2 = await buildPagePreviews({ apexOrigin, baseDomain, clearCookie, hostSuffix, hub, jar, LEGACY_COOKIE, notFound, oidc, origin, out, rx, scheme }, { path, weave, wsPrefix });
+    const step2 = await buildPagePreviews({ apexOrigin, baseDomain, clearCookie, hostSuffix, hub, isStaticFile, jar, LEGACY_COOKIE, notFound, oidc, origin, out, rx, scheme }, { path, weave, wsPrefix });
     if ('hit' in step2) return step2.hit;
-    const { shellMarker, linkPreview, authHref, wallPage, wall, statusPage, legalPage, startDoor, openDoor, cookies, startRoot } = step2.next;
+    const { shellMarker, linkPreview, authHref, wallPage, wall, statusPage, legalPage, startDoor, openDoor, assetPath, cookies, startRoot } = step2.next;
     let { role, session, accountName, requestAccount } = step2.next;
     const step3 = await buildStartHelpers({
       baseDomain, billing, cookieName, hostSuffix, hub, jar, LEGACY_COOKIE, oidc, openSignup, originFor, out, prune, rx, scheme, secureFlag, sessionCookie,
@@ -2078,7 +2080,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
       } else if (door.rest.startsWith('/api/')) path = door.rest;
     }
     const step5 = await resolveSessionRole({ authz, clearCookie, cookieName, deny, oauth, out, rx, sessionOn, share, upload }, {
-      accountName, actor, authHref, cookies, docsToken, linkPreview, openDoor, path, requestAccount, role, session, startRoot, wall, wallPage, weave,
+      accountName, actor, assetPath, authHref, cookies, docsToken, linkPreview, openDoor, path, requestAccount, role, session, startRoot, wall, wallPage, weave,
       wsPrefix,
     });
     if ('hit' in step5) return step5.hit;
