@@ -116,7 +116,7 @@ if (s) {
       const input = await page.$('.table-search-input');
       const m = await measure(page, 'search', async () => {
         await page.keyboard.type('Row 1', { delay: 40 });
-        await page.waitForFunction(() => document.querySelectorAll('.wv-grid tbody tr.entity-row').length === 11);
+        await page.waitForFunction(() => document.querySelectorAll('.wv-grid tbody tr.entity-row').length === 18);
       });
       clean(m, 'search');
       assert.equal(await input.evaluate((n) => n === document.activeElement && n.isConnected), true, 'the same input still has the focus');
@@ -266,11 +266,11 @@ if (s) {
           .observe(document.querySelector('#main'), { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
       });
       await page.fill('.table-search-input', 'Row 2');
-      await page.waitForFunction(() => document.querySelectorAll('.wv-grid tbody tr.entity-row').length === 11);
+      await page.waitForFunction(() => document.querySelectorAll('.wv-grid tbody tr.entity-row').length === 18);
       await settle(page);
       assert.equal(await page.evaluate(() => window.__rope), 0, 'no rope for a fast answer');
       assert.equal(await page.locator('#main [aria-busy="true"]').count(), 0, 'nothing left busy');
-      assert.equal(await rows(page), 11);
+      assert.equal(await rows(page), 18);
     } finally { await page.close(); }
   });
 }

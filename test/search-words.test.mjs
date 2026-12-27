@@ -78,3 +78,19 @@ test('GET /api/search answers words in any order (Issue #2097)', async () => {
     assert.deepEqual(names(hits), ['Ada Lovelace']);
   });
 });
+
+test('a word matches at the start of a word, never inside one (Issue #2097)', () => {
+  const { w, task } = people();
+  w.createEntity(task, { name: 'Call Ada' });
+  assert.deepEqual(names(w.search('up 1')).sort(), ['Follow up 1', 'Follow up 10', 'Follow up 11', 'Follow up 12', 'Follow up 13']);
+  assert.deepEqual(names(w.universalSearch('da call')), []);
+});
+
+test('a record named like "<table> <number>" outranks the id reading (Issue #2097)', () => {
+  const { w } = people();
+  const named = w.search('follow up 12');
+  assert.equal(named[0].name, 'Follow up 12');
+  const t = w.createTable({ space: 'Crm', name: 'Row' });
+  const rows = Array.from({ length: 5 }, (_, i) => w.createEntity(t, { name: `Row ${i}` }));
+  assert.deepEqual(w.search('Row 3').map((h) => h.id), [rows[3].id], 'the phrase hit alone, no Row#3 id hit');
+});
