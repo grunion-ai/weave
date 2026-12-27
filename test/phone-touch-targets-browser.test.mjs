@@ -391,4 +391,59 @@ if (s) {
       assert.ok(h.crumb !== null && h.crumb < MIN, `the desktop crumb stays ${h.crumb}px`);
     } finally { await page.close(); }
   });
+
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  let photoRow = null;
+  const photoRecord = () => {
+    if (photoRow) return photoRow;
+    const { weave } = s;
+    weave.createSpace({ name: 'Photo touch' });
+    const decks = weave.createTable({ space: 'Photo touch', name: 'Album' });
+    weave.addField(decks, { name: 'Slides', type: 'attachments' });
+    photoRow = weave.createEntity(decks, { name: 'Shoot' });
+    weave.attachToField(photoRow.id, 'Slides', { name: 'photo.png', mime: 'image/png', bytes: PNG });
+    weave.attachToField(photoRow.id, 'Slides', { name: 'dropme.txt', mime: 'text/plain', bytes: Buffer.from('d') });
+    return photoRow;
+  };
+  const PHOTO_CONTROLS = (min) => [...document.querySelectorAll('.attach-cell')].flatMap((cell) => {
+    const seen = (n) => { let o = 1; for (let x = n; x && x !== document.documentElement; x = x.parentElement) o *= Number(getComputedStyle(x).opacity); return o; };
+    const c = cell.getBoundingClientRect();
+    return [...cell.querySelectorAll('button, a, [role=button]')].map((n) => {
+      const r = n.getBoundingClientRect();
+      return {
+        label: n.getAttribute('title') || n.getAttribute('aria-label') || n.tagName.toLowerCase(),
+        opacity: Math.round(seen(n) * 100) / 100,
+        w: Math.round(r.width), h: Math.round(r.height),
+        inside: r.left >= c.left - 0.5 && r.right <= c.right + 0.5 && r.top >= c.top - 0.5 && r.bottom <= c.bottom + 0.5,
+        min,
+      };
+    });
+  });
+  for (const [engine, b, profile] of engines) {
+    for (const theme of themesOn(engine)) {
+      test(`on a phone no control on a photo cell answers a tap while invisible (${engine}, ${theme}, Issue #2113)`, async () => {
+        const row = photoRecord();
+        const page = await open(b, profile, theme, { name: 'photo cell', hash: `#/entity/${row.id}`, roots: ['.attach-cell'] });
+        try {
+          const controls = await page.evaluate(PHOTO_CONTROLS, MIN);
+          assert.ok(controls.some((c) => c.label === 'Remove from this field'), 'the photo cell draws no remove control to measure');
+          assert.deepEqual(controls.filter((c) => c.opacity === 0).map((c) => `${c.label} answers a tap at opacity 0`), [],
+            'every control on a photo a phone can tap is one it can see');
+          assert.deepEqual(controls.filter((c) => c.label === 'Remove from this field' && (c.w < MIN || c.h < MIN))
+            .map((c) => `${c.label} is ${c.w}x${c.h} of the ${MIN}px minimum`), [], 'the remove control is a full touch target');
+          assert.deepEqual(controls.filter((c) => !c.inside).map((c) => `${c.label} spills off the photo`), [], 'the remove control stays on its photo');
+        } finally { await page.close(); }
+      });
+    }
+  }
+  test('on a desktop the photo remove control still waits for hover (Issue #2113)', async () => {
+    const row = photoRecord();
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    try {
+      await page.goto(`${base}/#/entity/${row.id}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('.attach-cell');
+      const rest = await page.$eval('.attach-cell > .tiny', (n) => ({ opacity: getComputedStyle(n).opacity, w: Math.round(n.getBoundingClientRect().width) }));
+      assert.deepEqual(rest, { opacity: '0', w: 20 }, 'the desktop photo shows its remove control before hover');
+    } finally { await page.close(); }
+  });
 }

@@ -1666,6 +1666,7 @@ body.dock-resizing { user-select: none; cursor: col-resize; }
 .attach-cell > .tiny { position: absolute; top: 4px; right: 4px; opacity: 0; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 20px; height: 20px; min-height: 0; padding: 0; border: 0; border-radius: var(--wv-radius-chip); background: color-mix(in oklab, var(--tblr-bg-surface) 88%, transparent); }
 .attach-cell:focus-within > .tiny { opacity: 1; }
 @media (hover: hover) { .attach-cell:hover > .tiny { opacity: 1; } }
+@media (pointer: coarse) { .attach-cell > .tiny { top: 0; right: 0; width: var(--wv-hit); height: var(--wv-hit); padding: 8px; background-clip: content-box; opacity: 1; } }
 .file-viewer { display: flex; flex-direction: column; width: 100%; border: 1px solid var(--tblr-border-color); border-radius: var(--wv-radius-surface); overflow: hidden;
   background: var(--tblr-bg-surface-secondary); resize: vertical; height: 520px; min-height: 160px; }
 .file-viewer.size-small { height: 360px; }

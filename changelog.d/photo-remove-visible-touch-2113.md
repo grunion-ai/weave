@@ -1,0 +1,1 @@
+- On a phone, the remove control on a photo in an attachments field is drawn and takes a 44 px target, so a tap on the corner of a photo no longer takes it out of the field through an invisible button ([[Issue#2113]]).
