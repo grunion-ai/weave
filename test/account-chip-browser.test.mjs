@@ -56,7 +56,7 @@ if (s) {
 
   for (const theme of ['light', 'dark']) {
     test(`in a 200 px sidebar the name reads in full, with the role under it in small secondary text (${theme}) (Feature #414)`, async () => {
-      const { ctx, page } = await open('/', { account: kyle, theme, nav: 200 });
+      const { ctx, page } = await open('/', { account: robin, theme, nav: 200 });
       const read = await page.evaluate(() => {
         const at = (sel) => document.querySelector(`#sidebar ${sel}`);
         const box = (n) => n.getBoundingClientRect();
@@ -83,7 +83,7 @@ if (s) {
     });
   }
 
-  for (const [who, account] of [['a signed-in person', () => kyle], ['nobody signed in', () => null]]) {
+  for (const [who, account] of [['a signed-in person', () => robin], ['nobody signed in', () => null]]) {
     test(`the foot of the sidebar keeps its place while the account loads, with ${who} (Feature #414)`, async () => {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       if (account()) await ctx.addCookies([{ name: `wv_session_${root.state.meta.id}`, value: root.createSession(account().id).token, url: base }]);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launch, phoneBrowser, phonePage, whileOpen } from './lib/browser.mjs';
 
-let ada, ed, chris, kyle, tasks;
+let ada, ed, chris, robin, tasks;
 const rows = [];
 const s = await launch('update button', (root) => {
   root.updateWorkspace({ name: 'root' });
@@ -12,7 +12,7 @@ const s = await launch('update button', (root) => {
   ada = root.createAccount({ name: 'Ada Lovelace', role: 'architect' }).account;
   ed = root.createAccount({ name: 'Ed Editor', role: 'editor' }).account;
   chris = root.createAccount({ name: 'Christopher Johnson', role: 'architect' }).account;
-  kyle = root.createAccount({ name: 'robin.adler', role: 'architect' }).account;
+  robin = root.createAccount({ name: 'robin.adler', role: 'architect' }).account;
 });
 
 if (s) {
@@ -84,7 +84,7 @@ if (s) {
 
   test("in a sidebar narrower than its default Update takes the role's place under the name, so the name reads in full and nothing moves (Feature #414)", async () => {
     for (const [nav, narrow] of [[200, true], [260, true], [264, false], [320, false]]) {
-      const { page, says, close } = await open({ account: kyle, nav });
+      const { page, says, close } = await open({ account: robin, nav });
       const boxes = async () => ({ system: await box(page, '#sidebar .nav-system'), row: await box(page, '#sidebar .nav-identity'), mark: await box(page, '.nav-identity-more'), name: (await box(page, '#sidebar .nav-account-name')).y });
       const before = await boxes();
       const role = await box(page, '#sidebar .nav-account-role');
@@ -110,7 +110,7 @@ if (s) {
   });
 
   test('every word of the button fits a 200 px sidebar beside the menu (Feature #414)', async () => {
-    const { page, says, close } = await open({ account: kyle, nav: 200 });
+    const { page, says, close } = await open({ account: robin, nav: 200 });
     says.version = NEXT;
     await look(page);
     await reads(page, 'Update');
