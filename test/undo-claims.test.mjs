@@ -8,7 +8,7 @@ const at = (s) => `2026-11-10T12:00:${s}Z`;
 const ms = (s) => Date.parse(at(s));
 const entry = (kind, entityId, ts) => ({ kind, entityId, ts: at(ts) });
 
-function tab(top = [], { between = null, afterRefusal = null } = {}) {
+function tab(top = [], { between = null, afterRefusal = null, answer = () => ({}) } = {}) {
   const gestures = [];
   const pendingClaims = [];
   const asked = [];
@@ -27,7 +27,7 @@ function tab(top = [], { between = null, afterRefusal = null } = {}) {
       afterRefusal?.();
       throw Object.assign(new Error('Changed since, so nothing was undone'), { status: 409, code: 'conflict' });
     }
-    return { undone: top.slice(0, body.steps).map((u) => ({ kind: u.kind, name: u.entityId })) };
+    return { undone: top.slice(0, body.steps).map((u) => ({ kind: u.kind, name: u.entityId, ...answer(u) })) };
   };
   const stepBackOwn = liftAsync('stepBackOwn', { gestures, pendingClaims, api, claimOwn, undoKey, UNDO_WINDOW: 200 });
   const gesture = () => {
@@ -212,10 +212,10 @@ test("a stack that settles while the refusal travels lets the recount step back 
 test('an Undo that an automation cuts short says how many rows went back, and never says Restored (Feature #411)', async () => {
   const mine = ['r1', 'r2', 'r3'].map((id, i) => entry('update', id, `01.${i + 1}50`));
   const auto = ['a1', 'a2', 'a3'].map((id, i) => entry('create', id, `01.${i + 1}20`));
-  const press = async (stack) => {
-    const t = tab(stack);
+  const press = async (stack, answer = () => ({}), wrote = mine) => {
+    const t = tab(stack, { answer });
     const g = Object.assign(t.gesture(), { kind: 'update' });
-    for (const u of mine) t.wrote(g, 'update', u.entityId, ['01.000', '01.900']);
+    for (const u of wrote) t.wrote(g, 'update', u.entityId, ['01.000', '01.900']);
     const said = [];
     const undoGesture = liftAsync('undoGesture', {
       saves: { flush: async () => {} }, undoOwn: t.stepBackOwn, api: null, toast: (msg, err = false) => said.push([msg, err]), UNDO_REFUSED: 'refused',
@@ -225,6 +225,9 @@ test('an Undo that an automation cuts short says how many rows went back, and ne
     return { said, left: [...g.keys] };
   };
   assert.deepEqual(await press([mine[2], auto[2], mine[1], auto[1], mine[0], auto[0]]),
-    { said: [['Changed since, so 1 of 3 was undone', true]], left: [undoKey(mine[1]), undoKey(mine[0])] });
+    { said: [['Changed since, so 1 of 3 went back', true]], left: [undoKey(mine[1]), undoKey(mine[0])] });
   assert.deepEqual(await press([mine[2], mine[1], mine[0]]), { said: [['Restored', false]], left: [] });
+  const other = (id) => (u) => (u.entityId === id ? { skipped: 'changed since', kept: [{ field: 'State' }] } : {});
+  assert.deepEqual(await press([mine[2], mine[1], mine[0]], other('r2')), { said: [['Changed since, so 2 of 3 went back', true]], left: [] }, 'a row somebody else changed stays as they left it');
+  assert.deepEqual(await press([mine[1]], other('r2'), [mine[1]]), { said: [['refused', true]], left: [] }, 'one row that stayed is a refusal');
 });

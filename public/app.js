@@ -10806,7 +10806,9 @@ async function undoGesture(g) {
     await refreshView(undoPatch(r));
     if (g.kind === 'update' && dockShows(g.ids)) await drawDock();
     focusGridRow(g.ids[0]);
-    if (left) toast(`Changed since, so ${r.popped.length} of ${r.popped.length + left} was undone`, true);
+    const whole = g.kind === 'update' ? r.undone.filter((u) => !u.skipped && !u.kept?.length).length : 0;
+    const all = g.kind === 'update' ? r.popped.length + left : 0;
+    if (whole < all) toast(whole ? `Changed since, so ${whole} of ${all} went back` : UNDO_REFUSED, true);
     else toast('Restored');
   } catch (err) { toast(err.message, true); }
 }
