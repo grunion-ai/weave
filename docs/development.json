@@ -1,6 +1,6 @@
 {
- "version": "0.4.270",
- "generatedAt": "2026-12-27T21:48:26.477Z",
+ "version": "0.4.271",
+ "generatedAt": "2026-12-27T23:24:26.055Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -15336,9 +15336,9 @@
    "held": true
   },
   {
-   "name": "Issue #2095: details held until a fix ships",
-   "status": "Open",
-   "held": true
+   "name": "Error: security finding GHSA-h773-fr39-2r82, details held until the advisory is published",
+   "status": "Fixed",
+   "severity": "High"
   },
   {
    "name": "Issue #2096: details held until a fix ships",
@@ -15854,6 +15854,14 @@
    "name": "Issue #2162: details held until a fix ships",
    "status": "Open",
    "held": true
+  },
+  {
+   "name": "Wrong data: PATCH /api/entities/:entity drops a name sent beside values and answers 200",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
   }
  ],
  "features": [
@@ -17781,6 +17789,38 @@
   },
   {
    "name": "Shared fields: one select or multi-select definition used by several tables, joined by hand",
+   "status": "Building"
+  },
+  {
+   "name": "Record panel: only the top row stays while you read",
+   "status": "Building"
+  },
+  {
+   "name": "Phone record header: one pinned row, and a title that scrolls away",
+   "status": "Building"
+  },
+  {
+   "name": "Pictures in a record's Files card",
+   "status": "Building"
+  },
+  {
+   "name": "Phone bottom bar that hides while reading",
+   "status": "Building"
+  },
+  {
+   "name": "Phone record first screen: empty-fields fold in the Fields heading and smaller gaps",
+   "status": "Building"
+  },
+  {
+   "name": "Linked records as phone rows on a record page",
+   "status": "Building"
+  },
+  {
+   "name": "Phone record page edges",
+   "status": "Building"
+  },
+  {
+   "name": "Scroll cue on wide tables in a document",
    "status": "Building"
   }
  ],
@@ -21044,11 +21084,20 @@
   {
    "name": "v0.4.270",
    "date": "Dec 27, 2026",
+   "commit": "9376172d",
    "fixes": [
     "Looks broken: file links, + file and Remove on a phone record are 19 to 20 px tall",
     "Wrong data: leaving a record mid-upload reports stored document files as not saved, and Retry does nothing"
    ],
-   "description": "## v0.4.270 (2026-12-27)\n\nFixed:\n\n- [[Issue#2115]] Looks broken: file links, + file and Remove on a phone record are 19 to 20 px tall (GitHub PR 1687)\n- [[Issue#2104]] Wrong data: leaving a record mid-upload reports stored document files as not saved, and Retry does nothing (GitHub PR 1688)\n\n- On a phone, file links, Remove on a file chip, + file and the links on the Files card take a 44 px target, so opening or removing a file no longer needs a precise tap on a 20 px strip ([[Issue#2115]]).\n- A file dropped into a document that reaches the server after you open another record now counts as saved: no \"not saved\" toast and no dead Retry, and the document links the file in Vditor, Crepe and Tiptap ([[Issue#2104]]).\n"
+   "description": "## v0.4.270 (2026-12-27)\n\nFixed:\n\n- [[Issue#2115]] Looks broken: file links, + file and Remove on a phone record are 19 to 20 px tall (GitHub PR 1687)\n- [[Issue#2104]] Wrong data: leaving a record mid-upload reports stored document files as not saved, and Retry does nothing (GitHub PR 1688)\n\n- On a phone, file links, Remove on a file chip, + file and the links on the Files card take a 44 px target, so opening or removing a file no longer needs a precise tap on a 20 px strip ([[Issue#2115]]).\n- A file dropped into a document that reaches the server after you open another record now counts as saved: no \"not saved\" toast and no dead Retry, and the document links the file in Vditor, Crepe and Tiptap ([[Issue#2104]]).\n\n\n\nLanded on main as 9376172d865a2b7280634bf11f69bd3fc7701660."
+  },
+  {
+   "name": "v0.4.271",
+   "date": "Dec 27, 2026",
+   "fixes": [
+    "Error: security finding GHSA-h773-fr39-2r82, details held until the advisory is published"
+   ],
+   "description": "## v0.4.271 (2026-12-27)\n\n- A security fix. Upgrading is recommended; the details follow in a GitHub security advisory ([[Issue#2095]])."
   }
  ]
 }
