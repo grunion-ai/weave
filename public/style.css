@@ -3069,7 +3069,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
   .date-grid .date-day { min-inline-size: auto; }
   .attach-item { padding-block: 0; }
   .entity-body > .attach-block:has(> .attach-box-wide > .attach-chips:first-child) > label { line-height: var(--wv-hit); }
-  .entity-body > .attach-block:has(> .attach-box-wide > .attach-chips:first-child) > .opt-grip { height: var(--wv-hit); margin-block: 0; }
+  .entity-body > .attach-block:has(> .attach-box-wide > .attach-chips:first-child) > .opt-grip { height: var(--wv-hit); top: calc(var(--wv-space-12) + var(--wv-nudge)); }
   .attach-item > a { display: inline-flex; align-items: center; justify-content: center; }
   :is(.table-view-popover, #view-pane) .view-name { flex: 1 1 auto; align-content: center; min-inline-size: var(--wv-hit); }
   :is(.table-view-popover, #view-pane) .view-first { flex-shrink: 8; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
