@@ -426,3 +426,132 @@ test('registry automations: the list holds the automations of the tables the vie
   for (const who of without) assert.deepEqual(await names(who), ['Greet Ops/Task'], who);
   for (const who of within) assert.deepEqual(await names(who), ['Greet Ops/Task', 'Greet Sales/Ledger'], who);
 });
+
+const HELLO = { trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'Hello' }] };
+const HISTORY_NAMES = ['Ledger greeting', 'Ledger draft', 'Ledger final', 'Ledger retired', 'Ledger hook'];
+
+function history() {
+  const base = registry();
+  const { w } = base;
+  w.createAutomation('Sales/Ledger', { name: 'Ledger greeting', ...HELLO });
+  w.updateAutomation(w.createAutomation('Sales/Ledger', { name: 'Ledger draft', ...HELLO }).id, { name: 'Ledger final' });
+  w.deleteAutomation(w.createAutomation('Sales/Ledger', { name: 'Ledger retired', ...HELLO }).id);
+  const hook = w.createAutomation('Sales/Ledger', { name: 'Ledger hook', trigger: { type: 'webhook-inbound', record: 'id' }, actions: HELLO.actions });
+  w.revealHookSecret(hook.id);
+  w.createAutomation('Ops/Task', { name: 'Task greeting', ...HELLO });
+  w.deleteAutomation(w.createAutomation('Ops/Task', { name: 'Task retired', ...HELLO }).id);
+  return base;
+}
+
+function untagged(w) {
+  for (const r of w.store.listAudit({ limit: -1, actions: AUTOMATION_ENTRIES })) {
+    const { spaces, ...detail } = r.detail;
+    w.store.setAuditDetail(r.seq, detail);
+  }
+}
+const AUTOMATION_ENTRIES = ['automation-created', 'automation-updated', 'automation-deleted', 'hook-secret-revealed'];
+const namesIn = (value, names = HISTORY_NAMES) => names.filter((n) => JSON.stringify(value).includes(n));
+const audited = async (call, token) => {
+  const rows = (await call('GET', '/api/audit?limit=500', { token })).json;
+  return rows.filter((r) => AUTOMATION_ENTRIES.includes(r.action));
+};
+const feed = async (call, token) => (await call('GET', '/api/activity?limit=500', { token })).json.items;
+const reads = async ({ w, call, t, sys, rpc }, who) => {
+  const home = w.listEntities(sys('Workspaces').id)[0];
+  const items = await feed(call, t[who]);
+  const linked = items.find((i) => i.entityId === home.id && i.detail.field === 'Workflows');
+  return {
+    feed: items,
+    page: (await call('GET', `/api/activity?entity=${home.id}&limit=500`, { token: t[who] })).json,
+    entry: (await call('GET', `/api/activity/${linked.id}`, { token: t[who] })).json,
+    record: (await call('GET', `/api/entities/${home.id}`, { token: t[who] })).json.activity,
+    mcp: await rpc(t[who], 'weave_activity', { limit: 500 }),
+  };
+};
+
+test('automation history: the activity feed and the Workspaces record name the automations the viewer can list', async () => {
+  const base = history();
+  for (const who of base.without) {
+    for (const [surface, value] of Object.entries(await reads(base, who))) {
+      assert.deepEqual(namesIn(value), [], `${surface} for ${who}`);
+      if (surface !== 'entry') assert.deepEqual(namesIn(value, ['Task greeting', 'Task retired']), ['Task greeting', 'Task retired'], `${surface} for ${who}`);
+    }
+  }
+  for (const who of base.within) {
+    const { feed: items, record } = await reads(base, who);
+    for (const value of [items, record]) assert.deepEqual(namesIn(value, ['Ledger greeting', 'Ledger draft', 'Ledger retired', 'Ledger hook']), ['Ledger greeting', 'Ledger draft', 'Ledger retired', 'Ledger hook'], who);
+  }
+});
+
+for (const [age, prepare] of [['new entries', () => {}], ['entries without a space', untagged]]) {
+  test(`automation history: the audit log names the automations the viewer can list, ${age}`, async () => {
+    const { w, call, t, rpc, without, within } = history();
+    prepare(w);
+    for (const who of without) {
+      const rows = await audited(call, t[who]);
+      assert.deepEqual(namesIn(rows, [...HISTORY_NAMES, 'Ledger']), [], who);
+      assert.deepEqual(rows.map((r) => [r.action, r.detail.table, r.detail.name]), [
+        ['automation-deleted', 'Task', 'Task retired'], ['automation-created', 'Task', 'Task retired'], ['automation-created', 'Task', 'Task greeting'],
+      ], who);
+      assert.deepEqual(namesIn(await rpc(t[who], 'weave_audit', { limit: 500 })), [], who);
+    }
+    for (const who of within) {
+      const rows = await audited(call, t[who]);
+      assert.deepEqual(namesIn(rows), HISTORY_NAMES, who);
+      assert.equal(rows.length, 10, who);
+    }
+  });
+}
+
+test('automation history: a table name used again in an open space keeps the older entries with the first table', async () => {
+  const { w, call, t, without, within } = history();
+  untagged(w);
+  w.updateTable('Sales/Ledger', { name: 'Books' });
+  w.createTable({ space: 'Ops', name: 'Ledger' });
+  for (const who of without) {
+    assert.deepEqual(namesIn(await audited(call, t[who])), [], who);
+    assert.deepEqual(namesIn(await feed(call, t[who])), [], who);
+  }
+  for (const who of within) assert.deepEqual(namesIn(await audited(call, t[who])), HISTORY_NAMES, who);
+});
+
+test('automation history: an entry that no longer ties to a space keeps its name for an architect only', async () => {
+  const base = history();
+  const { w, call, t } = base;
+  untagged(w);
+  w.deleteSpace('Sales', { hard: true });
+  for (const who of ['obs', 'olive', 'bot', 'sam']) {
+    const rows = await audited(call, t[who]);
+    assert.deepEqual(namesIn(rows, [...HISTORY_NAMES, 'Ledger']), [], who);
+    assert.ok(rows.some((r) => r.action === 'automation-deleted' && r.detail.name === 'Private' && r.detail.table === 'Private'), who);
+    assert.ok(rows.some((r) => r.detail.name === 'Task greeting'), who);
+    const linked = (await feed(call, t[who])).filter((i) => i.db === 'System/Workspaces' && i.detail.field === 'Workflows');
+    assert.deepEqual(namesIn(linked), [], who);
+    assert.deepEqual(namesIn(linked, ['Task greeting', 'Task retired']), ['Task greeting', 'Task retired'], who);
+  }
+  assert.deepEqual(namesIn(await audited(call, t.arc)), HISTORY_NAMES);
+  assert.deepEqual(namesIn(await feed(call, t.arc), ['Ledger greeting', 'Ledger retired']), ['Ledger greeting', 'Ledger retired']);
+  assert.deepEqual(namesIn(w.listAudit({ limit: 500 })), HISTORY_NAMES);
+});
+
+test('automation history: a workspace of open spaces shows every name to everyone', async () => {
+  const { w, call, t } = history();
+  untagged(w);
+  w.updateSpace('Sales', { access: 'open' });
+  for (const who of ['obs', 'olive', 'sam', 'arc']) {
+    assert.deepEqual(namesIn(await audited(call, t[who])), HISTORY_NAMES, who);
+    assert.deepEqual(namesIn(await feed(call, t[who]), ['Ledger greeting', 'Ledger draft', 'Ledger retired', 'Ledger hook']), ['Ledger greeting', 'Ledger draft', 'Ledger retired', 'Ledger hook'], who);
+  }
+});
+
+test('automation history: a shared registry names an automation only for a viewer of its own workspace', () => {
+  const root = new Weave();
+  root.updateWorkspace({ name: 'root' });
+  const { w } = history();
+  w.joinRegistry(root);
+  w.createAutomation('Sales/Ledger', { name: 'Ledger joined', ...HELLO });
+  const viewer = root.createAccount({ name: 'rita', role: 'observer' }).account;
+  const linked = () => root.activityFeed({ limit: -1 }).items.filter((i) => i.db === 'System/Workspaces' && i.detail.field === 'Workflows');
+  assert.deepEqual(namesIn(linked(), ['Ledger joined']), ['Ledger joined']);
+  assert.deepEqual(namesIn(root.asAccount(viewer, linked), ['Ledger joined', ...HISTORY_NAMES]), []);
+});
