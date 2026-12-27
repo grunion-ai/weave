@@ -15,11 +15,11 @@ test('describeSchema carries space and table descriptions', () => {
 
 test('GET/PATCH /api/workspace: name + description, hub re-keys on rename', async () => {
   const w = new Weave();
-  w.state.meta.name = 'uno';
+  w.state.meta.name = 'studio';
   await withServer(w, async ({ base }) => {
     const j = (r) => r.json();
     const before = await j(await fetch(`${base}/api/workspace`));
-    assert.equal(before.name, 'uno');
+    assert.equal(before.name, 'studio');
 
     const patched = await j(await fetch(`${base}/api/workspace`, {
       method: 'PATCH',
@@ -31,7 +31,7 @@ test('GET/PATCH /api/workspace: name + description, hub re-keys on rename', asyn
 
     const list = await j(await fetch(`${base}/api/workspaces`));
     assert.ok(list.find((x) => x.name === 'primary' && x.default));
-    assert.ok(!list.find((x) => x.name === 'uno'));
+    assert.ok(!list.find((x) => x.name === 'studio'));
     const health = await j(await fetch(`${base}/api/health`));
     assert.equal(health.workspace, 'primary');
   });

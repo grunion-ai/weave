@@ -25,7 +25,7 @@ A space is the unit of meaning in a workspace: it groups the tables of one area,
 
 ## Sharing a link
 
-Every record, table, space and workspace has a permalink built from its id, so a rename never breaks it: `/e/<id>` for a record, `/t/<id>` for a table, `/s/<id>` for a space and `/w/<ws>/` for the workspace. A record, table or space link names no workspace: on a workspace host such as `net.weave.grunion.ai` the host names it, and anywhere else the link opens in whichever workspace holds that id, once you are signed in to it or if that workspace is open to everyone. Links that do carry `/w/<ws>/` (`/w/<ws>/e/Issue%23287` too) keep working. The ⧉ beside a record's `#id`, a table's title or a space's title copies it.
+Every record, table, space and workspace has a permalink built from its id, so a rename never breaks it: `/e/<id>` for a record, `/t/<id>` for a table, `/s/<id>` for a space and `/w/<ws>/` for the workspace. A record, table or space link names no workspace: on a workspace host such as `acme.weave.example.com` the host names it, and anywhere else the link opens in whichever workspace holds that id, once you are signed in to it or if that workspace is open to everyone. Links that do carry `/w/<ws>/` (`/w/<ws>/e/Issue%23287` too) keep working. The ⧉ beside a record's `#id`, a table's title or a space's title copies it.
 
 The same record permalink comes back as `url` from every door: the API, MCP, the CLI, chips and cards, search hits and the bug reporter. It works as input too. Paste a record's link, with or without the origin, its `/e/<id>` path or its bare id into search or ⌘K and that record comes first; pass it to any API, MCP or CLI call that names a record and it names that record.
 

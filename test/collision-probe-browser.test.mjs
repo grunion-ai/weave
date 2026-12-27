@@ -67,7 +67,7 @@ if (s) {
   const QUIET = [
     {
       name: 'a popover laid over the page it opened from',
-      html: `<div class="bar"><span class="k">Owner</span></div><div class="pop" style="position:absolute;left:0;top:0;z-index:40;background:#fff"><span class="opt">Kyle Adriany</span></div>`,
+      html: `<div class="bar"><span class="k">Owner</span></div><div class="pop" style="position:absolute;left:0;top:0;z-index:40;background:#fff"><span class="opt">Kara Novak</span></div>`,
     },
     {
       name: 'a dialog over the row behind it',

@@ -19,8 +19,8 @@ const s = await launch('reference panels', (weave) => {
     name: 'Points across workspaces',
     doc: [
       `blocks [[Task#${aside.publicId}]]`,
-      '[#1075 PR CI picks browser tests by file name](https://weave.grunion.ai/w/weave/e/78d5e9de-1111-4222-8333-944455556666)',
-      'and https://net.weave.grunion.ai/e/0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d',
+      '[#1075 PR CI picks browser tests by file name](https://weave.grunion.ai/w/weave/e/aaaaaaaa-1111-4222-8333-444455556666)',
+      'and https://loft.weave.example.com/e/0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d',
     ].join('\n'),
   });
   hub = weave.createEntity('Task', { name: 'Points both ways' });
@@ -84,8 +84,8 @@ if (s) {
       target: n.querySelector('a')?.getAttribute('target'),
     })));
     assert.deepEqual(far, [
-      { home: 'weave', label: '#1075 PR CI picks browser tests by file name', href: 'https://weave.grunion.ai/w/weave/e/78d5e9de-1111-4222-8333-944455556666', target: '_blank' },
-      { home: 'net', label: '#0a1b2c3d', href: 'https://net.weave.grunion.ai/e/0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d', target: '_blank' },
+      { home: 'weave', label: '#1075 PR CI picks browser tests by file name', href: 'https://weave.grunion.ai/w/weave/e/aaaaaaaa-1111-4222-8333-444455556666', target: '_blank' },
+      { home: 'loft', label: '#0a1b2c3d', href: 'https://loft.weave.example.com/e/0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d', target: '_blank' },
     ], 'each far link is a plain link tagged with its workspace, labelled by its link text');
     await page.close();
   });

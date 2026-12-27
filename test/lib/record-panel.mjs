@@ -1,7 +1,7 @@
 import { launch } from './browser.mjs';
 
 export const LONG_NAME = 'Credential rotation interval in days';
-export const VENDOR_ID = '1a14974a-5543-4b77-85ff-ff90cf31fadc';
+export const VENDOR_ID = '11111111-2222-4333-8444-555555555555';
 export const ROW = (name) => `#dock .entity-values .fieldrow[data-field="${name}"]`;
 
 export async function recordPanel(name) {
@@ -19,7 +19,7 @@ export async function recordPanel(name) {
     weave.addField(instance, { name: 'Note', type: 'text' });
     weave.addRelation(instance, { name: 'Vendor', targetDb: vendor, cardinality: 'many-to-one', inverseName: 'Instances' });
     entity = weave.createEntity(instance, {
-      name: 'Railway undersight workspace',
+      name: 'Railway lighthouse workspace',
       values: { Kind: 'Workspace', Environment: 'Shared', 'Vendor ID': VENDOR_ID, 'Sign-in method': 'GitHub OAuth', [LONG_NAME]: '90', Note: 'Owns the fork' },
     });
   });

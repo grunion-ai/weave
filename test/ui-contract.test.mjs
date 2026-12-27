@@ -919,10 +919,10 @@ test('an embedded grid can add a record and link it in one step', () => {
   assert.equal(rulesFor('.entity-row:hover .unlink-btn').opacity, '.7');
 });
 
-test('Board is a layout of the table view, never a separate board view (Kyle: Issue #75, 2026-08-25; Net Task #122, 2026-10-19)', () => {
+test('Board is a layout of the table view, never a separate board view, and is picked in the Layout control (Issue #75)', () => {
   assert.ok(!APP.includes('view-switch'), 'no table/board switcher: Board is picked in the Layout control (Issue #75 still holds)');
   assert.match(fnBody('showDatabase'), /pickTableView\(table, view\)/, 'every #/table route lands on the table view');
-  assert.match(fnBody('readAndDrawTable'), /isBoardLayout\(db\)/, 'the view\'s layout key picks the board (Task #122)');
+  assert.match(fnBody('readAndDrawTable'), /isBoardLayout\(db\)/, 'the view\'s layout key picks the board');
   assert.match(fnBody('drawDatabase'), /renderBoard\(main, db, items, list\)/, 'renderBoard draws only through the table view');
   assert.match(fnBody('displayBlock'), /\{ id: 'board', label: 'Board'/, 'Board sits beside Table under Layout');
 });

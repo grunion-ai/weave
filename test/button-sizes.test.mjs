@@ -98,3 +98,12 @@ test('raw padding, height, min-height and width on button selectors only fall: t
   assert.ok(hits.length <= held, `${hits.length} raw button sizing declarations, over the baseline of ${held}. Give the button a step (.wv-btn-*) instead:\n${hits.join('\n')}`);
   assert.ok(hits.length >= held, `${hits.length} raw button sizing declarations, under the baseline of ${held}: lower test/button-baseline.json`);
 });
+
+test('the Tiptap drag handle is drawn from the sm step: its height and width, icon and radius step (Issue #2068)', () => {
+  const rule = CSS.match(/\.wv-tiptap \.wv-drag \{([^}]*)\}/)?.[1] ?? '';
+  const sm = BUTTON_SIZES.find((r) => r.step === 'sm');
+  for (const [prop, value] of [['width', 'var(--wv-btn-sm-h)'], ['height', 'var(--wv-btn-sm-h)'], ['border-radius', `var(--wv-radius-${sm.radius})`]]) {
+    assert.ok(rule.split(';').some((d) => d.trim() === `${prop}: ${value}`), `.wv-tiptap .wv-drag { ${prop}: ${value} }`);
+  }
+  assert.match(CSS, /\.wv-tiptap \.wv-drag svg \{[^}]*height:\s*var\(--wv-btn-sm-icon\)/, 'the grip icon is the sm icon size');
+});

@@ -175,10 +175,10 @@ test('a secret never rides into an Issue on the back of a bug report', () => {
 });
 
 test('redaction keeps the ids an agent needs to reproduce the bug', () => {
-  const id = '7ef58906-37ab-4b2e-a342-a1b1a93fb55c';
+  const id = 'cccccccc-1111-4222-8333-444455556666';
   assert.ok(redact(`/api/entities/${id}`).includes(id), 'an entity id is the address of the bug');
-  assert.equal(redact('/w/uno/#/table/b3ca39b7-1d71-48d1-b212-0531732c9265'),
-    '/w/uno/#/table/b3ca39b7-1d71-48d1-b212-0531732c9265');
+  assert.equal(redact('/w/studio/#/table/dddddddd-1111-4222-8333-444455556666'),
+    '/w/studio/#/table/dddddddd-1111-4222-8333-444455556666');
 });
 
 const EVENTS = [
@@ -188,7 +188,7 @@ const EVENTS = [
   { kind: 'error', message: "Cannot read properties of null (reading 'id')", source: '/app.js', line: 812, t: 2400 },
 ];
 const CLIENT = {
-  url: 'http://127.0.0.1:4400/w/uno/#/table/Deals',
+  url: 'http://127.0.0.1:4400/w/studio/#/table/Deals',
   route: '#/table/Deals',
   viewport: { w: 1512, h: 982 },
   theme: 'dark',
@@ -196,7 +196,7 @@ const CLIENT = {
   at: 3000,
   filedAt: '2026-08-25T18:04:11.201Z',
 };
-const SERVER = { version: '0.4.1', startedAt: '2026-08-25T09:00:00.000Z', uptime: 32651, workspace: 'uno' };
+const SERVER = { version: '0.4.1', startedAt: '2026-08-25T09:00:00.000Z', uptime: 32651, workspace: 'studio' };
 
 test('the report names the category and quotes the reporter', () => {
   const r = renderBugReport({ categories: ['slow'], note: 'the Deals table took forever to open', events: EVENTS, client: CLIENT, server: SERVER });
@@ -224,7 +224,7 @@ test('the report carries the stale-server check that misdiagnoses everything els
   const md = renderBugReport({ categories: ['slow'], events: EVENTS, client: CLIENT, server: SERVER }).markdown;
   assert.match(md, /0\.4\.1/);
   assert.match(md, /2026-08-25T09:00:00\.000Z/);
-  assert.match(md, /uno/, 'which workspace the reporter was in');
+  assert.match(md, /studio/, 'which workspace the reporter was in');
   assert.match(md, /1512/, 'viewport, for a layout bug');
   assert.match(md, /dark/, 'theme, because half the UI bugs are one theme only');
 });
@@ -264,14 +264,14 @@ test('the trace is redacted on the way into the Issue, not on the way out', () =
 
 test('a search term posted in a recorded path never reaches the Issue (Issue #1708)', () => {
   const typed = [
-    { kind: 'api', method: 'GET', path: '/w/uno/api/search?q=zebracorn%20alice&tables=Deals&limit=50', status: 0, ms: 4100, t: 1, message: 'Failed to fetch' },
+    { kind: 'api', method: 'GET', path: '/w/studio/api/search?q=zebracorn%20alice&tables=Deals&limit=50', status: 0, ms: 4100, t: 1, message: 'Failed to fetch' },
     { kind: 'api', method: 'GET', path: 'https://weave.example/api/search?q=zebracorn', status: 504, ms: 9000, t: 2 },
     { kind: 'click', target: 'button.x', value: 'zebracorn', t: 3 },
     { kind: 'nav', to: '#/table/Deals', typed: { q: 'zebracorn' }, t: 4 },
   ];
   const md = renderBugReport({ categories: ['slow'], events: typed, client: CLIENT, server: SERVER }).markdown;
   assert.ok(!/zebracorn|alice/.test(md), 'the typed query is gone from the replay and the JSON');
-  assert.match(md, /`\/w\/uno\/api\/search\?tables=Deals&limit=50`/, 'the path and the allow-listed names survive');
+  assert.match(md, /`\/w\/studio\/api\/search\?tables=Deals&limit=50`/, 'the path and the allow-listed names survive');
   assert.match(md, /`https:\/\/weave\.example\/api\/search`/, 'a request to another origin keeps its origin');
   const trace = JSON.parse(md.match(/```json\n([\s\S]*?)\n```/)[1]);
   assert.deepEqual(Object.keys(trace[2]).sort(), ['kind', 't', 'target']);
@@ -281,11 +281,11 @@ test('a search term posted in a recorded path never reaches the Issue (Issue #17
 
 test('the recorder stores a request by its path and allow-listed names, never what was typed (Issue #1708)', () => {
   const r = bug.createRecorder();
-  r.record({ kind: 'api', method: 'GET', path: '/w/uno/api/search?q=alice%20smith&tables=Deals,People&limit=50', status: 0, ms: 4100, t: 1 });
+  r.record({ kind: 'api', method: 'GET', path: '/w/studio/api/search?q=alice%20smith&tables=Deals,People&limit=50', status: 0, ms: 4100, t: 1 });
   r.record({ kind: 'api', method: 'GET', path: '/api/search?q=alice', status: 200, ms: 900, t: 2 });
   r.record({ kind: 'click', target: 'input.search', value: 'alice', t: 3 });
   const [slow, bare, click] = r.events();
-  assert.equal(slow.path, '/w/uno/api/search?tables=Deals%2CPeople&limit=50');
+  assert.equal(slow.path, '/w/studio/api/search?tables=Deals%2CPeople&limit=50');
   assert.equal(bare.path, '/api/search');
   assert.deepEqual(Object.keys(click).sort(), ['kind', 't', 'target']);
   assert.ok(!JSON.stringify(r.events()).includes('alice'), 'q never enters the buffer');
@@ -569,11 +569,11 @@ test('a grid cell is named by its column and its row, not by what is typed in it
   const cell = {
     tagName: 'TD', className: 'name-cell', id: '', textContent: '',
     dataset: { field: 'Name', ftype: 'text' },
-    parentElement: { dataset: { eid: '7ef58906-37ab-4b2e-a342-a1b1a93fb55c' } },
+    parentElement: { dataset: { eid: 'cccccccc-1111-4222-8333-444455556666' } },
     getAttribute: () => null,
   };
   const desc = bug.describeTarget(cell);
-  assert.equal(desc, 'td.name-cell[Name] of 7ef58906-37ab-4b2e-a342-a1b1a93fb55c');
+  assert.equal(desc, 'td.name-cell[Name] of cccccccc-1111-4222-8333-444455556666');
 });
 
 test('the recorder is wired to the four things worth replaying', () => {

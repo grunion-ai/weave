@@ -10,18 +10,18 @@ const s = await launch('workflow page email', (w) => {
   const tasks = w.createTable({ space: 'Work', name: 'Tasks' });
   w.addField(tasks.id, { name: 'Due', type: 'date' });
   for (const [Name, n] of [['Late', -3], ['Now', 0], ['Soon', 5]]) w.createEntity(tasks.id, { Name, Due: day(n) });
-  const kyle = w.createAccount({ name: 'Kyle', role: 'architect' }).account;
+  const kara = w.createAccount({ name: 'Kara', role: 'architect' }).account;
   const bot = w.createAccount({ name: 'Bot', role: 'editor' }).account;
-  w.state.meta.accounts[kyle.id].identities = [{ issuer: 'https://idp.example.com', subject: 'kyle', verifiedEmail: 'kyle@example.com' }];
+  w.state.meta.accounts[kara.id].identities = [{ issuer: 'https://idp.example.com', subject: 'kara', verifiedEmail: 'kara@example.com' }];
   const row = (name) => w.createEntity(w.getTable('System/Workflows').id, { Name: name, Tables: [w.query('System/Tables', { where: [['Name', '=', 'Tasks']] }).items[0].id] });
-  return { tasks, kyle, bot, row };
+  return { tasks, kara, bot, row };
 });
 
 if (s) {
-  const { weave, base, browser, kyle, row } = s;
+  const { weave, base, browser, kara, row } = s;
   const visit = async (id) => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 1500 }, timezoneId: ZONE });
-    await ctx.addCookies([{ name: `wv_session_${weave.state.meta.id}`, value: weave.createSession(kyle.id).token, url: base }]);
+    await ctx.addCookies([{ name: `wv_session_${weave.state.meta.id}`, value: weave.createSession(kara.id).token, url: base }]);
     const page = await ctx.newPage();
     await page.goto(`${base}/#/entity/${id}`);
     await page.locator('.wf-cards').waitFor();
@@ -35,7 +35,7 @@ if (s) {
     const { page, close } = await visit(id);
     await key(page, 'when:schedule').click();
     assert.equal(await key(page, 'mail:failed').isChecked(), true, 'a new workflow says when it fails, unless told otherwise');
-    assert.equal(await page.locator('.wf-people').textContent(), 'Kyle');
+    assert.equal(await page.locator('.wf-people').textContent(), 'Kara');
     await key(page, 'cond:Due:Before today').click();
     await key(page, 'cond:Due:Today').click();
     assert.equal(await say(page), 'Off. Add a step, or an email on every run.');
@@ -49,11 +49,11 @@ if (s) {
     await key(page, 'try').click();
     await page.locator('.wf-note').waitFor();
     const lines = await page.locator('.wf-would').allTextContents();
-    assert.deepEqual(lines.slice(-2), ['No step to run', 'Would send Kyle 1 email']);
+    assert.deepEqual(lines.slice(-2), ['No step to run', 'Would send Kara 1 email']);
     await key(page, 'powerbtn').click();
     assert.equal(await eventually(() => weave.readAutomation(id).enabled, true), true);
     const rule = weave.readAutomation(id);
-    assert.deepEqual([rule.actions, rule.email], [[], { to: ['Kyle'], on: ['every-run', 'failed'] }]);
+    assert.deepEqual([rule.actions, rule.email], [[], { to: ['Kara'], on: ['every-run', 'failed'] }]);
     await close();
   });
 

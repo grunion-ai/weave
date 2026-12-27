@@ -8,7 +8,7 @@ const s = await launch('start setup new', () => {}, { server: () => ({ oidc: cre
 const START = {
   signedIn: true,
   logins: [{ subject: 'user_1', email: 'architect@example.com' }],
-  rows: [{ kind: 'workspace', name: 'net', title: 'Net', open: '/w/net/', role: 'architect' }],
+  rows: [{ kind: 'workspace', name: 'loft', title: 'Loft', open: '/w/loft/', role: 'architect' }],
   canCreate: true,
   waiting: false,
   openSignup: false,

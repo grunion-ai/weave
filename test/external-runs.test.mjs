@@ -21,7 +21,7 @@ test('runs persist, start keys deduplicate, and terminal callbacks are immutable
   assert.equal(a.status, 'queued');
   assert.equal(w.startRun({ name: 'Daily review', key: 'daily-1', recipient: 'owner@example.com' }).id, a.id);
   assert.throws(() => w.startRun({ name: 'Different job', key: 'daily-1' }), /key.*different|different.*key/i);
-  const running = w.updateRun(a.id, { status: 'running', sessionUrl: 'https://claude.ai/code/session_1' });
+  const running = w.updateRun(a.id, { status: 'running', sessionUrl: 'https://agent.example.com/code/session_1' });
   assert.equal(running.status, 'running');
   w.now = () => new Date('2026-11-10T12:05:00Z');
   const done = w.updateRun(a.id, { status: 'succeeded', summary: 'Reviewed two changes.' });
@@ -122,7 +122,7 @@ test('workflow actions retain a queued external run after launch and let callbac
   const auto = w.createAutomation(t.id, {
     name: 'Launch', trigger: { type: 'entity-created' }, actions: [
       { type: 'start-run', name: '{{Name}}', recipient: 'owner@example.com', timeoutMinutes: 10 },
-      { type: 'update-run', run: '{{steps.1.id}}', status: 'running', sessionUrl: 'https://claude.ai/code/session_1' },
+      { type: 'update-run', run: '{{steps.1.id}}', status: 'running', sessionUrl: 'https://agent.example.com/code/session_1' },
     ],
   });
   w.createEntity(t.id, { Name: 'Daily' });
@@ -131,7 +131,7 @@ test('workflow actions retain a queued external run after launch and let callbac
   assert.equal(r.status, 'running');
   assert.equal(r.workflow, auto.id);
   assert.equal(r.name, 'Daily');
-  assert.equal(r.sessionUrl, 'https://claude.ai/code/session_1');
+  assert.equal(r.sessionUrl, 'https://agent.example.com/code/session_1');
   assert.equal(w.readEntity(auto.id).fields.Health, 'Healthy');
 });
 
@@ -178,7 +178,7 @@ test('a failed later row does not change an earlier dispatched run', async () =>
   w.createSpace({ name: 'Ops' });
   const t = w.createTable({ space: 'Ops', name: 'Job' });
   w.addField(t.id, { name: 'Session', type: 'text' });
-  w.createEntity(t.id, { Name: 'First', Session: 'https://claude.ai/code/first' });
+  w.createEntity(t.id, { Name: 'First', Session: 'https://agent.example.com/code/first' });
   w.createEntity(t.id, { Name: 'Second', Session: 'invalid-url' });
   w.createAutomation(t.id, { name: 'Batch', trigger: { type: 'schedule', cron: '* * * * *' }, actions: [
     { type: 'start-run', name: '{{Name}}' },

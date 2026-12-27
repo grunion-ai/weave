@@ -5,7 +5,7 @@ const { Weave } = await import('../src/engine.js');
 const { withServer } = await import('./lib/fixtures.mjs');
 
 test('an inbound webhook door answers POST only: other methods find no route and run nothing', async () => {
-  const w = new Weave({ actor: 'kyle' });
+  const w = new Weave({ actor: 'kara' });
   w.createSpace({ name: 'Ops' });
   const task = w.createTable({ space: 'Ops', name: 'Task' });
   w.addField(task.id, { name: 'Remote Id', type: 'text' });

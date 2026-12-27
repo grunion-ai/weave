@@ -21,9 +21,9 @@ function intercept(answer) {
 const user = () => new Response(JSON.stringify([{ success: true, result: [{ 'user/name': 'Agent' }] }]), { status: 200 });
 
 async function connected() {
-  const w = new Weave({ actor: 'kyle', keystorePath: join(tempDir('weave-int-fetch-'), 'keystore.json') });
+  const w = new Weave({ actor: 'kara', keystorePath: join(tempDir('weave-int-fetch-'), 'keystore.json') });
   const t = w.getTable('System/Integrations');
-  const row = w.createEntity(t.id, { name: 'Fibery adriany', values: { Provider: 'Fibery', Host: 'adriany.fibery.io' } });
+  const row = w.createEntity(t.id, { name: 'Fibery acme', values: { Provider: 'Fibery', Host: 'acme.fibery.io' } });
   const net = intercept(user);
   try { await w.setIntegrationCredential(row.id, SECRET); } finally { net.restore(); }
   return { w, t, row };
@@ -40,11 +40,11 @@ test('integrationFetch attaches the row key, reaches only the row Host, stamps L
   const net = intercept(() => new Response('{"ok":true}', { status: 201, headers: { 'Content-Type': 'application/json', 'Set-Cookie': 'sid=1' } }));
   let out;
   try {
-    out = await w.integrationFetch('Fibery adriany', 'https://adriany.fibery.io/api/commands?x=1', { method: 'post', headers: { 'Content-Type': 'application/json' }, body: '[]' });
+    out = await w.integrationFetch('Fibery acme', 'https://acme.fibery.io/api/commands?x=1', { method: 'post', headers: { 'Content-Type': 'application/json' }, body: '[]' });
   } finally { net.restore(); }
   assert.equal(net.calls.length, 1);
   const [call] = net.calls;
-  assert.equal(call.url, 'https://adriany.fibery.io/api/commands?x=1');
+  assert.equal(call.url, 'https://acme.fibery.io/api/commands?x=1');
   assert.equal(call.init.method, 'POST');
   assert.equal(call.init.headers.get('authorization'), `Token ${SECRET}`);
   assert.equal(call.init.headers.get('content-type'), 'application/json');
@@ -53,7 +53,7 @@ test('integrationFetch attaches the row key, reaches only the row Host, stamps L
   assert.equal(out.headers['set-cookie'], undefined, 'no cookie comes back to the caller');
   assert.ok(w.readEntity(row.id).fields['Last Used'], 'Last Used is stamped');
   const [used] = keyUsed(w);
-  assert.deepEqual({ ...used.detail, spaces: undefined }, { integration: 'Fibery adriany', host: 'adriany.fibery.io', method: 'POST', path: '/api/commands', status: 201, spaces: undefined });
+  assert.deepEqual({ ...used.detail, spaces: undefined }, { integration: 'Fibery acme', host: 'acme.fibery.io', method: 'POST', path: '/api/commands', status: 201, spaces: undefined });
   assert.equal(JSON.stringify(w.listAudit({ limit: 200 })).includes(SECRET), false);
   assert.equal(JSON.stringify(w.state).includes(SECRET), false);
 });
@@ -63,8 +63,8 @@ test('any host other than Host is refused before a byte leaves, and the key is n
   const net = intercept(() => new Response('', { status: 200 }));
   try {
     for (const url of [
-      'https://evil.example.com/api', 'http://adriany.fibery.io/api', 'https://adriany.fibery.io:8443/api',
-      'https://u:p@adriany.fibery.io/api', 'https://evil.adriany.fibery.io/api', 'https://adriany.fibery.io.evil.com/api',
+      'https://evil.example.com/api', 'http://acme.fibery.io/api', 'https://acme.fibery.io:8443/api',
+      'https://u:p@acme.fibery.io/api', 'https://evil.acme.fibery.io/api', 'https://acme.fibery.io.evil.com/api',
       'https://other.fibery.io/api', 'not a url',
     ]) {
       await assert.rejects(w.integrationFetch(row.id, url), { code: /forbidden|invalid/ }, url);
@@ -80,9 +80,9 @@ test('the caller cannot set Authorization, Proxy-Authorization or Cookie, nor an
   const net = intercept(() => new Response('', { status: 200 }));
   try {
     for (const headers of [{ Authorization: 'Bearer mine' }, { 'proxy-authorization': 'x' }, { Cookie: 'a=b' }]) {
-      await assert.rejects(w.integrationFetch(row.id, 'https://adriany.fibery.io/', { headers }), { code: 'invalid' });
+      await assert.rejects(w.integrationFetch(row.id, 'https://acme.fibery.io/', { headers }), { code: 'invalid' });
     }
-    await assert.rejects(w.integrationFetch(row.id, 'https://adriany.fibery.io/', { method: 'TRACE' }), { code: 'invalid' });
+    await assert.rejects(w.integrationFetch(row.id, 'https://acme.fibery.io/', { method: 'TRACE' }), { code: 'invalid' });
   } finally { net.restore(); }
   assert.equal(net.calls.length, 0);
 });
@@ -92,7 +92,7 @@ test('an Off row, a row with no key, a moved Host and a deleted row all refuse',
   const net = intercept(() => new Response('', { status: 200 }));
   try {
     w.updateEntity(row.id, { On: false });
-    await assert.rejects(w.integrationFetch(row.id, 'https://adriany.fibery.io/'), { code: 'forbidden' });
+    await assert.rejects(w.integrationFetch(row.id, 'https://acme.fibery.io/'), { code: 'forbidden' });
     w.updateEntity(row.id, { On: true, Host: 'other.fibery.io' });
     await assert.rejects(w.integrationFetch(row.id, 'https://other.fibery.io/'), /no key/);
     const bare = w.createEntity(t.id, { name: 'Bare', values: { Provider: 'Generic API key', Host: 'api.example.com' } });
@@ -108,7 +108,7 @@ test('a response that echoes the key comes back with the key redacted', async ()
   const { w, row } = await connected();
   const net = intercept(() => new Response(`you sent ${SECRET}`, { status: 200 }));
   let out;
-  try { out = await w.integrationFetch(row.id, 'https://adriany.fibery.io/echo'); } finally { net.restore(); }
+  try { out = await w.integrationFetch(row.id, 'https://acme.fibery.io/echo'); } finally { net.restore(); }
   assert.equal(out.body, 'you sent ••••');
 });
 
@@ -116,7 +116,7 @@ test('a redirect comes back to the caller unfollowed', async () => {
   const { w, row } = await connected();
   const net = intercept(() => new Response('', { status: 302, headers: { Location: 'https://evil.example.com/' } }));
   let out;
-  try { out = await w.integrationFetch(row.id, 'https://adriany.fibery.io/'); } finally { net.restore(); }
+  try { out = await w.integrationFetch(row.id, 'https://acme.fibery.io/'); } finally { net.restore(); }
   assert.equal(net.calls.length, 1);
   assert.equal(out.status, 302);
 });
@@ -124,7 +124,7 @@ test('a redirect comes back to the caller unfollowed', async () => {
 test('an unreachable host is still a recorded use: Last Used, a key-used entry with the error, and a refusal', async () => {
   const { w, row } = await connected();
   const net = intercept(() => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } }); });
-  try { await assert.rejects(w.integrationFetch(row.id, 'https://adriany.fibery.io/'), /ECONNRESET/); } finally { net.restore(); }
+  try { await assert.rejects(w.integrationFetch(row.id, 'https://acme.fibery.io/'), /ECONNRESET/); } finally { net.restore(); }
   const [used] = keyUsed(w);
   assert.equal(used.detail.status, null);
   assert.match(used.detail.error, /ECONNRESET/);

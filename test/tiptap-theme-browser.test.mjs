@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launch } from './lib/browser.mjs';
+import { BUTTON_SIZES } from '../public/button-sizes.js';
 
 let tableRef;
 const s = await launch('tiptap editor theme', (weave) => {
@@ -98,6 +99,40 @@ if (s) {
       }
     } finally { await page.close(); }
   });
+  test('the drag handle takes a height from the Buttons table and lines up with the first line of each block type (Issue #2068)', async () => {
+    const e = weave.createEntity(tableRef, { name: 'Grip' });
+    weave.setDoc(e.id, '## A heading\n\nA paragraph of words.\n\n- a list item\n\n> A quote.', 'Description');
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    try {
+      await page.addInitScript(() => localStorage.setItem('weave.editor', 'tiptap'));
+      await page.goto(`${base}/#/entity/${e.id}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector(SURFACE, { timeout: 30000 });
+      const heights = BUTTON_SIZES.map((r) => r.height);
+      for (const block of ['h2', 'p', 'ul', 'blockquote']) {
+        const target = page.locator(`${SURFACE} > ${block}`).first();
+        await target.hover({ position: { x: 40, y: 4 } });
+        await page.waitForFunction(() => {
+          const g = document.querySelector('.wv-tiptap .wv-drag');
+          return g && getComputedStyle(g.parentElement).visibility !== 'hidden' && g.getBoundingClientRect().height > 0;
+        });
+        const box = await page.evaluate((sel) => {
+          const g = document.querySelector('.wv-tiptap .wv-drag');
+          const walker = document.createTreeWalker(document.querySelector(sel), NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+          const text = walker.nextNode();
+          const range = document.createRange();
+          range.setStart(text, 0);
+          range.setEnd(text, 1);
+          const line = range.getClientRects()[0];
+          const r = g.getBoundingClientRect();
+          const pad = parseFloat(getComputedStyle(document.querySelector(sel)).paddingTop);
+          return { height: parseFloat(getComputedStyle(g).height), width: parseFloat(getComputedStyle(g).width), mid: r.top + r.height / 2, line: line.top + line.height / 2 - pad };
+        }, `${SURFACE} > ${block}`);
+        assert.ok(heights.includes(box.height), `${block}: the handle is ${box.height}px tall, a Buttons table height is one of ${heights.join(', ')}`);
+        assert.equal(box.width % 4, 0, `${block}: the handle is ${box.width}px wide, on the 4px grid`);
+        assert.ok(Math.abs(box.mid - box.line) <= 3, `${block}: the handle centre ${box.mid.toFixed(1)} sits within 3px of the first line centre, less the block's top padding, ${box.line.toFixed(1)}`);
+      }
+    } finally { await page.close(); }
+  });
   for (const theme of ['light', 'dark']) {
     test(`the selected slash menu row wears the picker's fill and no edge (${theme}, Issue #2045)`, async () => {
       const e = weave.createEntity(tableRef, { name: `Slash ${theme}` });
@@ -124,6 +159,39 @@ if (s) {
         });
         assert.equal(paint.shadow, 'none', 'the selected row draws no edge');
         assert.equal(paint.fill, paint.picker, 'the selected row wears the fill a picker row wears');
+        assert.ok(!['rgba(0, 0, 0, 0)', 'transparent'].includes(paint.fill), 'and that fill can be seen');
+      } finally { await page.close(); }
+    });
+  }
+  for (const theme of ['light', 'dark']) {
+    test(`an active bubble toolbar button wears the picker's fill (${theme}, Issue #2069)`, async () => {
+      const e = weave.createEntity(tableRef, { name: `Bubble ${theme}` });
+      weave.setDoc(e.id, 'Make this **bold** now.', 'Description');
+      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await page.addInitScript(() => localStorage.setItem('weave.editor', 'tiptap'));
+        await page.goto(`${base}/#/entity/${e.id}`, { waitUntil: 'networkidle' });
+        await page.waitForSelector(SURFACE, { timeout: 30000 });
+        await page.evaluate((t) => document.documentElement.setAttribute('data-bs-theme', t), theme);
+        await page.click(`${SURFACE} p`);
+        await page.evaluate(() => {
+          const tt = [...window.__weaveEditors][0].tiptap;
+          let at = 0;
+          tt.state.doc.descendants((n, pos) => { if (n.isText && n.text === 'bold') at = pos; });
+          tt.chain().focus().setTextSelection({ from: at, to: at + 4 }).run();
+        });
+        await page.waitForSelector('.wv-bubble-btn.on', { state: 'visible', timeout: 5000 });
+        const paint = await page.evaluate(() => {
+          const probe = document.createElement('div');
+          probe.className = 'picker-row active';
+          document.body.append(probe);
+          const picker = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          const on = document.querySelector('.wv-bubble-btn.on');
+          on.style.transition = 'none';
+          return { picker, fill: getComputedStyle(on).backgroundColor };
+        });
+        assert.equal(paint.fill, paint.picker, 'the active button wears the fill a picker row wears');
         assert.ok(!['rgba(0, 0, 0, 0)', 'transparent'].includes(paint.fill), 'and that fill can be seen');
       } finally { await page.close(); }
     });
