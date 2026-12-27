@@ -1,0 +1,1 @@
+- A file dropped into a document that reaches the server after you open another record now counts as saved: no "not saved" toast and no dead Retry, and the document links the file in Vditor, Crepe and Tiptap ([[Issue#2104]]).
