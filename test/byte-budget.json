@@ -225,8 +225,8 @@
       "br": 2014
     },
     "/selection-core.js": {
-      "gzip": 1018,
-      "br": 888
+      "gzip": 1137,
+      "br": 1028
     },
     "/settings-view.js": {
       "gzip": 3395,
@@ -389,6 +389,7 @@
     "/settings-view.js": "Feature #390 (required fields) added the Required fields card and its per-browser switch",
     "/prefs-core.js": "One update button in the account row (Feature #408)",
     "/update.js": "One update button in the account row (Feature #408)",
+    "/selection-core.js": "The bar for ticked rows takes a named state command and its own message (Feature #411)",
     "/workflow-form-core.js": "The workflow page says who an email skipped and why: the sentence, its reasons and the list of names"
   },
   "boot": {

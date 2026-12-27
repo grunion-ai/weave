@@ -152,7 +152,7 @@ if (s) {
   test("a flip on one table still repaints when another table's eye flips behind it", async () => {
     weave.updateTable(deals, { hiddenFields: [] });
     weave.updateTable(contacts, { hiddenFields: [] });
-    const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    const page = await browser.newPage({ viewport: { width: 1720, height: 900 } });
     await page.goto(`${base}/#/table/${deals.id}?e=${ann.id}`, { waitUntil: 'load' });
     await page.waitForSelector('#dock:not([hidden]) .name-edit');
     const hold = await holdFirstPatch(page, deals);

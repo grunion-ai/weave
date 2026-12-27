@@ -1646,9 +1646,9 @@ test('dock: the panel is styled as the table\'s twin, its own scroller, and ligh
     assert.ok(rule.includes(decl), `#dock lacks ${decl}`);
   assert.doesNotMatch(rule, /position: sticky/, 'the dock is a plain column of the shell');
   assert.doesNotMatch(rule, /display:/, 'no display of its own, so the hidden attribute keeps working');
-  const light = CSS.match(/tr\.entity-row\.row-docked td \{[^}]+\}/)?.[0];
+  const light = CSS.match(/tr\.entity-row\.row-docked \{[^}]+\}/)?.[0];
   assert.ok(light, 'the docked row has a light');
-  assert.match(light, /var\(--tblr-active-bg/, 'the light is a theme token, so dark mode gets its own tint');
+  assert.match(light, /var\(--tblr-primary\) 14%, var\(--tblr-bg-surface\)/, 'the light mixes two theme tokens, so dark mode gets its own tint (Feature #411)');
   assert.match(CSS, /#dock \.dock-entity \.entity-grid \{ grid-template-columns: minmax\(0, 1fr\); \}/, 'the field grid single-columns in the narrow pane, and its track never grows past the pane (Issue #372)');
 });
 

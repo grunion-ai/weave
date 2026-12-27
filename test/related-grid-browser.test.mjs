@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launch } from './lib/browser.mjs';
+import { decodePng } from './lib/png.mjs';
 
 let release, issueDb, releaseDb, fixed;
 
@@ -70,6 +71,40 @@ if (s) {
       'the target table\'s visible columns, in its order; hidden fields and the inverse relation stay out');
     assert.equal(await leaks(page), 0, 'no cell reads [object Object]');
     await page.close();
+  });
+
+  test('the number column of a linked table fits its numbers, its two buttons share one line, and a name keeps its title (Feature #411)', async () => {
+    const page = await open(`entity/${release.id}`);
+    try {
+      await grid(page);
+      const at = await page.evaluate(() => {
+        const box = (n) => n.getBoundingClientRect();
+        const cell = document.querySelector('.related-section tbody td.pid-cell');
+        const cs = getComputedStyle(cell);
+        const [made, linked] = [...document.querySelectorAll('.related-section .add-entity-row .add-entity-btn')].map(box);
+        const row = box(document.querySelector('.related-section .add-entity-row td'));
+        return {
+          spare: box(cell).width - box(cell.querySelector('.open-link')).width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+          tops: linked.top - made.top, gap: linked.left - made.right, inside: linked.right <= row.right,
+          title: document.querySelector('.related-section tbody .text-dressed')?.title,
+        };
+      });
+      assert.ok(at.spare < 8, `the column is as wide as its number, with ${at.spare}px to spare`);
+      assert.equal(at.tops, 0, 'New and Link existing sit on one line');
+      assert.ok(at.gap >= 0 && at.inside, 'side by side, inside the row');
+      assert.equal(at.title, 'Chips leak their object', 'no preview opens here, so the browser title stays');
+      for (const nudge of [0, 0.25, 0.5, 0.75]) {
+        const spots = await page.evaluate((px) => {
+          document.querySelector('.entity-grid').style.paddingTop = `${px}px`;
+          const cell = document.querySelector('.related-section tbody td.pid-cell');
+          const box = (n) => { const r = n.getBoundingClientRect(); return [Math.round(r.x + 6), Math.round(r.bottom)]; };
+          return [box(cell), box(cell.nextElementSibling)];
+        }, nudge);
+        const png = decodePng(await page.screenshot());
+        const line = ([x, y]) => [-2, -1, 0, 1].some((d) => png.at(x, y + d)[0] < 250);
+        assert.deepEqual(spots.map(line), [true, true], `the line under a row runs below its number too, ${nudge}px down`);
+      }
+    } finally { await page.close(); }
   });
 
   for (const colorScheme of ['light', 'dark']) {
