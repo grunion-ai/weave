@@ -1073,6 +1073,7 @@ a.wv-start-template { text-decoration: none; }
 .wv-onboard-dots { display: flex; gap: 8px; margin-bottom: 16px; }
 .wv-onboard-dots span { width: 22px; height: 4px; border-radius: var(--wv-radius-pill); corner-shape: round; background: var(--tblr-border-color); }
 .wv-onboard-dots span.on { background: var(--tblr-primary); }
+.wv-onboard-dots span.done { background: color-mix(in srgb, var(--tblr-primary) 45%, var(--tblr-bg-surface)); }
 .wv-onboard-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-bottom: 12px; border-radius: var(--wv-radius-control); color: var(--tblr-primary); background: var(--tblr-primary-lt); font-size: var(--fs-h1); }
 #modal.wv-onboard h2 { font-size: var(--fs-h1); margin: 0 0 8px; }
 .wv-onboard-line { margin: 0; color: var(--tblr-secondary); }
