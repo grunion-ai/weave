@@ -111,10 +111,10 @@ if (s) {
     const mid = (n) => { const r = n.getBoundingClientRect(); return r.top + r.height / 2; };
     const btn = box.querySelector('.next-state-btn');
     return {
-      chip: box.querySelector('.k-state').textContent.trim(), button: btn.textContent.trim(), height: btn.getBoundingClientRect().height,
+      chip: box.querySelector('.k-state').textContent.trim(), ...(!btn ? { button: null } : { button: btn.textContent.trim(), height: btn.getBoundingClientRect().height,
       gap: Math.round(btn.getBoundingClientRect().left - box.querySelector('.k-state').getBoundingClientRect().right),
       leftOfActions: box.getBoundingClientRect().right <= bar.querySelector('.crumb-actions').getBoundingClientRect().left,
-      sameRow: Math.abs(mid(btn) - mid(bar.querySelector('.crumb-actions'))) < 2,
+      sameRow: Math.abs(mid(btn) - mid(bar.querySelector('.crumb-actions'))) < 2 }),
     };
   }, scope);
 
@@ -141,15 +141,16 @@ if (s) {
         await page.click(`${scope} .record-states .k-state`);
         await page.locator('.picker-pop .picker-row', { hasText: 'Fixed' }).click();
         assert.equal(await eventually(() => status(page, id), 'Fixed'), 'Fixed', 'the chip opens the state list');
-        await page.waitForFunction((sc) => !document.querySelector(`${sc} .record-states`), scope);
+        await page.waitForFunction((sc) => !document.querySelector(`${sc} .next-state-btn`), scope);
+        assert.deepEqual(await header(page, scope), { chip: 'Fixed', button: null }, 'the chip stays when there is no next state');
       } finally { await page.close(); }
     }
   });
 
-  test('on a desktop the header stays bare on a done or canceled row and with the switch off (Feature #413)', async () => {
-    for (const hash of [done, dropped, off, note]) {
+  test('on a desktop a done or canceled row keeps its chip without a button, and the header stays bare with the switch off (Feature #413)', async () => {
+    for (const [hash, want] of [[done, { chip: 'Fixed', button: null }], [dropped, { chip: 'Dropped', button: null }], [off, null], [note, null]]) {
       const page = await open(hash, { width: 1280 });
-      try { assert.equal(await header(page, '#dock'), null, hash); assert.equal(await fab(page), null, hash); } finally { await page.close(); }
+      try { assert.deepEqual(await header(page, '#dock'), want, hash); assert.equal(await fab(page), null, hash); } finally { await page.close(); }
     }
   });
 
