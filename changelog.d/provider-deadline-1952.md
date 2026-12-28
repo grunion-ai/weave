@@ -1,0 +1,1 @@
+- A call to the sign-in provider or to Clerk Billing whose answer stops halfway ends after ten seconds. Before, a memory cleanup at the wrong moment could drop that limit and leave the sign-in waiting for good. A provider that answers with a redirect is still refused, and the reply now names the address and the status ([[Issue#1952]]).

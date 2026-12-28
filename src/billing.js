@@ -1,4 +1,5 @@
 import { WeaveError } from './store.js';
+import { askProvider } from './oidc.js';
 
 export const CLERK_API = 'https://api.clerk.com/v1';
 export const PAID_ROLES = new Set(['editor', 'architect']);
@@ -54,12 +55,10 @@ export function createBilling({ secretKey, plan, since = 0, trialDays = TRIAL_DA
   let priced = null;
 
   async function api(method, path, body) {
-    const res = await fetch(`${CLERK_API}${path}`, {
+    const res = await askProvider(fetch, `${CLERK_API}${path}`, {
       method,
       headers: { Authorization: `Bearer ${secretKey}`, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
-      redirect: 'error',
-      signal: AbortSignal.timeout(10_000),
     });
     const json = await res.json().catch(() => null);
     if (!res.ok) {
