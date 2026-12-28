@@ -1,6 +1,6 @@
 {
- "version": "0.4.271",
- "generatedAt": "2026-12-27T23:47:23.153Z",
+ "version": "0.4.272",
+ "generatedAt": "2026-12-28T01:08:29.727Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -15167,7 +15167,7 @@
   },
   {
    "name": "Error: test/pane-scroll-shell-browser.test.mjs flakes on main",
-   "status": "Fixed",
+   "status": "Open",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -15421,7 +15421,7 @@
   },
   {
    "name": "Wrong data: a bulk edit reports a record as failed when its change was kept and saved later",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -15857,10 +15857,18 @@
   },
   {
    "name": "Wrong data: PATCH /api/entities/:entity drops a name sent beside values and answers 200",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
+   ]
+  },
+  {
+   "name": "Error: test/view-reset-browser.test.mjs flakes on main",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Error"
    ]
   }
  ],
@@ -21094,10 +21102,20 @@
   {
    "name": "v0.4.271",
    "date": "Dec 27, 2026",
+   "commit": "3a30ee92b228e0efa0807b23b9fd6a3d91284195",
    "fixes": [
     "Error: security finding GHSA-h773-fr39-2r82, details held until the advisory is published"
    ],
-   "description": "## v0.4.271 (2026-12-27)\n\n- A security fix. Upgrading is recommended; the details follow in a GitHub security advisory once the release is out ([[Issue#2095]]).\n- **Set state** leads the bar for ticked rows. It is named for the table's own field, so it reads **Set status** when the field is called Status. It opens the state picker above the bar and sets every ticked row at once. The message after it, and after **Set a field…**, now carries **Undo** for up to 200 rows, and the record open beside the table shows the new state too. When something newer, such as an automation's own change, keeps Undo from reaching every row, the message says how many went back ([[Feature#411]]).\n- Click anywhere in a row's number cell to open its record, at every row height. Before, only the number itself opened it ([[Feature#411]]).\n- You can see which record is open beside the table: a blue tint runs across its row and the number turns bold blue, ticked or not, in light and dark ([[Feature#411]]).\n- A state picker shows all five states without scrolling when the window has room ([[Feature#411]]).\n- A linked table on a record starts with the names, because its number column is now only as wide as its numbers ([[Feature#411]]).\n- Pressing **View** or **Share** with a record open puts the pane over the record when the window has no room for all three, so the table keeps its width ([[Feature#411]]).\n- On a record, section names, field names, document text, Files and the **+ New** links all start under the title. The drag grips still show on hover, in the space to the left ([[Feature#411]]).\n- A cut-off name in a table shows its full text once. The browser's own tooltip no longer opens on top of the preview ([[Feature#411]])."
+   "description": "## v0.4.271 (2026-12-27)\n\n- A security fix. Upgrading is recommended; the details follow in a GitHub security advisory once the release is out ([[Issue#2095]]).\n- **Set state** leads the bar for ticked rows. It is named for the table's own field, so it reads **Set status** when the field is called Status. It opens the state picker above the bar and sets every ticked row at once. The message after it, and after **Set a field…**, now carries **Undo** for up to 200 rows, and the record open beside the table shows the new state too. When something newer, such as an automation's own change, keeps Undo from reaching every row, the message says how many went back ([[Feature#411]]).\n- Click anywhere in a row's number cell to open its record, at every row height. Before, only the number itself opened it ([[Feature#411]]).\n- You can see which record is open beside the table: a blue tint runs across its row and the number turns bold blue, ticked or not, in light and dark ([[Feature#411]]).\n- A state picker shows all five states without scrolling when the window has room ([[Feature#411]]).\n- A linked table on a record starts with the names, because its number column is now only as wide as its numbers ([[Feature#411]]).\n- Pressing **View** or **Share** with a record open puts the pane over the record when the window has no room for all three, so the table keeps its width ([[Feature#411]]).\n- On a record, section names, field names, document text, Files and the **+ New** links all start under the title. The drag grips still show on hover, in the space to the left ([[Feature#411]]).\n- A cut-off name in a table shows its full text once. The browser's own tooltip no longer opens on top of the preview ([[Feature#411]]).\n\n\n\nLanded on main as 3a30ee92b228e0efa0807b23b9fd6a3d91284195."
+  },
+  {
+   "name": "v0.4.272",
+   "date": "Dec 27, 2026",
+   "fixes": [
+    "Wrong data: a bulk edit reports a record as failed when its change was kept and saved later",
+    "Wrong data: PATCH /api/entities/:entity drops a name sent beside values and answers 200"
+   ],
+   "description": "## v0.4.272 (2026-12-27)\n\nFixed:\n\n- [[Issue#2107]] Wrong data: a bulk edit reports a record as failed when its change was kept and saved later (GitHub PR 1693)\n- [[Issue#2163]] Wrong data: PATCH /api/entities/:entity drops a name sent beside values and answers 200 (GitHub PR 1694)\n\n- When the disk refuses a bulk edit, every record keeps its old value in memory and on disk, and the reply names the storage error with code `not-saved` (503). Before, the reply listed the record as failed while the change stayed in memory and was saved by the next write ([[Issue#2107]]).\n- `PATCH /api/entities/:entity` with `{\"name\": ..., \"values\": {...}}` renames the record, as `POST /api/tables/:db/entities` does, and a key beside `values` that names no field is refused with an error naming it. Before, every key beside `values` was dropped and the call answered 200 ([[Issue#2163]]).\n"
   }
  ]
 }
