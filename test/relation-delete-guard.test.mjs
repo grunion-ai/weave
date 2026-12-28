@@ -155,6 +155,43 @@ for (const order of [['Deal', 'Owner'], ['Owner', 'Deal']]) {
   });
 }
 
+const ORDERS = [['Owner', 'Deal', 'Note'], ['Owner', 'Note', 'Deal'], ['Deal', 'Owner', 'Note'], ['Deal', 'Note', 'Owner'], ['Note', 'Owner', 'Deal'], ['Note', 'Deal', 'Owner']];
+const fieldIn = (space, table, name) => space.tables.find((t) => t.name === table).fields.find((f) => f.name === name);
+
+test('a schema apply that points a reader at a field it drops is refused in every table order (Issue #1743)', () => {
+  for (const order of ORDERS) {
+    const x = sales();
+    x.w.addField(x.deal.id, { name: 'Cost', type: 'number' });
+    x.w.updateEntity(x.d1.id, { Cost: 2 });
+    x.w.addField(x.note.id, { name: 'Figure', type: 'lookup', config: { relationField: 'Deal', targetField: 'Amount' } });
+    const doc = salesDoc(x, (space) => { fieldIn(space, 'Note', 'Figure').targetField = 'Cost'; without(space, { Deal: ['Cost'] }); }, order);
+    assert.ok(refusal(() => x.w.applySchema(doc, { allowDestructive: true, partial: true })), order.join());
+    assert.deepEqual([x.read(x.n1, 'Figure'), x.read(x.d1, 'Cost')], [5, 2], `${order.join()} changes nothing`);
+  }
+});
+
+test('a schema apply that changes a lookup and drops its relation is refused in every table order (Issue #1743)', () => {
+  for (const order of ORDERS) {
+    const x = sales();
+    x.w.addField(x.owner.id, { name: 'City', type: 'text' });
+    x.w.updateEntity(x.maya.id, { City: 'Porto' });
+    x.w.addField(x.deal.id, { name: 'Owner info', type: 'lookup', config: { relationField: 'Owner', targetField: 'Name' } });
+    const doc = salesDoc(x, (space) => { fieldIn(space, 'Deal', 'Owner info').targetField = 'City'; without(space, { Deal: ['Owner'], Owner: ['Deals'] }); }, order);
+    assert.ok(refusal(() => x.w.applySchema(doc, { allowDestructive: true, partial: true })), order.join());
+    assert.equal(x.read(x.d1, 'Owner info'), 'Maya', `${order.join()} changes nothing`);
+  }
+});
+
+test('a schema apply that rewrites a formula and drops the relation it read goes through in every table order (Issue #1743)', () => {
+  for (const order of ORDERS) {
+    const x = sales();
+    x.w.addField(x.owner.id, { name: 'Line', type: 'formula', config: { expression: '[Deals]' } });
+    const doc = salesDoc(x, (space) => { fieldIn(space, 'Owner', 'Line').expression = 'upper([Name])'; without(space, { Deal: ['Owner'], Owner: ['Deals'] }); }, order);
+    x.w.applySchema(doc, { allowDestructive: true, partial: true });
+    assert.equal(x.read(x.maya, 'Line'), 'MAYA', order.join());
+  }
+});
+
 test('a full schema apply drops a whole space whose tables read through a dropped relation (Issue #1743)', () => {
   const x = sales();
   x.w.createSpace({ name: 'Archive' });

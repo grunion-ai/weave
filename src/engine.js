@@ -3762,7 +3762,7 @@ export class Weave {
     const repointed = (db, tDoc, qualified) => Object.values(db.fields).filter((f) => {
       const fDoc = (tDoc.fields ?? []).find((x) => x.name === f.name);
       const have = current.get(qualified)?.fields.find((x) => x.name === f.name);
-      return fDoc && have && ['via', 'targetField', 'where', 'subtable'].some((k) => k in fDoc && JSON.stringify(fDoc[k]) !== JSON.stringify(have[k]));
+      return fDoc && have && ['via', 'targetField', 'where', 'subtable', 'expression'].some((k) => k in fDoc && JSON.stringify(fDoc[k]) !== JSON.stringify(have[k]));
     });
     const going = new Set(this.listSpaces().filter((sp) => !sp.system).flatMap((sp) => {
       const spDoc = wanted.find((d) => d.space === sp.name);
@@ -3892,6 +3892,7 @@ export class Weave {
           }
         }
         nameTypeChange?.();
+        for (const f of repointed(db, tDoc, qualified)) going.delete(f.id);
         for (const existing of dropped(db, tDoc)) {
           if (!allowDestructive) throw new WeaveError(`Applying this document would delete '${qualified}.${existing.name}' — a destructive change needs allowDestructive`, 'invalid');
           act('delete-field', `${qualified}.${existing.name}`, () => { if (db.fields[existing.id]) this.deleteField(db.id, existing.id, { going }); });
