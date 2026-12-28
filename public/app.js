@@ -11714,11 +11714,10 @@ function installPhoneBarRetreat() {
   const bar = syncPhoneBar.parts?.search.parentElement;
   const main = $('#main');
   if (!bar || !main) return;
-  const phone = matchMedia('(max-width: 719px)');
   let last = null;
   const show = () => bar.classList.remove('is-away');
   main.addEventListener('scroll', () => {
-    if (!phone.matches) return;
+    if (!dockCoversScreen.matches) return;
     const y = main.scrollTop;
     const end = y + main.clientHeight > main.scrollHeight - PHONE_BAR_KEEP_PX;
     if (last === null || !bar.getClientRects().length) { last = y; show(); return; }

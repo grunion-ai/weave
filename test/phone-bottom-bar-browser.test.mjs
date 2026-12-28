@@ -275,7 +275,7 @@ if (s) {
       await scrollMain(page, 20);
       await page.keyboard.press('Tab');
       await page.focus('.phone-bar .phone-search');
-      assert.ok(await page.$eval('.phone-bar .phone-search', (n) => n.matches(':focus-visible')), 'the capsule has keyboard focus');
+      assert.ok(await page.locator('.phone-bar .phone-search').first().evaluate((n) => n.matches(':focus-visible')), 'the capsule has keyboard focus');
       await scrollMain(page, 300);
       assert.equal((await reading(page)).away, false, 'a focused bar stays');
       await page.evaluate(() => document.activeElement.blur());
