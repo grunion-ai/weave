@@ -41,17 +41,18 @@ function closeCompare() {
 addEventListener('popstate', () => { if (compare) dockClose(); });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !compare || e.defaultPrevented) return;
-  if (document.querySelector(DOCK_ESC_OWNERS) || document.querySelector('.picker-pop')) return;
+  if (document.querySelector(DOCK_ESC_OWNERS) || document.querySelector('.picker-pop, #app.nav-peek')) return;
   if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
   closeCompare();
 });
 async function openCompare(db, ids) {
   if (activityPanel.openFor) activityPanel.close();
+  const due = dockDue = {};
   if (dock) { dockClose(); dockSyncUrl(); }
   crumbNav = null;
   compare = { db, ids: [...ids] };
   if (dockCoversScreen.matches && !history.state?.wvCompare) history.pushState({ wvCompare: true }, '', location.hash);
-  await drawCompare();
+  await drawCompare().finally(() => dockArrived(due));
 }
 async function drawCompare() {
   const at = compare;
