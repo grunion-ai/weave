@@ -1,0 +1,2 @@
+- **The phone bottom bar hides while you read** ([[Feature#426]]): on a phone the bar with Search slides below the screen when you scroll down a record or a table, and comes back when you scroll up, reach the end of the page or close a sheet.
+- **A round search capsule and New button on a phone** ([[Feature#426]]): the search capsule is a full pill and the New button beside it a circle. Both had square corners in Safari.
