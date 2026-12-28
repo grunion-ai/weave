@@ -1,1 +1,0 @@
-- The bar, ring and heat scale cache now holds at most 32 entries like the other read caches, and the read-model doc describes it as it is, where a field read from many time zones used to add an entry per zone with no limit (Issue #2121).

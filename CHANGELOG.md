@@ -2,6 +2,16 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.275 (2026-12-28)
+
+- A picture that the Crepe editor's image block cannot upload now shows a toast naming the file and why it was not saved, where it used to show nothing (Issue #2109).
+- The bar, ring and heat scale cache now holds at most 32 entries like the other read caches, and the read-model doc describes it as it is, where a field read from many time zones used to add an entry per zone with no limit (Issue #2121).
+- The Tiptap change that keeps a stored document unchanged on open is back on main. It had been reverted because its two new quiet error catches pushed the app over the silent-catch limit; both now share one checked node reader (Issue #2178).
+- Opening a document in the Tiptap editor and leaving it writes nothing. A document with extra blank lines, a `[X]` task box, Windows line ends or a link definition used to be rewritten from top to bottom as soon as the editor lost focus. An edit now rewrites only the block you typed in, and that block keeps its images, inline HTML, math, references, code spans, nested lists and plain `snake_case`, `<` and `>` as they were stored (Issue #1881).
+- Tiptap reads lists nested under numbered items at the depth Vditor shows, and opening many documents in one session no longer slows it down (Issue #1881).
+- An edit in Tiptap no longer cuts text from other blocks when a document holds a table whose header and delimiter rows differ in length, or the same link definition twice. A code block set one space deeper than its list item, the link around an image, table cells past the last header column, and a table dragged into a table cell keep their text too (Issue #1881).
+- Typing in a list or table of hundreds of rows in Tiptap reads the changed row, where each key used to read the whole block up to 90 times (Issue #1881).
+
 ## v0.4.274 (2026-12-28)
 
 - **A wide table in a document shows that it scrolls** ([[Feature#430]]): a table wider than its column used to end mid-word with nothing to say there was more. Its edge now fades on the side that has more to see: the right at first, both sides as you scroll, the left at the end. A table that fits looks as it did, and the fade steps aside while you edit the document and when you print. The fade needs Safari 26, Chrome 120 or a newer browser.
