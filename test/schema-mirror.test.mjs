@@ -51,7 +51,7 @@ test('every other field type edits through applySchema as pinned', () => {
   pinEdits([...new Set(EDITS.map(([n]) => n))].filter((n) => !NAMED.includes(n)));
 });
 
-const strip = (doc) => doc.tables.map((t) => ({ name: t.name, fields: t.fields.map(({ id, inverseFieldId, targetDbId, viaTableId, ...rest }) => rest) }));
+const strip = (doc) => doc.tables.map((t) => ({ name: t.name, fields: t.fields.map(({ id, inverseFieldId, targetDbId, viaTableId, newLink, ...rest }) => rest) }));
 
 test('Issues #1494 to #1496: text literal, toggle labels and credential keystore and parts survive a round trip', () => {
   const r = roundTrip();

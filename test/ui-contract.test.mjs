@@ -138,7 +138,7 @@ test('one vocabulary for creating a field: every control that opens the tray say
 });
 
 test('full-width grid rows derive their span from one column count', () => {
-  assert.match(APP, /const colCount = cols\.length \+ 3;/, 'the table view derives it once');
+  assert.match(APP, /const colCount = cols\.length \+ 3 \+ foldCells\(\)\.length;/, 'the table view derives it once, the folded columns\' own header counted');
   assert.match(APP, /const colCount = cols\.length \+ 2;/, 'so does the embedded related grid, from its own columns');
   assert.doesNotMatch(APP, /colspan: String\(cols\.length/, 'never restated at a use site');
   assert.equal((APP.match(/colspan: String\(colCount\)/g) ?? []).length, 5,
