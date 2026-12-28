@@ -178,6 +178,46 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await page.close(); }
   });
 
+  test(`${engine}: a paste reopens as it looked, wherever it lands (Issue #1881)`, async () => {
+    const { page } = await open('Paste and reopen');
+    try {
+      const got = await page.evaluate((cases) => cases.map(([doc, text]) => {
+        const editor = [...window.__weaveEditors][0];
+        const { tiptap } = editor;
+        editor.setValue(doc);
+        let at = 0;
+        tiptap.state.doc.descendants((n, pos) => { if (n.isText && n.text.includes('|')) at = pos + n.text.indexOf('|'); });
+        tiptap.view.dispatch(tiptap.state.tr.delete(at, at + 1));
+        tiptap.commands.setTextSelection(at);
+        const data = new DataTransfer();
+        data.setData('text/plain', text);
+        tiptap.view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+        const shape = tiptapShape(tiptap.state.doc);
+        const saved = editor.getValue();
+        editor.setValue(saved);
+        return [saved, tiptapShape(tiptap.state.doc) === shape];
+      }), [
+        ['### Goals|\n', ' for\nsecond line'],
+        ['# Goals|\n', ' for\n1986. was good'],
+        ['- item|\n', ' p1\n\n---\n\np2'],
+        ['- [ ] item|\n', ' p1\n\n---\n\np2'],
+        ['- |one\n- two\n', '# p1\n\np2'],
+        ['- |one\n- two\n', '| c | d |\n|---|---|\n| 1 | 2 |'],
+        ['- one|\n- two\n', '<div>\np1\n</div>\n\n- p2\n- p3'],
+        ['|alpha\n', 'one\ntwo\n'],
+        ['|alpha\n', 'one\ntwo '],
+        ['one |two\n', '[p2]: https://example.com/s\n[site](https://example.com/t) z'],
+        ['x|\n', '# T\n\n- a_b\n- [ ] c\n\n| c | d |\n|---|---|\n| 1 | 2 |\n'],
+      ]);
+      assert.deepEqual(got.map(([, same]) => same), got.map(() => true), JSON.stringify(got));
+      const saved = got.map(([text]) => text);
+      assert.equal(saved[2], '- item p1\n  ***\n\n  p2\n');
+      assert.equal(saved[7], 'one\ntwo\n\nalpha\n');
+      assert.equal(saved[8], 'one\ntwo alpha\n');
+      assert.equal(saved[10], 'x\n\n# T\n\n- a_b\n\n- [ ] c\n\n| c | d |\n|---|---|\n| 1 | 2 |\n');
+    } finally { await page.close(); }
+  });
+
   test(`${engine}: ${'⌘'}B bolds a selection and the bubble toolbar shows on a selection only`, async () => {
     const { page, id } = await open('Bold', 'Make this bold now.\n');
     try {
