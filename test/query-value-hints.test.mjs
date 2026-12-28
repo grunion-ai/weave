@@ -101,6 +101,13 @@ test('a long option list is cut to the nearest names in the hint (Issue #2122)',
   assert.ok(hint.length < 200);
 });
 
+function lowered(fn) {
+  const real = String.prototype.toLowerCase;
+  let calls = 0;
+  String.prototype.toLowerCase = function () { calls += 1; return real.call(this); };
+  try { return { result: fn(), calls }; } finally { String.prototype.toLowerCase = real; }
+}
+
 test('a long list of unknown values answers a few hints and searches no more names than it says (Issue #2122)', () => {
   const w = new Weave();
   w.createSpace({ name: 'Ops' });
@@ -109,17 +116,16 @@ test('a long list of unknown values answers a few hints and searches no more nam
   w.addField('City', { name: 'Size', type: 'number' });
   w.createEntity('City', { name: 'x', values: { Zone: 'Zone 5', Size: 1 } });
   const unknown = Array.from({ length: 1000 }, (_, i) => `Area ${i}`);
-  const started = performance.now();
-  const page = w.query('City', { where: [['Zone', 'in', [...unknown, 'zone 5']]] });
-  const took = performance.now() - started;
+  const { result: page, calls } = lowered(() => w.query('City', { where: [['Zone', 'in', [...unknown, 'zone 5']]] }));
   assert.equal(page.total, 1);
   assert.equal(page.hints.length, 5);
-  assert.ok(took < 1000, `took ${Math.round(took)} ms`);
+  assert.ok(calls < 100_000, `${calls} names folded for five hints`);
   assert.equal(w.query('City', { where: [['Size', 'in', unknown]] }).hints.length, 5);
   const same = Array.from({ length: 1000 }, () => 'Area');
-  const again = performance.now();
-  assert.equal(w.query('City', { where: [['Zone', 'in', same]] }).hints.length, 1);
-  assert.equal(w.query('City', { where: { or: same.map((v) => ['Zone', '=', v]) } }).hints.length, 1);
-  const repeated = performance.now() - again;
-  assert.ok(repeated < 1000, `one name a thousand times took ${Math.round(repeated)} ms`);
+  const list = lowered(() => w.query('City', { where: [['Zone', 'in', same]] }));
+  assert.equal(list.result.hints.length, 1);
+  assert.ok(list.calls < 100_000, `one name a thousand times folded ${list.calls} names`);
+  const conditions = lowered(() => w.query('City', { where: { or: same.map((v) => ['Zone', '=', v]) } }));
+  assert.equal(conditions.result.hints.length, 1);
+  assert.ok(conditions.calls < 100_000, `a thousand conditions folded ${conditions.calls} names`);
 });
