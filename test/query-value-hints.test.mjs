@@ -100,3 +100,20 @@ test('a long option list is cut to the nearest names in the hint (Issue #2122)',
   assert.match(hint, /^Zone has no option 'Zone 7b'; nearest of its 60: Zone 7/);
   assert.ok(hint.length < 200);
 });
+
+test('a long list of unknown values answers a few hints and searches no more names than it says (Issue #2122)', () => {
+  const w = new Weave();
+  w.createSpace({ name: 'Ops' });
+  w.createTable({ space: 'Ops', name: 'City' });
+  w.addField('City', { name: 'Zone', type: 'select', config: { options: Array.from({ length: 1000 }, (_, i) => ({ name: `Zone ${i}` })) } });
+  w.addField('City', { name: 'Size', type: 'number' });
+  w.createEntity('City', { name: 'x', values: { Zone: 'Zone 5', Size: 1 } });
+  const unknown = Array.from({ length: 1000 }, (_, i) => `Area ${i}`);
+  const started = performance.now();
+  const page = w.query('City', { where: [['Zone', 'in', [...unknown, 'zone 5']]] });
+  const took = performance.now() - started;
+  assert.equal(page.total, 1);
+  assert.equal(page.hints.length, 5);
+  assert.ok(took < 1000, `took ${Math.round(took)} ms`);
+  assert.equal(w.query('City', { where: [['Size', 'in', unknown]] }).hints.length, 5);
+});

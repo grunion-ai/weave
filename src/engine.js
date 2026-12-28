@@ -161,6 +161,7 @@ function plainDay(config, raw) {
 }
 const shownValue = (raw) => (typeof raw === 'string' ? `'${raw}'` : JSON.stringify(raw) ?? String(raw));
 const HINT_CHOICES = 20;
+const HINTS_PER_QUERY = 5;
 function noSuchChoice(path, kind, given, names) {
   const some = names.length > HINT_CHOICES ? `nearest of its ${names.length}: ${nearestNames(given, names, 3).join(', ')}` : names.length ? `it has ${names.join(', ')}` : 'it has none';
   return `${path} has no ${kind} ${shownValue(given)}; ${some}`;
@@ -9691,28 +9692,35 @@ export class Weave {
     }
   }
 
-  #readValue(path, { db, f }, op, value, hints) {
-    if (typeof value !== 'string' || value === '') return value;
-    const names = f.type === 'workflow' ? f.config.states : f.type === 'select' || f.type === 'multiselect' ? f.config.options : null;
-    if (names && DAY_OPS.has(op)) {
-      const hit = names.find((o) => o.name === value) ?? names.find((o) => o.name.toLowerCase() === value.toLowerCase());
-      if (!hit && !this.#tableHidden(db)) hints.add(noSuchChoice(path, f.type === 'workflow' ? 'state' : 'option', value, names.map((o) => o.name)));
-      return hit?.name ?? value;
+  #valueReader(path, { db, f }, op, say) {
+    const choices = f.type === 'workflow' ? f.config.states : f.type === 'select' || f.type === 'multiselect' ? f.config.options : null;
+    if (choices && DAY_OPS.has(op)) {
+      const names = choices.map((o) => o.name);
+      const exact = new Set(names);
+      const loose = new Map(names.toReversed().map((n) => [n.toLowerCase(), n]));
+      return (v) => {
+        const hit = exact.has(v) ? v : loose.get(v.toLowerCase());
+        if (hit === undefined && !this.#tableHidden(db)) say(() => noSuchChoice(path, f.type === 'workflow' ? 'state' : 'option', v, names));
+        return hit ?? v;
+      };
     }
-    if (['number', 'rating'].includes(f.type) && Number.isNaN(Number(value))) hints.add(`${path} holds numbers, and ${shownValue(value)} is not one`);
-    if (f.type === 'date' && f !== RECORD_STAMP && !DG.partsOf(value) && !dateWord(value)) return plainDay(f.config, this.#coerceDate(f.config, value));
-    return value;
+    if (['number', 'rating'].includes(f.type)) return (v) => { if (Number.isNaN(Number(v))) say(() => `${path} holds numbers, and ${shownValue(v)} is not one`); return v; };
+    if (f.type === 'date' && f !== RECORD_STAMP) return (v) => (DG.partsOf(v) || dateWord(v) ? v : plainDay(f.config, this.#coerceDate(f.config, v)));
+    return null;
   }
 
   #readWhere(db, where) {
     const hints = new Set();
+    const say = (hint) => { if (hints.size < HINTS_PER_QUERY) hints.add(hint()); };
     const read = mapWhere(where, (cond) => {
       const [path, op, value] = cond;
-      const words = [].concat(value).some((v) => typeof v === 'string');
-      const end = words && (DAY_OPS.has(op) || ORDER_OPS.has(op)) ? this.#checkPath(db, path) : null;
-      if (!end) return cond;
-      const one = (v) => this.#readValue(path, end, op, v, hints);
-      return [path, op, Array.isArray(value) ? value.map(one) : one(value)];
+      const isWord = (v) => typeof v === 'string' && v !== '';
+      if (![].concat(value).some(isWord) || !(DAY_OPS.has(op) || ORDER_OPS.has(op))) return cond;
+      const end = this.#checkPath(db, path);
+      const one = end && this.#valueReader(path, end, op, say);
+      if (!one) return cond;
+      const each = (v) => (isWord(v) ? one(v) : v);
+      return [path, op, Array.isArray(value) ? value.map(each) : each(value)];
     });
     return { where: read, hints: [...hints] };
   }
