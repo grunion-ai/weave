@@ -180,6 +180,20 @@ const withSecret = (w, id, ctx) => {
   return { ...w.readEntity(id, zoned(ctx)), ...(once?.invite ? { invite: { ...once.invite, url: inviteUrl(ctx?.origin ?? '', once.invite.code) } } : once ?? {}) };
 };
 const withoutAffected = ({ affected, ...row }) => row;
+
+function patchArgs(entity, body) {
+  if (!body || typeof body !== 'object' || !body.values || typeof body.values !== 'object') return { entity, values: body?.values ?? body };
+  const { values, name, ...flat } = body;
+  return { entity, values: { ...flat, ...values }, name };
+}
+
+function withName(w, ref, values, name) {
+  if (name == null) return values;
+  const db = w.state.tables[w.getEntity(ref).dbId];
+  const nameField = db.fields[db.nameFieldId];
+  if (values?.Name != null || (nameField && values?.[nameField.name] != null)) return values;
+  return { ...values, [nameField?.name ?? 'Name']: name };
+}
 const TRASH_HELD = 'This record is in the trash; the edit is held and shows once weave_restore_entity restores it.';
 const heldInTrash = (row) => (row?.deletedAt ? { ...row, hints: [...(row.hints ?? []), TRASH_HELD] } : row);
 const affectedAll = (w, ids, touched) => [...new Set([...ids, ...touched].flatMap((id) => w.affectedBy(id, touched)))];
@@ -1380,14 +1394,15 @@ export const COMMANDS = [
     cli: { command: 'update', positional: ['entity'], args: (a, flags, { entityRef, json }) => ({ entity: entityRef(a.entity, flags.db), values: json('values') ?? {} }), result: withoutAffected },
     http: {
       method: 'PATCH', path: '/api/entities/:entity',
-      args: (a, body) => ({ entity: a.entity, values: body?.values ?? body }),
+      args: (a, body) => patchArgs(a.entity, body),
       fail: (err, w, a, ctx) => (err?.code === 'stale' ? [412, { ...errorBody(err), entity: w.readEntity(a.entity, zoned(ctx)) }] : null),
     },
     run: (w, a, ctx) => {
       const expectedRevision = ctx?.expectedRevision ?? null;
-      if (ctx?.door === 'mcp') checkAgentDocs(w, ctx, a.entity, a.values);
-      const hints = fillGate(ctx, recordMisses(w, w.getEntity(a.entity).dbId, a.values ?? {}, {}));
-      const { touched } = w.touching(() => w.updateEntity(a.entity, a.values, { expectedRevision, ...zoned(ctx) }));
+      const values = withName(w, a.entity, a.values, a.name);
+      if (ctx?.door === 'mcp') checkAgentDocs(w, ctx, a.entity, values);
+      const hints = fillGate(ctx, recordMisses(w, w.getEntity(a.entity).dbId, values ?? {}, {}));
+      const { touched } = w.touching(() => w.updateEntity(a.entity, values, { expectedRevision, ...zoned(ctx) }));
       return hinted({ ...heldInTrash(w.readEntity(a.entity, zoned(ctx))), affected: w.affectedBy(a.entity, touched) }, hints);
     },
   },
