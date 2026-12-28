@@ -1,0 +1,1 @@
+- The Tiptap change that keeps a stored document unchanged on open is back on main. It had been reverted because its two new quiet error catches pushed the app over the silent-catch limit; both now share one checked node reader (Issue #2178).
