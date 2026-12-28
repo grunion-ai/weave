@@ -77,3 +77,40 @@ test('GET /api/files/:id?view serves the saved storage with the page; PUT and GE
     assert.match((await over.json()).error, /at most 5 MB/);
   });
 });
+
+function runStorageScript(items, { framed }) {
+  const window = {};
+  const posted = [];
+  const parent = framed ? { postMessage: (message) => posted.push(message) } : window;
+  const body = frameStorageScript(items).replace(/^<script>/, '').replace(/<\/script>$/, '');
+  new Function('window', 'parent', body)(window, parent);
+  return { window, posted };
+}
+
+test('a top-level page is refused a localStorage write and keeps reading the snapshot (Issue #2075)', () => {
+  const { window, posted } = runStorageScript({ 'deck:edits': 'from the viewer' }, { framed: false });
+  assert.equal(window.localStorage.getItem('deck:edits'), 'from the viewer', 'the saved snapshot still reads');
+  const refused = (write) => assert.throws(write, (err) => err.name === 'SecurityError' && /cannot be saved/.test(err.message));
+  refused(() => window.localStorage.setItem('deck:edits', 'from its own tab'));
+  refused(() => { window.localStorage['deck:edits'] = 'from its own tab'; });
+  refused(() => window.localStorage.removeItem('deck:edits'));
+  refused(() => { delete window.localStorage['deck:edits']; });
+  refused(() => window.localStorage.clear());
+  assert.equal(window.localStorage.getItem('deck:edits'), 'from the viewer', 'a refused write changes nothing');
+  assert.deepEqual(posted, [], 'nothing is posted, because nothing listens');
+  window.sessionStorage.setItem('seen', '1');
+  assert.equal(window.sessionStorage.getItem('seen'), '1', 'sessionStorage works as it does in any tab');
+});
+
+test('a framed page still writes its localStorage and posts the change (Issue #1176)', async () => {
+  const { window, posted } = runStorageScript({ n: '1' }, { framed: true });
+  window.localStorage.setItem('n', '2');
+  window.localStorage.setItem('note', 'kept');
+  await Promise.resolve();
+  assert.deepEqual(posted, [{ weave: 'frame-storage', items: { n: '2', note: 'kept' } }]);
+  window.localStorage.removeItem('note');
+  window.localStorage.clear();
+  await Promise.resolve();
+  assert.equal(posted.length, 2, 'the changes after the first post coalesce into one more');
+  assert.deepEqual(posted[1].items, {});
+});

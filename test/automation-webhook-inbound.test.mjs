@@ -13,7 +13,7 @@ const { HOOK_BODY_MAX } = await import('../src/delivery.js');
 const START = Date.parse('2026-11-09T12:00:00Z');
 
 function workspace({ dir = tempDir('weave-hook-'), path } = {}) {
-  const w = new Weave({ actor: 'kyle', path, keystorePath: join(dir, 'keystore.json') });
+  const w = new Weave({ actor: 'kara', path, keystorePath: join(dir, 'keystore.json') });
   const clock = { t: START };
   w.now = () => new Date(clock.t);
   w.createSpace({ name: 'Ops' });

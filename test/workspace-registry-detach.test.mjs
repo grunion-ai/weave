@@ -119,14 +119,15 @@ test('shared keys and credential reveal are restricted to the owning workspace',
   b.addField('Service', { name: 'Credential', type: 'key' });
   const row = b.createEntity('Service', { name: 'Service', values: { Credential: 'shared' } });
   assert.match(b.readEntity(row.id).fields.Credential, /\(unset\)/);
-  assert.throws(() => b.revealKey('shared'), /not shared/);
-  assert.throws(() => b.resolveKey('shared'), /another workspace/);
-  assert.throws(() => b.setKey('shared', 'replacement'), /Only/);
-  assert.throws(() => b.deleteKey('shared'), /Only/);
+  assert.throws(() => b.revealKey('shared'), /not found/);
+  assert.throws(() => b.resolveKey('shared'), /not found/);
+  assert.throws(() => b.deleteKey('shared'), /not found/);
+  b.setKey('shared', 'own-value');
+  assert.deepEqual([a.resolveKey('shared'), b.resolveKey('shared')], ['private-value', 'own-value']);
   const empty = new Weave({ name: 'empty', keystorePath });
   empty.localKeyAccess = false;
-  assert.throws(() => empty.revealKey('shared'), /not shared/);
-  assert.throws(() => empty.resolveKey('shared'), /another workspace/);
+  assert.throws(() => empty.revealKey('shared'), /not found/);
+  assert.throws(() => empty.resolveKey('shared'), /not found/);
 });
 
 test('deferred migration keeps disk unchanged until migrate and propagates write failure', () => {
@@ -282,8 +283,8 @@ test('free-text actors do not gain key access on accountful engines and local re
   data.keys.legacy.owner = null;
   writeFileSync(keystorePath, JSON.stringify(data));
   w.actor = 'owner';
-  assert.throws(() => w.revealKey('legacy'), /not shared/);
-  assert.throws(() => w.grantKey('legacy', 'owner'), /Only/);
+  assert.throws(() => w.revealKey('legacy'), /not found/);
+  assert.throws(() => w.grantKey('legacy', 'owner'), /not found/);
   const local = new Weave({ keystorePath, localKeyAccess: true });
   local.state = w.state;
   local.grantKey('legacy', 'owner');

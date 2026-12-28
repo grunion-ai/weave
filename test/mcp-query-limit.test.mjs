@@ -68,27 +68,79 @@ test('weave_query sends relation summaries once, in chips, unless the caller ask
   assert.ok(JSON.stringify(full).length > JSON.stringify(chipped).length, 'full is the larger answer');
 });
 
-test('POST /api/tables/<t>/query with no limit answers one page, and -1 the whole table', async () => {
+test('POST /api/tables/<t>/query with no limit answers one page, and -1 pages at the row cap (Issue #1995)', async () => {
   const w = stocked();
-  await withServer(w, async ({ port }) => {
-    const page = await post(port, '/api/tables/Sales%2FDeal/query', {});
-    assert.equal(page.status, 200);
-    assert.equal(page.json.total, ROWS, 'total counts every matching row');
-    assert.equal(page.json.items.length, QUERY_PAGE, 'an empty body answers the default page, not the whole table');
-    assert.equal(page.json.nextOffset, QUERY_PAGE, 'nextOffset pages the caller forward');
+  const cap = 100;
+  const was = process.env.WEAVE_MAX_ROWS;
+  process.env.WEAVE_MAX_ROWS = String(cap);
+  try {
+    await withServer(w, async ({ port }) => {
+      const page = await post(port, '/api/tables/Sales%2FDeal/query', {});
+      assert.equal(page.status, 200);
+      assert.equal(page.json.total, ROWS, 'total counts every matching row');
+      assert.equal(page.json.items.length, QUERY_PAGE, 'an empty body answers the default page, not the whole table');
+      assert.equal(page.json.nextOffset, QUERY_PAGE, 'nextOffset pages the caller forward');
 
-    const whole = await post(port, '/api/tables/Sales%2FDeal/query', { limit: -1 });
-    assert.equal(whole.json.items.length, ROWS, '-1 still reads every row');
-    assert.equal(whole.json.nextOffset, undefined, 'a whole-table read names no next offset');
+      const whole = await post(port, '/api/tables/Sales%2FDeal/query', { limit: -1 });
+      assert.equal(whole.status, 200);
+      assert.equal(whole.json.items.length, cap, '-1 with no fields list answers one page of the row cap');
+      assert.equal(whole.json.total, ROWS, 'and says how many rows match');
+      assert.equal(whole.json.nextOffset, cap, 'and where the next page starts, never a silent cut');
 
-    const sized = await post(port, '/api/tables/Sales%2FDeal/query', { limit: 10, offset: 5 });
-    assert.equal(sized.json.items.length, 10, 'a page size is honoured');
-    assert.equal(sized.json.nextOffset, 15, 'nextOffset follows the offset the caller asked for');
+      const names = [];
+      for (let offset = 0; offset != null;) {
+        const next = await post(port, '/api/tables/Sales%2FDeal/query', { limit: -1, offset });
+        names.push(...next.json.items.map((r) => r.name));
+        offset = next.json.nextOffset;
+      }
+      assert.equal(names.length, ROWS, 'a caller that pages to the end gets every row');
+      assert.equal(new Set(names).size, ROWS, 'with no row repeated');
 
-    const listed = await call(port, '/api/tables/Sales%2FDeal/entities', { method: 'GET' });
-    assert.equal(listed.json.items.length, QUERY_PAGE, 'GET entities with no limit answers the default page too');
-    assert.equal(listed.json.nextOffset, QUERY_PAGE, 'and says where the next page starts');
-    const listedWhole = await call(port, '/api/tables/Sales%2FDeal/entities?limit=-1', { method: 'GET' });
-    assert.equal(listedWhole.json.items.length, ROWS, 'GET entities with limit=-1 still reads every row');
-  });
+      const lean = await post(port, '/api/tables/Sales%2FDeal/query', { limit: -1, fields: ['Company'], relations: 'chip' });
+      assert.equal(lean.json.items.length, ROWS, 'a whole read that names a fields list still reads every row');
+      assert.equal(lean.json.nextOffset, undefined, 'and names no next offset');
+
+      const sized = await post(port, '/api/tables/Sales%2FDeal/query', { limit: 10, offset: 5 });
+      assert.equal(sized.json.items.length, 10, 'a page size is honoured');
+      assert.equal(sized.json.nextOffset, 15, 'nextOffset follows the offset the caller asked for');
+
+      const listed = await call(port, '/api/tables/Sales%2FDeal/entities', { method: 'GET' });
+      assert.equal(listed.json.items.length, QUERY_PAGE, 'GET entities with no limit answers the default page too');
+      assert.equal(listed.json.nextOffset, QUERY_PAGE, 'and says where the next page starts');
+      const listedWhole = await call(port, '/api/tables/Sales%2FDeal/entities?limit=-1', { method: 'GET' });
+      assert.equal(listedWhole.json.items.length, cap, 'GET entities with limit=-1 pages at the row cap');
+      assert.equal(listedWhole.json.total, ROWS, 'and counts every row');
+      assert.equal(listedWhole.json.nextOffset, cap, 'and names the next page');
+    });
+  } finally {
+    if (was === undefined) delete process.env.WEAVE_MAX_ROWS;
+    else process.env.WEAVE_MAX_ROWS = was;
+  }
+});
+
+test('weaveListCore.readAll follows nextOffset until every row is read (Issue #1995)', async () => {
+  await import('../public/list-core.js');
+  const w = stocked();
+  const was = process.env.WEAVE_MAX_ROWS;
+  process.env.WEAVE_MAX_ROWS = '50';
+  try {
+    await withServer(w, async ({ port }) => {
+      const sent = [];
+      const api = async (method, path, body) => {
+        sent.push(body);
+        return (await call(port, `/api${path}`, { method, body })).json;
+      };
+      const read = await globalThis.weaveListCore.readAll(api, '/tables/Sales%2FDeal/query', { where: [['Company', 'not-empty']] });
+      assert.equal(read.items.length, ROWS, 'every row comes back');
+      assert.equal(read.total, ROWS, 'with the total');
+      assert.equal(read.nextOffset, undefined, 'and no next offset left over');
+      assert.equal(new Set(read.items.map((r) => r.id)).size, ROWS, 'no row twice');
+      assert.deepEqual(sent[0], { where: [['Company', 'not-empty']], limit: -1 }, 'the first ask is the whole-table read');
+      assert.equal(sent.length, Math.ceil(ROWS / 50), 'one request per page');
+      assert.ok(sent.slice(1).every((b, i) => b.offset === (i + 1) * 50 && b.limit === -1), 'later asks carry the next offset');
+    });
+  } finally {
+    if (was === undefined) delete process.env.WEAVE_MAX_ROWS;
+    else process.env.WEAVE_MAX_ROWS = was;
+  }
 });

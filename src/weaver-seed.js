@@ -55,6 +55,7 @@ function seedShowcaseBase(w) {
   w.addField(ft, { name: 'Face', type: 'avatar' });
   w.addRelation(ft, { name: 'Owner', targetDb: people, cardinality: 'many-to-one', inverseName: 'Owns' });
   w.addRelation(ft, { name: 'Peers', targetDb: people, cardinality: 'many-to-many', inverseName: 'Peer of' });
+  w.tableView(`${people.id}/Standard`, { show: ['Owns', 'Peer of'] });
   w.addField(ft, { name: 'Owner email', type: 'lookup', config: { relationField: 'Owner', targetField: 'Email' } });
   w.addField(ft, { name: 'Peer count', type: 'rollup', config: { relationField: 'Peers', aggregate: 'count' } });
   w.addField(ft, { name: 'Peer age', type: 'rollup', config: { relationField: 'Peers', aggregate: 'avg', targetField: 'Age' } });
@@ -213,7 +214,7 @@ export function seedWeaver(w) {
     doc: `# Quickstart
 
 \`\`\`bash
-node bin/weave.js serve --port 4400 --data ./uno.json
+node bin/weave.js serve --port 4400 --data ./workspace.json
 \`\`\`
 
 Open http://127.0.0.1:4400 — the sidebar lists spaces and tables. Press **⌘K** to search everything with permalinks.
@@ -316,6 +317,7 @@ function ensureReleaseTable(w) {
   w.addField(rel, { name: 'Commit', type: 'text' });
   w.addRelation(rel, { name: 'Fixes', targetDb: issues.id, cardinality: 'many-to-many', inverseName: 'Fixed in' });
   w.addRelation(rel, { name: 'Ships', targetDb: features.id, cardinality: 'many-to-many', inverseName: 'Shipped in' });
+  for (const [t, name] of [[issues, 'Fixed in'], [features, 'Shipped in']]) w.tableView(`${t.id}/${t.tableViews[0].name}`, { show: [name] });
   return w.getTable(rel.id ?? rel);
 }
 
@@ -385,7 +387,7 @@ export function syncDevelopment(w, manifest) {
       }
     }
   };
-  apply(issuesT, manifest.issues, ['Severity', 'Symptom']);
+  apply(issuesT, manifest.issues.filter((i) => !i.held), ['Severity', 'Symptom']);
   apply(featuresT, manifest.features, ['Milestone']);
   if (releases.length) {
     const relT = ensureReleaseTable(w);

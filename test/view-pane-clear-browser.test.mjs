@@ -75,6 +75,30 @@ if (s) {
     } finally { await page.close(); }
   });
 
+  test('clearing Fields leaves a link that waits as a New link waiting, and Undo leaves its tag in place', async () => {
+    const page = await open('Work', 'fields');
+    const visits = weave.createTable({ space: weave.getTable(tasks.id).spaceId, name: 'Visit' });
+    try {
+      weave.addRelation(visits, { name: 'Jobs', targetDb: tasks.id, cardinality: 'many-to-many', inverseName: 'Visits' });
+      await page.reload({ waitUntil: 'networkidle' });
+      await tableDrawn(page);
+      const before = stored('Work');
+      const tag = page.locator('#view-pane .table-field-row[data-field="Visits"] .new-link');
+      assert.equal(await tag.count(), 1);
+      await page.click(clear('fields'));
+      await page.waitForSelector(clear('fields'), { state: 'detached' });
+      assert.ok(!stored('Work').fields.includes('Visits'), 'the waiting link stays off the table');
+      assert.equal(await tag.count(), 1);
+      await undo(page);
+      await page.waitForSelector(clear('fields'));
+      await same('Work', before);
+      assert.equal(await tag.count(), 1);
+    } finally {
+      await page.close();
+      weave.deleteTable(visits.id, { hard: true });
+    }
+  });
+
   test('one level shows no reorder control; two show a grip each, and the arrow keys move a level', async () => {
     const page = await open('Work', 'group');
     try {

@@ -33,6 +33,7 @@ export function seed(w) {
     },
   });
   w.addRelation(tasks, { name: 'Project', targetDb: projects, cardinality: 'many-to-one', inverseName: 'Tasks' });
+  w.tableView(`${projects.id}/Standard`, { show: ['Tasks'] });
   w.addField(tasks, { name: 'Spec', type: 'document' });
   w.addField(tasks, { name: 'Project Budget', type: 'lookup', config: { relationField: 'Project', targetField: 'Budget' } });
   w.addField(tasks, { name: 'Size', type: 'formula', config: { expression: 'if(empty(Estimate), "unsized", if(Estimate > 5, "large", "small"))' } });
@@ -45,6 +46,7 @@ export function seed(w) {
   w.addField(people, { name: 'Email', type: 'email' });
   w.addField(people, { name: 'Role', type: 'select', config: { options: ['Engineer', 'Designer', 'PM'] } });
   w.addRelation(tasks, { name: 'Assignee', targetDb: people, cardinality: 'many-to-one', inverseName: 'Assigned Tasks' });
+  w.tableView(`${people.id}/Standard`, { show: ['Assigned Tasks'] });
   w.addField(people, { name: 'Open Load', type: 'rollup', config: { relationField: 'Assigned Tasks', targetField: 'Estimate', aggregate: 'sum' } });
 
   w.createAutomation(tasks, {

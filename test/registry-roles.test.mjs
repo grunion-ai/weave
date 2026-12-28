@@ -95,6 +95,7 @@ const BODIES = (s) => ({
   'run.update': { status: 'running' },
   'automation.create': { db: 'Task', trigger: { type: 'entity-created' }, actions: [{ type: 'set-field', field: 'Points', value: 2 }] },
   'automation.update': { name: 'Auto 2' },
+  'automation.run': { record: s.entity },
   'key.set': { name: s.key, value: 'two' },
   'key.share': { account: 'ed' },
   'key.unshare': { account: 'ed' },

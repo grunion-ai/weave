@@ -412,10 +412,10 @@ test('the default workspace: og:url carries no workspace segment, the jump keeps
 });
 
 const pasted = (id) => [
-  `http://127.0.0.1:4400/w/uno/e/${id}`,
-  `https://weave.grunion.ai/w/uno/e/${id}`,
-  `/w/uno/e/${id}`,
-  `/w/uno/e/${id}/doc.html`,
+  `http://127.0.0.1:4400/w/studio/e/${id}`,
+  `https://weave.grunion.ai/w/studio/e/${id}`,
+  `/w/studio/e/${id}`,
+  `/w/studio/e/${id}/doc.html`,
   `/e/${id}`,
   id,
   id.toUpperCase(),
@@ -423,7 +423,7 @@ const pasted = (id) => [
 ];
 
 test('a pasted permalink, its path, /e/<uuid> or a bare uuid names the row on every door (Feature #203)', () => {
-  const w = new Weave({ name: 'uno' });
+  const w = new Weave({ name: 'studio' });
   w.createSpace({ name: 'Ops' });
   w.createTable({ space: 'Ops', name: 'Task' });
   const row = w.createEntity('Task', { Name: 'target' });
@@ -432,27 +432,27 @@ test('a pasted permalink, its path, /e/<uuid> or a bare uuid names the row on ev
     assert.equal(w.findEntity('Task', ref).id, row.id, `findEntity ${ref}`);
     assert.equal(dispatchTool(w, 'weave_get_entity', { entity: ref }).id, row.id, `weave_get_entity ${ref}`);
   }
-  dispatchTool(w, 'weave_update_entity', { entity: `http://127.0.0.1:4400/w/uno/e/${row.id}`, values: { Name: 'renamed' } });
+  dispatchTool(w, 'weave_update_entity', { entity: `http://127.0.0.1:4400/w/studio/e/${row.id}`, values: { Name: 'renamed' } });
   assert.equal(w.readEntity(row.id).name, 'renamed', 'a write takes the pasted link');
-  assert.throws(() => w.getEntity(`/w/uno/e/${'0'.repeat(8)}-0000-0000-0000-${'0'.repeat(12)}`), /not found/);
+  assert.throws(() => w.getEntity(`/w/studio/e/${'0'.repeat(8)}-0000-0000-0000-${'0'.repeat(12)}`), /not found/);
 });
 
 test('search treats a pasted permalink or uuid as the exact row, ahead of every text hit (Feature #203)', async () => {
-  const w = new Weave({ name: 'uno' });
+  const w = new Weave({ name: 'studio' });
   w.createSpace({ name: 'Ops' });
   w.createTable({ space: 'Ops', name: 'Task' });
   const row = w.createEntity('Task', { Name: 'target' });
-  const link = `https://weave.grunion.ai/w/uno/e/${row.id}`;
+  const link = `https://weave.grunion.ai/w/studio/e/${row.id}`;
   const mention = w.createEntity('Task', { Name: `cites ${row.id}` });
   w.setDoc(mention.id, `see ${link}`);
-  for (const q of [link, `/w/uno/e/${row.id}`, row.id, row.id.toUpperCase()]) {
+  for (const q of [link, `/w/studio/e/${row.id}`, row.id, row.id.toUpperCase()]) {
     assert.equal(w.search(q)[0].id, row.id, `search ${q}`);
     assert.equal(w.universalSearch(q)[0].id, row.id, `universalSearch ${q}`);
     assert.equal(w.universalSearch(q, { tables: ['Task'] })[0].id, row.id, `scoped search ${q}`);
   }
-  const { server } = await startServer(new Weave({ name: 'main' }), { port: 0, workspaces: { uno: w } });
+  const { server } = await startServer(new Weave({ name: 'main' }), { port: 0, workspaces: { studio: w } });
   try {
-    const base = `http://127.0.0.1:${server.address().port}/w/uno/api/search?q=`;
+    const base = `http://127.0.0.1:${server.address().port}/w/studio/api/search?q=`;
     for (const q of [link, row.id]) {
       const hits = await (await fetch(base + encodeURIComponent(q))).json();
       assert.equal(hits[0].id, row.id, `GET /api/search?q=${q}`);
@@ -464,16 +464,16 @@ test('search treats a pasted permalink or uuid as the exact row, ahead of every 
 });
 
 test('an encoded permalink in the /api/entities/:id path names the row (Issue #1140)', async () => {
-  const w = new Weave({ name: 'uno' });
+  const w = new Weave({ name: 'studio' });
   w.createSpace({ name: 'Ops' });
   w.createTable({ space: 'Ops', name: 'Task' });
   const row = w.createEntity('Task', { Name: 'target' });
-  const link = `https://weave.grunion.ai/w/uno/e/${row.id}`;
+  const link = `https://weave.grunion.ai/w/studio/e/${row.id}`;
   assert.equal(w.getEntity(encodeURIComponent(link).replace('%3A', ':')).id, row.id, 'the engine reads %2F as a slash');
-  const { server } = await startServer(new Weave({ name: 'main' }), { port: 0, workspaces: { uno: w } });
+  const { server } = await startServer(new Weave({ name: 'main' }), { port: 0, workspaces: { studio: w } });
   try {
-    const base = `http://127.0.0.1:${server.address().port}/w/uno/api/entities/`;
-    for (const ref of [link, `/w/uno/e/${row.id}`, `/e/${row.id}`]) {
+    const base = `http://127.0.0.1:${server.address().port}/w/studio/api/entities/`;
+    for (const ref of [link, `/w/studio/e/${row.id}`, `/e/${row.id}`]) {
       const r = await fetch(base + encodeURIComponent(ref));
       assert.equal(r.status, 200, `GET /api/entities/${encodeURIComponent(ref)}`);
       assert.equal((await r.json()).id, row.id);
@@ -519,5 +519,26 @@ test('a bare /e/, /t/ or /s/ link opens in whichever workspace holds it, so no l
 
     const prefixed = await go(`/w/main/e/${row.id}`);
     assert.notEqual(prefixed.status, 302, 'an explicit /w/ prefix is never rerouted');
+  });
+});
+
+test('a bare link to a private workspace names it only to a caller who can open it (Issue #2079)', async () => {
+  const main = new Weave({ name: 'main' });
+  const acme = new Weave({ name: 'acme' });
+  acme.createSpace({ name: 'Ops' });
+  acme.createTable({ space: 'Ops', name: 'Task' });
+  const row = acme.createEntity('Task', { Name: 'over there' });
+  const { token } = acme.createAccount({ name: 'ann', role: 'editor' });
+  acme.setRequireAuth(true);
+  await withServer(main, { workspaces: { acme } }, async ({ base }) => {
+    const go = (id, headers = {}) => fetch(`${base}/e/${id}`, { headers, redirect: 'manual' });
+    const answer = async (id) => { const r = await go(id); return [r.status, r.headers.get('location'), (await r.text()).replaceAll(id, 'ID')]; };
+    assert.deepEqual(await answer(row.id), await answer('0f8fad5b-d9cb-469f-a165-70867728950e'));
+    const cookie = `wv_session_${acme.state.meta.id}=${acme.createSession(acme.listAccounts()[0].id).token}`;
+    for (const headers of [{ Authorization: `Bearer ${token}` }, { Cookie: cookie }]) {
+      assert.equal((await go(row.id, headers)).headers.get('location'), `/w/acme/e/${row.id}`, Object.keys(headers)[0]);
+    }
+    acme.updateWorkspace({ linkPreview: true });
+    assert.equal((await go(row.id)).headers.get('location'), `/w/acme/e/${row.id}`, 'Link preview before sign-in opts the workspace in');
   });
 });

@@ -1,14 +1,17 @@
 {
   "public/chip.css": {
     "odd": 0,
-    "offScale": 0
+    "offScale": 0,
+    "em": 0
   },
   "public/status.css": {
     "odd": 19,
-    "offScale": 39
+    "offScale": 39,
+    "em": 0
   },
   "public/style.css": {
     "odd": 0,
-    "offScale": 12
+    "offScale": 12,
+    "em": 6
   }
 }

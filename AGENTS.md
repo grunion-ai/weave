@@ -75,7 +75,7 @@ MCP server: 66 tools, 17 listed by default. `weave mcp --tools all` or `WEAVE_MC
 | Read and search | `weave_ontology` | short schema: outline, one table, changes |
 |  | `weave_schema` | the full schema as JSON |
 |  | `weave_query` | records of one table, where and sort, 200 a page |
-|  | `weave_get_entity` | one record in full: values, document, comments, activity |
+|  | `weave_get_entity` | one record: values, each document once, comments; shape full adds activity |
 |  | `weave_search` | find records, tables and spaces by text; each hit has a permalink |
 | Write rows | `weave_create_entity` | create one record |
 |  | `weave_update_entity` | change one record's values |
@@ -216,9 +216,10 @@ the web UI can do; no configuration needs a browser or a human.
 **Writes answer compact.** Over MCP, the create, update, link, unlink, state,
 delete, restore, move and duplicate writes answer with `{id, publicId, name}`.
 A field write adds its `type` and stored `config`, and `weave_add_relation`
-answers `{field, inverse}` in the same shape. Pass `verbose: true` to any of
-them for the whole record or table, or read it back with `weave_get_entity` or
-`weave_schema`. Tool text is one-line JSON. REST and the CLI still return the
+answers `{field, inverse}` in the same shape, with a line in `hints` when the
+inverse is hidden in the target table's saved views. Pass `verbose: true` to any
+of them for the whole record or table, or read it back with `weave_get_entity`
+or `weave_schema`. Tool text is one-line JSON. REST and the CLI still return the
 full object (Issue #596).
 
 **Errors carry one code on every door.** A refused call names the same `code`
@@ -226,6 +227,9 @@ and message whichever door it came through (Feature #179). HTTP answers
 `{error, code}` with the status for that code. An MCP tool error keeps its
 `Error: <message>` text and adds `structuredContent: {error, code, rpc}`. The
 CLI prints `weave: error [<code>]: <message>` and exits with the code's number.
+Every answer weave writes with a 4xx or 5xx status carries an `X-Request-Id` header,
+the same id a 500 body names; with `WEAVE_ACCESS_LOG=1`, `weave serve` writes
+one access-log JSON line per response that carries it too.
 
 | code | HTTP | MCP `rpc` | CLI exit |
 | --- | --- | --- | --- |
@@ -320,8 +324,8 @@ schema too), `hidden` names columns to hide, and `sort` is `"Amount desc, Name"`
 or `[{field, dir}]`. A bad name there is an error with its path, like any other.
 
 A table also takes `automations`: a list of rules in the shape the Workflows
-Script holds, `{name, trigger, actions}`, with the table left out and every
-field and state written by name. Each rule is built On after the table's
+Script holds, `{name, trigger, actions, email?}`, with the table left out and
+every field and state written by name. Each rule is built On after the table's
 records, so seeded records land as the spec wrote them; `on: false` builds one
 Off. A rule that would read Setup incomplete is an error at
 `spaces[i].tables[j].automations[k]` naming the reason, so a dry run catches
@@ -558,7 +562,7 @@ registry gives each tool its commands, grouped here by the
 | Figures | `weave stats` |
 | Import and export | `weave csv export`, `weave export`, `weave import` |
 | Files | `weave file attach`, `weave file read`, `weave file delete` |
-| Automations | `weave automation create`, `weave automation list`, `weave automation describe`, `weave automation get`, `weave automation update`, `weave automation delete`, `weave automation replay`, `weave automation secret`, `weave run start`, `weave run update`, `weave run list` |
+| Automations | `weave automation create`, `weave automation list`, `weave automation describe`, `weave automation get`, `weave automation update`, `weave automation delete`, `weave automation try`, `weave automation run`, `weave automation runs`, `weave automation replay`, `weave automation secret`, `weave run start`, `weave run update`, `weave run list` |
 | Share pages and forms | `weave view list`, `weave view get`, `weave view create`, `weave view delete`, `weave view restore`, `weave view share`, `weave view unshare`, `weave share list`, `weave share mint`, `weave share renew`, `weave share revoke`, `weave share update`, `weave share regenerate` |
 | History | `weave activity`, `weave audit` |
 | Accounts and secrets | `weave account list`, `weave account create`, `weave account set`, `weave account delete`, `weave workspace require-auth`, `weave account sessions`, `weave account revoke-session`, `weave account link`, `weave account unlink`, `weave invite`, `weave invite list`, `weave invite revoke`, `weave key list`, `weave key set`, `weave key reveal`, `weave key share`, `weave key unshare`, `weave key delete`, `weave key migrate` |
@@ -789,16 +793,18 @@ Every file in `bin/`, `src/` and `public/` has a row. A file's tests usually car
 | `public/app.js` | The web UI in one classic script: the router, every page, and the grid's DOM work in `renderTable`. [docs/regions.md](docs/regions.md) cuts it into regions of at most 200 lines and places each grid behaviour by line |
 | `public/style.css`, `public/chip.css`, `public/button-sizes.js` | Styles on Tabler tokens in both themes, chip styles, and the button size table the tests read. Read the surface table in [brand/README.md](brand/README.md) first |
 | `public/grid-window.js`, `public/grid-range.js`, `public/grid-keymap.js`, `public/column-resize.js`, `public/selection-core.js`, `public/list-core.js`, `public/phone-row.js` | The grid's pure cores: windowing, ranges, the keymap, column widths, selection, grouping and the phone row. Read [docs/grid.md](docs/grid.md) first: it maps each grid behaviour to its names |
+| `public/repeat-core.js` | The rules of a repeating record: parse, words, the dates a rule names, and folding the open dates of one series into a pile. No DOM and no engine |
 | `public/board-core.js`, `public/board-view.js`, `public/view-core.js`, `public/view-pane-core.js`, `public/cell-graphics.js`, `public/reorder.js` | The Board layout, view shapes, the view pane, number cells drawn as bars, rings and heat, drag to reorder |
-| `public/entity-surface-core.js`, `public/entity-view-core.js`, `public/breadcrumbs.js`, `public/history-core.js`, `public/field-diff-core.js`, `public/activity-log.js`, `public/activity-panel.js`, `public/actor-core.js` | The record page: the docked record panel, the block order and fold state, the breadcrumb trail, history diffs, activity and undo, actor names |
+| `public/entity-view.js`, `public/entity-surface-core.js`, `public/entity-view-core.js`, `public/breadcrumbs.js`, `public/history-core.js`, `public/field-diff-core.js`, `public/activity-log.js`, `public/activity-panel.js`, `public/actor-core.js` | The record page: the docked record panel, the block order and fold state, the breadcrumb trail, history diffs, activity and undo, actor names |
 | `public/doc-editor.js`, `public/editor-lib.js`, `public/whiteboard.js` | The three document editors (Vditor by default, Crepe and Tiptap behind a per-browser switch), their text helpers, and the whiteboard view of a diagram. Read [DEVELOPMENT.md › Document editors](DEVELOPMENT.md#document-editors) first: it says which editor a user gets, how to switch and which browser tests cover each |
 | `public/field-dialog.js`, `public/field-dialog-core.js`, `public/chip-core.js`, `public/chip-view.js`, `public/icon-registry.js`, `public/mark-icons.js`, `public/term-core.js` | The field dialog, chips and their hues, the icon inventory and mark icons, the nouns a table calls its rows |
 | `public/date-core.js`, `public/date-grain.js`, `public/date-picker.js`, `public/nl-date.js`, `public/number-core.js`, `public/picker-core.js`, `public/prefill-core.js` | Dates (formats, grains, the picker, typed dates), number formats, option ranking, prefill links |
 | `public/upload-core.js`, `public/file-preview-core.js`, `public/save-queue.js`, `public/doc-draft-core.js`, `public/doc-base.js` | Uploads, image previews, the save queue that retries a write after a dropped connection, the unsaved document draft kept in local storage, the SHA-256 document base the editor and the Tasks applet send with a save |
 | `public/menu-core.js`, `public/update.js`, `public/command-palette.js`, `public/palette-core.js`, `public/resume-core.js`, `public/prefs-core.js`, `public/permalink.js` | Action menus, how weave checks for, saves before and applies an update, the command palette and its search, resuming the last route, the guarded reader every saved UI preference goes through, permalink pages. Read [docs/menu-contract.md](docs/menu-contract.md) first |
 | `public/space-home-core.js`, `public/space-home-view.js`, `public/space-launcher-view.js`, `public/starter-core.js`, `public/starter-gallery.js` | The space home and launcher, the starter templates and their gallery |
-| `public/relation-map.js`, `public/relmap-layout.js`, `public/automation-map.js`, `public/workflows-cells.js` | The relation map and its layout, automations on the map, workflow table cells |
-| `public/share-panel.js`, `public/forms-dialog.js`, `public/form.js`, `public/invite-dialog.js`, `public/settings-view.js`, `public/usage-core.js`, `public/bug-core.js` | Sharing, forms (the dialog and the public form page), invites and seats, settings and the trash, consented usage events, bug reports |
+| `public/relation-map.js`, `public/relmap-layout.js`, `public/automation-map.js` | The relation map and its layout, automations on the map |
+| `public/workflow-form.js`, `public/workflow-form-core.js`, `public/workflows-cells.js` | The workflow record page as a form, the form's logic, workflow table cells |
+| `public/share-panel.js`, `public/forms-dialog.js`, `public/form.js`, `public/invite-dialog.js`, `public/onboarding.js`, `public/settings-view.js`, `public/usage-core.js`, `public/bug-core.js` | Sharing, forms (the dialog and the public form page), invites and seats, the welcome in an empty workspace, settings and the trash, consented usage events, bug reports |
 | `public/start.html`, `public/start.js`, `public/setup-core.js`, `public/slug-core.js`, `public/slug-form.js`, `public/agent-connect-core.js`, `public/consent.js` | `/start`: sign-up and first-workspace setup, workspace addresses, connecting an AI app, the cookie consent banner. Read [docs/onboarding-verification.md](docs/onboarding-verification.md) first |
 | `public/status.html`, `public/status.js`, `public/status.css`, `public/billing.html`, `public/billing.js`, `public/paywall-core.js`, `public/paywall.css`, `public/paint.js` | The status page ([DESIGN.md](DESIGN.md)), the billing page, the trial paywall shared by `/start` and the billing page (Feature #391), the opt-in paint timing log |
 | `public/vendor/`, `public/brand/`, `public/showcase/` | Vendored third-party assets, which README.md lists with their licenses; brand marks; Showcase icons |

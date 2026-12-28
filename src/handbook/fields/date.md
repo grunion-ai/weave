@@ -52,6 +52,27 @@ An instant is the one case where the reader's own zone enters, and only because 
 ```json
 {"where": [["Due", "<", "2026-10-01"], ["Due", "not-empty"]]}
 ```
+`=`, `!=` and `in` also take six words, in any letter case and mixed freely with ISO dates in one `in` list:
+
+| Word | Matches |
+| --- | --- |
+| `before today` | any day before today |
+| `today` | today |
+| `next 7 days` | tomorrow through seven days from today |
+| `later` | more than seven days from today |
+| `over 30 days ago` | more than thirty days before today |
+| `no date` | an empty field |
+
+```json
+{"where": [["Due", "in", ["before today", "today", "2026-12-31"]]]}
+```
+The words work in every filter: a query, `weave_stats`, a saved view, a subtable, a space rollup and the `where` of an automation. They also read a formula, a lookup or a `min` or `max` rollup that holds a date, and the `Created At` and `Modified At` stamps.
+
+Today is the day in the caller's time zone, the `X-Weave-Zone` header on a REST or MCP request, and the UTC day without one. The command line sends no zone, so it reads the UTC day. An automation on a schedule uses its own `zone`. The day compared is the one the cell shows: an `instant` is read in that same zone, and a `floating` or `fixed` clock keeps the day it was written with.
+
+A field that stores a month or a year matches by all of its days: `2026-12` is `today` through December and `before today` from the first of January. A field that stores no year, such as a birthday, takes `no date` alone.
+
+Text that is neither a date nor one of the words is refused, and so is a word with `<`, `<=`, `>` or `>=`, which take a date.
 ## In formulas
 `days(today(), Due)` · `if(empty(Due), "", days(today(), Due))` · `month(Expires)`
 

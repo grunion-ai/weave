@@ -10,6 +10,10 @@
 npm test
 ```
 
+## Review findings
+
+One line per finding from your self-review or a reviewer, each with its mark: `- [fixed] what changed`, `- [skipped] what and why`, `- [filed #1234] the Issue that holds it`, `- [after-merge] what landed later and where`. `scripts/review-findings.mjs` reads these marks for the review resolution rate.
+
 ## Checklist
 
 - [ ] Tests pass, and new behavior landed with tests in this PR

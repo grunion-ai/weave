@@ -43,7 +43,7 @@ These are the slots of the same object that `#forgetDerived` clears.
 | Slot | Holds | Filled by |
 | --- | --- | --- |
 | `byKey` | Rows by a field's value, for name references and upsert keys | `#rowsByKey`, then kept current row by row by `#rekeyRow`; also dropped when a save renumbers rows |
-| `liveCounts` | Untrashed row count per table | `#liveRowCounts` |
+| `liveCounts` | Untrashed row count per table, before `#seenRowCounts` narrows the System tables to the rows a viewer can list | `#liveRowCounts` |
 | `scales` | The column maximum that a bar, ring or heat display is drawn against | `#scaleOf` |
 | `sortKeys` | One value per row for one sort path | `#sortKeys` |
 | `sortOrders` | The full sorted row list | `#queryIn`, only for a query with a sort and no filter, search or workspace scope |
@@ -61,6 +61,17 @@ only in `limit`, `offset` or the fields they ask for share every entry.
 computed values and rollup rows so that a formula shared by many cells runs
 once. It ends with the call, so no write has to clear it.
 
+## The history index
+
+`#history()` answers which spaces a space, table, field, view or automation name in the
+history has belonged to. It reads the audit log, so it is built once and kept in
+`#historyHeld`. It holds names and space ids and nothing about a viewer: each
+read asks `#spaceSeen` about the ids for its own viewer.
+
+The index is rebuilt when the audit log has a newer entry of a kind it reads,
+which every schema, view, access and automation change writes, when a workflow row or
+the loaded state changes, or when an old audit entry is edited.
+
 ## What a cache key holds
 
 `#derivedKey` builds the key for `sortKeys`, `sortOrders`, `whereHits` and
@@ -72,6 +83,7 @@ once. It ends with the call, so no write has to clear it.
 | `parts` | The question: the sort path, the filter, the sort list with the trash setting, or the field id |
 | `viewerZone` | Dates display in the viewer's time zone |
 | `day` | Relative dates such as "yesterday" change at midnight on the server's clock |
+| `#today` | Date words in a filter, such as `before today`, turn over at midnight in the reader's zone |
 | `#hiddenKey` | The spaces this viewer cannot see, whose records a relation must not reveal |
 | `#belowArchitect` | Private user fields read as empty for anyone below architect |
 | `#joinedKey` | The other engines of a joined registry: the spaces they hide, the fields they withhold and their schema |

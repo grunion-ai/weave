@@ -1,1 +1,0 @@
-- A record trigger keeps its filter: `entity-created`, `field-updated` and `state-changed` rules take a `where` clause and run only on a firing record that matches it, where before the clause was dropped without a word and the rule ran on every record. A `listener-changed` or `webhook-inbound` trigger refuses a `where` by name (Issue #2052).

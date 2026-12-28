@@ -11,7 +11,7 @@ const idp = await startIdp({ sessions: true });
 const oidc = createOidc({ issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, name: 'Clerk' });
 let harbor, deal;
 const s = await launch('a signed-out workspace link signs in on the setup page', (main) => {
-  main.state.meta.name = 'Net';
+  main.state.meta.name = 'Loft';
   main.createAccount({ name: 'operator', role: 'architect' });
   main.setRequireAuth(true);
   harbor = new Weave();
@@ -130,7 +130,7 @@ if (s) {
   const oidc = createOidc({ issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, name: 'Clerk' });
   let harbor, row;
   const s = await launch('one sign-in page behind every door', (main) => {
-    main.state.meta.name = 'Net';
+    main.state.meta.name = 'Loft';
     main.markOnboarded();
     main.createAccount({ name: 'owner', role: 'architect' });
     main.createSpace({ name: 'Sales' });
@@ -150,7 +150,7 @@ if (s) {
 
   if (s) {
     const apex = `http://localhost:${port}`;
-    const net = `http://net.localhost:${port}`;
+    const loft = `http://loft.localhost:${port}`;
     const PROFILES = [
       { label: 'desktop light', phone: false, colorScheme: 'light' },
       { label: 'desktop dark', phone: false, colorScheme: 'dark' },
@@ -207,12 +207,12 @@ if (s) {
         eve();
         const page = await open(profile);
         try {
-          await page.goto(`${net}/`);
+          await page.goto(`${loft}/`);
           const look = await assertPanels(page, profile);
           assert.equal(look.h1, 'Sign in to weave');
           const hosted = idp.seen.signInPages;
           await google(page);
-          await page.waitForURL((u) => u.hostname === 'net.localhost', { timeout: 15000 });
+          await page.waitForURL((u) => u.hostname === 'loft.localhost', { timeout: 15000 });
           await page.waitForSelector('#main');
           assert.equal(idp.seen.signInPages, hosted, 'the hosted page never showed');
         } finally { await page.context().close(); }
@@ -222,13 +222,13 @@ if (s) {
         eve();
         const page = await open(profile);
         try {
-          await page.goto(`${net}/e/${row.id}`);
+          await page.goto(`${loft}/e/${row.id}`);
           await assertPanels(page, profile);
           await page.reload();
           await assertPanels(page, profile);
           await google(page);
           await page.waitForFunction(() => document.querySelector('#main .name-edit')?.value === 'Acme Working Capital', null, { timeout: 15000 });
-          assert.equal(new URL(page.url()).hostname, 'net.localhost');
+          assert.equal(new URL(page.url()).hostname, 'loft.localhost');
         } finally { await page.context().close(); }
       });
 
@@ -236,11 +236,11 @@ if (s) {
         eve();
         const page = await open(profile);
         try {
-          await page.goto(`${net}/#/settings`);
+          await page.goto(`${loft}/#/settings`);
           await assertPanels(page, profile);
           assert.equal(new URL(page.url()).hash, '#/settings', 'the start page keeps the fragment');
           await google(page);
-          await page.waitForURL((u) => u.hostname === 'net.localhost', { timeout: 15000 });
+          await page.waitForURL((u) => u.hostname === 'loft.localhost', { timeout: 15000 });
           assert.equal(new URL(page.url()).hash, '#/settings');
         } finally { await page.context().close(); }
       });
@@ -248,7 +248,7 @@ if (s) {
       test(`${profile.label}: /auth on a host opens the same page`, async () => {
         const page = await open(profile);
         try {
-          await page.goto(`${net}/auth`);
+          await page.goto(`${loft}/auth`);
           await assertPanels(page, profile);
         } finally { await page.context().close(); }
       });
@@ -256,7 +256,7 @@ if (s) {
       test(`${profile.label}: /start on a host opens the same page (Issue #1343)`, async () => {
         const page = await open(profile);
         try {
-          await page.goto(`${net}/start?mode=signup`);
+          await page.goto(`${loft}/start?mode=signup`);
           const look = await assertPanels(page, profile);
           assert.equal(look.h1, 'Create your weave account');
         } finally { await page.context().close(); }
@@ -265,10 +265,10 @@ if (s) {
       test(`${profile.label}: switching sign-in and sign-up keeps the destination, and both offer the same methods`, async () => {
         const page = await open(profile);
         try {
-          await page.goto(`${net}/e/${row.id}`);
+          await page.goto(`${loft}/e/${row.id}`);
           await assertPanels(page, profile);
           const next = new URL(page.url()).searchParams.get('next');
-          assert.match(next, /^\/api\/start\/open\/net\?path=/);
+          assert.match(next, /^\/api\/start\/open\/loft\?path=/);
           await page.click('main [data-go="switch"]');
           await page.waitForSelector('#clerk-pane [data-fake-clerk="signup"]');
           await assertPanels(page, profile);
@@ -291,7 +291,7 @@ if (s) {
         const code = s.weave.inviteMember({ email, role: 'editor', issuer: idp.issuer }).code;
         const page = await open(profile);
         try {
-          await page.goto(`${net}/api/auth/oidc/start?invite=${code}`);
+          await page.goto(`${loft}/api/auth/oidc/start?invite=${code}`);
           await assertPanels(page, profile);
           const hosted = idp.seen.signInPages;
           await page.click('main [data-go="switch"]');
@@ -303,7 +303,7 @@ if (s) {
           const accept = page.getByRole('link', { name: new RegExp(email) });
           await accept.waitFor({ timeout: 15000 });
           await accept.click();
-          await page.waitForURL((u) => u.hostname === 'net.localhost', { timeout: 15000 });
+          await page.waitForURL((u) => u.hostname === 'loft.localhost', { timeout: 15000 });
           assert.ok(s.weave.listAccounts().some((a) => (a.identities ?? []).some((i) => i.subject === sub)), 'the invite was redeemed');
           assert.equal(idp.seen.signInPages, hosted, 'the hosted page never showed');
         } finally { await page.context().close(); }
@@ -321,10 +321,10 @@ if (s) {
           await notice.waitFor({ timeout: 15000 });
           assert.match(await notice.textContent(), /has no access to harbor/);
           assert.equal(new URL(page.url()).pathname, '/start');
-          await page.goto(`${net}/e/${row.id}`);
+          await page.goto(`${loft}/e/${row.id}`);
           const again = page.locator('.alert[data-code="no_access"]');
           await again.waitFor({ timeout: 15000 });
-          assert.match(await again.textContent(), /has no access to net/);
+          assert.match(await again.textContent(), /has no access to loft/);
         await page.goto(`${apex}/start?next=${encodeURIComponent('/w/%E0%A4%A/')}`);
         const malformed = page.locator('.alert[data-code="no_access"]');
         await malformed.waitFor({ timeout: 15000 });
@@ -341,7 +341,7 @@ if (s) {
         const ctx = page.context();
         try {
           await page.goto(connector.url);
-          await page.fill('input[name="url"]', `${apex}/w/Net/mcp`);
+          await page.fill('input[name="url"]', `${apex}/w/Loft/mcp`);
           await page.click('#add');
           await page.waitForSelector('#connect');
           const opened = ctx.waitForEvent('page');

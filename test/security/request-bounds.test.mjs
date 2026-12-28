@@ -86,10 +86,17 @@ test('every limit a route takes is capped at 500, the most the UI asks for; a ro
   try {
     assert.equal((await get('/api/tables/Product%2FTask/entities?limit=100000')).items.length, 500, 'GET entities');
     assert.equal((await get('/api/tables/Product%2FTask/entities')).items.length, 200, 'GET entities, no limit: the default page (Issue #1267)');
-    assert.equal((await get('/api/tables/Product%2FTask/entities?limit=-1')).items.length, 620, 'GET entities, limit -1: every row');
+    const listedWhole = await get('/api/tables/Product%2FTask/entities?limit=-1');
+    assert.equal(listedWhole.items.length, 500, 'GET entities, limit -1: one page at the row cap (Issue #1995)');
+    assert.equal(listedWhole.total, 620, 'GET entities, limit -1: the total counts every row');
+    assert.equal(listedWhole.nextOffset, 500, 'GET entities, limit -1: and names the next page');
     assert.equal((await post('/api/tables/Product%2FTask/query', { limit: 100000 })).items.length, 500, 'POST query');
     assert.equal((await post('/api/tables/Product%2FTask/query', {})).items.length, 200, 'POST query, no limit: the default page (Issue #1267)');
-    assert.equal((await post('/api/tables/Product%2FTask/query', { limit: -1 })).items.length, 620, 'POST query, limit -1: every row');
+    const whole = await post('/api/tables/Product%2FTask/query', { limit: -1 });
+    assert.equal(whole.items.length, 500, 'POST query, limit -1 with no fields list: one page at the row cap (Issue #1995)');
+    assert.equal(whole.total, 620, 'POST query, limit -1: the total counts every row');
+    assert.equal(whole.nextOffset, 500, 'POST query, limit -1: and names the next page');
+    assert.equal((await post('/api/tables/Product%2FTask/query', { limit: -1, fields: [] })).items.length, 620, 'POST query, limit -1 with a fields list: every row');
     assert.equal((await get('/api/activity?limit=100000')).items.length, 500, 'activity');
     assert.ok((await get('/api/audit?limit=100000')).length <= 500, 'audit');
     assert.ok((await get('/api/undo?limit=100000')).length <= 500, 'undo');
@@ -98,6 +105,52 @@ test('every limit a route takes is capped at 500, the most the UI asks for; a ro
     const all = await get('/api/search?q=needle&all=1&limit=100000');
     assert.equal(all.filter((h) => h.kind === 'entity').length, 500, 'search across workspaces');
   } finally { stop(); }
+});
+
+test('a whole read with no fields list pages to the end and loses no row; one that names fields stays whole (Issue #1995)', async () => {
+  const { get, post, stop } = await serveRows();
+  try {
+    const ids = [];
+    let pages = 0;
+    for (let offset = 0; offset != null; pages += 1) {
+      const page = await post('/api/tables/Product%2FTask/query', { limit: -1, offset });
+      assert.equal(page.total, 620, 'every page carries the total');
+      ids.push(...page.items.map((r) => r.id));
+      offset = page.nextOffset;
+    }
+    assert.equal(pages, 2, '620 rows at a cap of 500 are two pages');
+    assert.equal(ids.length, 620, 'paging on nextOffset to the end returns every row');
+    assert.equal(new Set(ids).size, 620, 'each row exactly once');
+    const listed = [];
+    for (let offset = 0; offset != null;) {
+      const page = await get(`/api/tables/Product%2FTask/entities?limit=-1&offset=${offset}`);
+      listed.push(...page.items.map((r) => r.id));
+      offset = page.nextOffset;
+    }
+    assert.deepEqual([...listed].sort(), [...ids].sort(), 'GET entities pages to the same rows');
+    const lean = await post('/api/tables/Product%2FTask/query', { limit: -1, fields: ['Name'] });
+    assert.equal(lean.items.length, 620, 'limit -1 with a fields list answers the whole table in one call');
+    assert.equal(lean.total, 620);
+    assert.equal(lean.nextOffset, undefined, 'a whole answer names no next page');
+  } finally { stop(); }
+});
+
+test('a table under the row cap answers limit -1 whole, with no nextOffset (Issue #1995)', async () => {
+  const prior = process.env.WEAVE_MAX_ROWS;
+  process.env.WEAVE_MAX_ROWS = '700';
+  const { get, post, stop } = await serveRows();
+  try {
+    const whole = await post('/api/tables/Product%2FTask/query', { limit: -1 });
+    assert.equal(whole.items.length, 620, 'every row in one answer');
+    assert.equal(whole.total, 620);
+    assert.equal(whole.nextOffset, undefined, 'no next page to ask for');
+    const listed = await get('/api/tables/Product%2FTask/entities?limit=-1');
+    assert.equal(listed.items.length, 620, 'GET entities too');
+    assert.equal(listed.nextOffset, undefined);
+  } finally {
+    stop();
+    if (prior == null) delete process.env.WEAVE_MAX_ROWS; else process.env.WEAVE_MAX_ROWS = prior;
+  }
 });
 
 test('WEAVE_MAX_ROWS raises the cap for an operator who needs more', async () => {

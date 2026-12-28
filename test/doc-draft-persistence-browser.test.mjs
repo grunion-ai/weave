@@ -77,16 +77,17 @@ if (s) {
     }
   });
 
-  test('a draft past the keepalive ceiling is offered in the next tab (Issue #1685)', async () => {
+  test('a draft past the keepalive ceiling is offered in the next tab (Issue #1685)', { timeout: 60_000 }, async () => {
     const id = weave.createEntity(table, { name: 'Large' }).id;
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     try {
+      weave.setDoc(id, 'filler filler filler filler filler filler\n'.repeat(1600));
       const first = await context.newPage();
       const surface = await open(first, id);
       await first.evaluate(() => { localStorage.clear(); });
       weave.setDoc(id, 'someone else was here');
       await surface.click();
-      await first.keyboard.insertText(`${'filler filler filler filler filler filler\n'.repeat(1600)}OVERTHECEILING`);
+      await first.keyboard.type('OVERTHECEILING');
       await first.evaluate(() => window.__weaveFlushDocSaves());
       await first.locator('.save-glyph[data-state="failed"]').waitFor();
       const stored = await first.evaluate(() => {

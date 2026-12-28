@@ -11,7 +11,7 @@ function drawAutomationPills(svg, n, list) {
   const y = n.y - n.h / 2;
   list.forEach((a, i) => {
     const ay = y + n.h + 6 + i * 25;
-    const actions = a.actions.map((x) => (AUTO_ACTION[x.type] ?? (() => 'webhook'))(x)).join(', ');
+    const actions = a.actions.map((x) => (AUTO_ACTION[x.type] ?? (() => 'webhook'))(x)).join(', ') || 'email';
     const full = `⚡ ${automationTrigger(a.trigger)} ⇒ ${actions}`;
     const fits = Math.floor((n.w - 16) / 5.8);
     const label = full.length > fits ? full.slice(0, fits - 1).trimEnd() + '…' : full;

@@ -5,7 +5,7 @@ import { createContext, runInContext } from 'node:vm';
 import { withServer } from './lib/fixtures.mjs';
 
 const HTML = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-const APP = ['app.js', 'doc-editor.js'].map((f) => readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8')).join('\n');
+const APP = ['app.js', 'doc-editor.js', 'entity-view.js'].map((f) => readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8')).join('\n');
 
 test('the document editor is not render-blocking: index.html names its files in a template, not as live tags (Issue #989)', () => {
   const live = HTML.replace(/<template id="vditor-assets">[\s\S]*?<\/template>/, '');

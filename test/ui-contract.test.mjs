@@ -60,7 +60,7 @@ test('picker-type cells are tagged so the row handler can route clicks', () => {
 test('related rows still route a click before opening the entity', () => {
   const routed = [...APP.matchAll(/const pick = rowClickTarget\(e\);\s*\n\s*if \(pick === 'ignore'\) return;\s*\n\s*if \(pick\) return openCellPicker\(pick\);\s*\n\s*(?:if \(openRegistryRow\(db, item\)\) return;\s*\n\s*)?openEntity\(/g)];
   assert.equal(routed.length, 1, 'embedded related rows route clicks; the grid edits in place');
-  assert.equal((APP.match(/openEntity\(item\.id\)/g) ?? []).length, routed.length,
+  assert.equal((APP.match(/openEntity\(item\.id[,)]/g) ?? []).length, routed.length,
     'no row surface may open the entity without routing first');
   assert.equal((APP.match(/peekEntity\(item\.id\)/g) ?? []).length, 0,
     'the grid no longer peeks — the #id link docks and ⌘-click opens a tab (one entity surface)');
@@ -138,7 +138,7 @@ test('one vocabulary for creating a field: every control that opens the tray say
 });
 
 test('full-width grid rows derive their span from one column count', () => {
-  assert.match(APP, /const colCount = cols\.length \+ 3;/, 'the table view derives it once');
+  assert.match(APP, /const colCount = cols\.length \+ 3 \+ foldCells\(\)\.length;/, 'the table view derives it once, the folded columns\' own header counted');
   assert.match(APP, /const colCount = cols\.length \+ 2;/, 'so does the embedded related grid, from its own columns');
   assert.doesNotMatch(APP, /colspan: String\(cols\.length/, 'never restated at a use site');
   assert.equal((APP.match(/colspan: String\(colCount\)/g) ?? []).length, 5,
@@ -480,13 +480,13 @@ test('a hold outside a menu keeps its old row, and the menu row declares one met
   assert.ok(rowCss.padding && rowCss.gap, 'one metric declared once, for all of them');
 });
 
-test('a checked or switched row is the popover check, not a character prefixed to the label', () => {
+test('a checked row is the popover check, not a character prefixed to the label', () => {
   const menu = fnBody('fieldMenuButton') + fnBody('menuRow');
   assert.ok(!menu.includes("'✓ '"), 'no check pasted onto the front of a label');
   assert.match(menu, /chip-pop-check/, 'the popover already has a current-value cue');
-  assert.match(fnBody('menuRow'), /typeof it\.checked === 'boolean' \|\| typeof it\.switch === 'boolean'/, 'a check row and a switch row are both checkable');
+  assert.match(fnBody('menuRow'), /const checkable = typeof it\.checked === 'boolean'/, 'a check row is checkable');
   assert.match(fnBody('menuRow'), /'menuitemcheckbox'/, 'a checkable row is a menuitemcheckbox');
-  assert.match(fnBody('menuRow'), /'aria-checked': String\(on\)/, 'and says whether it is on');
+  assert.match(fnBody('menuRow'), /'aria-checked': String\(it\.checked\)/, 'and says whether it is on');
   assert.match(fnBody('showPopover'), /findIndex\(\(o\) => o\.querySelector\('\.chip-pop-check'\)\)/);
 });
 
@@ -727,7 +727,7 @@ test('reference panels join the side column as card panels, wearing the pointer-
   assert.match(APP, /const entityRefs = \(id\) => Promise\.all\(\['references-from', 'references'\]/,
     'both directions load with the record (Feature #315)');
   for (const fn of ['showEntity', 'drawDock']) {
-    assert.match(fnBody(fn), /Promise\.all\(\[api\('GET', `\/entities\/\$\{(id|top\.id)\}`\), entityRefs\((id|top\.id)\)\]\)/,
+    assert.match(fnBody(fn), /Promise\.all\(\[api\('GET', `\/entities\/\$\{(id|top\.id)\}`\), entityRefs\((id|top\.id)\)(, entityView\(\))?\]\)/,
       `${fn} fetches the references beside the record, before it clears the pane, so a redraw keeps its scroll and the column never jumps`);
   }
   assert.match(block, /refCard\('References', 'ref-outbound-card', refsOut\)/, 'what this entity mentions');
@@ -853,7 +853,7 @@ test('a collection relation renders as the target table grid, in the body', () =
   assert.match(grid, /labeledEditorFor\(/, 'cells are the same named editors the table view uses (Issue #378)');
   assert.match(grid, /PICKER_FIELD_TYPES\.includes/, 'and carry the same picker/computed cell classes');
   assert.match(grid, /rowClickTarget\(e\)/, 'so a click on a picker opens the picker, not the entity');
-  assert.match(grid, /openEntity\(item\.id\)/, 'and a click elsewhere opens the row\'s page (Feature #117)');
+  assert.match(grid, /openEntity\(item\.id[,)]/, 'and a click elsewhere opens the row\'s page (Feature #117)');
   assert.match(grid, /\['id', 'in', linked\.map/, 'the rows are fetched whole, by id');
   assert.match(grid, /c\.name !== f\.inverseField/, 'the column pointing back at this record is dropped');
   assert.match(grid, /visibleCols\(target\)/, 'and the target table\'s hidden set applies — Chip/Card stay hidden until unhidden (Issue #200)');
@@ -919,10 +919,10 @@ test('an embedded grid can add a record and link it in one step', () => {
   assert.equal(rulesFor('.entity-row:hover .unlink-btn').opacity, '.7');
 });
 
-test('Board is a layout of the table view, never a separate board view (Kyle: Issue #75, 2026-08-25; Net Task #122, 2026-10-19)', () => {
+test('Board is a layout of the table view, never a separate board view, and is picked in the Layout control (Issue #75)', () => {
   assert.ok(!APP.includes('view-switch'), 'no table/board switcher: Board is picked in the Layout control (Issue #75 still holds)');
   assert.match(fnBody('showDatabase'), /pickTableView\(table, view\)/, 'every #/table route lands on the table view');
-  assert.match(fnBody('readAndDrawTable'), /isBoardLayout\(db\)/, 'the view\'s layout key picks the board (Task #122)');
+  assert.match(fnBody('readAndDrawTable'), /isBoardLayout\(db\)/, 'the view\'s layout key picks the board');
   assert.match(fnBody('drawDatabase'), /renderBoard\(main, db, items, list\)/, 'renderBoard draws only through the table view');
   assert.match(fnBody('layoutLine'), /\{ id: 'board', label: 'Board'/, 'Board sits beside Table under Layout');
 });
@@ -954,7 +954,7 @@ test('the filter strip drives the engine where-language, not a client sort (Feat
   assert.ok(app.includes("['in', states]") || app.includes("'in', states]"), 'workflow states use the in operator');
   const loads = app.match(/query`, w(here)?2? \? \{ where/g) ?? app.match(/\{ where \}/g) ?? [];
   assert.ok(app.includes('where ? { where } : {}'), 'showDatabase queries through the filters');
-  assert.ok(app.includes('else await keepScroll(async () => { await showDatabase(db.id, db.view?.id);'), 'onSaved refreshes through the view and its filters');
+  assert.ok(app.includes('else await keepScroll(async () => { await showDatabase(db.id, db.view?.id,'), 'onSaved refreshes through the view and its filters');
   const chips = rulesFor('.filter-chip');
   assert.ok(chips['cursor'] === 'pointer');
 });
@@ -1190,7 +1190,7 @@ test('spaces and tables wear Lucide icons that move, picked beside their name (F
 });
 
 test('a document that is an HTML app is embedded, not edited as markdown', () => {
-  const app = readFileSync(join(ROOT, 'public/app.js'), 'utf8');
+  const app = ['public/app.js', 'public/entity-view.js'].map((f) => readFileSync(join(ROOT, f), 'utf8')).join('\n');
   assert.ok(app.includes('docViewMode(f.kind'), 'the declared kind rules the viewer; docKind sniffs only the undeclared');
   const i = app.indexOf("class: 'doc-app'");
   assert.ok(i > 0, 'the embedded frame exists');
@@ -1205,7 +1205,7 @@ test('a document that is an HTML app is embedded, not edited as markdown', () =>
 });
 
 test('expanding a document keeps the nav and breadcrumbs; the copy icon is the system one', () => {
-  const app = readFileSync(join(ROOT, 'public/app.js'), 'utf8');
+  const app = ['public/app.js', 'public/entity-view.js'].map((f) => readFileSync(join(ROOT, f), 'utf8')).join('\n');
   assert.ok(app.includes('function expandDocument('), 'expand exists');
   assert.ok(app.includes("title: 'Expand'"), 'it is called Expand, not fullscreen');
   assert.ok(!app.includes("title: 'View fullscreen'"), 'the old fullscreen handle is gone');
@@ -1318,7 +1318,6 @@ test('the view controls sit on row 2 under the crumb line; Fields has a bundled 
   assert.match(fnBody('tableChrome'), /tableControlButton\('eye-btn', 'Fields', 'eye'\)/, 'the Fields label carries the bundled eye icon');
   assert.match(fnBody('tableControlButton'), /lucideEl\(icon\)/, 'toolbar controls use the bundled icon renderer');
   assert.doesNotMatch(fnBody('fieldVisibilityPopover'), /field-visible-check/, 'and no hand-drawn box');
-  assert.ok(rulesFor('.switch.on').background?.includes('--tblr-primary'));
 });
 
 test('one builder draws the Fields menu for the table and the record, in checkbox rows (Issues #910, #915)', () => {
@@ -1332,8 +1331,8 @@ test('one builder draws the Fields menu for the table and the record, in checkbo
 
 test('show/hide lists in popovers use the checkbox; settings keep the switch (Issue #915)', () => {
   assert.doesNotMatch(APP, /function showSwitch\(/, 'the switch painter for show/hide rows is gone');
-  assert.match(fnBody('menuRow'), /it\.switch != null \? el\('span', \{ class: `switch/, 'a settings row keeps its switch');
-  assert.match(fnBody('toggleSwitch'), /role: 'switch'/, 'a boolean field value keeps its switch');
+  for (const user of ['toggleSwitch', 'paneSwitch']) assert.match(fnBody(user), /= switchControl\(\{/, `${user} draws through it`);
+  assert.doesNotMatch(CSS, /\.switch-knob|(^|[\s,])\.switch[\s.{]/m, 'the second switch style is gone');
 });
 
 test('one thin scroll bar spec overrides Tabler in every engine (Issues #956, #1310)', () => {
@@ -1647,9 +1646,9 @@ test('dock: the panel is styled as the table\'s twin, its own scroller, and ligh
     assert.ok(rule.includes(decl), `#dock lacks ${decl}`);
   assert.doesNotMatch(rule, /position: sticky/, 'the dock is a plain column of the shell');
   assert.doesNotMatch(rule, /display:/, 'no display of its own, so the hidden attribute keeps working');
-  const light = CSS.match(/tr\.entity-row\.row-docked td \{[^}]+\}/)?.[0];
+  const light = CSS.match(/tr\.entity-row\.row-docked \{[^}]+\}/)?.[0];
   assert.ok(light, 'the docked row has a light');
-  assert.match(light, /var\(--tblr-active-bg/, 'the light is a theme token, so dark mode gets its own tint');
+  assert.match(light, /var\(--tblr-primary\) 14%, var\(--tblr-bg-surface\)/, 'the light mixes two theme tokens, so dark mode gets its own tint (Feature #411)');
   assert.match(CSS, /#dock \.dock-entity \.entity-grid \{ grid-template-columns: minmax\(0, 1fr\); \}/, 'the field grid single-columns in the narrow pane, and its track never grows past the pane (Issue #372)');
 });
 
@@ -1819,7 +1818,7 @@ test('a record page save applies the entity it returned, and the grid repaints f
   assert.match(fnBody('renderEntityView'), /frame\(fresh\) !== frame\(entity\)\) return refresh\(\);/, 'a save that changes the name, face, cover or files still redraws the page');
 });
 
-const SOURCE_GREP_CEILING = { greps: 542, bodies: 171, renderTable: 8 };
+const SOURCE_GREP_CEILING = { greps: 542, bodies: 170, renderTable: 8 };
 
 test('the source greps only come down: a behaviour a browser suite proves loses its regex here', () => {
   const self = read('test/ui-contract.test.mjs');

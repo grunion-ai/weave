@@ -37,9 +37,9 @@ const ROW = {
   name: 'Collapsible chip: retract caret points down; it should face the text',
   state: { name: 'Open', category: 'not-started', hue: 'slate' },
   description: {
-    small: 'Reported by Kyle 2026-09-05 (stream of consciousness while using :4400).',
-    medium: 'Reported by Kyle 2026-09-05 (stream of consciousness while using :4400). Symptom. On a collapsible chip preview, the expand caret is right; the retract…',
-    large: 'Reported by Kyle 2026-09-05 (stream of consciousness while using :4400). Symptom. On a collapsible chip preview (Feature #163 / #175), the expand caret is right. The retract caret, shown once the chip is open, points down. It should face the text it collapses back into, so expand and retract read as one control folding in and out. Expected. Retract caret oriented toward…',
+    small: 'Reported by Kara 2026-09-05 (stream of consciousness while using :4400).',
+    medium: 'Reported by Kara 2026-09-05 (stream of consciousness while using :4400). Symptom. On a collapsible chip preview, the expand caret is right; the retract…',
+    large: 'Reported by Kara 2026-09-05 (stream of consciousness while using :4400). Symptom. On a collapsible chip preview (Feature #163 / #175), the expand caret is right. The retract caret, shown once the chip is open, points down. It should face the text it collapses back into, so expand and retract read as one control folding in and out. Expected. Retract caret oriented toward…',
   },
   fields: [
     { label: 'Severity', kind: 'select', value: 'Low', hue: 'green' },
@@ -51,7 +51,7 @@ const ROW = {
 };
 
 const EXTRA = {
-  owner: { label: 'Owner', kind: 'person', value: 'Kyle Adriany', initials: 'KA', hue: 'teal', home: 'People' },
+  owner: { label: 'Owner', kind: 'person', value: 'Kara Novak', initials: 'KN', hue: 'teal', home: 'People' },
   due: { label: 'Due', kind: 'date', value: '2026-09-12' },
   window: { label: 'Window', kind: 'range', from: '2026-09-05', to: '2026-09-12', fromShort: 'Sep 5', toShort: 'Sep 12' },
   related: { label: 'Related', count: 4 },
@@ -415,7 +415,7 @@ ${OPTIONS.map((o) => `<tr${o.key > 'E' ? ' class="round2"' : ''}><th scope="row"
 <li><b>L</b> list item — a fixed 32px single line plus a relation count the renderer does not compute.</li>
 <li><b>N</b> timeline — a range drawn as a bar, which is a new value costume, not a chip.</li>
 </ul>
-<p>Recommendation: land the config-only four first (H, M, O and any of A–E Kyle picks), then add one <code>layout</code> key to the Card contract for the new shapes rather than minting seven <code>shape</code> values — <code>shape</code> stays the coarse answer to "chip or card", <code>layout</code> the fine one.</p>
+<p>Recommendation: land the config-only four first (H, M, O and any of A–E picked), then add one <code>layout</code> key to the Card contract for the new shapes rather than minting seven <code>shape</code> values — <code>shape</code> stays the coarse answer to "chip or card", <code>layout</code> the fine one.</p>
 </section>`;
   return `<!doctype html>
 <html lang="en">

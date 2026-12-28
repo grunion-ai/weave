@@ -2,6 +2,142 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.272 (2026-12-27)
+
+- When the disk refuses a bulk edit, every record keeps its old value in memory and on disk, and the reply names the storage error with code `not-saved` (503). Before, the reply listed the record as failed while the change stayed in memory and was saved by the next write ([[Issue#2107]]).
+- `PATCH /api/entities/:entity` with `{"name": ..., "values": {...}}` renames the record, as `POST /api/tables/:db/entities` does, and a key beside `values` that names no field is refused with an error naming it. Before, every key beside `values` was dropped and the call answered 200 ([[Issue#2163]]).
+
+## v0.4.271 (2026-12-27)
+
+- A security fix. Upgrading is recommended; the details follow in a GitHub security advisory once the release is out ([[Issue#2095]]).
+- **Set state** leads the bar for ticked rows. It is named for the table's own field, so it reads **Set status** when the field is called Status. It opens the state picker above the bar and sets every ticked row at once. The message after it, and after **Set a field…**, now carries **Undo** for up to 200 rows, and the record open beside the table shows the new state too. When something newer, such as an automation's own change, keeps Undo from reaching every row, the message says how many went back ([[Feature#411]]).
+- Click anywhere in a row's number cell to open its record, at every row height. Before, only the number itself opened it ([[Feature#411]]).
+- You can see which record is open beside the table: a blue tint runs across its row and the number turns bold blue, ticked or not, in light and dark ([[Feature#411]]).
+- A state picker shows all five states without scrolling when the window has room ([[Feature#411]]).
+- A linked table on a record starts with the names, because its number column is now only as wide as its numbers ([[Feature#411]]).
+- Pressing **View** or **Share** with a record open puts the pane over the record when the window has no room for all three, so the table keeps its width ([[Feature#411]]).
+- On a record, section names, field names, document text, Files and the **+ New** links all start under the title. The drag grips still show on hover, in the space to the left ([[Feature#411]]).
+- A cut-off name in a table shows its full text once. The browser's own tooltip no longer opens on top of the preview ([[Feature#411]]).
+
+## v0.4.270 (2026-12-27)
+
+- On a phone, file links, Remove on a file chip, + file and the links on the Files card take a 44 px target, so opening or removing a file no longer needs a precise tap on a 20 px strip ([[Issue#2115]]).
+- A file dropped into a document that reaches the server after you open another record now counts as saved: no "not saved" toast and no dead Retry, and the document links the file in Vditor, Crepe and Tiptap ([[Issue#2104]]).
+
+## v0.4.269 (2026-12-27)
+
+- A file removed from an attachments field on a record leaves the field and joins the Files card at once, focus moves to the next file or to + file, and a second removal no longer writes the first file back ([[Issue#2111]]).
+- On a phone, the remove control on a photo in an attachments field is drawn and takes a 44 px target, so a tap on the corner of a photo no longer takes it out of the field through an invisible button ([[Issue#2113]]).
+- A CSV import or build with many unmatched related names no longer holds the server for seconds: the closest-names hint is worked out for the first three misses of a call, the rest say only that no record has that name, and a build's valid forward references compute no hint at all ([[Issue#2099]]).
+
+## v0.4.268 (2026-12-27)
+
+- `Dev gate` and `PR gate` now fail on a draft pull request instead of skipping, and run again when it is marked ready for review, so a draft marked ready can no longer merge on the draft-time skips before its gates run (Issue #1954).
+- A replay of a failed delivery needs an editor of the rule's space, as running the rule by hand does, so an observer of that space is refused on the replay route, the replay tool and every way of setting `Status` to `Replay`, and the receiver gets no second request ([[Issue#2138]]).
+- A scheduled rule whose run is still waiting on a webhook or http-request step, or on a retry of one, no longer fires again on the next minute tick, so a slow endpoint gets each row once per due minute instead of once per tick, and a minute that came due meanwhile fires once when the run ends ([[Issue#2118]]).
+- Search breaks equal scores by last edit, newest first, so a broad query keeps today's records inside the limit, and `GET /api/search` reports how many records matched in an `X-Total-Count` header while its body stays a list ([[Issue#2098]]).
+- Search finds a record whose name and text hold every word of the query in any order, each word matched at the start of a word and ranked under a whole-phrase match, and reads `task 12` as `task#12` when no record matches the phrase, in ⌘K, the table search box, the API and `weave_search` ([[Issue#2097]]).
+
+## v0.4.267 (2026-12-26)
+
+- **The shipped tracker file holds names and states only** (Issue #2054): `docs/development.json` no longer carries Issue and Feature write-ups, which makes the repository, the source tarball and the container image about 8 MB lighter. A security fix is named in the release that ships it.
+- Sample data in tests, mockups and guides uses invented names (Issue #2055).
+
+## v0.4.266 (2026-12-26)
+
+- `weave_get_entity` sends each document once, under `docs`, and leaves out the activity, the Chip and Card views and any raw value equal to its shown value, so a long record no longer fills an agent's context four times over; `shape: 'full'` returns the whole record as before ([[Issue#2093]]).
+
+## v0.4.265 (2026-12-26)
+
+- Opening search on a phone paints the palette and focuses its input before the page behind goes inert, so the tap answers in one frame instead of waiting on a whole-page restyle ([[Issue#1900]]).
+
+## v0.4.264 (2026-12-25)
+
+- The grid refits its scroll box when the header above it changes height, so its bottom edge and horizontal scroll bar stay inside the panel instead of sliding below it ([[Issue#2073]]).
+
+## v0.4.263 (2026-12-25)
+
+- The phone drawer close button draws only the X, with its own sidebar icon hidden beside it ([[Issue#2092]]).
+
+## v0.4.262 (2026-12-24)
+
+- In Safari, a gallery or board that is narrowed by the Compare panel or an open record lays its cards out again at their new height, so a card no longer covers the title of the one above it ([[Issue#1370]]).
+- An active button on the Tiptap selection toolbar wears the same 10% primary fill as a selected picker row and slash menu row, in light and dark ([[Issue#2069]]).
+- A field roll back needs the same design rights as the edit it reverses, whichever way it is asked for (Issue #2089).
+- On a phone the Invite people dialog keeps its email field, seat picker, sign-in link and every button at 44 px, and a pending invite puts the "invited by" text on a second line so the whole Revoke button stays inside the dialog ([[Issue#1225]], [[Issue#2065]]).
+- A plain date stored as typed text before Issue #2058, such as `Dec 20, 2026`, now filters and sorts as the day it names; the stored text is left as it was (Issue #2085).
+- The three-step welcome in an empty workspace loads from its own file, `onboarding.js`, only when a person has not finished it, so every other page load downloads less code ([[Issue#1041]]).
+- On a phone the Phone row sheet keeps its scroll bar clear of the Off slot, so Off takes a tap across its full 44 px after the sheet has been scrolled ([[Issue#1185]]).
+- On a phone the Add link form in the Share panel keeps its Purpose, Name and Expires fields at 44 px tall, for a table and for a record, and the edit form of a link follows the same rule ([[Issue#1188]]).
+
+## v0.4.261 (2026-12-24)
+
+- Saving a select or multi-select field in its settings tray keeps each option's icon, and an icon picked in the tray is saved (Issue #2087).
+- Renaming a select option or a workflow state rewrites it in every saved table view filter on that field, so the view keeps showing its records (Issue #2088).
+- On a phone, the first tap in a table's Share panel opened from the tools sheet now reaches its button: opening Share closes the tools sheet behind it (Issue #2090).
+
+## v0.4.260 (2026-12-24)
+
+- A record, table or space link that carries no workspace, such as `/e/<id>`, moves to the workspace that holds it only for a caller who can open that workspace, or when the workspace is open to everyone or has Link preview before sign-in turned on. With a sign-in provider set up, everyone else signs in first and then lands on the record (Issue #2079).
+- A credential name belongs to its workspace. Two workspaces on one server can each keep a credential under the same name, and a name the workspace does not hold answers "not found" whether or not another workspace uses it. Credentials already stored keep their names and values, with nothing to run after the upgrade (Issue #2080).
+- The drag handle beside each block in the Tiptap editor is a 24 px square drawn from the small button step, with the control radius, so it matches the Buttons table and centres on the first line of a heading, paragraph, list or quote (Issue #2068).
+- Code blocks in the Tiptap editor colour keywords, strings and numbers from theme tokens set for each theme, so every colour reads at 4.5:1 or better on the code block in light and dark (Issue #2067).
+
+## v0.4.259 (2026-12-24)
+
+- The date popover places itself again each time it redraws, so stepping from a five-row month to a six-row month, or switching between the days, months and years views, keeps it inside the window instead of pushing its last week row and footer past the bottom edge (Issue #2062).
+- The grid bar check in test/pane-scroll-shell-browser.test.mjs waits for the grid to settle and for the bar to be a live 8px scroller before it reads the thumb, and its failure message prints the bar read at that moment, so a mid-read redraw no longer flakes the file on main (Issue #2073).
+- The New user dialog's Workspace picker reads the whole workspace registry through `listCore.readAll`, so a hub with more than 200 workspaces lists every one of them instead of the first page (Issue #2060).
+- The Tiptap document sets its block margins, list and quote insets, code and table padding on the `--wv-space-*` px scale instead of em, and `test/space-scale.test.mjs` now counts em and rem spacing values: none under `.wv-tiptap`, and a baseline that only falls for the rest (Issue #2066).
+
+## v0.4.258 (2026-12-24)
+
+- A plain date field written over REST, MCP, the command line or an import as text such as `12/20/2026` or `Dec 20, 2026` now stores the ISO day it names, with the time kept when one was written, so it filters and sorts by its day ([[Issue#2058]]). Values stored as text before this change keep their old form until a separate migration.
+- The record page code (`renderEntityView`, its closures and the shared `foldCaret` fold helper) moved out of `public/app.js` into `public/entity-view.js`, fetched beside the record on its first open, so record page changes no longer edit the 12,000-line app file ([[Issue#1683]]). Nothing on screen changes.
+
+## v0.4.257 (2026-12-24)
+
+- The large-draft case in the draft persistence browser suite seeds its 67,000 character document as the served text and types only its marker, so it runs in seconds instead of 459 to 610 s on CI, and a 60 s timeout holds it there; the slow paste itself is filed as [[Issue#2083]] ([[Issue#2064]]).
+- The quality scorecard counts how many review findings were fixed before merge: pull request bodies list each finding with a `[fixed]`, `[skipped]`, `[filed #n]` or `[after-merge]` mark, `scripts/review-findings.mjs` prints the resolution, and `--prs` adds Review resolution rate to the weekly row ([[Issue#1468]]).
+- Sidebar space names and the System head read in sentence case at 13 px instead of tracked 11 px capitals, and record section heads (Fields, Files, document sections, linked records) read in sentence case at 14 px everywhere, not only inside the record body ([[Issue#1866]]). The space caret stays after the label, as Kyle ruled in the 2026-08-16 review.
+
+## v0.4.256 (2026-12-24)
+
+- Renaming a field no longer stops a workflow that writes into a private space the person renaming cannot see: the engine settles every workflow with full read access, so the rule follows the new name and stays Ready ([[Issue#2071]]).
+- An HTML file opened in its own browser tab is refused a `localStorage` write instead of accepting one nothing can save, so a page that checks its writes reports that it is not saving; reads still come from the snapshot the viewer saved ([[Issue#2075]]).
+- Renaming a state or an option rewrites that value in every automation filter that names the field, through a relation path too, so the rule keeps matching instead of reading Ready while it matches nothing; rolling the field change back puts the old name back ([[Issue#2057]]).
+- A workspace with no live Workflows table, trashed or never built, now ticks its schedules quietly instead of failing every tick with `Cannot read properties of undefined (reading 'fields')`; deliveries still run and a workspace that keeps its Workflows table fires its rules as before ([[Issue#2059]]).
+
+## v0.4.255 (2026-12-23)
+
+- The scroll bar checks measure a thumb against the track at its own column instead of against one sampled pixel, so grid content showing through the transparent track no longer inverts the reading, and a failure now reports the gap it measured instead of a bare false ([[Issue#2073]]).
+- An import sent over HTTP or MCP gives a file a fresh id when the dump neither carries its bytes nor matches the bytes already stored under that id, and a backup migration whose files clash with stored bytes is refused ([[Issue#2077]]).
+- An import sent over HTTP or MCP keeps the workspace's own id, name, aliases, billing and sign-up records, gives each account the dump brings a fresh id with no token, session or sign-in link, and drops share tokens from the dump. A workspace migrated from a backup gives its accounts fresh ids and drops the archive's aliases, billing and sign-up records ([[Issue#2076]]).
+- Every on and off switch is one component with one size, one fill and one motion. The knob slides and the fill fades with it, and the slide carries on when saving the change redraws the row or the View panel, where it used to jump to the end ([[Issue#991]]).
+- Every answer with a 4xx or 5xx status carries an `X-Request-Id` header, the same id a 500 body names, and the error line `weave serve` writes for a failed request names it and the error code, with no message text. With `WEAVE_ACCESS_LOG=1` the server writes one `weave access` JSON line per response with method, path, status, ms, actor, workspace and that id, so a refusal from the auth, size or rate gates leaves a trace. Log lines drop the query string and mask tokens in the path ([[Issue#1647]]).
+- A REST table query or entity list that sends `limit: -1` with no `fields` list now answers one page of `WEAVE_MAX_ROWS` records (500 by default) with `total` and `nextOffset`, so one request can no longer read a whole large table into memory and push a 512 MB host out of memory. A caller that follows `nextOffset` to the end still gets every record, and a whole read that names a `fields` list, which the app's grouped tables and boards send, still answers in one call. The app's system-table lists and lookups by id now page to the end (Issue #1995).
+- The update button suite no longer reds its whole file when a case closes its browser context while an `/api/health` poll is still being answered. The shared browser harness gains `whileOpen`, which lets a route handler stop quietly once its context is gone and still reports a real fault by name ([[Issue#2053]]).
+- **Email from a workflow** ([[Feature#409]]). A rule takes an `email` part, `{"to": ["Ann"], "on": ["every-run", "failed", "turned-off"]}`, through create, update, the Script, a build spec, REST, MCP and `weave automation create --email`. `to` names people with an account in the workspace, and any other address is refused. `every-run` sends one email for the whole run, listing up to 50 of its records with a date or a status each, and such a rule needs no action, so a deadline reminder is a schedule, a filter and an email. `failed` sends the step and the reason, `turned-off` who switched the workflow off. The run log and Health say when an email could not be sent and why, and `try` answers the email a run would send. The workflow's page gains an Email card that picks the people and the events and shows that email.
+- **Date words in a filter** (Feature #409): on a date or range field, `=`, `!=` and `in` take `before today`, `today`, `next 7 days`, `later`, `over 30 days ago` and `no date`, in any letter case and mixed with ISO dates, in queries, column stats, saved views, subtable filters, space rollups and rules. A schedule reads the day in its own `zone`, every other call in the caller's `X-Weave-Zone`, and UTC stands in when neither is given. That header now reaches MCP over HTTP, bulk edits and column stats too. Text that is neither a date nor a word is refused with the six words listed; before, it was compared letter by letter and matched the wrong records.
+- **Filters on record triggers hold up** (Issue #2052): an operator that does not exist is refused when the rule is saved, even while the table is empty. A filter that fails on one record marks the rule `Failed` with the reason, and the write that fired it and the other schedules carry on. Renaming a field rewrites two-part conditions such as `["Due", "not-empty"]` as well, and `When` no longer says "matching records" for an empty `where`.
+- **`{{Today}}` and `{{Today:iso}}` in a rule's filter** (Issue #2051) are filled when the rule runs, on the clock of the run and in the rule's zone. `[["Due", "<=", "{{Today:iso}}"]]` now admits what is due, where it used to match every record with a date.
+- **Dry runs, runs by hand and a run log for workflows** ([[Feature#409]]). `weave automation try`, `weave_automations` with `action: try` and `POST /api/automations/:id/try` answer what a rule would do without doing it: when its schedule runs next, the records it matches, and each step in a sentence with the values it would write. `POST /api/automations/try` takes a rule that is not saved yet, and an unfinished one answers its problem beside what already compiles. `run` fires a saved workflow now, On or Off, with undo, activity and Health as on any run. A workflow also keeps its newest 50 runs, and `runs` lists them: what started each one, its outcome, the records it reached, the step that failed. Schedules that matched nothing are there too. So is a run that a restart cut off, which used to vanish and now reads failed.
+- A workflow that writes into a private space keeps running after someone outside that space reads the workflow list. Such a read could stop the rule for everyone until the next schema change, with its Health still `Healthy` ([[Feature#409]]).
+- Using a space as a template checks that the caller can see that space, so a private space copies only for its members ([[Issue#2078]]).
+- A workflow's own page is now the form that sets it up. Four cards take it in words: When (the table and what starts it, with days and a time for a schedule), Records (tick the values that narrow it and see how many match now), Then (numbered steps for this record, another table or a service outside weave) and, on a server that can email, Email. Each pick is saved at once, a line beside the switch says what is missing, and a workflow that is On keeps running its last complete rule while the next one is half picked. Try it is a dry run that writes nothing, Runs lists what each run touched and where it failed with Run again, and Script shows the JSON weave writes and lets you edit it. Parts an agent wrote beyond the form are shown in words and kept, a webhook shows its address when picked and its secret once, and the page works in the docked pane and on a phone (Feature #409).
+- A workflow's phone page no longer offers Move to Ready, a button that said it worked and changed nothing. weave works out a workflow's State from its Script, so every write to it is now refused by name on the page, over MCP, the API and the CLI (Issue #2050).
+
+## v0.4.254 (2026-12-23)
+
+- Display > Start from > Columns on a board keeps the view's Sort as stored, so the cards stay in their sorted order; the preset sets side by side groups and no picture, and the footer's Manual button still turns hand order on (Issue #1908).
+- The date and range popovers fit a phone held sideways: the popover stops 8 px short of the screen's top and bottom and scrolls, so the last day row and the Clear and Today links stay reachable instead of falling off a 390 px tall screen (Issue #1855).
+- A record trigger keeps its filter: `entity-created`, `field-updated` and `state-changed` rules take a `where` clause and run only on a firing record that matches it, where before the clause was dropped without a word and the rule ran on every record. A `listener-changed` or `webhook-inbound` trigger refuses a `where` by name (Issue #2052).
+- **A delete the database refuses keeps the file** (Issue #2036): deleting a file, a record for good, a table for good or the workspace logo removed the bytes from `files/` before the database committed the change, so a refused write left a record or a logo naming a file that could not be opened. Replacing the logo saved twice and could lose the old one. The bytes now go only after the commit, a batch of deletes drops them once the whole batch commits, and the logo swap is one write. Page storage and document history removed by a refused delete also roll back with it.
+- The test runner refuses the browser lane with the install line when the playwright it resolves is not the version `.github/test-tools/package.json` pins, so a stray Playwright in a parent folder no longer crashes every browser suite with a TypeError (Issue #2009).
+- One **Update** button in the account row replaces the release notice and the amber version line, neither of which could be pressed. It shows when the server moved to a newer version than the open page, and for an architect when the server can install a newer release itself. One press saves the changes that wait, updates and says **Updated**. A change that cannot be saved stops it, and **Retry** says why. It never opens over a form, a background check that finds nothing shows nothing, and the page never reloads by itself. The weave mark now opens the account menu, with **What's new** and **Check for updates** in it ([[Feature#408]]).
+- `POST /api/update` lets an architect of the server's main workspace ask a self-updating server for the newest release at once, a failed one included. A server that follows a branch or runs plain `weave serve` answers 409 ([[Feature#408]]).
+- An agent reads and changes every part of a workflow without the grid. `weave_automations` gains `get`, one whole workflow with its table, trigger and actions by name, every text uncut, its Script, state and problem; `update` takes `table`, `trigger`, `actions` or the whole `script` beside `name` and `enabled`, refuses a rule that does not compile with the reason and saves nothing, keeps an unfinished one with `draft: true` while the workflow is Off, and refuses a write over a newer edit when the patch carries `base`. A workflow is named by id, number or Name, the hub's root reaches a member's workflows, and Script edits keep a version history to restore. The CLI has `weave automation get` and `update --file rule.json`, REST has `GET /api/automations/:id` and the wider `PATCH` (Feature #409).
+
 ## v0.4.253 (2026-12-23)
 
 - A build never renames a workspace. `weave_build`, `weave build` and `POST /api/build` refuse a spec whose `workspace` key names a workspace other than the one the build runs in, in the dry run too, with an error that names both workspaces and the step to take: open or create the named workspace, drop the key, or rename with `weave_workspace` update. A spec that names its own workspace, or none, builds as before, and `description` still sets the workspace description. The `weave_build` description, the server instructions and `AGENTS.md` no longer show the key. A caller that renamed through a build now renames with `weave_workspace` ([[Issue#1980]]).

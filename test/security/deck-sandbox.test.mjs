@@ -45,9 +45,9 @@ test('deck.html answers under the HTML view sandbox, so slide markup never runs 
 });
 
 test('the deck frame in the entity view is sandboxed like an HTML attachment frame', () => {
-  const app = readFileSync(new URL('../../public/app.js', import.meta.url), 'utf8');
+  const app = ['app.js', 'entity-view.js'].map((f) => readFileSync(new URL(`../../public/${f}`, import.meta.url), 'utf8')).join('\n');
   const frame = app.match(/el\('iframe', \{ class: 'deck-frame'[^}]*\}/);
-  assert.ok(frame, 'the deck frame is built in app.js');
+  assert.ok(frame, 'the deck frame is built in the record page code');
   assert.match(frame[0], /sandbox: HTML_FRAME_SANDBOX/, `the deck frame carries the attachment sandbox: ${frame[0]}`);
   const sandbox = app.match(/const HTML_FRAME_SANDBOX = '([^']*)'/);
   assert.ok(sandbox, 'HTML_FRAME_SANDBOX is defined');
@@ -55,6 +55,6 @@ test('the deck frame in the entity view is sandboxed like an HTML attachment fra
 });
 
 test('the deck download link still points at deck.html', () => {
-  const app = readFileSync(new URL('../../public/app.js', import.meta.url), 'utf8');
+  const app = ['app.js', 'entity-view.js'].map((f) => readFileSync(new URL(`../../public/${f}`, import.meta.url), 'utf8')).join('\n');
   assert.match(app, /deckBtn\('deck-download'[^\n]*href: deckUrl, download:/);
 });

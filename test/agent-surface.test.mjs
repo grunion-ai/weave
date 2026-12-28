@@ -83,11 +83,13 @@ const INTERNAL = {
   termOf: 'read helper — what one row is called; describeSchema ships it as term on every table, and updateTable {noun} / the Name field\'s config.term set it',
   waivingRequired: 'write plumbing (Feature #390): the REST door wraps one request in it when the caller sends X-Weave-Required: off, and MCP never calls it',
   requiredMissing: 'read plumbing (Feature #390): the count of records without a value for a required field, which weave_update_field answers with and weave_schema carries on the field',
+  inZone: 'request plumbing (Issue #2052): the REST and MCP doors run one call in it when the caller sends X-Weave-Zone, so the day in a filter and in {{Today}} is the caller\'s',
   touching: 'write plumbing (Issue #257) — collects the ids one write marked, so a caller can say what went stale; the PATCH route\'s `affected` is the door',
   onboardedAt: 'first-run state (Feature #248) — a person\'s welcome mark; GET /api/onboarding is the door, and an agent never onboards',
   markOnboarded: 'first-run state (Feature #248) — POST /api/onboarding sets it as the welcome finishes; nothing for an agent to do',
   agentSeen: 'setup state (Feature #326) — the setup page polls GET /api/start/workspaces/:slug/agent to learn an AI app connected; the agent is the thing being watched',
   noteAgent: 'auth path (Feature #326, Issue #915) — the /mcp door stamps an account\'s first answered agent call itself; an agent never calls it',
+  reissueAccountIds: 'migration step (Issue #2076) — POST /api/workspaces from a backup gives the migrated accounts fresh ids; nothing for an agent to do',
   startTrial: 'billing state (Feature #329) — POST /api/start/workspaces starts the free trial of the workspace it makes; nothing for an agent to do',
   markTrialMail: 'billing state (Issue #1298) — the hourly trial sweep stamps which trial-end mail went out; nothing for an agent to do',
   affectedBy: 'read helper (Issue #257) — the rows a client must re-read after writing one; PATCH /api/entities/:ref ships it as `affected`',
@@ -294,13 +296,13 @@ test('every query option reaches every door', () => {
   assert.match(String(cmd.http.args), /options: \{ \.\.\.body, limit:/, 'POST /api/tables/:ref/query passes its body through');
   assert.match(String(cmd.run), /viewerZone: ctx\?\.viewerZone, workspace: ctx\?\.workspace/, 'the query runs in the caller\'s zone, scoped to the asking workspace (Issue #875)');
   assert.match(ROUTES, /workspace: member\.state\.meta\.id/, 'the HTTP door names the asking workspace (Issue #875)');
-  assert.match(String(cmd.http.args), /body\?\.limit == null \? QUERY_PAGE : boundedLimit\(body\.limit\)/, 'a query body that names no limit gets the default page, not the whole table (Issue #1267)');
+  assert.match(String(cmd.http.args), /body\?\.limit == null \? QUERY_PAGE : pagedLimit\(body\.limit, null, \{ lean: Array\.isArray\(body\.fields\) \}\)/, 'a query body that names no limit gets the default page, and -1 with no fields list pages at the row cap (Issue #1267, Issue #1995)');
 });
 
 test('every door emits the one permalink a row has, and no door builds its own (Feature #203)', async () => {
   const dir = tempDir('weave-permalink-');
-  const data = join(dir, 'uno.db');
-  const w = new Weave({ path: data, name: 'uno' });
+  const data = join(dir, 'studio.db');
+  const w = new Weave({ path: data, name: 'studio' });
   w.createSpace({ name: 'Ops' });
   const table = w.createTable({ space: 'Ops', name: 'Task' });
   const row = w.createEntity('Task', { Name: 'ship the zebrafinch' });
@@ -318,7 +320,7 @@ test('every door emits the one permalink a row has, and no door builds its own (
   };
   const docs = new Weave({ name: 'weave' });
   seedWeaver(docs);
-  const { server } = await startServer(new Weave({ name: 'main' }), { port: 0, workspaces: { uno: w, weave: docs } });
+  const { server } = await startServer(new Weave({ name: 'main' }), { port: 0, workspaces: { studio: w, weave: docs } });
   const base = `http://127.0.0.1:${server.address().port}`;
   const http = async (method, path, body) => (await fetch(base + path, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })).json();
   try {
@@ -332,16 +334,16 @@ test('every door emits the one permalink a row has, and no door builds its own (
       'engine search': w.search('zebrafinch')[0].url,
       'universal search': w.universalSearch('zebrafinch').find((h) => h.kind === 'entity').url,
       'scoped search': w.universalSearch('', { tables: ['Task'] })[0].url,
-      'GET /api/entities/:id': (await http('GET', `/w/uno/api/entities/${row.id}`)).url,
-      'GET /api/search': (await http('GET', '/w/uno/api/search?q=zebrafinch')).find((h) => h.kind === 'entity').url,
-      'GET /api/search?all (the parameter is ignored, Issue #1308)': (await http('GET', '/w/uno/api/search?all=1&q=zebrafinch')).find((h) => h.kind === 'entity').url,
+      'GET /api/entities/:id': (await http('GET', `/w/studio/api/entities/${row.id}`)).url,
+      'GET /api/search': (await http('GET', '/w/studio/api/search?q=zebrafinch')).find((h) => h.kind === 'entity').url,
+      'GET /api/search?all (the parameter is ignored, Issue #1308)': (await http('GET', '/w/studio/api/search?all=1&q=zebrafinch')).find((h) => h.kind === 'entity').url,
       'MCP weave_get_entity': rpc('weave_get_entity', { entity: row.id }).url,
       'MCP weave_update_entity': rpc('weave_update_entity', { entity: row.id, values: { Name: 'ship the zebrafinch' }, verbose: true }).url,
       'MCP weave_search': rpc('weave_search', { query: 'zebrafinch' }).find((h) => h.kind === 'entity').url,
     };
     for (const [door, url] of Object.entries(emitted)) assert.equal(url, link, `${door} emits the row permalink`);
 
-    const posted = await http('POST', '/w/uno/api/tables/Task/entities', { name: 'posted' });
+    const posted = await http('POST', '/w/studio/api/tables/Task/entities', { name: 'posted' });
     assert.equal(posted.url, w.permalink('entity', posted.id), 'POST /api/tables/:t/entities');
     const made = rpc('weave_create_entity', { db: 'Task', name: 'made', verbose: true });
     assert.equal(made.url, w.permalink('entity', made.id), 'MCP weave_create_entity');

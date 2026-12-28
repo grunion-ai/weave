@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { cssRules } from './lib/source.mjs';
 
 const read = (p) => readFileSync(new URL(`../public/${p}`, import.meta.url), 'utf8');
-const APP = read('app.js');
+const APP = ['app.js', 'entity-view.js'].map(read).join('\n');
 
 const SHARED = ['font-weight', 'font-family', 'color', 'min-width', 'flex'];
 const declares = (body, prop) => new RegExp(`(^|;)\\s*${prop}\\s*:`).test(body);

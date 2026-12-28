@@ -57,9 +57,9 @@ test('every page that carries document HTML answers under the sandbox policy', a
 });
 
 test('the doc frame for an html document is sandboxed like an HTML attachment frame', () => {
-  const app = readFileSync(new URL('../../public/app.js', import.meta.url), 'utf8');
+  const app = ['app.js', 'entity-view.js'].map((f) => readFileSync(new URL(`../../public/${f}`, import.meta.url), 'utf8')).join('\n');
   const frame = app.match(/el\('iframe', \{ class: 'doc-app'[^\n]*/);
-  assert.ok(frame, 'the doc frame is built in app.js');
+  assert.ok(frame, 'the doc frame is built in the record page code');
   assert.match(frame[0], /sandbox: HTML_FRAME_SANDBOX/, `the doc frame carries the attachment sandbox: ${frame[0]}`);
 });
 
@@ -89,8 +89,8 @@ test('POST /api/markdown escapes HTML blocks, at the top level and inside a quot
 
 test('the task applet returns its description with HTML blocks escaped', async () => {
   const dir = tempDir('weave-docbox-applet-');
-  const w = new Weave({ path: join(dir, 'uno.json') });
-  w.state.meta.name = 'uno';
+  const w = new Weave({ path: join(dir, 'studio.json') });
+  w.state.meta.name = 'studio';
   const space = w.createSpace({ name: 'Product' });
   const db = w.createTable({ space: space.id, name: 'Task' });
   w.addField(db.id, { name: 'State', type: 'workflow', config: { states: [{ id: 'open', name: 'Open', category: 'not-started', default: true }] } });

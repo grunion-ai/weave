@@ -39,6 +39,11 @@ export const SECTIONS = [
     intro: '`weave supervise` with `WEAVE_AUTO_UPDATE=1` holds the port and swaps releases in place. These decide what it follows, how long it watches a new release before it keeps it, and when it declines to download one.',
   },
   {
+    id: 'logs',
+    heading: 'Logs',
+    intro: 'An answer with a 4xx or 5xx status carries an `X-Request-Id` header whether or not anything is logged. This variable decides whether the server writes a line for each response.',
+  },
+  {
     id: 'tracker',
     heading: 'Bug reports and the tracker',
     intro: 'For several weave servers that share one Development tracker: one server holds it, and the others forward the bug reports people file to it.',
@@ -140,7 +145,7 @@ export const ENV = [
   },
   {
     name: 'WEAVE_MAIL_KEY', section: 'deploy', readBy: '`weave serve`', default: 'unset',
-    doc: 'A Resend API key. Set with `WEAVE_MAIL_FROM`, an invite made from **Invite** or `POST /api/invites` is emailed to the address typed, one POST to `api.resend.com/emails`. Unset, or set without `WEAVE_MAIL_FROM`, weave sends no email and the invite answers its link to copy. A wrong or revoked key: the invite is still made, its answer says `mailed: false` with Resend\'s reason in `mailError`, and the server log says why.',
+    doc: 'A Resend API key. Set with `WEAVE_MAIL_FROM`, an invite made from **Invite** or `POST /api/invites` is emailed to the address typed, one POST to `api.resend.com/emails`. The emails a workflow or an external run sends go the same way. Unset, or set without `WEAVE_MAIL_FROM`, weave sends no email and the invite answers its link to copy; a workflow with an `email` part still runs, and its run says the email was not sent. A wrong or revoked key: the invite is still made, its answer says `mailed: false` with Resend\'s reason in `mailError`, and the server log says why.',
   },
   {
     name: 'WEAVE_MAIL_FROM', section: 'deploy', readBy: '`weave serve`', default: 'unset',
@@ -188,7 +193,7 @@ export const ENV = [
   },
   {
     name: 'WEAVE_MAX_ROWS', section: 'deploy', readBy: '`weave serve`', default: '`500`',
-    doc: 'The most records one API call returns when it names a `limit`: entity lists and queries, activity, audit, undo, document revisions and search clamp a larger `limit` to this. An ungrouped table in the UI pages 200 records at a time, but a grouped table and a table in the Board layout send `limit: -1` and read the whole table in one call, as do the system-table lists and the lookups the UI makes by name or id. A call that names no `limit` is unchanged, except three that page themselves: the table query answers 200 records over the API and MCP, the activity feed its newest 500 over the API, MCP and CLI, and the audit log its newest 100 (`limit: -1` asks the API for the whole table or log, while MCP `weave_query` reads at most 2,000 records a call and pages on `nextOffset`; `total` counts every record, and the table query\'s `nextOffset` names the next page). Raise it for an agent that pages in bigger steps; every record is still built on the one event loop.',
+    doc: 'The most records one API call returns when it names a `limit`: entity lists and queries, activity, audit, undo, document revisions and search clamp a larger `limit` to this. An ungrouped table in the UI pages 200 records at a time, but a grouped table and a table in the Board layout send `limit: -1` and read the whole table in one call with a `fields` list, as do the lookups the UI makes by name; the system-table lists and the lookups by id send no `fields` list and follow `nextOffset` to the last page. A call that names no `limit` is unchanged, except three that page themselves: the table query answers 200 records over the API and MCP, the activity feed its newest 500 over the API, MCP and CLI, and the audit log its newest 100 (`limit: -1` asks the API for the whole audit log or activity feed, and for the whole table only when the query names a `fields` list; a table query or entity list with `limit: -1` and no `fields` list answers this many records with `total` and `nextOffset`, so a caller pages to the end for every record, while MCP `weave_query` reads at most 2,000 records a call and pages on `nextOffset`; `total` counts every record, and the table query\'s `nextOffset` names the next page). Raise it for an agent that pages in bigger steps; every record is still built on the one event loop.',
   },
   {
     name: 'WEAVE_BACKUP_PASSPHRASE', section: 'backup', readBy: '`weave serve`, `weave backup`, `weave restore`, `weave workspace migrate`', default: 'unset (falls back to `WEAVE_KEYSTORE_PASSPHRASE`, then `keystore.key`)',
@@ -301,6 +306,10 @@ export const ENV = [
   {
     name: 'WEAVE_DEFER_MIGRATIONS', section: 'supervisor', readBy: '`weave serve`', default: 'unset',
     doc: 'Set to `1` by `weave supervise` on each worker it starts beside the serving one. That worker opens its workspaces without migrating them; the supervisor holds writes until the old worker has exited, then has it migrate. Only a worker the supervisor spawned reads it; never set it by hand.',
+  },
+  {
+    name: 'WEAVE_ACCESS_LOG', section: 'logs', readBy: '`weave serve`', default: 'unset',
+    doc: 'Set to `1` and the server writes one line to stdout per finished response: `weave: access` and a JSON object with `method`, `path`, `status`, `ms`, `actor`, `workspace`, and on a 4xx or 5xx the `id` the answer carried as `X-Request-Id`. The path drops its query string and masks tokens; headers, cookies and bodies are never written. `actor` is an account id, `visitor: <name>` for a visitor, `share:<label>` for a share link, `unverified` where the request named itself on a server with no accounts, and `null` on an answer given before the actor is known, such as a sign-in route, a redirect or a static file; `workspace` is `null` on an answer given before the workspace is resolved. Any other value, or unset, writes no line.',
   },
   {
     name: 'WEAVE_TRACKER_CANONICAL', section: 'tracker', readBy: '`weave serve`', default: 'unset',

@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Weave, SCHEDULE_ROW_BUDGET } from '../src/engine.js';
 import { dispatchTool } from '../src/mcp.js';
-import { parseCron, cronMatches, zonedParts, dueBetween, armSchedules } from '../src/schedule.js';
+import { parseCron, cronMatches, zonedParts, dueBetween, nextDue, armSchedules } from '../src/schedule.js';
 import { startServer } from '../src/server.js';
+import { receiver, reply } from './lib/receiver.mjs';
 
 const read = (w, id) => w.readEntity(id);
 const lastRun = (w, id) => w.state.entities[id].values[w.getField('System/Workflows', 'Last Run').id];
@@ -70,6 +71,33 @@ test('zonedParts reads the wall clock of a zone, and dueBetween finds a due minu
   assert.equal(dueBetween(cron, LA, T('2027-03-01T17:00:10Z'), T('2027-03-10T18:00:00Z'))?.toISOString(), '2027-03-10T17:00:00.000Z', 'a long window answers the newest due minute');
   assert.equal(dueBetween(cron, LA, T('2026-01-01T00:00:00Z'), T('2027-03-10T18:00:00Z'))?.toISOString(), '2027-03-10T17:00:00.000Z', 'a window older than seven days is cut to seven');
   assert.equal(dueBetween(parseCron('30 2 * * *'), LA, T('2027-03-14T09:00:00Z'), T('2027-03-14T11:00:00Z')), null, 'a wall-clock minute DST skips never comes due');
+});
+
+test('nextDue names the first due minute after an instant: tonight, a weekday, a leap day, or never (Feature #409)', () => {
+  const next = (cron, zone, after) => nextDue(parseCron(cron), zone, T(after))?.toISOString() ?? null;
+  assert.equal(next('0 9 * * *', LA, '2027-03-10T16:59:30Z'), '2027-03-10T17:00:00.000Z');
+  assert.equal(next('0 9 * * *', LA, '2027-03-10T17:00:00Z'), '2027-03-11T17:00:00.000Z', 'the minute it is asked in has started already');
+  assert.equal(next('*/15 * * * *', 'UTC', '2027-03-10T17:07:12Z'), '2027-03-10T17:15:00.000Z');
+  assert.equal(next('30 8 * * 1-5', 'UTC', '2027-03-12T09:00:00Z'), '2027-03-15T08:30:00.000Z', 'Friday morning waits for Monday');
+  assert.equal(next('0 0 1 * *', 'Asia/Tokyo', '2027-03-10T00:00:00Z'), '2027-03-31T15:00:00.000Z');
+  assert.equal(next('0 6 13 * 5', 'UTC', '2027-03-01T00:00:00Z'), '2027-03-05T06:00:00.000Z', 'a day and a weekday are OR, as when it fires');
+  assert.equal(next('0 12 29 2 *', 'UTC', '2027-03-01T00:00:00Z'), '2028-02-29T12:00:00.000Z');
+  assert.equal(next('0 12 30 2 *', 'UTC', '2027-03-01T00:00:00Z'), null, 'a date no year has');
+  assert.equal(next('30 2 * * *', LA, '2027-03-14T00:00:00Z'), '2027-03-15T09:30:00.000Z', 'daylight saving skips 02:30 that night');
+});
+
+test('nextDue agrees with a scan of every minute, across both clock changes and half-hour zones (Feature #409)', () => {
+  const zones = [LA, 'UTC', 'Asia/Kolkata', 'Australia/Lord_Howe', 'Africa/Casablanca'];
+  const crons = ['0 9 * * *', '30 1 * * *', '30 2 * * *', '15 0 * * *', '59 23 * * *', '*/20 3 * * 0', '45 */6 1,14,15 * *'];
+  for (const from of ['2027-03-13T12:00:00Z', '2027-04-03T02:10:00Z', '2027-10-02T09:00:00Z', '2027-11-06T20:00:00Z']) {
+    for (const zone of zones) for (const text of crons) {
+      const cron = parseCron(text);
+      const got = nextDue(cron, zone, T(from));
+      let scan = null;
+      for (let t = Date.parse(from) + 60_000; t <= got.getTime() && !scan; t += 60_000) if (cronMatches(cron, zonedParts(new Date(t), zone))) scan = new Date(t);
+      assert.equal(got.toISOString(), scan?.toISOString(), `${text} in ${zone} after ${from}`);
+    }
+  }
 });
 
 test('a schedule rule compiles: the Script round-trips cron, zone and where, State is Ready and describe names them', () => {
@@ -303,4 +331,83 @@ test('a schedule over more rows than the per-tick budget runs one budget inline 
   assert.ok(ids.every((id) => read(w, id).comments.length === 1), 'no row ran twice');
   assert.equal(lastRun(w, auto.id), '2027-03-10T17:00:10.000Z', 'Last Run is the tick that started the run');
   assert.equal(read(w, auto.id).fields.Health, 'Healthy');
+});
+
+test('a workspace whose Workflows table is trashed ticks without throwing, and one that keeps it still fires its rule (Issue #2059)', () => {
+  const bare = new Weave();
+  bare.createSpace({ name: 'Ops' });
+  bare.createTable({ space: 'Ops', name: 'Task' });
+  const wf = Object.values(bare.state.tables).find((x) => x.system === 'workflows');
+  wf.deletedAt = new Date().toISOString();
+  assert.doesNotThrow(() => bare.runSchedules());
+  assert.equal(bare.runSchedules(), 0);
+
+  const { w, t, a } = demo();
+  let clock = T('2027-03-10T16:59:30Z');
+  w.now = () => clock;
+  w.createAutomation(t.id, nudge);
+  assert.equal(w.runSchedules(), 0);
+  clock = T('2027-03-10T17:00:10Z');
+  assert.equal(w.runSchedules(), 1, 'the guard leaves a healthy workspace firing');
+  assert.equal(read(w, a.id).fields.Flag, true);
+});
+
+async function slowHook() {
+  const held = [];
+  let hold = true;
+  const hook = await receiver((req, res) => (hold ? held.push(res) : reply(res)));
+  const names = () => hook.seen.map((r) => JSON.parse(r.body).entity.name);
+  const release = () => { hold = false; held.splice(0).forEach((res) => reply(res)); };
+  return { hook, names, release, url: `${hook.base}/hook` };
+}
+
+const until = async (ok) => { for (let i = 0; i < 400 && !ok(); i++) await new Promise((r) => setTimeout(r, 5)); };
+
+test('a scheduled run still waiting on its webhook is not fired again on the next minute ticks (Issue #2118)', async () => {
+  process.env.WEAVE_WEBHOOK_ALLOW_PRIVATE = '1';
+  const slow = await slowHook();
+  try {
+    const { w, t, a, b } = demo();
+    w.webhookTimeoutMs = 60_000;
+    let clock = T('2027-03-10T16:59:30Z');
+    w.now = () => clock;
+    w.createAutomation(t.id, { ...nudge, actions: [{ type: 'add-comment', text: 'sent' }, { type: 'webhook', url: slow.url }] });
+    assert.equal(w.runSchedules(), 0);
+    clock = T('2027-03-10T17:00:10Z');
+    assert.equal(w.runSchedules(), 1);
+    await until(() => slow.hook.seen.length === 1);
+    for (const at of ['2027-03-10T17:01:10Z', '2027-03-10T17:02:10Z']) {
+      clock = T(at);
+      assert.equal(w.runSchedules(), 0, `${at}: the 09:00 run is still sending`);
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    slow.release();
+    await w.automationsSettled();
+    clock = T('2027-03-10T17:03:10Z');
+    assert.equal(w.runSchedules(), 0, 'the run ended, and its slot is spent');
+    await w.automationsSettled();
+    assert.deepEqual(slow.names().sort(), ['A', 'B'], 'each row gets one delivery');
+    for (const e of [a, b]) assert.equal(read(w, e.id).comments.length, 1);
+  } finally { slow.release(); await slow.hook.close(); }
+});
+
+test('an hourly rule whose 09:00 delivery lands by retry at 10:03 runs the 10:00 slot once, after it (Issue #2118)', async () => {
+  process.env.WEAVE_WEBHOOK_ALLOW_PRIVATE = '1';
+  const plan = [503, 503, 503, 503, 503, 503];
+  const hook = await receiver((req, res) => reply(res, plan.length ? plan.shift() : 200));
+  try {
+    const { w, t } = demo();
+    let clock = T('2027-03-10T15:59:30Z');
+    w.now = () => clock;
+    w.createAutomation(t.id, { name: 'Hourly', trigger: { type: 'schedule', cron: '0 * * * *', zone: LA, where: [['Name', '=', 'A']] }, actions: [{ type: 'webhook', url: `${hook.base}/hook` }] });
+    w.runSchedules();
+    const started = [];
+    for (let m = 0; m <= 65; m++) {
+      clock = new Date(Date.parse('2027-03-10T16:00:10Z') + m * 60_000);
+      if (w.runSchedules()) started.push(clock.toISOString().slice(11, 16));
+      await w.automationsSettled();
+    }
+    assert.deepEqual(started, ['16:00', '17:04']);
+    assert.equal(hook.seen.length, 8, 'seven attempts for the 09:00 slot, one for the 10:00 slot');
+  } finally { await hook.close(); }
 });

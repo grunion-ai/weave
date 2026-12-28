@@ -20,10 +20,10 @@ async function serve({ openSignup = { on: false }, billing = null } = {}) {
     taken.setRequireAuth(true);
     taken.save();
     taken.store.close?.();
-    const main = new Weave({ path: join(dir, 'workspace.db'), name: 'Net' });
-    main.state.meta.name = 'Net';
-    main.createAccount({ name: 'Kyle', role: 'architect' });
-    main.redeemIdentityInvite(main.linkIdentity('Kyle', { issuer: idp.issuer }).code, { issuer: idp.issuer, subject: 'user_kyle' });
+    const main = new Weave({ path: join(dir, 'workspace.db'), name: 'Loft' });
+    main.state.meta.name = 'Loft';
+    main.createAccount({ name: 'Kara', role: 'architect' });
+    main.redeemIdentityInvite(main.linkIdentity('Kara', { issuer: idp.issuer }).code, { issuer: idp.issuer, subject: 'user_kara' });
     main.setRequireAuth(true);
     main.save();
     const { server, port } = await startServer(main, { port: 0, baseDomain: 'weave.test', origin: 'http://weave.test', oidc, openSignup, billing, limits: { options: 1000, failed: 1000, slugs: 1000 } });
@@ -46,7 +46,7 @@ test('an empty routing workspace permits signup only when explicitly enabled', a
   t.after(() => idp.stop());
   const oidc = createOidc({ issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, name: 'Clerk' });
   const dir = tempDir('weave-setup-empty-');
-  const main = new Weave({ path: join(dir, 'workspace.db'), name: 'Net' });
+  const main = new Weave({ path: join(dir, 'workspace.db'), name: 'Loft' });
   main.save();
   const { server, port } = await startServer(main, { port: 0, oidc, openSignup: { on: true, limit: 1 }, limits: { options: 1000, failed: 1000, slugs: 1000 } });
   t.after(() => server.close());
@@ -117,7 +117,7 @@ test('a signed-out workspace link signs in on the apex setup page and keeps the 
     const out = await s.apex('GET', '/w/harbor/auth?signed-out=1');
     assert.equal(out.status, 200, 'signed-out=1 keeps the workspace sign-in page');
     assert.equal((await s.apex('GET', '/start?next=%2Fw%2Fharbor%2Fe%2F1')).status, 200, '/start serves a workspace return path');
-    const { cookie } = await s.signIn({ sub: 'user_kyle' });
+    const { cookie } = await s.signIn({ sub: 'user_kara' });
     assert.equal((await s.apex('GET', '/start', { cookie })).status, 302, 'signed in, a bare /start resumes the last workspace');
     assert.equal((await s.apex('GET', '/start?next=%2Fw%2Fharbor%2Fe%2F1', { cookie })).status, 200, 'a workspace return path is not swallowed by the resume');
     for (const bad of ['https%3A%2F%2Fevil.example%2Fw%2Fharbor%2F', '%2F%2Fevil.example%2Fw%2Fx%2F', '%2Fapi%2Fstart', '%2Fw%2Fharbor%2F..%2F..%2Fapi%2Fstart']) {
@@ -134,30 +134,30 @@ test('a signed-out browser opening a start link signs in on /start and goes on t
   const page = { Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' };
   try {
     for (const headers of [page, { 'Sec-Fetch-Mode': 'navigate', Accept: '*/*' }]) {
-      const res = await s.apex('GET', '/api/start/open/net', { headers });
-      assert.deepEqual([res.status, res.headers.location], [302, '/start?next=%2Fapi%2Fstart%2Fopen%2Fnet'], JSON.stringify(headers));
+      const res = await s.apex('GET', '/api/start/open/loft', { headers });
+      assert.deepEqual([res.status, res.headers.location], [302, '/start?next=%2Fapi%2Fstart%2Fopen%2Floft'], JSON.stringify(headers));
     }
     const query = await s.apex('GET', '/api/start/open/harbor?to=billing', { headers: page });
     assert.equal(query.headers.location, `/start?next=${encodeURIComponent('/api/start/open/harbor?to=billing')}`, 'the query rides along');
     assert.equal((await s.apex('GET', '/api/start/slug?slug=x', { headers: page })).headers.location, '/start', 'a start route that is not a link signs in without a return path');
     for (const headers of [{}, { Accept: '*/*', 'Sec-Fetch-Mode': 'cors' }, { Accept: 'application/json' }]) {
-      const res = await s.apex('GET', '/api/start/open/net', { headers });
+      const res = await s.apex('GET', '/api/start/open/loft', { headers });
       assert.equal(res.status, 401, JSON.stringify(headers));
       assert.match(res.headers['content-type'], /application\/json/);
       assert.deepEqual(res.json(), { error: 'Sign in first', code: 'unauthorized' }, 'fetch callers keep the JSON contract');
     }
     assert.equal((await s.apex('POST', '/api/start/workspaces', { headers: page, body: {} })).status, 401, 'a write is never redirected');
-    assert.equal((await s.apex('GET', '/start?next=%2Fapi%2Fstart%2Fopen%2Fnet')).status, 200, '/start keeps a start link as its return path');
-    for (const bad of ['%2F%2Fevil.example%2Fapi%2Fstart%2Fopen%2Fnet', 'https%3A%2F%2Fevil.example%2Fapi%2Fstart%2Fopen%2Fnet', '%2Fapi%2Fstart%2Fopen%2Fnet%5Cevil.example', '%2F%5Cevil.example%2Fapi%2Fstart%2Fopen%2Fnet', '%2Fapi%2Fstart%2Fslug', '%2Fapi%2Fstart%2Fopen%2F']) {
+    assert.equal((await s.apex('GET', '/start?next=%2Fapi%2Fstart%2Fopen%2Floft')).status, 200, '/start keeps a start link as its return path');
+    for (const bad of ['%2F%2Fevil.example%2Fapi%2Fstart%2Fopen%2Floft', 'https%3A%2F%2Fevil.example%2Fapi%2Fstart%2Fopen%2Floft', '%2Fapi%2Fstart%2Fopen%2Floft%5Cevil.example', '%2F%5Cevil.example%2Fapi%2Fstart%2Fopen%2Floft', '%2Fapi%2Fstart%2Fslug', '%2Fapi%2Fstart%2Fopen%2F']) {
       const res = await s.apex('GET', `/start?setup=skip&next=${bad}`);
       assert.deepEqual([res.status, res.headers.location], [302, '/start?setup=skip'], `next=${bad} is dropped`);
     }
-    const back = await s.signIn({ sub: 'user_kyle' }, { next: '/api/start/open/net?to=billing' });
-    assert.deepEqual([back.res.status, back.res.headers.location], [302, '/api/start/open/net?to=billing'], 'the start sign-in goes on to the link');
-    const outsider = await s.signIn({ sub: 'user_kyle' }, { next: '/api/start/open/harbor?to=billing' });
+    const back = await s.signIn({ sub: 'user_kara' }, { next: '/api/start/open/loft?to=billing' });
+    assert.deepEqual([back.res.status, back.res.headers.location], [302, '/api/start/open/loft?to=billing'], 'the start sign-in goes on to the link');
+    const outsider = await s.signIn({ sub: 'user_kara' }, { next: '/api/start/open/harbor?to=billing' });
     assert.deepEqual([outsider.res.status, outsider.res.headers.location], [302, '/start?next=%2Fapi%2Fstart%2Fopen%2Fharbor%3Fto%3Dbilling'], 'a login that opens no account there returns to the start page');
     for (const next of ['//evil.example/api/start/open/harbor', '/api/start/slug', '/w/harbor/../../api/start']) {
-      const res = (await s.signIn({ sub: 'user_kyle' }, { next })).res;
+      const res = (await s.signIn({ sub: 'user_kara' }, { next })).res;
       assert.equal(res.headers.location, '/start', `${next} is not followed after sign-in`);
     }
   } finally { s.stop(); }
@@ -215,10 +215,10 @@ test('closed sign-up: a stranger signs in, sees no workspace and cannot create o
 test('a workspace architect cannot bypass closed hosted signup', async () => {
   const s = await serve();
   try {
-    const { cookie } = await s.signIn({ sub: 'user_kyle' });
+    const { cookie } = await s.signIn({ sub: 'user_kara' });
     const me = (await s.apex('GET', '/api/start', { cookie })).json();
     assert.equal(me.canCreate, false);
-    assert.deepEqual(me.rows.map(row => row.name), ['Net']);
+    assert.deepEqual(me.rows.map(row => row.name), ['Loft']);
     const made = await s.apex('POST', '/api/start/workspaces', { cookie, body: { name: 'Other', slug: 'other' } });
     assert.deepEqual([made.status, made.json().code], [403, 'signup_closed']);
   } finally { s.stop(); }
@@ -361,7 +361,7 @@ test('start sign-in: failures come back to the setup pane as a code, and next ke
   try {
     const kept = await s.signIn({ sub: 'user_k' }, { next: '/start?setup=skip' });
     assert.deepEqual([kept.res.status, kept.res.headers.location], [302, '/start?setup=skip']);
-    const elsewhere = await s.signIn({ sub: 'user_k' }, { next: '/w/Net/' });
+    const elsewhere = await s.signIn({ sub: 'user_k' }, { next: '/w/Loft/' });
     assert.equal(elsewhere.res.headers.location, '/start', 'a start sign-in only returns to the start page');
     const start = await s.apex('GET', '/api/auth/oidc/start?start=1');
     const back = new URL(start.headers.location);

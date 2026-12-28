@@ -449,14 +449,19 @@ export class Store {
     return false;
   }
 
+  auditEdits = 0;
+
   setAuditDetail(seq, detail) {
+    this.auditEdits++;
     this.#logs().prepare('UPDATE audit_log SET detail = ? WHERE seq = ?').run(JSON.stringify(detail ?? {}), seq);
   }
 
-  listAudit({ limit = 100, offset = 0, actions = null } = {}) {
-    const where = actions?.length ? ` WHERE action IN (${actions.map(() => '?').join(', ')})` : '';
+  auditTop() { return this.#logs().prepare('SELECT MAX(seq) AS seq FROM audit_log').get().seq ?? 0; }
+
+  listAudit({ limit = 100, offset = 0, actions = null, after = 0 } = {}) {
+    const where = ` WHERE seq > ?${actions?.length ? ` AND action IN (${actions.map(() => '?').join(', ')})` : ''}`;
     return this.#logs().prepare(`SELECT seq, at, actor, action, detail FROM audit_log${where} ORDER BY seq DESC LIMIT ? OFFSET ?`)
-      .all(...(where ? actions : []), limit, offset)
+      .all(after, ...(actions?.length ? actions : []), limit, offset)
       .map((r) => ({ ...r, detail: JSON.parse(r.detail ?? '{}') }));
   }
 
@@ -474,7 +479,7 @@ export class Store {
       result = fn();
       this.#db.exec('COMMIT');
     } catch (err) {
-      this.#db.exec('ROLLBACK');
+      if (this.#db.isTransaction) this.#db.exec('ROLLBACK');
       throw this.onRollback?.(err, this.#loadState()) ?? err;
     } finally { this.#batch = false; }
     this.onCommit?.();

@@ -59,7 +59,7 @@ export function spaceRole(weave, viewer, sp, depth = 0) {
   if (viewer.space && viewer.space !== sp.id) return null;
   const base = named(viewer.role);
   const member = viewer.accountId ? own(sp.members, viewer.accountId) : undefined;
-  const admitted = base === 'architect' || member || viewer.space === sp.id || sp.access !== 'private';
+  const admitted = base === 'architect' || member || !!viewer.space || sp.access !== 'private';
   if (!admitted) return null;
   let role = base === 'architect' ? base : named(member?.role) ?? base;
   if (viewer.unseated) role = lower(role, 'observer');

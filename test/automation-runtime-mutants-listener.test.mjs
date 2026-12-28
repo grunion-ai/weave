@@ -21,7 +21,7 @@ async function source() {
 }
 async function workspace(api) {
   const dir = tempDir('weave-runtime-mutants-');
-  const w = new Weave({ actor: 'kyle', keystorePath: join(dir, 'keystore.json') });
+  const w = new Weave({ actor: 'kara', keystorePath: join(dir, 'keystore.json') });
   const clock = { t: START };
   w.now = () => new Date(clock.t);
   w.createSpace({ name: 'Ops' });

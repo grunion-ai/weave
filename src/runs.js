@@ -4,6 +4,24 @@ export const RUN_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'timed-
 export const RUN_TERMINAL = new Set(['succeeded', 'failed', 'timed-out']);
 export const RUN_MAIL_WINDOW_MS = 23 * 60 * 60 * 1000;
 export const RUN_MAIL_ATTEMPTS = 8;
+export const RULE_RUNS_KEPT = 50;
+export const RULE_RUN_SAMPLE = 10;
+export const TRY_SAMPLE = 50;
+export const LOST_RUN = 'weave stopped before this step finished, and the run was cut off';
+export const DROPPED_RUN = 'The workflow, or the external run this request belonged to, changed while the request waited, so it was dropped';
+export const RULE_RUN_BY = { schedule: 'schedule', 'listener-changed': 'listener', 'webhook-inbound': 'delivery' };
+export const EMAIL_EVENTS = ['every-run', 'failed', 'turned-off'];
+export const EMAIL_ROWS = 50;
+export const RUN_MAIL_LACKS = {
+  mail: 'Email transport is not configured.',
+  origin: 'The public origin for email links is not configured.',
+  base: 'The public origin for email links is not configured correctly.',
+};
+export const RULE_MAIL_LACKS = {
+  mail: 'this server has no mail provider: set WEAVE_MAIL_KEY and WEAVE_MAIL_FROM',
+  origin: 'this server has no public address for the links in an email: set WEAVE_ORIGIN',
+  base: 'WEAVE_ORIGIN is not a web address, so an email could not link back',
+};
 export const RUN_COLUMNS = [
   ['Status', 'select', { options: RUN_STATUSES.map((name) => ({ name, hue: name === 'succeeded' ? 'green' : name === 'failed' || name === 'timed-out' ? 'red' : 'slate' })) }],
   ['Recipient', 'email'], ['Started', 'date', { time: true }], ['Finished', 'date', { time: true }], ['Deadline', 'date', { time: true }],

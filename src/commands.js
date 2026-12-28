@@ -19,11 +19,15 @@ export const QUERY_PAGE = 200;
 export const QUERY_CAP = 2000;
 const MAX_ROWS = 500;
 const rowCap = () => Math.max(1, Number(process.env.WEAVE_MAX_ROWS) || MAX_ROWS);
-export const boundedLimit = (value, fallback = null) => {
+const boundedLimit = (value, fallback = null) => {
   if (value == null) return fallback;
   const n = Number(value);
   if (!Number.isFinite(n)) throw new WeaveError(`limit must be a number, not '${value}'`, 'invalid');
   return Math.min(n, rowCap());
+};
+export const pagedLimit = (value, fallback = null, { lean = false } = {}) => {
+  const n = boundedLimit(value, fallback);
+  return n != null && n < 0 && !lean ? rowCap() : n;
 };
 const cliNumber = (name, raw, fallback = null) => {
   if (raw == null || raw === true || raw === '') return fallback;
@@ -84,6 +88,7 @@ function fillGate(ctx, misses) {
   return failed.map((m) => fillMessage(m.subject, m.problems));
 }
 const hinted = (result, hints) => (hints.length ? { ...result, hints: [...(result.hints ?? []), ...hints] } : result);
+const newLinkHint = (w, field) => [w.newLinkNote(field)].filter(Boolean);
 const tableMiss = (name, { rule, problems, empty }) => ({ subject: `Table ${name} description`, rule, problems: empty && !rule?.strict ? [] : problems });
 function recordMisses(w, db, values, opts) {
   const table = w.getTable(db);
@@ -101,7 +106,7 @@ function fieldUpdate(w, a) {
   const field = w.updateField(db, ref, patch);
   const entry = w.fieldChangeSince(db, field.id, seq);
   return {
-    ...guided(w, 'field', field, patch.type == null ? patch.config : {}),
+    ...hinted(guided(w, 'field', field, patch.type == null ? patch.config : {}), patch.type === 'relation' ? newLinkHint(w, field) : []),
     activity: entry?.id ?? null,
     lossy: !!(entry?.detail.lossy || entry?.detail.orphaned),
     ...(patch.config?.required === true && field.config.required ? { requiredMissing: w.requiredMissing(db, field.id) } : {}),
@@ -176,6 +181,20 @@ const withSecret = (w, id, ctx) => {
   return { ...w.readEntity(id, zoned(ctx)), ...(once?.invite ? { invite: { ...once.invite, url: inviteUrl(ctx?.origin ?? '', once.invite.code) } } : once ?? {}) };
 };
 const withoutAffected = ({ affected, ...row }) => row;
+
+function patchArgs(entity, body) {
+  if (!body || typeof body !== 'object' || !body.values || typeof body.values !== 'object') return { entity, values: body?.values ?? body };
+  const { values, name, ...flat } = body;
+  return { entity, values: { ...flat, ...values }, name };
+}
+
+function withName(w, ref, values, name) {
+  if (name == null) return values;
+  const db = w.state.tables[w.getEntity(ref).dbId];
+  const nameField = db.fields[db.nameFieldId];
+  if (values?.Name != null || (nameField && values?.[nameField.name] != null)) return values;
+  return { ...values, [nameField?.name ?? 'Name']: name };
+}
 const TRASH_HELD = 'This record is in the trash; the edit is held and shows once weave_restore_entity restores it.';
 const heldInTrash = (row) => (row?.deletedAt ? { ...row, hints: [...(row.hints ?? []), TRASH_HELD] } : row);
 const affectedAll = (w, ids, touched) => [...new Set([...ids, ...touched].flatMap((id) => w.affectedBy(id, touched)))];
@@ -195,10 +214,18 @@ const queryOptions = (a) => ({
   where: a.where ?? [], sort: a.sort ?? [], limit: toolLimit(a.limit),
   offset: a.offset, select: a.select ?? null, fields: a.fields ?? null, relations: a.relations ?? 'chip',
   includeDeleted: a.includeDeleted == null ? null : Boolean(a.includeDeleted),
-  trashCount: Boolean(a.trashCount), countAll: Boolean(a.countAll), search: a.search ?? '', view: a.view ?? null,
+  trashCount: Boolean(a.trashCount), countAll: Boolean(a.countAll), emptyFields: a.emptyFields ?? null, search: a.search ?? '', view: a.view ?? null,
   groupBy: a.groupBy ?? null, shape: a.shape ?? 'lean',
 });
 const TOOL_SHAPES = ['lean', 'row', 'full'];
+const ENTITY_SHAPES = ['lean', 'full'];
+function leanEntity(e, db) {
+  const left = new Set(Object.values(db.fields).filter((f) => ['document', 'view'].includes(f.type)).map((f) => f.name));
+  const { doc, activity, activityDropped, fields, raw, ...rest } = e;
+  const shown = Object.fromEntries(Object.entries(fields).filter(([name]) => !left.has(name)));
+  const differs = Object.fromEntries(Object.entries(raw).filter(([name, value]) => !left.has(name) && value !== fields[name]));
+  return { ...rest, fields: shown, raw: differs };
+}
 function toolLimit(value) {
   if (value == null) return QUERY_PAGE;
   const n = typeof value === 'number' || (typeof value === 'string' && value.trim() !== '') ? Number(value) : NaN;
@@ -350,13 +377,18 @@ const AUTOMATIONS_TOOL = {
   name: 'weave_automations',
   description: [
     'Workflows already on a table, read from their System/Workflows records: action list | describe (rules in prose, long text cut) | get (one whole workflow: its table, trigger and actions by name with every text uncut, its Script, state, problem and base)',
-    '| update (patch: any of name, enabled = the record\'s On, table, trigger, actions, each shaped as get answers it and replacing that part alone, or script for the whole rule; a rule that does not compile is refused with the reason and nothing is saved,',
-    'draft: true keeps an unfinished one while the workflow is Off, base from get refuses a write over a newer edit) | delete (to the trash) | replay (delivery: a System/Failed Deliveries record;',
+    '| update (patch: any of name, enabled = the record\'s On, table, trigger, actions, email, each shaped as get answers it and replacing that part alone, or script for the whole rule; a rule that does not compile is refused with the reason and nothing is saved,',
+    'draft: true keeps an unfinished one while the workflow is Off, base from get refuses a write over a newer edit) | delete (to the trash)',
+    '| try (a dry run of a saved workflow, or of spec {table, trigger, actions, email} before it is saved: the problem if unfinished, when a schedule runs next, the records it matches, what each step would write, the email it would send; it writes, sends and logs nothing)',
+    '| run (runs a saved workflow now, On or Off, as a real run with undo: a schedule on the records it matches, a record trigger on the record you name; answers the run)',
+    '| runs (the newest 50 runs: when, by schedule, record, manual, delivery or listener, outcome succeeded, failed or waiting, the records and the step that failed) | replay (delivery: a System/Failed Deliveries record;',
     'sends its stored request again and runs the steps after it) | secret (a webhook-inbound hook secret, shown once: CLI or app only). Create one with weave_create_automation.',
   ].join(' '),
   inputSchema: {
     type: 'object',
-    properties: { action: { type: 'string' }, db: { type: 'string' }, automation: { type: 'string', description: 'The workflow: its id, its number as #3, or its Name.' }, patch: { type: 'object' }, delivery: { type: 'string', description: 'For replay: the id, public id or Name of a System/Failed Deliveries record.' } },
+    properties: { action: { type: 'string' }, db: { type: 'string' }, automation: { type: 'string', description: 'The workflow: its id, its number as #3, or its Name.' }, patch: { type: 'object' }, delivery: { type: 'string', description: 'For replay: the id, public id or Name of a System/Failed Deliveries record.' },
+      spec: { type: 'object', description: 'For try: a rule that is not saved, as {table, trigger, actions, email}.' }, record: { type: 'string', description: 'For try and run: the record a rule that a record fires runs on, as its id, Table#3 or its Name.' }, limit: { type: 'number', description: 'For runs: how many, 50 at most.' },
+    },
     required: ['action'],
   },
 };
@@ -445,11 +477,11 @@ export const COMMANDS = [
       description: [
         'Add a field. Every type, its config keys and what it looks like in the grid: weave_vocabulary. Types: text, number, rating, date, daterange, checkbox, toggle, url, email, select, multiselect, workflow, document, attachments, field, key, lookup, rollup,',
         'formula (relation fields use weave_add_relation). config: {options:[...]} for selects; {max, icon} for rating (max 1-100, default 5; the value is a whole number 0..max); {on, off} for toggle (the value stays true/false);',
-        '{states:[{name,category,default}]} for workflow (categories: not-started, in-progress, done, canceled); {relationField, targetField} for lookup;',
+        '{states:[{name,category,default}], nextStateButton?} for workflow (categories: not-started, in-progress, done, canceled); {relationField, targetField} for lookup;',
         '{relationField, targetField, aggregate} for rollup (count, sum, avg, min, max, join, median, stdev, distinct, filled, empty, range) — or, on the System/Spaces registry record only, {via: <table>, targetField, aggregate, where?} for a rollup over a WHOLE table,',
         'the figure under a grid column (where takes weave_query clauses); {expression} for formula. Any of text, number, rating, date, daterange, checkbox, toggle, url, email, select,',
         'multiselect may also carry {default}: the value a new entity starts with when the create does not name the field (a workflow uses its default state instead).',
-        'Any field may carry {width} in px (60 minimum) to set its column, and {description}: plain text saying what the value represents and how it is written — read it back from weave_schema before filling a record.',
+        'Any field may carry {width} in px (60 minimum), and {description}: plain text saying what the value represents and how it is written — read it back from weave_schema before filling a record.',
         'Replies list open settings in next[] (number: format currency, unit, display) and slips in hints[].',
       ].join(' '),
       inputSchema: { type: 'object', properties: { db: { type: 'string' }, name: { type: 'string' }, type: { type: 'string' }, config: { type: 'object' } }, required: ['db', 'name', 'type'] },
@@ -559,12 +591,12 @@ export const COMMANDS = [
   },
   {
     name: 'relation.add',
-    engine: ['addRelation'],
+    engine: ['addRelation', 'newLinkNote'],
     writes: 'schema', minRole: 'architect', annotations: ADD,
     tool: {
       name: 'weave_add_relation',
       description: [
-        'Create a relation field. One targetDb: bidirectional — the inverse field is created automatically on the target table.',
+        'Create a relation field. One targetDb: bidirectional — the inverse field is made on the target table, hidden in its views.',
         'targetDbs (a list of 2+ tables, which may include System/Spaces and System/Tables): a target-set (polymorphic) relation — one field whose values may point at records of any member table, one-way, no inverse; lookups/rollups need a single target.',
         'Cardinality: many-to-one (this side holds one), one-to-many, many-to-many, one-to-one.',
       ].join(' '),
@@ -576,7 +608,10 @@ export const COMMANDS = [
     },
     http: { method: 'POST', path: '/api/tables/:db/relations', status: 201 },
     toolArgs: relationTo,
-    run: (w, a) => w.addRelation(a.db, { name: a.name, targetDb: a.targetDb, targetDbs: a.targetDbs, cardinality: a.cardinality ?? 'many-to-one', inverseName: a.inverseName }),
+    run: (w, a) => {
+      const made = w.addRelation(a.db, { name: a.name, targetDb: a.targetDb, targetDbs: a.targetDbs, cardinality: a.cardinality ?? 'many-to-one', inverseName: a.inverseName });
+      return hinted(made, newLinkHint(w, made.field));
+    },
   },
   {
     name: 'space.create',
@@ -883,6 +918,7 @@ export const COMMANDS = [
       name: 'weave_create_automation',
       description: [
         'Create an automation rule as a System/Workflows record; its Script holds the rule as JSON. enabled (default true) is the record\'s On: pass false to create it Off.',
+        'email: {to: account names or addresses of people in this workspace, on: every-run (one email per run listing its records), failed (the step and the reason), turned-off (who switched it off)}; a rule with every-run needs no actions.',
         'trigger: {type: entity-created | field-updated | state-changed, field?, toState?, where?: a query filter the firing record must match} or {type: schedule, cron: "0 9 * * 1-5", zone?: IANA zone (UTC by default), where?: a query filter}: a schedule fires on its cron minute in its zone,',
         'once for every live record of the table the where clause admits, and a box that slept catches up with one run or {type: listener-changed, integration, url: an https list endpoint on its Host, items?: path to the list in the answer, key: path to the id in each item, cursor?: {param,',
         'path}, maxInterval?: minutes, 60 by default}: each tick reads the list with the integration key, the first poll is the baseline, then the rule fires once per new or changed item with it as trigger.item;',
@@ -890,6 +926,7 @@ export const COMMANDS = [
         'its actions are upsert-row, http-request, start-run or update-run, or {type: webhook-inbound, key?: path to the delivery id in the body, items?: path to a list, record?: path naming the record to change, from?: integration or host whose echo is dropped,',
         'secret?: a keystore credential name}: saving mints POST /w/<ws>/api/hooks/<id>; a POST signed as webhook signs, or carrying X-Weave-Secret, runs the rule with trigger.body (trigger.item per item); a redelivered key answers 200 and runs nothing, an Off rule answers 202;',
         'actions are upsert-row, http-request, start-run or update-run, plus set-field and add-comment with record; the secret is shown once by weave automation secret.',
+        'where is the filter of weave_query, date words such as before today included, read in the zone of a schedule or of the caller, and {{Today}} or {{Today:iso}} in it is the day of the run; listener-changed and webhook-inbound take none.',
         'actions: [{type: start-run, name, recipient?, timeoutMinutes?} | {type: update-run, run: a run id or {{steps.N.id}}, status?, summary?, error?, sessionUrl?} | {type: set-field, field, value} | {type: append-doc, text} | {type: add-comment, text} | {type: webhook, url,',
         'signWith?: the name of a keystore credential, never its value; weave then signs the delivery with an X-Weave-Signature header holding the HMAC-SHA256 of <X-Weave-Timestamp>.<body>, beside an X-Weave-Delivery uuid} | {type: upsert-row, table, key,',
         'fields: {targetField: sourcePath}} | {type: http-request, method?: POST by default, url: https://host/path, headers?, body?: text or JSON with templates, integration?: the Name of a System/Integrations record whose key weave adds and never reveals, its Host must be the url host,',
@@ -901,16 +938,16 @@ export const COMMANDS = [
       ].join(' '),
       inputSchema: {
         type: 'object',
-        properties: { db: { type: 'string' }, name: { type: 'string' }, trigger: { type: 'object' }, actions: { type: 'array' }, enabled: { type: 'boolean' } },
-        required: ['db', 'trigger', 'actions'],
+        properties: { db: { type: 'string' }, name: { type: 'string' }, trigger: { type: 'object' }, actions: { type: 'array' }, email: { type: 'object', description: '{to: [account name or email address], on: [every-run, failed, turned-off]}' }, enabled: { type: 'boolean' } },
+        required: ['db', 'trigger'],
       },
     },
     cli: {
       command: 'automation', sub: 'create', positional: ['db'],
-      args: (a, flags, { json }) => ({ db: a.db, name: flags.name, trigger: json('trigger'), actions: json('actions') ?? [], enabled: flags.enabled !== 'false' }),
+      args: (a, flags, { json }) => ({ db: a.db, name: flags.name, trigger: json('trigger'), actions: json('actions') ?? [], email: json('email'), enabled: ['true', 'false'].includes(flags.enabled) ? flags.enabled === 'true' : flags.enabled }),
     },
     http: { method: 'POST', path: '/api/automations', status: 201 },
-    run: (w, a) => w.createAutomation(a.db, { name: a.name, trigger: a.trigger, actions: a.actions, enabled: a.enabled }),
+    run: (w, a) => w.createAutomation(a.db, { name: a.name, trigger: a.trigger, actions: a.actions, email: a.email, enabled: a.enabled }),
   },
   {
     name: 'automation.list',
@@ -970,6 +1007,36 @@ export const COMMANDS = [
       result: (r) => { if (!r.deleted) throw new WeaveError(`No automation '${r.id}'`, 'not-found'); return r; },
     },
     run: (w, a) => w.deleteAutomation(a.automation),
+  },
+  {
+    name: 'automation.try',
+    engine: ['tryAutomation'],
+    writes: 'none', minRole: 'observer', annotations: READ,
+    tool: AUTOMATIONS_TOOL,
+    action: 'try',
+    cli: { command: 'automation', sub: 'try', positional: ['automation'], helpFlags: ['spec', 'record'], args: (a, flags, { json }) => ({ automation: a.automation, spec: json('spec'), record: flags.record }) },
+    http: { method: 'POST', path: '/api/automations/:automation/try', also: ['/api/automations/try'] },
+    run: (w, a, ctx) => w.tryAutomation(a.automation, { spec: a.spec, record: a.record, viewerZone: ctx?.viewerZone }),
+  },
+  {
+    name: 'automation.run',
+    engine: ['runAutomation'],
+    writes: 'entity', minRole: 'editor', annotations: outward(ADD), bound: true,
+    tool: AUTOMATIONS_TOOL,
+    action: 'run',
+    cli: { command: 'automation', sub: 'run', positional: ['automation'], helpFlags: ['record'], args: (a, flags) => ({ automation: a.automation, record: flags.record }) },
+    http: { method: 'POST', path: '/api/automations/:automation/run' },
+    run: (w, a, ctx) => w.runAutomation(a.automation, { record: a.record, viewerZone: ctx?.viewerZone }),
+  },
+  {
+    name: 'automation.runs',
+    engine: ['automationRuns'],
+    writes: 'none', minRole: 'observer', annotations: READ,
+    tool: AUTOMATIONS_TOOL,
+    action: 'runs',
+    cli: { command: 'automation', sub: 'runs', positional: ['automation'], helpFlags: ['limit'], args: (a, flags) => ({ automation: a.automation, limit: cliNumber('limit', flags.limit, undefined) }), result: (r) => r.runs },
+    http: { method: 'GET', path: '/api/automations/:automation/runs', query: ['limit'], result: (r) => r.runs },
+    run: (w, a) => ({ runs: w.automationRuns(a.automation, { limit: a.limit == null ? undefined : Number(a.limit) }) }),
   },
   {
     name: 'automation.replay',
@@ -1230,7 +1297,7 @@ export const COMMANDS = [
     writes: 'entity', minRole: 'editor', annotations: EDIT,
     tool: {
       name: 'weave_link',
-      description: 'Link entities through a relation field (bidirectional; inverse side updates automatically).',
+      description: 'Link entities through a relation field (bidirectional; inverse side updates automatically). A to-one field takes one target, which replaces the current one.',
       inputSchema: { type: 'object', properties: { entity: { type: 'string' }, field: { type: 'string' }, targets: { type: 'array', items: { type: 'string' } } }, required: ['entity', 'field', 'targets'] },
     },
     toolResult: withoutAffected,
@@ -1296,15 +1363,26 @@ export const COMMANDS = [
     writes: 'none', minRole: 'observer', annotations: READ,
     tool: {
       name: 'weave_get_entity',
-      description: 'Read one entity in full: all field values (including computed lookups/rollups/formulas), document markdown, comments, activity.',
-      inputSchema: { type: 'object', properties: { entity: { type: 'string', description: 'Entity id or "Table#publicId"' } }, required: ['entity'] },
+      description: 'Read one entity: all values, each document once in docs, comments, files. shape full adds activity, raw.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          entity: { type: 'string', description: 'Entity id or "Table#publicId"' },
+          shape: { enum: ['lean', 'full'] },
+        },
+        required: ['entity'],
+      },
     },
     cli: { command: 'get', positional: ['entity'], args: (a, flags, { entityRef }) => ({ entity: entityRef(a.entity, flags.db) }) },
     http: { method: 'GET', path: '/api/entities/:entity' },
     run: (w, a, ctx) => {
+      const mcp = ctx?.door === 'mcp';
+      const shape = a.shape ?? 'lean';
+      if (mcp && !ENTITY_SHAPES.includes(shape)) throw new WeaveError(`shape must be 'lean' or 'full' (got '${shape}')`, 'invalid');
       const e = w.readEntity(a.entity, zoned(ctx));
-      if (ctx?.door === 'mcp') noteAgentRead(w, ctx, e.id, w.documentFields(w.state.tables[e.dbId]));
-      return e;
+      const db = w.state.tables[e.dbId];
+      if (mcp) noteAgentRead(w, ctx, e.id, w.documentFields(db));
+      return mcp && shape === 'lean' ? leanEntity(e, db) : e;
     },
   },
   {
@@ -1320,14 +1398,15 @@ export const COMMANDS = [
     cli: { command: 'update', positional: ['entity'], args: (a, flags, { entityRef, json }) => ({ entity: entityRef(a.entity, flags.db), values: json('values') ?? {} }), result: withoutAffected },
     http: {
       method: 'PATCH', path: '/api/entities/:entity',
-      args: (a, body) => ({ entity: a.entity, values: body?.values ?? body }),
+      args: (a, body) => patchArgs(a.entity, body),
       fail: (err, w, a, ctx) => (err?.code === 'stale' ? [412, { ...errorBody(err), entity: w.readEntity(a.entity, zoned(ctx)) }] : null),
     },
     run: (w, a, ctx) => {
       const expectedRevision = ctx?.expectedRevision ?? null;
-      if (ctx?.door === 'mcp') checkAgentDocs(w, ctx, a.entity, a.values);
-      const hints = fillGate(ctx, recordMisses(w, w.getEntity(a.entity).dbId, a.values ?? {}, {}));
-      const { touched } = w.touching(() => w.updateEntity(a.entity, a.values, { expectedRevision, ...zoned(ctx) }));
+      const values = withName(w, a.entity, a.values, a.name);
+      if (ctx?.door === 'mcp') checkAgentDocs(w, ctx, a.entity, values);
+      const hints = fillGate(ctx, recordMisses(w, w.getEntity(a.entity).dbId, values ?? {}, {}));
+      const { touched } = w.touching(() => w.updateEntity(a.entity, values, { expectedRevision, ...zoned(ctx) }));
       return hinted({ ...heldInTrash(w.readEntity(a.entity, zoned(ctx))), affected: w.affectedBy(a.entity, touched) }, hints);
     },
   },
@@ -1351,27 +1430,28 @@ export const COMMANDS = [
     tool: {
       name: 'weave_query',
       description: [
-        'Query a table. 200 rows a page, at most 2000: `total` counts every match, and `nextOffset` is the next page\'s `offset` while more remain. Filters support dotted relation paths (e.g. ["Project.Name", "=", "Apollo"]). Operators: =, !=, <, <=, >, >=, contains, in, is-empty, not-empty.',
-        'Combine with {and:[...]} / {or:[...]}.',
+        'Query a table. 200 rows a page, at most 2000: `total` counts every match, `nextOffset` is the next `offset` while more remain. A path may cross relations (Project.Name). Operators: =, !=, <, <=, >, >=, contains, in, is-empty, not-empty.',
+        'On a date, =, != and in also take before today, today, next 7 days, later, over 30 days ago, no date.',
       ].join(' '),
       inputSchema: {
         type: 'object',
         properties: {
           db: { type: 'string', description: 'Table name, Space/Name, or id' },
-          where: { description: 'Array of [path, op, value] conditions (AND) or {and/or} tree' },
+          where: { description: 'Array of [path, op, value] conditions (AND), or {and:[]} or {or:[]}' },
           sort: { description: 'Array of field names or {field, dir} objects' },
           limit: { type: 'number' },
           offset: { type: 'number' },
           select: { type: 'array', items: { type: 'string' }, description: 'Field paths to return as flat rows' },
-          fields: { type: 'array', items: { type: 'string' }, description: 'Only these fields (a system column name works too); shape full keeps the envelope around them, without comments, activity and files. Not with select.' },
-          relations: { type: 'string', enum: ['full', 'chip'], description: 'Default chip: a relation value is { id, publicId, name }; shapes row and full send each related record\'s summary once, in chips (keyed by id). full: every record embeds its related records\' summaries.' },
-          includeDeleted: { type: 'boolean', description: 'Also return soft-deleted (trashed) entities' },
-          trashCount: { type: 'boolean', description: 'Also return trashCount: how many of the table\'s records are in the trash' },
-          countAll: { type: 'boolean', description: 'Also return all: the table\'s undeleted records before where and search' },
-          search: { type: 'string', description: 'Only the records weave_search finds here: name, publicId, text fields, documents, comments. Composes with where and sort; total counts them.' },
+          fields: { type: 'array', items: { type: 'string' }, description: 'Only these fields (system columns too); shape full keeps the envelope around them, without comments, activity and files. Not with select.' },
+          relations: { type: 'string', enum: ['full', 'chip'], description: 'Default chip: a relation value is { id, publicId, name }; shapes row and full send each related record\'s summary once, in chips (keyed by id). full: each record embeds the summaries.' },
+          includeDeleted: { type: 'boolean', description: 'Also return trashed records' },
+          trashCount: { type: 'boolean', description: 'Also return trashCount: the table\'s records in the trash' },
+          countAll: { type: 'boolean', description: 'Also return all: undeleted records before where and search' },
+          emptyFields: { type: 'array', items: { type: 'string' }, description: 'Also return those empty in every match' },
+          search: { type: 'string', description: 'Only weave_search hits here: name, publicId, text, documents, comments. Composes with where and sort.' },
           view: { type: 'string', description: 'A saved view (id or name): its filters AND where; its sort and search apply unless you pass yours; grouped adds groups and groupTotal.' },
           groupBy: { type: 'string', description: 'Like view, groups only: no filters or search.' },
-          shape: { type: 'string', enum: ['lean', 'row', 'full'], description: 'Default lean (about 0.3 KB a row): id, publicId, name, revision and the value fields, without documents or the Chip and Card views. row: id, publicId, name, every field and the raw values that differ from their display value. full: the whole entity envelope, 2 to 25 KB a row.' },
+          shape: { type: 'string', enum: ['lean', 'row', 'full'], description: 'Default lean (about 0.3 KB a row): id, publicId, name, revision and the value fields, without documents or the Chip and Card views. row: id, publicId, name, every field and raw values that differ from the display. full: the whole envelope, 2 to 25 KB a row.' },
         },
         required: ['db'],
       },
@@ -1391,12 +1471,13 @@ export const COMMANDS = [
           offset: nonNegativeInteger('--offset', flags.offset === true ? 'true' : flags.offset),
           search: flags.search ? String(flags.search) : '',
           countAll: Boolean(flags['count-all']),
+          emptyFields: csvList(flags['empty-fields']),
           view: flags.view ? String(flags.view) : null,
           groupBy: flags['group-by'] ? String(flags['group-by']) : null,
         },
       }),
     },
-    http: { method: 'POST', path: '/api/tables/:db/query', args: (a, body) => ({ db: a.db, options: { ...body, limit: body?.limit == null ? QUERY_PAGE : boundedLimit(body.limit) } }) },
+    http: { method: 'POST', path: '/api/tables/:db/query', args: (a, body) => ({ db: a.db, options: { ...body, limit: body?.limit == null ? QUERY_PAGE : pagedLimit(body.limit, null, { lean: Array.isArray(body.fields) }) } }) },
     run: (w, a, ctx) => (a.options ? w.query(a.db, { ...sorted(a.options), viewerZone: ctx?.viewerZone, workspace: ctx?.workspace }) : toolQuery(w, a, ctx)),
   },
   {
@@ -1631,9 +1712,11 @@ export const COMMANDS = [
     cli: { command: 'search', rest: 'words', args: (a, flags) => ({ query: a.words.join(' '), limit: cliNumber('limit', flags.limit, 25), [RECORDS]: true }) },
     http: {
       method: 'GET', path: '/api/search',
-      args: (a, body, q) => defined({ query: q.get('q') ?? '', limit: boundedLimit(q.get('limit'), 25), tables: q.get('tables') == null ? undefined : list(q.get('tables')) }),
+      args: (a, body, q) => defined({ query: q.get('q') ?? '', limit: boundedLimit(q.get('limit'), 25), tables: q.get('tables') == null ? undefined : list(q.get('tables')), counted: true }),
+      result: (r) => r.hits,
+      headers: (r) => ({ 'X-Total-Count': String(r.total) }),
     },
-    run: (w, a) => (a[RECORDS] ? w.search(a.query, { limit: a.limit }) : w.universalSearch(a.query, defined({ limit: a.limit ?? 25, tables: a.tables }))),
+    run: (w, a) => (a[RECORDS] ? w.search(a.query, { limit: a.limit }) : w.universalSearch(a.query, defined({ limit: a.limit ?? 25, tables: a.tables, counted: a.counted }))),
   },
   {
     name: 'undo.list',
@@ -1700,7 +1783,7 @@ export const COMMANDS = [
       },
     },
     http: { method: 'POST', path: '/api/import', args: (a, body) => ({ state: body }) },
-    run: (w, a) => ({ ok: true, ...w.importJSON(a.state) }),
+    run: (w, a, ctx) => ({ ok: true, ...w.importJSON(a.state, { remote: ['mcp', 'http'].includes(ctx?.door) }) }),
   },
   {
     name: 'view.list',
@@ -2079,7 +2162,7 @@ export const COMMANDS = [
       + 'dryRun:true first is cheap: it checks the whole spec, returns every error with its path, and writes nothing. Any error means nothing is written. A build never renames the workspace.',
       inputSchema: {
         type: 'object',
-        properties: { spec: { type: 'object', description: '{description?, spaces:[{name, icon?, description?, tables:[{name, icon?, description?, fields?, records?, fieldOrder? (leading names), hidden? (names), sort? ("Amount desc"), automations? ([{name,trigger,actions}])}]}]}' }, dryRun: { type: 'boolean' }, skipExistingRows: { type: 'boolean', description: 'Skip a record whose Name the table already holds (for a re-run)' } },
+        properties: { spec: { type: 'object', description: '{description?, spaces:[{name, icon?, description?, tables:[{name, icon?, description?, fields?, records?, fieldOrder? (leading names), hidden? (names), sort? ("Amount desc"), automations? ([{name,trigger,actions,email?}])}]}]}' }, dryRun: { type: 'boolean' }, skipExistingRows: { type: 'boolean', description: 'Skip a record whose Name the table holds (for a re-run)' } },
         required: ['spec'],
       },
     },
@@ -2503,9 +2586,9 @@ export function httpReply(w, hit, body, searchParams, ctx = {}) {
   let a;
   try {
     a = httpArgs(hit, body, searchParams, ctx);
-    const run = () => hit.cmd.run(w, a, ctx);
+    const run = () => w.inZone(ctx.viewerZone, () => hit.cmd.run(w, a, ctx));
     const result = ctx.required === 'off' ? w.waivingRequired(run) : run();
-    return { status: statusOf(hit.cmd.http.status, result, a), data: hit.cmd.http.result ? hit.cmd.http.result(result, a, ctx, w) : result, headers };
+    return { status: statusOf(hit.cmd.http.status, result, a), data: hit.cmd.http.result ? hit.cmd.http.result(result, a, ctx, w) : result, headers: { ...headers, ...hit.cmd.http.headers?.(result, a) } };
   } catch (err) {
     const failed = hit.cmd.http.fail?.(err, w, a, ctx);
     if (!failed) throw err;

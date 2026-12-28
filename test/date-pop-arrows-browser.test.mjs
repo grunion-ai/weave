@@ -68,6 +68,42 @@ if (s) {
     } finally { await page.close(); }
   });
 
+  {
+    test('a Due popover that just fits below its date stays inside a 700 px tall window after a step from a five-row month to a six-row month (Issue #2062)', async (t) => {
+      const page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
+      try {
+        await page.goto(`${base}/#/entity/${fresh()}`, { waitUntil: 'networkidle' });
+        const pick = page.locator('.entity-fields .fieldrow', { hasText: 'Due' }).first().locator('.date-pick-btn');
+        await pick.waitFor();
+        await pick.click();
+        await painted(page, '.date-pop .date-pop-head');
+        const fiveRowHeight = await page.evaluate(() => document.querySelector('.date-pop').offsetHeight);
+        await page.keyboard.press('Escape');
+        await pick.evaluate((btn, h) => {
+          const r = btn.getBoundingClientRect();
+          btn.style.position = 'relative';
+          btn.style.top = `${innerHeight - 10 - h - 6 - r.bottom}px`;
+        }, fiveRowHeight);
+        await pick.click();
+        await painted(page, '.date-pop .date-pop-head');
+        const box = () => page.evaluate(() => {
+          const r = document.querySelector('.date-pop').getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom, vh: innerHeight, weeks: document.querySelectorAll('.date-pop .date-day').length / 7 };
+        });
+        const before = await box();
+        assert.equal(before.weeks, 5, 'September 2026 draws five week rows');
+        assert.ok(before.bottom <= before.vh - 8 && before.bottom >= before.vh - 14, `the five-row popover [${before.top}, ${before.bottom}] opens below its date and ends about 10 px above the ${before.vh} px window bottom`);
+        await page.locator('.date-pop .date-pop-arrow[aria-label="Previous month"]').click();
+        await page.locator('.date-pop .date-pop-title', { hasText: 'August' }).waitFor();
+        await atRest(page.locator('.date-pop'));
+        const after = await box();
+        t.diagnostic(`five rows [${before.top}, ${before.bottom}], six rows [${after.top}, ${after.bottom}] of ${after.vh}`);
+        assert.equal(after.weeks, 6, 'August 2026 draws six week rows');
+        assert.ok(after.top >= 8 && after.bottom <= after.vh - 8, `after the step the popover [${after.top}, ${after.bottom}] stays inside the ${after.vh} px window with 8 px to spare`);
+      } finally { await page.close(); }
+    });
+  }
+
   for (const engine of ['chromium', 'webkit']) {
     for (const [field, theme] of [['Due', 'light'], ['Window', 'dark']]) {
       test(`on a 320 px phone the ${field} popover fits the screen and every day number and footer link keeps its whole text (${engine}, ${theme}, Issue #1853)`, async () => {

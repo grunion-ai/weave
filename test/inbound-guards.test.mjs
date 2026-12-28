@@ -13,7 +13,7 @@ const T0 = Date.parse('2026-11-09T17:00:00Z');
 
 function demo(path) {
   const dir = tempDir('weave-inbound-');
-  const w = new Weave({ actor: 'kyle', path, keystorePath: join(dir, 'keystore.json') });
+  const w = new Weave({ actor: 'kara', path, keystorePath: join(dir, 'keystore.json') });
   let clock = T0;
   w.now = () => new Date(clock);
   if (!w.findTable('Ops/Request')) {

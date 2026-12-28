@@ -15,6 +15,7 @@ file changes.
 | The grid a redraw replaces is torn down | `teardownGrid`, the `destroy` closure in `renderTable`, `wvDestroy` |
 | A board layout takes the same route | `readAndDrawBoard`, `public/board-core.js`, `public/board-view.js` |
 | Which columns are drawn | `visibleCols`, `gridFields`, `fieldVisibilityPopover`, `dropDrawnColumn` |
+| Empty columns fold behind one header, in the view that opens with the table | `foldableCols`, `foldedCols`, `showEmptyCols`, `emptyColsButton`, `foldEmpty` in `public/grid-window.js` (`WeaveGridWindow`), `emptyFields` on the query |
 | Only the rows near the viewport are in the DOM | `public/grid-window.js` (`WeaveGridWindow`), the `rewindow` and `paint` pair inside `renderTable` |
 | The next page is fetched as the reader scrolls | `gridPager`, `WeaveGridWindow.feedFor` |
 | The loading state | `gridHold`, `paintGridWait`, `showGridLoader`, `hideGridLoader`, `resetGridWait` |
@@ -25,10 +26,12 @@ file changes.
 | --- | --- |
 | A cell rests, opens and commits | `activateCell`, `openCellPicker`, `editorFor` |
 | A commit writes and the grid catches up | the `onSaved` closure in `renderTable`, `patchRows`, `wvRefresh`, `refreshView`, `undoPatch`, `bulkPatch` |
-| A write in the docked pane reaches the row behind it | `surfaceBehind`, `tellSurface`, `docSaved` in the dock render, through `wvRefresh` |
+| A write in the docked pane reaches the row behind it | `surfaceBehind`, `tellSurface`, `docSaved` in the dock render in `public/entity-view.js`, through `wvRefresh` |
+| A row that stops matching the view stays in place, dimmed, with a notice and Undo | the `onSaved` closure in `drawDatabase`, `rowChanged`, `gridPager`, `keepLeft`, `noteLeft`, `putBack`, `wvLeave`, `wvDropLeft` |
 | A new row is added and takes focus | `newRowTray`, `focusNewRow`, `focusGridRow` |
 | Focus and scroll survive a redraw | `rememberGridFocus`, `restoreGridFocus`, `keepScroll` |
 | The keyboard moves the cursor | `public/grid-keymap.js` (`WeaveGridKeymap`), `gridMoves` |
+| The docked record follows the cursor, and the dock says where it stands and steps | `landOn`, `followRow`, `dockStep`, `syncDockStep`, `stepDock`, `wvPlace`, `wvStep` |
 | A range is selected, copied and filled | `public/grid-range.js` (`WeaveGridRange`), `public/selection-core.js` (`WeaveSelection`), `repaintRange`, `paintSelection` |
 
 ## Shape and fit
@@ -64,6 +67,7 @@ The height tables in `test/grid-density-browser.test.mjs` and `test/phone-row-de
 
 | Behaviour | Where |
 | --- | --- |
+| Links with nothing linked share one row | `foldEmptyLinks`, `foldRow` |
 | A related table on a record page | `relatedGrid`, `subtableOf`, `subtableChips`, `subtablePopover` |
 
 ## Placing a change

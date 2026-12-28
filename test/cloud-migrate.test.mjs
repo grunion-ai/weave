@@ -4,6 +4,8 @@ import { readdirSync, readFileSync, existsSync, statSync, mkdirSync } from 'node
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
 import { Weave } from '../src/engine.js';
 import { startServer } from '../src/server.js';
@@ -151,5 +153,56 @@ test('import reuses the caller identity already in the archive and makes it the 
     assert.equal(w.accountForIdentity(identity).id, made.owner.account.id);
     assert.equal(w.accountForIdentity(identity).role, 'architect');
     w.store.close();
+  } finally { c.close(); }
+});
+
+async function craftedArchive(c, token, shape, files = null) {
+  const src = tmp('crafted');
+  const w = new Weave({ path: join(src, 'alpha.db') });
+  w.state.meta.name = 'alpha';
+  w.createSpace({ name: 'Ops' });
+  w.createTable({ space: 'Ops', name: 'Task' });
+  const t = w.createEntity('Ops/Task', { name: 'crafted' });
+  shape(w);
+  w.save();
+  w.store.close?.();
+  if (files) {
+    const db = new DatabaseSync(join(src, 'alpha.db'));
+    db.prepare("UPDATE entities SET json = json_set(json, '$.files', json(?)) WHERE id = ?").run(JSON.stringify(files), t.id);
+    db.close();
+  }
+  const r = await backup({ dataDir: src, out: tmp('out'), dest: `weave://127.0.0.1:${c.port}/bob`, env: { WEAVE_BACKUP_TOKEN: token, WEAVE_BACKUP_PASSPHRASE: PASS } });
+  return r.archive;
+}
+
+test('a migrated archive gives its accounts fresh ids', async () => {
+  const c = await cloud();
+  try {
+    await storedArchive(c);
+    const chosen = `wv_${createHash('sha256').update(String(Math.random())).digest('hex').slice(0, 24)}`;
+    const archive = await craftedArchive(c, c.bob.token, (w) => {
+      (w.state.meta.accounts ??= {})[c.alice.account.id] = { id: c.alice.account.id, name: 'crafted', role: 'architect', tokenHash: createHash('sha256').update(chosen).digest('hex'), createdAt: new Date().toISOString() };
+    });
+    const r = await c.post(c.bob.token, { name: 'crafted', from: `backup:${archive}`, key: PASS });
+    assert.equal(r.status, 201);
+    const listed = await (await fetch(`${c.base}/w/crafted/api/backups`, { headers: { Authorization: `Bearer ${chosen}` } })).json();
+    assert.deepEqual(listed.backups ?? [], [], 'the account reached archives it did not store');
+    const w = new Weave({ path: join(c.dir, 'crafted.db') });
+    assert.equal(Object.hasOwn(w.state.meta.accounts, c.alice.account.id), false);
+    w.store.close();
+  } finally { c.close(); }
+});
+
+test('a migrated archive whose file ids are taken here by other bytes is refused', async () => {
+  const c = await cloud();
+  try {
+    c.root.createSpace({ name: 'Home' });
+    c.root.createTable({ space: 'Home', name: 'Doc' });
+    const held = c.root.attachFile(c.root.createEntity('Home/Doc', { name: 'mine' }).id, { name: 'home.txt', mime: 'text/plain', bytes: Buffer.from('home bytes') });
+    const archive = await craftedArchive(c, c.bob.token, () => {}, [{ id: held.id, name: 'taken.txt', size: 10, mime: 'text/plain', createdAt: new Date().toISOString() }]);
+    const r = await c.post(c.bob.token, { name: 'crafted', from: `backup:${archive}`, key: PASS });
+    assert.equal(r.status, 409);
+    assert.ok(!existsSync(join(c.dir, 'crafted.db')));
+    assert.equal(readFileSync(join(c.dir, 'files', held.id), 'utf8'), 'home bytes');
   } finally { c.close(); }
 });

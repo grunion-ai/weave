@@ -46,3 +46,23 @@ export function decodePng(buf) {
     at: (x, y) => { const i = y * stride + x * channels; return [px[i], px[i + 1], px[i + 2]]; },
   };
 }
+
+function longestRun(length, inked) {
+  let best = null;
+  let start = -1;
+  for (let i = 0; i <= length; i++) {
+    if (i < length && inked(i)) { if (start < 0) start = i; continue; }
+    if (start >= 0 && i - start > (best?.length ?? 0)) best = { start, length: i - start };
+    start = -1;
+  }
+  return best;
+}
+
+export function barGaps(img, axis) {
+  const down = axis === 'v';
+  const across = down ? img.height : img.width;
+  const depth = down ? img.width : img.height;
+  const pixel = (i, d) => (down ? img.at(depth - d, i) : img.at(i, depth - d));
+  const run = longestRun(across, (i) => pixel(i, 4).some((c, k) => Math.abs(c - pixel(i, 1)[k]) > 2));
+  return run && { before: run.start, after: across - run.start - run.length, length: run.length };
+}

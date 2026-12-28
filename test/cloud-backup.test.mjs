@@ -57,7 +57,7 @@ test('the weave:// parser names the host, the account and an optional archive, o
   assert.deepEqual(cloud.parse('weave://weave.grunion.ai/alice'), { host: 'weave.grunion.ai', origin: 'https://weave.grunion.ai', account: 'alice', name: null });
   assert.deepEqual(cloud.parse('weave://Weave.Grunion.AI/alice/'), { host: 'weave.grunion.ai', origin: 'https://weave.grunion.ai', account: 'alice', name: null });
   assert.equal(cloud.parse('weave://weave.grunion.ai/alice/weave-backup-all-x.tar.enc').name, 'weave-backup-all-x.tar.enc');
-  assert.equal(cloud.parse('weave://weave.grunion.ai/Kyle%20A').account, 'Kyle A');
+  assert.equal(cloud.parse('weave://weave.grunion.ai/Kara%20N').account, 'Kara N');
   assert.equal(cloud.parse('weave://127.0.0.1:4400/alice').origin, 'http://127.0.0.1:4400');
   assert.equal(cloud.parse('weave://localhost:9/alice').origin, 'http://localhost:9');
   for (const bad of ['weave://host', 'weave://host/', 's3://bucket/p', 'weave://host/a/b/c', '']) assert.throws(() => cloud.parse(bad), /weave:\/\/host\/account/);

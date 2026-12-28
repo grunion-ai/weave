@@ -209,7 +209,7 @@ test('deck routes: html, json and a version POST', async () => {
 
 test('the entity view offers the deck preview on decks and slides', async () => {
   const { readFileSync } = await import('node:fs');
-  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const app = ['app.js', 'entity-view.js'].map((f) => readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8')).join('\n');
   assert.match(app, /deck\.html/, 'the entity view frames the composed deck');
   assert.match(app, /deckRoleOf/, 'and decides deck vs slide from the table shape');
   const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');

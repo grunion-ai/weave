@@ -22,7 +22,7 @@ async function endpoint() {
 
 function demo() {
   const dir = tempDir('weave-signing-');
-  const w = new Weave({ actor: 'kyle', keystorePath: join(dir, 'keystore.json') });
+  const w = new Weave({ actor: 'kara', keystorePath: join(dir, 'keystore.json') });
   w.now = () => new Date(NOW);
   w.createSpace({ name: 'Ops' });
   const t = w.createTable({ space: 'Ops', name: 'Request' });
