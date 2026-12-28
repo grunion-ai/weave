@@ -83,7 +83,7 @@ test('a schema write answers with id and name, a field with its type and stored 
   assert.equal(widened.config.width, 140);
 
   const rel = call(w, 'weave_add_relation', { db: 'Deal', name: 'Owner', targetDb: 'Task', cardinality: 'many-to-one', inverseName: 'Deals' }).data;
-  assert.deepEqual(Object.keys(rel).sort(), ['field', 'inverse']);
+  assert.deepEqual(Object.keys(rel).sort(), ['field', 'hints', 'inverse'], 'the inverse is hidden in the views of Task, and the reply says so');
   assertBrief(rel.field, 'relation field');
   assertBrief(rel.inverse, 'relation inverse');
   assert.equal(rel.field.config.inverseFieldId, rel.inverse.id);

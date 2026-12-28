@@ -17,8 +17,8 @@
       "br": 2293
     },
     "/app.js": {
-      "gzip": 157302,
-      "br": 125645
+      "gzip": 161000,
+      "br": 129000
     },
     "/automation-map.js": {
       "gzip": 676,
@@ -34,7 +34,7 @@
     },
     "/board-view.js": {
       "gzip": 6975,
-      "br": 6202
+      "br": 6402
     },
     "/breadcrumbs.js": {
       "gzip": 1576,
@@ -65,8 +65,8 @@
       "br": 3924
     },
     "/column-resize.js": {
-      "gzip": 2387,
-      "br": 2196
+      "gzip": 2559,
+      "br": 2355
     },
     "/command-palette.js": {
       "gzip": 3626,
@@ -141,8 +141,8 @@
       "br": 2386
     },
     "/grid-window.js": {
-      "gzip": 857,
-      "br": 763
+      "gzip": 985,
+      "br": 870
     },
     "/history-core.js": {
       "gzip": 2567,
@@ -345,8 +345,8 @@
       "br": 10176
     },
     "/entity-view.js": {
-      "gzip": 9467,
-      "br": 8469
+      "gzip": 9975,
+      "br": 8995
     },
     "/onboarding.js": {
       "gzip": 1584,
@@ -358,12 +358,13 @@
     }
   },
   "raised": {
+    "/column-resize.js": "Feature #413 adds unfold, which puts a move or a freeze made while columns are folded back into the view's whole order: measured 2437 gzip and 2243 Brotli, budget set as that plus a twentieth",
     "/ws-boot.js": "Issue #1850: the boot reads the server-stamped wv_rail_id cookie and draws a cached rail only when the cache was written under that same identity; measured 1104 gzip and 954 Brotli, budget set as that plus a twentieth",
     "/command-palette.js": "Issue #1060: openCommandK adopts the search sheet app.js paints on the tap, reusing its field, results list and focus hold; measured 3453 gzip and 3073 Brotli, budget set as that plus a twentieth",
     "/bug-core.js": "Issue #1708: the recorder keeps only its own fields per event kind and rebuilds each request path from the pathname and six allow-listed query names, so a search term never enters the buffer; measured 3465 gzip and 3028 Brotli, budget set as that plus a twentieth",
-    "/grid-window.js": "Issue #1702: samePage joins the grid cores so a cold open can tell a page whose row stamps moved from one whose cells moved, which is 273 gzip bytes of comparison; measured 816 gzip and 726 Brotli, budget set as that plus a twentieth",
+    "/grid-window.js": "Issue #1702: samePage joins the grid cores so a cold open can tell a page whose row stamps moved from one whose cells moved, which is 273 gzip bytes of comparison; measured 816 gzip and 726 Brotli, budget set as that plus a twentieth. Feature #413 adds foldEmpty, the rule for which empty columns fold: measured 938 gzip and 828 Brotli, budget set as that plus a twentieth",
     "/agent-connect-core.js": "Issue #1276: derive distinct workspace connector names and use them in setup and authentication instructions; measured 2532 gzip and 2183 Brotli bytes.",
-    "/app.js": "PR #490 relanded after PR #494 grew app.js past the budget PR #359 measured: gzip 157,089 to 157,228 served, budget set 5% above at 165,090; br unchanged. Issue #1280 (gallery fit modes) grew br from 125,937 budget to 126,142 served; br budget set 5% above at 132,450. Feature #339 (the write-only Integrations Credential cell, its Replace dialog and the read-only kept columns) took served gzip to 165,313 past the 165,090 budget; gzip budget set 5% above at 173,580. Issue #1685 writes every scheduled document draft to local storage and adds the Restore and Discard bar to docSection: served gzip 147,890 past its 147,657 budget; gzip budget set 5% above at 155,285. Issue #1383 gives the phone menu sheet the picker's sheetGrip: served br 118,150 past its 118,113 budget; br budget set 5% above at 124,058. Features #393 to #396 (the Add markers, the empty-field fold row and its per-view toggle, and the Add description row) took served gzip to 156,128 past its 155,285 budget and br to 124,271 past its 124,058 budget; gzip budget set 5% above at 163,935, br at 130,485",
+    "/app.js": "PR #490 relanded after PR #494 grew app.js past the budget PR #359 measured: gzip 157,089 to 157,228 served, budget set 5% above at 165,090; br unchanged. Issue #1280 (gallery fit modes) grew br from 125,937 budget to 126,142 served; br budget set 5% above at 132,450. Feature #339 (the write-only Integrations Credential cell, its Replace dialog and the read-only kept columns) took served gzip to 165,313 past the 165,090 budget; gzip budget set 5% above at 173,580. Issue #1685 writes every scheduled document draft to local storage and adds the Restore and Discard bar to docSection: served gzip 147,890 past its 147,657 budget; gzip budget set 5% above at 155,285. Issue #1383 gives the phone menu sheet the picker's sheetGrip: served br 118,150 past its 118,113 budget; br budget set 5% above at 124,058. Features #393 to #396 (the Add markers, the empty-field fold row and its per-view toggle, and the Add description row) took served gzip to 156,128 past its 155,285 budget and br to 124,271 past its 124,058 budget; gzip budget set 5% above at 163,935, br at 130,485. Feature #413: folded empty columns and the next-state switch, on top of the open record flow (Feature #412) and the row and panel details (Feature #411), serve gzip 157,538 and br 126,192. Budget set about 2% above",
     "/board-core.js": "PR #375 (Feature #353) added coverDrop and photoFieldName: gzip 744 to 895, br 623 to 767. Feature #354 (compare picked cards) added togglePick and compareRows: gzip 895 to 1,172, br 767 to 1,024. Feature #355 (swimlanes) added laneGrid, laneShut and laneFold: gzip 1,172 to 1,750, br 1,024 to 1,552. Budget set 5% above. Issue #1280 (gallery fit modes) added FITS, FRAMES, FLOWS, fitOf, frameOf and flowOf: gzip 1,750 to 1,978, br 1,552 to 1,756. Budget set 5% above. Issue #1930 added COMPACT_CARD_FIELDS and cardFields so a Compact board card draws three field chips: br 1,756 to 1,863. Budget set 5% above",
     "/breadcrumbs.js": "Feature #405 (record panel identity line) adds the space and record crumbs to dockCrumbs: served gzip 1,501 past its 1,428 budget, br 1,384 past its 1,319. Budget set 5% above",
     "/chip.css": "Feature #389 step 2: the Crepe reference source (.wv-ref-src) shares the hidden-raw-text rule with .doc-ref-raw: br 3,150 budget to 3,159 served, budget set 5% above. Features #398 and #399 add the record panel link chip (.k-link) and the linked record preview card (.wv-rel-preview): gzip 3,600 budget to 4,202 served and br 3,320 to 3,737; both budgets set 5% above. Feature #392: corner-shape: round beside every pill and circle radius, the squircle token, its @supports radius steps and the nest variables.",
@@ -382,7 +383,7 @@
     "/workflows-cells.js": "Issue #991 passes the record id to the shared switch, so a Workflows row keeps its slide across the redraw",
     "/save-queue.js": "One update button in the account row (Feature #408)",
     "/doc-editor.js": "Issue #1896: mountTiptapEditor with its slash menu, selection toolbar, raw HTML node and LCS source keeper sits beside the Crepe and Vditor mounts while the three run side by side behind weave.editor: gzip 17,610 budget to 20,898 served, br 15,670 to 18,535, budget set 5% above. Removing the editors that lose takes it back down. Issue #1893: attachListMove (Ctrl+Cmd+Up/Down moves a list item) served gzip 22,029 and br 19,539, budget set about 2% above. Issue #1873: attachInlineListPaste (one copied list line pasted into a bullet joins it) served gzip 22,575 and br 19,985, budget set about 2% above. Issue #2017: attachPasteCleanup (Google Docs paste unwrapped before Vditor reads it, span bold kept) served gzip 23,139 and br 20,485, budget set about 2% above. Issue #2104: a document upload that lands after the editor is gone appends its link through the save path (savedValue on each editor) served gzip 23,676 and br 20,926, budget set about 1% above.",
-    "/board-view.js": "Issue #1930: fieldsEl draws a Compact board card as the name and three field chips and wvSetDensity redraws the card lists in place, so a density switch needs no refetch: gzip 6,584 to 6,642 served. Budget set 5% above",
+    "/board-view.js": "Feature #414 holds the sidebar tuck through a comparison and Feature #412 keeps a record that left the view; both together serve 6,232 brotli",
     "/billing.js": "Feature #391 (PR #1381) adds the trial paywall: setup-core.js gains the trial step, start.js the trial view, billing.js the convert screen; paywall-core.js and paywall.css are new. Budget set 5% above",
     "/palette-core.js": "Issue #781: searchPath and SEARCH_LIMIT move every /search URL into palette-core.js so the palette and the editor record hint ask for one limit; measured 1539 gzip and 1373 Brotli, budget set as that plus a twentieth",
     "/menu-core.js": "Issue #1385 folds the record menu's export formats into one Export row: assemble wraps them as choices, plan drops the heading over a lone Export row and check accepts a row with choices; served gzip 1,605 past its 1,584 budget and br 1,407 past 1,384, budget set 5% above",
@@ -390,7 +391,8 @@
     "/prefs-core.js": "One update button in the account row (Feature #408)",
     "/update.js": "One update button in the account row (Feature #408)",
     "/selection-core.js": "The bar for ticked rows takes a named state command and its own message (Feature #411)",
-    "/workflow-form-core.js": "The workflow page says who an email skipped and why: the sentence, its reasons and the list of names"
+    "/workflow-form-core.js": "The workflow page says who an email skipped and why: the sentence, its reasons and the list of names",
+    "/entity-view.js": "Links with nothing linked fold into one row on a record (Feature #412)"
   },
   "boot": {
     "gzip": 357084,

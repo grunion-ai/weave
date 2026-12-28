@@ -19,6 +19,12 @@ const s = await launch('new record focus', (weave) => {
 if (s) {
   const { base, browser, weave } = s;
   const nameOf = (id) => weave.entityName(weave.getEntity(id));
+  const openTasksLink = async (page) => {
+    await page.waitForSelector('.link-fold, .related-section', { state: 'attached' });
+    if (!(await page.locator('.link-fold').isVisible())) return;
+    await page.click('.link-fold .fieldrow-fold');
+    await page.click('.link-fold [data-link="Tasks"] button');
+  };
 
   const setTheme = (page, want) => page.evaluate((w) => {
     for (let i = 0; i < 4 && document.documentElement.dataset.bsTheme !== w; i++) cycleTheme();
@@ -150,6 +156,7 @@ if (s) {
     const posts = [];
     page.on('request', (r) => { if (r.method() === 'POST' && /\/entities$/.test(r.url())) posts.push(r.url()); });
     await page.goto(`${base}/#/entity/${alpha.id}`, { waitUntil: 'networkidle' });
+    await openTasksLink(page);
     await page.waitForSelector('.related-block .add-entity-btn');
     const before = weave.listEntities(tasks.id).length;
 
@@ -188,6 +195,7 @@ if (s) {
     const page = await browser.newPage({ viewport: FIT });
     try {
       await page.goto(`${base}/#/entity/${alpha.id}`, { waitUntil: 'networkidle' });
+      await openTasksLink(page);
       await page.waitForSelector('.related-block .board-actions .add-entity-btn');
       const before = weave.listEntities(tasks.id).length;
 
