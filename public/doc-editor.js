@@ -2323,8 +2323,8 @@ function tiptapPasteMarkdown(tt, view, e, { textOf, saved }) {
   const kept = saved(tr.doc);
   const again = schema.nodeFromJSON({ type: 'doc', content: tiptapFit(schema, tiptapUnits(tt.markdown, kept), kept).flatMap((u) => u.nodes) });
   if (tiptapShape(again) !== tiptapShape(tr.doc)) return false;
-  view.dispatch(tr.scrollIntoView());
-  view.focus();
+  view.dispatch(tr);
+  tt.commands.focus();
   return true;
 }
 
