@@ -2067,6 +2067,7 @@ const tiptapLineStarts = (node, i) => (node.type === 'text' && !node.marks?.leng
   ? { ...node, text: node.text.replace(TIPTAP_LINE_START, (m, line, pad, digits = '', at, all) => (!line && (i || all.startsWith('- ', pad.length)) ? m : line + pad + digits + TIPTAP_ESCAPE)) } : node);
 
 function tiptapVerbatim(node) {
+  if (/^table(Cell|Header)$/.test(node.type)) return { ...node, content: node.content.map((line) => ({ ...line, content: line.content?.flatMap(tiptapVerbatim) })) };
   if (node.type === 'paragraph') return { ...node, content: node.content?.map(tiptapLineStarts).flatMap(tiptapVerbatim) };
   if (node.type === 'image') return { type: 'text', text: `![${node.attrs.alt ?? ''}](${tiptapTarget(node.attrs.src ?? '', node.attrs.title)})`, marks: [...node.marks ?? [], { type: 'rawInline' }] };
   if (node.type === 'bulletList' || node.type === 'orderedList') return { ...node, content: tiptapWrapped(node).map(tiptapVerbatim) };

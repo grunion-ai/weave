@@ -24,6 +24,7 @@ const EDITED = [
   ['an image inside a sentence', 'one ![a dot](/dot.png "Dot") two\n', 'oneX ![a dot](/dot.png "Dot") two\n'],
   ['code inside bold', 'one **bold `code` text**', 'oneX **bold `code` text**\n'],
   ['a table', '| one | b |\n| --- | ---: |\n| x<br>y | `p\\|q` |\n| | c_d_e |\n', '| oneX | b |\n| --- | ---: |\n| x<br>y | `p\\|q` |\n| | c_d_e |\n'],
+  ['cells that look like a rule, a list or a heading', '| one | b |\n| --- | --- |\n| \\| --- \\| | - x |\n| # y | --- |\n| 1. z | = |\n', '| oneX | b |\n| --- | --- |\n| \\| --- \\| | - x |\n| # y | --- |\n| 1. z | = |\n'],
   ['a table cell whose code holds bare pipes', '| one | b |\n| --- | --- |\n| Table | `| a | b |` |\n', '| oneX | b |\n| --- | --- |\n| Table | `\\| a \\| b \\|` |\n'],
   ['a fence that holds a fence', '````md\none\n```js\nx\n```\n````\n', '````md\noneX\n```js\nx\n```\n````\n'],
   ['a fence set one space deep in a list item', '- one\n\n   ```ts file=a.ts\n   let kept = 1;\n   ```\n- two\n', '- oneX\n  ```ts file=a.ts\n  let kept = 1;\n  ```\n- two\n'],
