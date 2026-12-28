@@ -12691,7 +12691,10 @@ export class Weave {
       if (seen === undefined && lastRun == null) continue;
       const since = new Date(Math.max(lastRun ? Date.parse(lastRun) : 0, seen ?? 0));
       if (this.#stillRunning(row.id)) continue;
-      if (!dueBetween(parseCron(rule.trigger.cron), rule.trigger.zone, since, now)) continue;
+      if (!dueBetween(parseCron(rule.trigger.cron), rule.trigger.zone, since, now)) {
+        this.#scheduleSince.set(row.id, now.getTime());
+        continue;
+      }
       const db = this.state.tables[rule.dbId];
       const rows = this.#orFailed(rule, () => this.#dueRows(rule, db, now), now.toISOString());
       if (rows) this.#fireRule(rule, db, rows, { type: 'schedule' }, 0, now.toISOString());
