@@ -11,7 +11,7 @@ const s = await launch('url cell', (weave) => {
   fibery = weave.createEntity(vendors, { name: 'Fibery', values: { Website: DOCS } });
   blank = weave.createEntity(vendors, { name: 'Nobody' });
   junk = weave.createEntity(vendors, { name: 'Scribble', values: { Website: 'not a url' } });
-  session = weave.createEntity(vendors, { name: 'Resume', values: { Website: 'claude://resume?session=25ba039f' } });
+  session = weave.createEntity(vendors, { name: 'Resume', values: { Website: 'claude://resume?session=1234abcd' } });
 });
 
 if (s) {
@@ -43,10 +43,10 @@ if (s) {
     const page = await open(`#/table/${vendors.id}`);
     const a = page.locator(`${cell(session.id)} a.url-link`);
     await a.waitFor();
-    assert.equal(await a.getAttribute('href'), 'claude://resume?session=25ba039f');
+    assert.equal(await a.getAttribute('href'), 'claude://resume?session=1234abcd');
     assert.equal(await a.getAttribute('target'), null, 'a handler link takes no target');
     assert.equal(await a.locator('.url-host').textContent(), 'claude://resume');
-    assert.equal(await a.locator('.url-rest').textContent(), '?session=25ba039f');
+    assert.equal(await a.locator('.url-rest').textContent(), '?session=1234abcd');
     let popups = 0; page.context().on('page', () => { popups += 1; });
     await a.click();
     await page.waitForTimeout(300);

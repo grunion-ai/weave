@@ -391,4 +391,103 @@ if (s) {
       assert.ok(h.crumb !== null && h.crumb < MIN, `the desktop crumb stays ${h.crumb}px`);
     } finally { await page.close(); }
   });
+
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  let photoRow = null;
+  const photoRecord = () => {
+    if (photoRow) return photoRow;
+    const { weave } = s;
+    weave.createSpace({ name: 'Photo touch' });
+    const decks = weave.createTable({ space: 'Photo touch', name: 'Album' });
+    weave.addField(decks, { name: 'Slides', type: 'attachments' });
+    photoRow = weave.createEntity(decks, { name: 'Shoot' });
+    weave.attachToField(photoRow.id, 'Slides', { name: 'photo.png', mime: 'image/png', bytes: PNG });
+    weave.attachToField(photoRow.id, 'Slides', { name: 'dropme.txt', mime: 'text/plain', bytes: Buffer.from('d') });
+    return photoRow;
+  };
+  const PHOTO_CONTROLS = (min) => [...document.querySelectorAll('.attach-cell')].flatMap((cell) => {
+    const seen = (n) => { let o = 1; for (let x = n; x && x !== document.documentElement; x = x.parentElement) o *= Number(getComputedStyle(x).opacity); return o; };
+    const c = cell.getBoundingClientRect();
+    return [...cell.querySelectorAll('button, a, [role=button]')].map((n) => {
+      const r = n.getBoundingClientRect();
+      return {
+        label: n.getAttribute('title') || n.getAttribute('aria-label') || n.tagName.toLowerCase(),
+        opacity: Math.round(seen(n) * 100) / 100,
+        w: Math.round(r.width), h: Math.round(r.height),
+        inside: r.left >= c.left - 0.5 && r.right <= c.right + 0.5 && r.top >= c.top - 0.5 && r.bottom <= c.bottom + 0.5,
+        min,
+      };
+    });
+  });
+  for (const [engine, b, profile] of engines) {
+    for (const theme of themesOn(engine)) {
+      test(`on a phone no control on a photo cell answers a tap while invisible (${engine}, ${theme}, Issue #2113)`, async () => {
+        const row = photoRecord();
+        const page = await open(b, profile, theme, { name: 'photo cell', hash: `#/entity/${row.id}`, roots: ['.attach-cell'] });
+        try {
+          const controls = await page.evaluate(PHOTO_CONTROLS, MIN);
+          assert.ok(controls.some((c) => c.label === 'Remove from this field'), 'the photo cell draws no remove control to measure');
+          assert.deepEqual(controls.filter((c) => c.opacity === 0).map((c) => `${c.label} answers a tap at opacity 0`), [],
+            'every control on a photo a phone can tap is one it can see');
+          assert.deepEqual(controls.filter((c) => c.label === 'Remove from this field' && (c.w < MIN || c.h < MIN))
+            .map((c) => `${c.label} is ${c.w}x${c.h} of the ${MIN}px minimum`), [], 'the remove control is a full touch target');
+          assert.deepEqual(controls.filter((c) => !c.inside).map((c) => `${c.label} spills off the photo`), [], 'the remove control stays on its photo');
+        } finally { await page.close(); }
+      });
+    }
+  }
+  test('on a desktop the photo remove control still waits for hover (Issue #2113)', async () => {
+    const row = photoRecord();
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    try {
+      await page.goto(`${base}/#/entity/${row.id}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('.attach-cell');
+      const rest = await page.$eval('.attach-cell > .tiny', (n) => ({ opacity: getComputedStyle(n).opacity, w: Math.round(n.getBoundingClientRect().width) }));
+      assert.deepEqual(rest, { opacity: '0', w: 20 }, 'the desktop photo shows its remove control before hover');
+    } finally { await page.close(); }
+  });
+
+  let looseRow = null;
+  const fileRecord = () => {
+    if (looseRow) return looseRow;
+    const row = photoRecord();
+    s.weave.attachFile(row.id, { name: 'one.txt', mime: 'text/plain', bytes: Buffer.from('1') });
+    s.weave.attachFile(row.id, { name: 'two.txt', mime: 'text/plain', bytes: Buffer.from('2') });
+    looseRow = row;
+    return looseRow;
+  };
+  const FILE_CONTROLS = [
+    ['a file link in an attachments field', '.attach-box .attach-item > a'],
+    ['Remove on a file chip', '.attach-box .attach-item > button'],
+    ['+ file', '.attach-box .attach-chips > button'],
+    ['a Files card link', '.entity-files-card a.attach-thumb'],
+  ];
+  for (const [engine, b, profile] of engines) {
+    for (const theme of themesOn(engine)) {
+      test(`on a phone file links, + file and Remove keep a ${MIN}px hit area (${engine}, ${theme}, Issue #2115)`, async () => {
+        const row = fileRecord();
+        const page = await open(b, profile, theme, { name: 'record files', hash: `#/entity/${row.id}`, roots: ['.entity-files-card .attach-item'] });
+        try {
+          const missed = [];
+          for (const [label, sel] of FILE_CONTROLS) {
+            const hits = await page.evaluate(KEPT_REACH, sel);
+            assert.ok(hits.length, `the record draws ${label} to measure`);
+            for (const h of hits.filter((x) => x.x < SPAN || x.y < SPAN)) missed.push(`${label} ${h.w}x${h.h} drawn, ${h.x}x${h.y} reached`);
+          }
+          assert.deepEqual(missed, [], `${missed.length} file controls miss the ${MIN}px hit area`);
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the record fits the phone without horizontal scrolling');
+        } finally { await page.close(); }
+      });
+    }
+  }
+  test('on a desktop the file chips keep their drawn size (Issue #2115)', async () => {
+    const row = fileRecord();
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    try {
+      await page.goto(`${base}/#/entity/${row.id}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('.entity-files-card .attach-item');
+      const h = await page.$$eval('.attach-item', (ns) => Math.max(...ns.map((n) => Math.round(n.getBoundingClientRect().height))));
+      assert.ok(h < MIN, `a desktop file chip stays ${h}px tall`);
+    } finally { await page.close(); }
+  });
 }

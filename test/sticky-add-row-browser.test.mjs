@@ -21,7 +21,7 @@ const s = await launch('sticky add row', (weave) => {
   for (let i = 0; i < 12; i++) weave.addField(broad, { name: `A long column name ${i}`, type: 'text' });
   weave.addField(broad, { name: 'Rank', type: 'number' });
   broadRows = [];
-  for (let i = 0; i < 260; i++) broadRows.push(weave.createEntity(broad, { name: `broad ${i}`, values: { Rank: (i * 37) % 260 } }).id);
+  for (let i = 0; i < 260; i++) broadRows.push(weave.createEntity(broad, { name: `broad ${i}`, values: { Rank: (i * 37) % 260, ...(i ? {} : Object.fromEntries(Array.from({ length: 12 }, (_, c) => [`A long column name ${c}`, 'x']))) } }).id);
   ranked = weave.createTable({ space: 'Work', name: 'Ranked' });
   weave.addField(ranked, { name: 'Rank', type: 'number' });
   for (let i = 0; i < 260; i++) weave.createEntity(ranked, { name: `ranked ${i}`, values: { Rank: (i * 37) % 260 } });
@@ -258,6 +258,8 @@ if (s) {
   test('the related-section foot on an entity page stays in the flow', async () => {
     const page = await browser.newPage({ viewport: FIT });
     await page.goto(`${base}/#/entity/${alpha.id}`, { waitUntil: 'networkidle' });
+    await page.click('.link-fold .fieldrow-fold');
+    await page.click('.link-fold [data-link="Tasks"] button');
     await page.waitForSelector('.related-section .add-entity-row td');
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.related-section .add-entity-row td')).position), 'static');
     await page.close();

@@ -12,8 +12,8 @@ const PASSCODE = '11243947';
 
 async function stand(passcode = PASSCODE) {
   const dir = tempDir('weave-applet-');
-  const w = new Weave({ path: join(dir, 'uno.json') });
-  w.state.meta.name = 'uno';
+  const w = new Weave({ path: join(dir, 'studio.json') });
+  w.state.meta.name = 'studio';
   const space = w.createSpace({ name: 'Product' });
   const db = w.createTable({ space: space.id, name: 'Task' });
   w.addField(db.id, { name: 'Priority', type: 'select', config: { options: ['P0', 'P1', 'P2', 'P3'] } });
@@ -179,14 +179,14 @@ test('applet: creating a task needs only a name and starts Open', async () => {
     const res = await fetch(`${s.base}/t/data`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', cookie },
-      body: JSON.stringify({ name: 'Call the roof adjuster' }),
+      body: JSON.stringify({ name: 'Call the print shop' }),
     });
     assert.equal(res.status, 201);
     const row = await res.json();
-    assert.equal(row.name, 'Call the roof adjuster');
+    assert.equal(row.name, 'Call the print shop');
     assert.equal(row.fields.State, 'Open', 'the default state comes from the field, not from the applet');
     const data = await (await fetch(`${s.base}/t/data`, { headers: { cookie } })).json();
-    assert.equal(data.items[0].name, 'Call the roof adjuster', 'a new task is the newest edit');
+    assert.equal(data.items[0].name, 'Call the print shop', 'a new task is the newest edit');
   } finally { s.stop(); }
 });
 
@@ -268,7 +268,7 @@ test('applet: with no passcode configured there is no applet at all', async () =
   const prior = process.env.WEAVE_APPLET_PASSCODE;
   delete process.env.WEAVE_APPLET_PASSCODE;
   const dir = tempDir('weave-applet-off-');
-  const w = new Weave({ path: join(dir, 'uno.json') });
+  const w = new Weave({ path: join(dir, 'studio.json') });
   const { server } = await startServer(w, { port: 0 });
   try {
     const res = await fetch(`http://127.0.0.1:${server.address().port}/t`);
@@ -299,7 +299,7 @@ test('applet: the Environment reference says an unset passcode shuts the applet,
   const prior = process.env.WEAVE_APPLET_PASSCODE;
   delete process.env.WEAVE_APPLET_PASSCODE;
   const dir = tempDir('weave-applet-doc-');
-  const w = new Weave({ path: join(dir, 'uno.json') });
+  const w = new Weave({ path: join(dir, 'studio.json') });
   const { server } = await startServer(w, { port: 0 });
   try {
     const res = await fetch(`http://127.0.0.1:${server.address().port}/t`);
@@ -331,7 +331,7 @@ test('serve: the host is a choice, and loopback is the default', async () => {
   assert.match(bin, /startServer\(w, \{ port, host, build: buildInfo[^}]*\}\)/);
 
   const dir = tempDir('weave-host-');
-  const w = new Weave({ path: join(dir, 'uno.json') });
+  const w = new Weave({ path: join(dir, 'studio.json') });
   const { server } = await startServer(w, { port: 0, host: '0.0.0.0' });
   try {
     assert.equal(server.address().address, '0.0.0.0', 'startServer honours the host it is given');
@@ -361,8 +361,8 @@ test('applet: a report filed the way the applet files it becomes an Issue', asyn
   const dir = tempDir('weave-bug-');
   const prior = process.env.WEAVE_APPLET_PASSCODE;
   process.env.WEAVE_APPLET_PASSCODE = PASSCODE;
-  const w = new Weave({ path: join(dir, 'uno.json') });
-  w.state.meta.name = 'uno';
+  const w = new Weave({ path: join(dir, 'studio.json') });
+  w.state.meta.name = 'studio';
   const docs = new Weave({ path: join(dir, 'weave.json') });
   seedWeaver(docs);
   const { server } = await startServer(w, { port: 0, workspaces: { weave: docs } });
@@ -375,7 +375,7 @@ test('applet: a report filed the way the applet files it becomes an Issue', asyn
         categories: ['broken-ui'],
         note: 'The chips wrap onto three lines on the phone',
         events: [],
-        client: { surface: 'task applet', url: '/w/uno/t', ua: 'iPhone' },
+        client: { surface: 'task applet', url: '/w/studio/t', ua: 'iPhone' },
       }),
     });
     const raw = await res.text();

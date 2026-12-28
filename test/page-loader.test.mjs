@@ -183,7 +183,7 @@ test('the table skeleton draws the destination table\'s real columns', () => {
 });
 
 test('a cold table open paints its chrome before the rows and the skeleton beneath it (Issue #1056)', () => {
-  assert.match(APP, /if \(!again\) \{ renderNav\(\); paintTableChrome\(db\); \}\n\s*const release = again \? gridHold\(\) : \(\) => \{\};\n\s*try \{ await readAndDrawTable\(db, dbId, search, !again, gen\); \}/,
+  assert.match(APP, /if \(!again\) \{ renderNav\(\); paintTableChrome\(db\); \}\n\s*const release = again \? gridHold\(\) : \(\) => \{\};\n\s*try \{ await readAndDrawTable\(db, dbId, search, !again, gen, kept\); \}/,
     'showDatabase paints the table chrome from the schema before the rows request');
   const paint = APP.slice(APP.indexOf('function paintTableChrome'), APP.indexOf('function drawDatabase'));
   assert.match(paint, /main\.replaceChildren\(chrome\.header\);/, 'the header replaces the old page in the same frame');
@@ -193,7 +193,7 @@ test('a cold table open paints its chrome before the rows and the skeleton benea
     'a skeleton under a header keeps the header and drops the skeleton toolbar');
   assert.match(APP, /const cached = cold && !whole \? firstPages\.get\(pageKey\) : null;\n\s*if \(cached\) paint\(cached, null\);/,
     'a first page fetched earlier in the session paints at once');
-  assert.match(APP, /if \(cached && globalThis\.WeaveGridWindow\.samePage\(cached, result, query\.fields\)\) return;/,
+  assert.match(APP, /if \(cached && !bare && globalThis\.WeaveGridWindow\.samePage\(cached, result, query\.fields\)\) return;/,
     'a fresh page the reader cannot tell from the cached one does not redraw the grid (Issue #1702)');
 });
 

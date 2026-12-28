@@ -324,7 +324,7 @@ const BOARD_LAYOUT = [
 ];
 const offersBoard = /\bboards?\b/i;
 const bare = (text) => BOARD_LAYOUT.reduce((t, ok) => t.split(ok).join(''), text);
-test('no agent-facing string offers a board view kind; Board is only a table layout (Issue #75, Issue #438; Net Task #122)', () => {
+test('no agent-facing string offers a board view kind; Board is only a table layout (Issue #75, Issue #438)', () => {
   assert.deepEqual(VOCABULARY.viewKinds, ['table']);
   assert.match(bare('view: board'), offersBoard);
   assert.match(bare('kind: board'), offersBoard);
@@ -519,4 +519,15 @@ test('the DEVELOPMENT Ledgers table lists every JSON file in test/ and spells ou
   assert.deepEqual(listed, files, 'every test/*.json file has one row in the Ledgers table');
   const [, said] = section.match(/^([A-Za-z-]+) JSON files in `test\/`/m) ?? [];
   assert.equal(said?.toLowerCase(), spell(files.length), 'the Ledgers count is the number of JSON files in test/');
+});
+
+test('the Automations, Connect an agent and Agent access guides say only a running weave serve fires schedules, polled sources and retries (Issue #2120)', () => {
+  const doc = (name) => GUIDES.find((g) => g.name === name).doc.replace(/\s+/g, ' ');
+  const tick = doc('Automations').match(/The server checks every minute[^\n]*?\./)?.[0] ?? '';
+  assert.ok(tick, 'the Automations guide has no minute-tick sentence');
+  for (const name of ['Automations', 'Connect an agent', 'Agent access (MCP)']) {
+    const text = doc(name);
+    assert.match(text, /[Oo]nly a running `weave serve` runs the minute tick/, `${name} does not name weave serve as what runs the minute tick`);
+    assert.match(text, /`weave mcp`[^.]*schedules, polled sources and delivery retries/, `${name} does not say weave mcp alone leaves schedules, polled sources and retries waiting`);
+  }
 });

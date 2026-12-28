@@ -35,7 +35,7 @@ if (s) {
     const cover = main.querySelector('.entity-cover');
     const pad = parseFloat(getComputedStyle(main).paddingTop);
     const m = main.getBoundingClientRect();
-    const h = header.getBoundingClientRect();
+    const h = (getComputedStyle(header).display === 'contents' ? header.querySelector(':scope > .record-bar') : header).getBoundingClientRect();
     const tops = [...header.querySelectorAll('.crumb-row, .crumb-actions button')].map((n) => n.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => r.top);
     return {
       first: main.firstElementChild === header,
@@ -103,7 +103,8 @@ if (s) {
         await page.locator('#main .entity-head .name-edit').waitFor();
         await scrollPane(page);
         const held = await measure(page);
-        assert.ok(held.inset >= held.pad - 1, `the held crumbs and toolbar keep the pane's top inset: ${held.inset} < ${held.pad}`);
+        const inset = width < 720 ? 12 : held.pad;
+        assert.ok(held.inset >= inset - 1, `the held crumbs and toolbar keep their top inset, the pane's on a desktop and the pinned row's 12 px on a phone (Feature #424): ${held.inset} < ${inset}`);
         assert.ok(Math.abs(held.left) <= 1 && Math.abs(held.right) <= 1, `the held header covers the pane edge to edge: left=${held.left} right=${held.right}`);
       } finally { await page.close(); }
     });

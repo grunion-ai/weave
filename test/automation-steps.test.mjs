@@ -111,3 +111,18 @@ test('the schedule trigger carries steps too: event.type is schedule and step ou
   assert.equal(a.name, 'schedule');
   assert.equal(read(w, w.listEntities(req.id)[0].id).fields['Account Ref'], `schedule#${a.publicId}`);
 });
+
+test('a webhook step takes an upper-case or padded http(s) scheme as the http-request step does, and posts to the trimmed url', () => {
+  const { w, req } = demo();
+  const spec = (type, url) => ({ table: 'Billing/Request', trigger: { type: 'entity-created' }, actions: [{ type, url }] });
+  for (const url of ['HTTPS://example.com/hook', 'Http://example.com/hook', '  https://example.com/hook ']) {
+    assert.equal(w.tryAutomation(null, { spec: spec('http-request', url) }).state, 'Ready', `http-request takes ${url}`);
+    const tried = w.tryAutomation(null, { spec: spec('webhook', url) });
+    assert.equal(tried.state, 'Ready', `webhook takes ${url}: ${tried.problem}`);
+  }
+  for (const url of ['ftp://example.com/hook', 'example.com/hook']) {
+    assert.equal(w.tryAutomation(null, { spec: spec('webhook', url) }).problem, 'Webhook action needs an http(s) url', `webhook refuses ${url}`);
+  }
+  const auto = w.createAutomation(req.id, { name: 'Shout', trigger: { type: 'entity-created' }, actions: [{ type: 'webhook', url: ' HTTPS://example.com/hook ' }] });
+  assert.equal(w.readAutomation(auto.id).actions[0].url, 'HTTPS://example.com/hook');
+});

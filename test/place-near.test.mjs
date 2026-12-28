@@ -5,7 +5,7 @@ import { read, fnBody, liftFunction } from './lib/source.mjs';
 const APP_JS = read('public/app.js');
 const DATE_JS = read('public/date-picker.js');
 const place = (rect, { w = 200, h = 100, vw = 1000, vh = 800, gap } = {}) => {
-  const placeNear = liftFunction('placeNear', { innerWidth: vw, innerHeight: vh }, APP_JS);
+  const placeNear = liftFunction('placeNear', { innerWidth: vw, innerHeight: vh, restRect: (n) => n.getBoundingClientRect() }, APP_JS);
   const pop = { offsetWidth: w, offsetHeight: h, style: {} };
   placeNear(pop, { getBoundingClientRect: () => rect }, gap == null ? undefined : { gap });
   return { left: pop.style.left, top: pop.style.top };
@@ -28,7 +28,7 @@ test('placeNear keeps the popover 8 px inside the viewport on every side (Featur
 
 test('showPopover, anchorPop and datePopover share placeNear; no copy of the flip math is left (Feature #177)', () => {
   assert.match(fnBody('showPopover', APP_JS), /placeNear\(pop, trigger\)/);
-  assert.match(fnBody('anchorPop', APP_JS), /placeNear\(pop, anchor\)/);
+  assert.match(fnBody('anchorPop', APP_JS), /placeNear\(pop, anchor, \{ gap \}\)/);
   assert.match(fnBody('datePopover', DATE_JS), /placeNear\(pop, anchor, \{ gap: 6 \}\)/);
   for (const [file, src] of [['app.js', APP_JS], ['date-picker.js', DATE_JS]]) {
     assert.doesNotMatch(src, /\+ pop\.offsetHeight > innerHeight \?/, `${file} carries no hand-rolled flip`);

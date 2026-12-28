@@ -123,7 +123,7 @@ function brief(obj) {
 }
 function compactResult(name, result) {
   if (!COMPACT_TOOLS.has(name) || !result || typeof result !== 'object') return result;
-  if (name === 'weave_add_relation') return { field: brief(result.field), ...(result.inverse ? { inverse: brief(result.inverse) } : {}) };
+  if (name === 'weave_add_relation') return { field: brief(result.field), ...(result.inverse ? { inverse: brief(result.inverse) } : {}), ...(result.hints ? { hints: result.hints } : {}) };
   if (name === 'weave_update_field' && (result.lossy || result.formulas || result.requiredMissing != null)) {
     return {
       ...brief(result), activity: result.activity, ...(result.lossy ? { lossy: true } : {}), ...(result.orphaned ? { orphaned: result.orphaned } : {}),
@@ -245,7 +245,7 @@ export const SUMMARY = {
   weave_ontology: 'short schema: outline, one table, changes',
   weave_schema: 'the full schema as JSON',
   weave_query: 'records of one table, where and sort, 200 a page',
-  weave_get_entity: 'one record in full: values, document, comments, activity',
+  weave_get_entity: 'one record: values, each document once, comments; shape full adds activity',
   weave_search: 'find records, tables and spaces by text; each hit has a permalink',
   weave_create_entity: 'create one record',
   weave_update_entity: 'change one record\'s values',

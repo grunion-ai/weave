@@ -43,15 +43,17 @@ These are the slots of the same object that `#forgetDerived` clears.
 | Slot | Holds | Filled by |
 | --- | --- | --- |
 | `byKey` | Rows by a field's value, for name references and upsert keys | `#rowsByKey`, then kept current row by row by `#rekeyRow`; also dropped when a save renumbers rows |
-| `liveCounts` | Untrashed row count per table | `#liveRowCounts` |
+| `liveCounts` | Untrashed row count per table, before `#seenRowCounts` narrows the System tables to the rows a viewer can list | `#liveRowCounts` |
 | `scales` | The column maximum that a bar, ring or heat display is drawn against | `#scaleOf` |
 | `sortKeys` | One value per row for one sort path | `#sortKeys` |
 | `sortOrders` | The full sorted row list | `#queryIn`, only for a query with a sort and no filter, search or workspace scope |
 | `whereHits` | Ids of the rows that match one filter | `#queryIn` |
 
-`sortKeys`, `sortOrders` and `whereHits` hold at most `DERIVED_CACHE_CAP` (32)
-entries each. `#remember` drops the oldest entry when a map is full. `scales`
-has no cap, because it holds one number per displayed field.
+`scales`, `sortKeys`, `sortOrders` and `whereHits` hold at most
+`DERIVED_CACHE_CAP` (32) entries each. `#remember` drops the oldest entry when a
+map is full. A `scales` entry is one number per displayed field, viewer time
+zone, day, hidden-space set and role, so a field read from many zones fills the
+map like any other.
 
 `#queryIn` reuses these answers before it pages: it takes the rows, applies the
 search, the filter and the sort, then cuts the page. Two queries that differ
@@ -60,6 +62,17 @@ only in `limit`, `offset` or the fields they ask for share every entry.
 `#framed` adds a shorter-lived memo, `#query`, for one read call. It holds
 computed values and rollup rows so that a formula shared by many cells runs
 once. It ends with the call, so no write has to clear it.
+
+## The history index
+
+`#history()` answers which spaces a space, table, field, view or automation name in the
+history has belonged to. It reads the audit log, so it is built once and kept in
+`#historyHeld`. It holds names and space ids and nothing about a viewer: each
+read asks `#spaceSeen` about the ids for its own viewer.
+
+The index is rebuilt when the audit log has a newer entry of a kind it reads,
+which every schema, view, access and automation change writes, when a workflow row or
+the loaded state changes, or when an old audit entry is edited.
 
 ## What a cache key holds
 

@@ -52,10 +52,10 @@ async function inviteDialog() {
       accounts.length > 1 ? null : el('div', { class: 'wv-members-empty' }, 'No one else has joined yet.'),
       el('div', { class: 'wv-members-sub' }, 'Pending invites'),
       invites.length ? el('div', { class: 'card list-rows' },
-        ...invites.map((i) => el('div', { class: 'list-row', dataset: { invite: i.id } },
-          el('span', {}, i.email), el('span', { class: 'pid' }, ROLE_LABELS[i.role] ?? i.role),
+        ...invites.map((i) => el('div', { class: 'list-row wv-invite-row', dataset: { invite: i.id } },
+          el('span', { class: 'wv-invite-mail', title: i.email }, i.email), el('span', { class: 'pid' }, ROLE_LABELS[i.role] ?? i.role),
           el('span', { class: 'spacer' }),
-          el('span', { class: 'pid' }, `invited by ${i.invitedBy ?? 'unknown'} on ${day(i.createdAt)}`),
+          el('span', { class: 'pid wv-invite-by' }, `invited by ${i.invitedBy ?? 'unknown'} on ${day(i.createdAt)}`),
           holdToConfirm('Revoke', async () => {
             try {
               await api('DELETE', `/invites/${i.id}`);

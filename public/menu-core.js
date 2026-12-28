@@ -61,7 +61,7 @@
 
   const KINDS = {
     table: { settings: ['icon', 'description'], organize: ['move', 'duplicate', 'trash'], share: ['share-page', 'forms', 'create-link'], export: ['csv'], delete: ['delete'] },
-    record: { organize: ['activity', 'eye', 'share', 'pose', 'duplicate', 'report'], export: ['md', 'html', 'pdf'], delete: ['delete'], fold: true },
+    record: { organize: ['space', 'activity', 'eye', 'share', 'pose', 'close', 'duplicate', 'report'], export: ['md', 'html', 'pdf'], delete: ['delete'], fold: true },
     doc: { export: ['md', 'mmd', 'html', 'pdf'] },
     space: { organize: ['table', 'open', 'rename', 'trash'], delete: ['delete'] },
     'share-page': { delete: ['delete'] },

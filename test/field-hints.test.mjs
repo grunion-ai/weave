@@ -92,7 +92,8 @@ test('a text field named like a table is steered to a relation, singular or plur
   call(w, 'weave_create_entity', { db: 'Transaction', name: 'Rent', values: { Account: 'Checking' } });
   const linked = call(w, 'weave_update_field', { db: 'Transaction', field: 'Account', type: 'relation', config: { targetDb: 'Account' } });
   assert.equal(linked.type, 'relation');
-  assert.equal(linked.hints, undefined, 'a relation is not hinted again');
+  assert.ok(!has(linked.hints, /names the/), 'a relation is not steered to a relation again');
+  assert.ok(has(linked.hints, /hidden in its saved views/), 'the inverse it made on Account is named');
 });
 
 test('options all slate and status options with no icons are hinted; meaningful ones are not (Issue #581)', () => {

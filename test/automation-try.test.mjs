@@ -16,7 +16,7 @@ const NIGHTLY = { type: 'schedule', cron: '0 9 * * *', zone: 'America/Los_Angele
 const STAMP = { type: 'set-field', field: 'Done on', value: '{{Today:iso}}' };
 
 function demo({ path } = {}) {
-  const w = new Weave({ actor: 'kyle', path, keystorePath: join(tempDir('weave-try-ks-'), 'keystore.json') });
+  const w = new Weave({ actor: 'kara', path, keystorePath: join(tempDir('weave-try-ks-'), 'keystore.json') });
   w.now = () => new Date('2026-12-23T18:30:00Z');
   w.createSpace({ name: 'Ops' });
   const person = w.createTable({ space: 'Ops', name: 'Person' });

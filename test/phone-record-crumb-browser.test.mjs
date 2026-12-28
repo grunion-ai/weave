@@ -58,13 +58,22 @@ if (s) {
       } finally { await page.close(); }
     });
 
-    test(`the full record page on a phone ends its crumbs at the table (${engine}, Issues #982, #1878)`, async () => {
+    test(`the full record page on a phone names its table on the back chip and the #id once (${engine}, Issues #982, #1878, Feature #424)`, async () => {
       const page = await open(make, full, '#main textarea.name-edit');
       try {
-        const c = await crumb(page, '#main');
-        assert.equal(c.text, 'Deal');
-        assert.equal(c.row2, '#1');
-        assert.equal(once(c.header, '#1'), 1, `the header names the #id once: ${JSON.stringify(c.header)}`);
+        const c = await page.evaluate(() => {
+          const shown = (n) => !!n?.getClientRects().length;
+          const bar = document.querySelector('#main .record-bar');
+          return {
+            back: bar.querySelector('.record-back').innerText.trim(),
+            crumbs: shown(document.querySelector('#main .view-header > .crumb-row')),
+            ids: [...document.querySelectorAll('#main .view-header .record-pid')].filter(shown).map((n) => n.innerText.trim()),
+            cut: [...bar.querySelectorAll('.record-back, .record-back *, .record-copy > .record-pid')].filter((n) => shown(n) && n.scrollWidth > n.clientWidth + 1).map((n) => n.className),
+          };
+        });
+        assert.equal(c.back, 'Deal');
+        assert.equal(c.crumbs, false, 'the crumb row gives way to the one pinned row');
+        assert.deepEqual(c.ids, ['#1'], 'the header names the #id once');
         assert.deepEqual(c.cut, []);
       } finally { await page.close(); }
     });

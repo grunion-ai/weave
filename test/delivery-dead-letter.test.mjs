@@ -22,7 +22,7 @@ const endpoint = () => hookAt({ id: 'remote-9', host: HOST });
 
 function demo({ path } = {}) {
   const dir = tempDir('weave-dead-letter-');
-  const w = new Weave({ actor: 'kyle', path, keystorePath: join(dir, 'keystore.json') });
+  const w = new Weave({ actor: 'kara', path, keystorePath: join(dir, 'keystore.json') });
   let clock = Date.parse('2026-11-09T15:00:00Z');
   w.now = () => new Date(clock);
   w.deliveryAttempts = 2;
@@ -209,5 +209,43 @@ test('the replay is one registry command, reached from MCP, HTTP and the CLI', a
     assert.equal(hook.seen.length, sent + 1, 'the CLI sent the replay before it exited');
     const reread = new Weave({ path: data, keystorePath: join(dir, 'keystore.json') });
     assert.equal(fields(reread, letter.id).Status, 'Delivered');
+  } finally { await hook.close(); }
+});
+
+test('replaying an older Failed Deliveries record of a scheduled rule leaves Last Run and Health at the newer run, and the next tick fires nothing', async () => {
+  const hook = await endpoint();
+  try {
+    const { w, t } = demo();
+    w.deliveryAttempts = 1;
+    let clock = Date.parse('2027-03-10T08:59:30Z');
+    w.now = () => new Date(clock);
+    w.createEntity(t.id, { Name: 'Only' });
+    const auto = w.createAutomation(t.id, {
+      name: 'Daily', trigger: { type: 'schedule', cron: '0 9 * * *', zone: 'UTC' },
+      actions: [{ type: 'webhook', url: hook.url }],
+    });
+    const lastRun = () => w.state.entities[auto.id].values[w.getField('System/Workflows', 'Last Run').id];
+    hook.fail(500);
+    clock = Date.parse('2027-03-10T09:00:10Z');
+    assert.equal(w.runSchedules(), 1);
+    await w.automationsSettled();
+    const [letter] = letters(w);
+    assert.equal(fields(w, letter.id).Status, 'Failed');
+    clock = Date.parse('2027-03-11T09:00:10Z');
+    assert.equal(w.runSchedules(), 1);
+    await w.automationsSettled();
+    assert.equal(lastRun(), '2027-03-11T09:00:10.000Z');
+    assert.equal(fields(w, auto.id).Health, 'Healthy');
+    clock = Date.parse('2027-03-11T12:00:00Z');
+    w.replayDelivery(letter.id);
+    await w.automationsSettled();
+    assert.equal(fields(w, letter.id).Status, 'Delivered');
+    assert.equal(lastRun(), '2027-03-11T09:00:10.000Z', 'Last Run stays at the newer run');
+    assert.equal(fields(w, auto.id).Health, 'Healthy');
+    const sent = hook.seen.length;
+    clock = Date.parse('2027-03-11T12:01:00Z');
+    assert.equal(w.runSchedules(), 0, 'the slot that already ran is not due again');
+    await w.automationsSettled();
+    assert.equal(hook.seen.length, sent);
   } finally { await hook.close(); }
 });

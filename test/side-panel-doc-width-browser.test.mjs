@@ -6,12 +6,12 @@ const prose = 'This paragraph runs long enough that a narrow column shows at onc
 
 let task;
 const s = await launch('side panel keeps the document wide', (weave) => {
-  weave.createSpace({ name: 'Net' });
-  const tasks = weave.createTable({ space: 'Net', name: 'Task' });
+  weave.createSpace({ name: 'Loft' });
+  const tasks = weave.createTable({ space: 'Loft', name: 'Task' });
   weave.addField(tasks, { name: 'Owner', type: 'text' });
   weave.updateTable(tasks, { referencePanels: ['References'] });
   const plan = weave.createEntity(tasks, { name: 'Plan the review' });
-  task = weave.createEntity(tasks, { name: 'Review the task report', values: { Owner: 'Kyle' } });
+  task = weave.createEntity(tasks, { name: 'Review the task report', values: { Owner: 'Kara' } });
   weave.setDoc(task.id, [
     `Plan: [[Task#${plan.publicId}]]`,
     '',
@@ -39,7 +39,7 @@ if (s) {
     await page.waitForSelector('#main .entity-grid.side-open .doc-section .vditor-reset li');
   };
   const openPreview = async (page) => {
-    await page.locator('.entity-files-card .attach-item a', { hasText: 'report.html' }).click();
+    await page.locator('.entity-files-card :is(.attach-item a, a.attach-thumb):visible', { hasText: 'report.html' }).click();
     await page.waitForSelector('#side:not([hidden]) > .wv-file-panel iframe');
   };
 

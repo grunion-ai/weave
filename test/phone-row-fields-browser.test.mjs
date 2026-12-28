@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { engineOf, launch, settled, phoneProfile } from './lib/browser.mjs';
+import { MIN, SPAN, SWEEP } from './lib/touch.mjs';
 
 const IPHONE = phoneProfile()?.page ?? null;
 
@@ -62,7 +63,7 @@ if (s) {
   for (const [engine, b, profile] of engines) {
     {
       const theme = 'light';
-      test(`on a phone a view nobody set leads with Status after the #id and chips its short fields, never the Description (${engine}, ${theme}, Feature #299, Issue #1441)`, async () => {
+      test(`on a phone a view nobody set has no lead: Status opens the chip line, then its short fields, never the Description (${engine}, ${theme}, Feature #299, Feature #413, Issue #1441)`, async () => {
         const page = await open(b, profile, theme);
         try {
           await reset(page);
@@ -71,10 +72,9 @@ if (s) {
           const r = await row(page);
           assert.equal(r.theme, theme);
           assert.equal(r.h, r.token, 'the row keeps its density height');
-          assert.ok(r.lead, 'the lead mark shows');
-          assert.equal(r.lead.text, 'Open');
-          assert.ok(r.pid.right <= r.lead.left + 0.5 && Math.abs(r.lead.top - r.pid.top) < 6, 'on line one, after the #id');
-          assert.deepEqual(r.chips.map((c) => c.field), ['Severity', 'Symptom'], 'Description stays off and Status is not repeated as a chip');
+          assert.equal(r.lead, null, 'nothing sits between the #id and the name');
+          assert.deepEqual(r.chips.map((c) => c.field), ['Status', 'Severity', 'Symptom'], 'Description stays off');
+          assert.equal(r.chips[0].text, 'Open');
           assert.ok(r.chips.every((c) => c.top > r.pid.top + 10), 'the chips sit on line two');
         } finally { await page.close(); }
       });
@@ -102,7 +102,7 @@ if (s) {
         });
         assert.equal(sheet.title, 'Phone row');
         assert.equal(sheet.desktopList, false, 'not the desktop column list');
-        assert.deepEqual(sheet.rows, ['Status:lead', 'Severity:chips', 'Symptom:chips', 'Description:off', 'Area:off', 'Chip:off', 'Card:off']);
+        assert.deepEqual(sheet.rows, ['Status:chips', 'Severity:chips', 'Symptom:chips', 'Description:off', 'Area:off', 'Chip:off', 'Card:off']);
         assert.equal(sheet.small, 0, 'every control is a 44px target');
         await page.click('.phone-row-field[data-field="Area"] .seg-opt[data-slot="chips"]');
         await page.waitForFunction(() => [...document.querySelectorAll('#main tbody tr.entity-row:first-child > td[data-field]')].some((td) => td.dataset.field === 'Area' && td.getClientRects().length), null, { timeout: 10000 });
@@ -112,13 +112,34 @@ if (s) {
           return v.phoneRow && !v.phoneRow.chips.includes('Symptom');
         }, id, { timeout: 10000 });
         const v = await view(page);
-        assert.deepEqual(v.phoneRow, { lead: 'Status', chips: ['Severity', 'Area'] });
+        assert.deepEqual(v.phoneRow, { lead: null, chips: ['Status', 'Severity', 'Area'] });
         assert.deepEqual(v.fields, ['Name', 'Description', 'Status', 'Severity', 'Symptom'], 'the desktop columns are untouched');
         await page.waitForFunction(() => !document.querySelector('#main tbody tr.entity-row td[data-field="Symptom"]')?.getClientRects().length, null, { timeout: 10000 });
         const r = await row(page);
-        assert.deepEqual(r.chips.map((c) => c.field), ['Severity', 'Area'], 'a desktop-hidden field can be a chip');
+        assert.deepEqual(r.chips.map((c) => c.field), ['Status', 'Severity', 'Area'], 'a desktop-hidden field can be a chip');
         assert.equal(r.h, r.token);
       } finally { await reset(page); await page.close(); }
+    });
+
+    test(`on a phone the Phone row sheet keeps every slot at ${MIN}px once it is scrolled and draws its scroll bar (${engine}, Issue #1185)`, async () => {
+      const page = await open(b, { ...profile, viewport: { width: 393, height: 480 } });
+      try {
+        await reset(page);
+        await page.reload({ waitUntil: 'networkidle' });
+        await page.waitForSelector('#main .wv-grid tbody tr.entity-row');
+        await page.click('#main .table-tools-btn');
+        await settled(page.locator('#main .crumb-actions'));
+        await page.click('#main .crumb-actions .eye-btn');
+        const sheet = page.locator('.phone-row-popover');
+        await sheet.waitFor();
+        await settled(sheet);
+        assert.ok(await sheet.evaluate((n) => { n.scrollTop = n.scrollHeight; return n.scrollTop > 0; }), 'the sheet is taller than the screen, so it scrolls');
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const slots = (await page.evaluate(SWEEP, ['.phone-row-popover'])).filter((c) => c.kind.startsWith('button.seg-opt'));
+        assert.ok(slots.length >= 3, 'the scrolled sheet shows a row of slots to measure');
+        const short = slots.filter((c) => c.over || c.left + c.right < SPAN || c.up + c.down < SPAN).map((c) => `${c.label} taps ${c.left + c.right}x${c.up + c.down}`);
+        assert.deepEqual(short, [], `a slot misses the ${MIN}px hit area`);
+      } finally { await page.close(); }
     });
 
     test(`on a phone the chips follow the saved order, name their field when labels are on, and wrap inside the row instead of a +N (${engine}, Feature #299)`, async () => {

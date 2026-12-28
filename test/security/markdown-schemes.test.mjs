@@ -43,7 +43,7 @@ test('ordinary links, anchors and in-app targets still render', () => {
   for (const url of [
     'https://example.com/a?b=c',
     'HTTP://example.com',
-    'mailto:kyle@example.com',
+    'mailto:kara@example.com',
     '#section',
     '/w/weave/e/123',
     '#/entity/abc',

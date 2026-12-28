@@ -16,10 +16,10 @@ const s = await launch('record panel relation label', (weave) => {
   weave.addRelation(instance, { name: 'Project', targetDb: vendor.id, cardinality: 'many-to-one', inverseName: 'Projects' });
   weave.addRelation(instance, { name: 'Owners', targetDbs: [identity.id, vendor.id], cardinality: 'many-to-many' });
   railway = weave.createEntity(vendor, { name: 'Railway', values: { Kind: 'Hosting' } });
-  github = weave.createEntity(identity, { name: 'kyle-undersight (GitHub)', values: { Kind: 'GitHub', Note: 'Owns the fork' } });
+  github = weave.createEntity(identity, { name: 'kara-lighthouse (GitHub)', values: { Kind: 'GitHub', Note: 'Owns the fork' } });
   const bare = weave.createEntity(identity, { name: 'A sign-in with a long name that cannot fit in a narrow record panel' });
   row = weave.createEntity(instance, {
-    name: 'Railway undersight workspace',
+    name: 'Railway lighthouse workspace',
     values: { Vendor: railway.id, 'Sign-in': github.id, Owners: [github.id, bare.id, railway.id] },
   });
 });

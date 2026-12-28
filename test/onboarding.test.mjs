@@ -12,23 +12,23 @@ const S = globalThis.WeaveStarters;
 
 test('workspaceName keeps a valid name and folds the rest into one', () => {
   assert.equal(S.workspaceName('main'), 'main');
-  assert.equal(S.workspaceName('Uno'), 'Uno', 'a name the engine accepts is kept as typed');
+  assert.equal(S.workspaceName('Studio'), 'Studio', 'a name the engine accepts is kept as typed');
   assert.equal(S.workspaceName('  acme-team  '), 'acme-team');
   assert.equal(S.workspaceName('Acme Team'), 'acme-team');
-  assert.equal(S.workspaceName("Kyle's  Café!"), 'kyles-cafe');
+  assert.equal(S.workspaceName("Kara's  Café!"), 'karas-cafe');
   assert.equal(S.workspaceName('--x--'), 'x');
   assert.equal(S.workspaceName('!!!'), '');
   assert.equal(S.workspaceName(''), '');
   assert.equal(S.workspaceName(null), '');
   assert.ok(S.workspaceName('a'.repeat(200)).length <= 48);
-  for (const n of ['Acme Team', "Kyle's  Café!", '--x--', 'a'.repeat(200)]) {
+  for (const n of ['Acme Team', "Kara's  Café!", '--x--', 'a'.repeat(200)]) {
     assert.match(S.workspaceName(n), /^[a-z0-9][a-z0-9-_]*$/i, n);
   }
 });
 
 test('the engine keeps the mark: on the account row, or on the workspace with nobody signed in', () => {
   const w = new Weave();
-  const { account } = w.createAccount({ name: 'kyle', role: 'architect' });
+  const { account } = w.createAccount({ name: 'kara', role: 'architect' });
   assert.equal(w.onboardedAt(), null);
   assert.equal(w.onboardedAt(account.id), null);
   w.markOnboarded(account.id);
@@ -220,16 +220,16 @@ test('an existing person with a workspace of their own never sees it', async () 
   } finally { populated.close(); }
   const sibling = await fresh({
     seed: (root, dir) => {
-      const uno = new Weave({ path: join(dir, 'uno.db') });
-      uno.state.meta.name = 'uno';
-      uno.createSpace({ name: 'Main' });
-      uno.createTable({ space: 'Main', name: 'Item' });
-      uno.store.close?.();
+      const studio = new Weave({ path: join(dir, 'studio.db') });
+      studio.state.meta.name = 'studio';
+      studio.createSpace({ name: 'Main' });
+      studio.createTable({ space: 'Main', name: 'Item' });
+      studio.store.close?.();
     },
   });
   try {
     assert.equal((await sibling.call('GET', '/api/onboarding')).body.show, false, 'tables in another workspace');
-    assert.equal((await sibling.call('GET', '/w/uno/api/onboarding')).body.show, false);
+    assert.equal((await sibling.call('GET', '/w/studio/api/onboarding')).body.show, false);
   } finally { sibling.close(); }
   const f = await fresh();
   try {
@@ -238,21 +238,21 @@ test('an existing person with a workspace of their own never sees it', async () 
 });
 
 test('once per person: each account carries its own mark, and its first name is the default', async () => {
-  let kyle, maya;
+  let kara, maya;
   const f = await fresh({
     seed: (root) => {
-      kyle = root.createAccount({ name: 'Kyle Adriany', role: 'architect' });
+      kara = root.createAccount({ name: 'Kara Novak', role: 'architect' });
       maya = root.createAccount({ name: 'maya', role: 'architect' });
     },
   });
   const as = (who) => ({ Authorization: `Bearer ${who.token}` });
   try {
-    assert.deepEqual((await f.call('GET', '/api/onboarding', undefined, as(kyle))).body, { show: true, name: 'kyle' });
-    const done = await f.call('POST', '/api/onboarding', {}, as(kyle));
-    assert.equal(done.body.name, 'kyle', 'skip keeps the default, the account\'s first name');
-    assert.ok(f.root.onboardedAt(kyle.account.id), 'on the account row');
+    assert.deepEqual((await f.call('GET', '/api/onboarding', undefined, as(kara))).body, { show: true, name: 'kara' });
+    const done = await f.call('POST', '/api/onboarding', {}, as(kara));
+    assert.equal(done.body.name, 'kara', 'skip keeps the default, the account\'s first name');
+    assert.ok(f.root.onboardedAt(kara.account.id), 'on the account row');
     assert.equal(f.root.onboardedAt(), null, 'not on the workspace');
-    assert.equal((await f.call('GET', '/api/onboarding', undefined, as(kyle))).body.show, false);
+    assert.equal((await f.call('GET', '/api/onboarding', undefined, as(kara))).body.show, false);
     assert.equal((await f.call('GET', '/api/onboarding', undefined, as(maya))).body.show, true);
     const minted = f.root.createSession(maya.account.id, { ua: 'test' });
     const cookie = { Cookie: `wv_session_${f.root.state.meta.id}=${minted.token}` };

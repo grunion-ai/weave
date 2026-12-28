@@ -29,23 +29,23 @@ async function serve() {
   const idp = await startIdp();
   try {
     const w = new Weave();
-    w.createAccount({ name: 'kyle', role: 'editor' });
-    w.redeemIdentityInvite(w.linkIdentity('kyle', { issuer: idp.issuer }).code, { issuer: idp.issuer, subject: 'user_kyle' });
+    w.createAccount({ name: 'kara', role: 'editor' });
+    w.redeemIdentityInvite(w.linkIdentity('kara', { issuer: idp.issuer }).code, { issuer: idp.issuer, subject: 'user_kara' });
     w.setRequireAuth(true);
     return serveOidc(w, idp, { limits: { options: 1000, failed: 1000 } });
   } catch (err) { idp.stop(); throw err; }
 }
-const KYLE = { sub: 'user_kyle' };
+const KARA = { sub: 'user_kara' };
 
 test('the OIDC callback lands on the mount root when next would leave the origin', async () => {
   const s = await serve();
   try {
     for (const next of FOREIGN.filter(Boolean)) {
-      const { res } = await s.signIn(KYLE, { next });
+      const { res } = await s.signIn(KARA, { next });
       assert.equal(res.status, 302, JSON.stringify(next));
       assert.equal(res.headers.get('location'), '/', JSON.stringify(next));
     }
-    const { res } = await s.signIn(KYLE, { next: '/#/Dev/Task' });
+    const { res } = await s.signIn(KARA, { next: '/#/Dev/Task' });
     assert.equal(res.headers.get('location'), '/#/Dev/Task');
   } finally { s.stop(); }
 });

@@ -45,7 +45,7 @@ Any other client that supports a remote MCP server with OAuth takes the same add
 claude mcp add weave -- node /path/to/weave/bin/weave.js mcp --data /path/to/workspace.db
 ```
 
-`weave mcp --data <file.db>` serves MCP over stdio on its own. Hosted HTTP and local stdio are set up differently, so use the instructions that match the server you run.
+`weave mcp --data <file.db>` serves MCP over stdio on its own. Only a running `weave serve` runs the minute tick. `weave mcp` over stdio saves a rule as `Ready`, but the file's schedules, polled sources and delivery retries wait until a `weave serve` runs on it. Hosted HTTP and local stdio are set up differently, so use the instructions that match the server you run.
 
 ## Sign-in and access
 

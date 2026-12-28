@@ -51,10 +51,10 @@ test('MCP weave_query refuses a misspelt where field on an empty table (Issue #1
 
 test('a bare condition passed as where is answered with the wrapped shape (Issue #1618)', () => {
   const { w } = deals(['2026-09-15']);
-  const bare = message(() => w.query('S/Deal', { where: ['Owner', '=', 'Kyle'] }));
+  const bare = message(() => w.query('S/Deal', { where: ['Owner', '=', 'Kara'] }));
   assert.equal(bare.code, 'invalid');
-  assert.match(bare.message, /\[\["Owner","=","Kyle"\]\]/);
-  const object = message(() => w.query('S/Deal', { where: { field: 'Owner', op: '=', value: 'Kyle' } }));
+  assert.match(bare.message, /\[\["Owner","=","Kara"\]\]/);
+  const object = message(() => w.query('S/Deal', { where: { field: 'Owner', op: '=', value: 'Kara' } }));
   assert.equal(object.code, 'invalid');
   assert.match(object.message, /\[path, operator, value\]/);
 });

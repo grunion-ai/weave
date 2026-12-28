@@ -72,7 +72,7 @@ if (app) {
     const table = weave.createTable({ space: 'Intake', name: `Sharing ${theme}` });
     const rows = ['First', 'Second', 'Third'].map(Name => weave.createEntity(table.id, { Name }));
     const outside = weave.createEntity(app.intake.id, { Name: 'Outside table' });
-    const owner = await browser.newPage({ viewport: { width: 1440, height: 1000 }, colorScheme: theme });
+    const owner = await browser.newPage({ viewport: { width: 2200, height: 1000 }, colorScheme: theme });
     const recipientContext = await browser.newContext();
     const recipient = await recipientContext.newPage();
     const checkbox = row => owner.locator(`tr.entity-row[data-eid="${row.id}"] input[type="checkbox"]`);

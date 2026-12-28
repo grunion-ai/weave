@@ -110,11 +110,37 @@ test('config keys the type does not take are reported as ignored', () => {
     { name: 'Link', type: 'relation', to: 'T', many: true },
   ] }] }] });
   assert.equal(r.ok, true, JSON.stringify(r.errors));
-  assert.deepEqual(r.ignored, [
+  assert.deepEqual(r.ignored.map(({ path, keys }) => ({ path, keys })), [
     { path: 'spaces[0].tables[0].fields[0]', keys: ['colour'] },
     { path: 'spaces[0].tables[0].fields[1]', keys: ['options'] },
     { path: 'spaces[0].tables[0].fields[2]', keys: ['many'] },
   ]);
+  assert.match(r.ignored[0].reason, /^type number takes .*\bcurrency\b/);
+  assert.match(r.ignored[1].reason, /^type date takes .*\bgrain\b/);
+  assert.match(r.ignored[2].reason, /^type relation takes to, cardinality, inverseName, required$/);
+});
+
+test('a workflow field sent with options lists them under ignored with a reason that names states (Issue #2151)', () => {
+  const w = new Weave();
+  const r = w.build({ spaces: [{ name: 'S', tables: [{ name: 'Task',
+    fields: [{ name: 'Status', type: 'workflow', options: [{ name: 'Todo' }, { name: 'Done' }] }],
+    records: [{ Name: 'One', Status: 'Todo' }] }] }] }, { dryRun: true });
+  assert.deepEqual(r.ignored, [{ path: 'spaces[0].tables[0].fields[0]', keys: ['options'], reason: 'type workflow takes states: [{name, category, default}]' }]);
+  const said = w.build({ spaces: [{ name: 'S', tables: [{ name: 'Task',
+    fields: [{ name: 'Status', type: 'workflow', states: [{ name: 'Todo', default: true }, { name: 'Done', category: 'done' }] }],
+    records: [{ Name: 'One', Status: 'Todo' }] }] }] });
+  assert.equal(said.ok, true, JSON.stringify(said.errors));
+  assert.deepEqual(said.ignored, []);
+});
+
+test('every ignored entry of a build carries a reason, at each level of the spec (Issue #2151)', () => {
+  const w = new Weave();
+  const r = w.build({ colour: 'red', spaces: [{ name: 'S', owner: 'me', tables: [{ name: 'T', color: 'blue',
+    fields: [{ name: 'N', type: 'number', flavour: 'kg' }, { name: 'Up', type: 'relation', to: 'T', many: true }],
+    automations: [{ name: 'R', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'x' }], colour: 'red' }] }] }] });
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+  assert.deepEqual(r.ignored.map((i) => i.keys[0]).sort(), ['color', 'colour', 'colour', 'flavour', 'many', 'owner']);
+  for (const i of r.ignored) assert.match(i.reason ?? '', /takes /, `${i.path} says what it takes`);
 });
 
 test('existing spaces, tables and same-typed fields are reused; rows always append', () => {
@@ -269,7 +295,7 @@ test('a built row is one write: its relations are in place when its on-create au
 
 test('an architect whose identity is bound to the live engine builds into a space it just made, on MCP (Issue #1799)', () => {
   const w = new Weave();
-  const { account } = w.createAccount({ name: 'kyle', role: 'architect' });
+  const { account } = w.createAccount({ name: 'kara', role: 'architect' });
   const call = (id, name, args) => JSON.parse(unwrapData(w.asAccount(account, () => handleMcpMessage(w, { jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } })).result.content[0].text));
   call(1, 'weave_create_space', { name: 'Training' });
   const spec = { spaces: [{ name: 'Training', tables: [{ name: 'Athlete', fields: [{ name: 'Age', type: 'number' }], records: [{ Name: 'Ada', Age: 30 }] }] }] };

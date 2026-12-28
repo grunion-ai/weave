@@ -28,19 +28,19 @@ test('a missing or unreadable stamp prints nothing', () => {
 });
 
 const USERS = [
-  { id: 'u1', name: 'Kyle Adriany', kind: 'Person', role: 'Architect', email: 'kyle@example.com', workspaceId: 'ws1' },
+  { id: 'u1', name: 'Kara Novak', kind: 'Person', role: 'Architect', email: 'kara@example.com', workspaceId: 'ws1' },
   { id: 'u2', name: 'claude-code', kind: 'Agent', role: 'Editor', email: '', workspaceId: 'ws1' },
   { id: 'u3', name: 'dana', kind: 'Person', role: 'Observer', email: 'dana@example.com', workspaceId: 'ws2' },
 ];
 const here = { workspaceId: 'ws1' };
 
 test('an actor naming a Person row resolves to it: the row\'s name, a link target and a Name · Role · Email title', () => {
-  const r = A.resolveActor('Kyle Adriany', USERS, here);
+  const r = A.resolveActor('Kara Novak', USERS, here);
   assert.equal(r.kind, 'person');
   assert.equal(r.user.id, 'u1');
-  assert.equal(r.name, 'Kyle Adriany');
+  assert.equal(r.name, 'Kara Novak');
   assert.equal(r.via, null);
-  assert.equal(r.title, 'Kyle Adriany · Architect · kyle@example.com');
+  assert.equal(r.title, 'Kara Novak · Architect · kara@example.com');
 });
 
 test('an actor naming an Agent row resolves as an agent', () => {
@@ -51,12 +51,12 @@ test('an actor naming an Agent row resolves as an agent', () => {
 });
 
 test('"<name> via <client>" resolves to the named user and keeps the via door', () => {
-  const r = A.resolveActor('Kyle Adriany via VMH4hSRpVOhCwUno', USERS, here);
+  const r = A.resolveActor('Kara Novak via clientclient0001', USERS, here);
   assert.equal(r.kind, 'person');
   assert.equal(r.user.id, 'u1');
   assert.equal(r.via, 'MCP');
-  assert.equal(r.title, 'Kyle Adriany · Architect · kyle@example.com · via MCP');
-  assert.doesNotMatch(JSON.stringify(r), /VMH4hSRpVOhCwUno/, 'the client id never surfaces');
+  assert.equal(r.title, 'Kara Novak · Architect · kara@example.com · via MCP');
+  assert.doesNotMatch(JSON.stringify(r), /clientclient0001/, 'the client id never surfaces');
   assert.equal(A.resolveActor('mcp:claude-code', USERS, here).kind, 'agent');
 });
 

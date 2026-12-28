@@ -232,15 +232,15 @@ test('a draft another tool will post to answers its address before it has a step
 });
 
 test('an edited rule is audited by the parts that changed, and the edit has a revision to go back to (Feature #409)', () => {
-  const { w, t } = demo({ actor: 'kyle' });
+  const { w, t } = demo({ actor: 'kara' });
   const auto = w.createAutomation(t.id, stamp);
   w.actor = 'agent';
   w.updateAutomation(auto.id, { trigger: { type: 'entity-created' }, name: 'Filed' });
   const entry = w.listAudit({ limit: 20 }).find((x) => x.action === 'automation-updated');
-  assert.deepEqual(entry.detail, { table: 'Request', name: 'Filed', patch: ['name', 'trigger'] });
+  assert.deepEqual(entry.detail, { table: 'Request', name: 'Filed', patch: ['name', 'trigger'], spaces: [t.spaceId] });
   assert.equal(entry.actor, 'agent');
   const { revisions } = w.listDocRevisions(auto.id, 'Script');
-  assert.deepEqual(revisions.map((r) => r.actor), ['agent', 'kyle']);
+  assert.deepEqual(revisions.map((r) => r.actor), ['agent', 'kara']);
   w.restoreDocRevision(auto.id, 'Script', revisions.at(-1).seq);
   assert.deepEqual(w.readAutomation(auto.id).trigger, stamp.trigger, 'restoring the first version brings the old rule back');
 });
@@ -334,4 +334,56 @@ test('a field renamed by an architect of the open space alone leaves a rule that
   const r = w.createEntity(t.id, { Name: 'R1', Remarks: 'abc' });
   w.setState(r.id, 'Status', 'Done');
   assert.deepEqual(w.listEntities(deal.id).map((e) => w.readEntity(e.id).fields.Ref), ['abc'], 'the rule still fires into the private table');
+});
+
+test('enabled takes only true or false on create and update, in every door, and a refusal leaves the rule as it was (Issue #2149)', () => {
+  const { w, t } = demo();
+  const auto = w.createAutomation(t.id, stamp);
+  const count = () => w.listAutomations(t.id).length;
+  for (const enabled of ['false', 'no', 0, 1]) {
+    const says = (err) => err.code === 'invalid' && err.message.includes(`enabled takes true or false, got ${JSON.stringify(enabled)}`);
+    assert.throws(() => w.updateAutomation(auto.id, { enabled }), says);
+    assert.throws(() => w.createAutomation(t.id, { ...stamp, name: 'Off one', enabled }), says);
+    assert.throws(() => dispatchTool(w, 'weave_automations', { action: 'update', automation: auto.id, patch: { name: 'Renamed', enabled } }), says);
+    assert.throws(() => dispatchTool(w, 'weave_create_automation', { db: t.id, ...stamp, enabled }), says);
+  }
+  assert.equal(count(), 1, 'no rule was made');
+  assert.equal(w.readAutomation(auto.id).enabled, true);
+  assert.equal(w.readAutomation(auto.id).name, 'Close out', 'the refused patch changed nothing');
+  assert.equal(w.updateAutomation(auto.id, { enabled: false }).enabled, false);
+  assert.throws(() => w.updateAutomation(auto.id, { enabled: 'true' }), /enabled takes true or false/);
+  assert.equal(w.readAutomation(auto.id).enabled, false, 'a refused value never turns a rule on');
+  assert.equal(w.createAutomation(t.id, { ...stamp, name: 'Left out' }).enabled, true);
+  assert.equal(w.createAutomation(t.id, { ...stamp, name: 'Off', enabled: false }).enabled, false);
+});
+
+test('the CLI refuses --enabled with a word it does not know instead of making the rule On (Issue #2149)', () => {
+  const dir = tempDir('weave-rule-enabled-');
+  const data = join(dir, 'ws.db');
+  const { w } = demo({ path: data });
+  w.store.close();
+  const env = { ...process.env, WEAVE_KEYSTORE: join(dir, 'keystore.json') };
+  const make = (...flags) => spawnSync(process.execPath, ['--no-warnings', BIN, 'automation', 'create', 'Request', '--trigger', JSON.stringify(stamp.trigger), '--actions', JSON.stringify(stamp.actions), ...flags, '--data', data], { encoding: 'utf8', env, timeout: 120_000 });
+  const refused = make('--name', 'No', '--enabled', 'no');
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr + refused.stdout, /enabled takes true or false, got "no"/);
+  const off = make('--name', 'Off', '--enabled', 'false');
+  assert.equal(off.status, 0, off.stderr);
+  assert.equal(JSON.parse(off.stdout).enabled, false);
+  const on = make('--name', 'On', '--enabled', 'true');
+  assert.equal(on.status, 0, on.stderr);
+  assert.equal(JSON.parse(on.stdout).enabled, true);
+});
+
+test('the CLI reads --enabled=false as --enabled false (Issue #2167)', () => {
+  const dir = tempDir('weave-rule-enabled-eq-');
+  const data = join(dir, 'ws.db');
+  const { w } = demo({ path: data });
+  w.store.close();
+  const env = { ...process.env, WEAVE_KEYSTORE: join(dir, 'keystore.json') };
+  const r = spawnSync(process.execPath, ['--no-warnings', BIN, 'automation', 'create', 'Request', `--trigger=${JSON.stringify(stamp.trigger)}`, '--actions', JSON.stringify(stamp.actions), '--name=Off=quiet', '--enabled=false', '--data', data], { encoding: 'utf8', env, timeout: 120_000 });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.enabled, false);
+  assert.equal(out.name, 'Off=quiet', 'a value holding = stays whole');
 });

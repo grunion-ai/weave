@@ -88,6 +88,7 @@ function fillGate(ctx, misses) {
   return failed.map((m) => fillMessage(m.subject, m.problems));
 }
 const hinted = (result, hints) => (hints.length ? { ...result, hints: [...(result.hints ?? []), ...hints] } : result);
+const newLinkHint = (w, field) => [w.newLinkNote(field)].filter(Boolean);
 const tableMiss = (name, { rule, problems, empty }) => ({ subject: `Table ${name} description`, rule, problems: empty && !rule?.strict ? [] : problems });
 function recordMisses(w, db, values, opts) {
   const table = w.getTable(db);
@@ -105,7 +106,7 @@ function fieldUpdate(w, a) {
   const field = w.updateField(db, ref, patch);
   const entry = w.fieldChangeSince(db, field.id, seq);
   return {
-    ...guided(w, 'field', field, patch.type == null ? patch.config : {}),
+    ...hinted(guided(w, 'field', field, patch.type == null ? patch.config : {}), patch.type === 'relation' ? newLinkHint(w, field) : []),
     activity: entry?.id ?? null,
     lossy: !!(entry?.detail.lossy || entry?.detail.orphaned),
     ...(patch.config?.required === true && field.config.required ? { requiredMissing: w.requiredMissing(db, field.id) } : {}),
@@ -180,6 +181,20 @@ const withSecret = (w, id, ctx) => {
   return { ...w.readEntity(id, zoned(ctx)), ...(once?.invite ? { invite: { ...once.invite, url: inviteUrl(ctx?.origin ?? '', once.invite.code) } } : once ?? {}) };
 };
 const withoutAffected = ({ affected, ...row }) => row;
+
+function patchArgs(entity, body) {
+  if (!body || typeof body !== 'object' || !body.values || typeof body.values !== 'object') return { entity, values: body?.values ?? body };
+  const { values, name, ...flat } = body;
+  return { entity, values: { ...flat, ...values }, name };
+}
+
+function withName(w, ref, values, name) {
+  if (name == null) return values;
+  const db = w.state.tables[w.getEntity(ref).dbId];
+  const nameField = db.fields[db.nameFieldId];
+  if (values?.Name != null || (nameField && values?.[nameField.name] != null)) return values;
+  return { ...values, [nameField?.name ?? 'Name']: name };
+}
 const TRASH_HELD = 'This record is in the trash; the edit is held and shows once weave_restore_entity restores it.';
 const heldInTrash = (row) => (row?.deletedAt ? { ...row, hints: [...(row.hints ?? []), TRASH_HELD] } : row);
 const affectedAll = (w, ids, touched) => [...new Set([...ids, ...touched].flatMap((id) => w.affectedBy(id, touched)))];
@@ -199,10 +214,18 @@ const queryOptions = (a) => ({
   where: a.where ?? [], sort: a.sort ?? [], limit: toolLimit(a.limit),
   offset: a.offset, select: a.select ?? null, fields: a.fields ?? null, relations: a.relations ?? 'chip',
   includeDeleted: a.includeDeleted == null ? null : Boolean(a.includeDeleted),
-  trashCount: Boolean(a.trashCount), countAll: Boolean(a.countAll), search: a.search ?? '', view: a.view ?? null,
+  trashCount: Boolean(a.trashCount), countAll: Boolean(a.countAll), emptyFields: a.emptyFields ?? null, search: a.search ?? '', view: a.view ?? null,
   groupBy: a.groupBy ?? null, shape: a.shape ?? 'lean',
 });
 const TOOL_SHAPES = ['lean', 'row', 'full'];
+const ENTITY_SHAPES = ['lean', 'full'];
+function leanEntity(e, db) {
+  const left = new Set(Object.values(db.fields).filter((f) => ['document', 'view'].includes(f.type)).map((f) => f.name));
+  const { doc, activity, activityDropped, fields, raw, ...rest } = e;
+  const shown = Object.fromEntries(Object.entries(fields).filter(([name]) => !left.has(name)));
+  const differs = Object.fromEntries(Object.entries(raw).filter(([name, value]) => !left.has(name) && value !== fields[name]));
+  return { ...rest, fields: shown, raw: differs };
+}
 function toolLimit(value) {
   if (value == null) return QUERY_PAGE;
   const n = typeof value === 'number' || (typeof value === 'string' && value.trim() !== '') ? Number(value) : NaN;
@@ -454,11 +477,11 @@ export const COMMANDS = [
       description: [
         'Add a field. Every type, its config keys and what it looks like in the grid: weave_vocabulary. Types: text, number, rating, date, daterange, checkbox, toggle, url, email, select, multiselect, workflow, document, attachments, field, key, lookup, rollup,',
         'formula (relation fields use weave_add_relation). config: {options:[...]} for selects; {max, icon} for rating (max 1-100, default 5; the value is a whole number 0..max); {on, off} for toggle (the value stays true/false);',
-        '{states:[{name,category,default}]} for workflow (categories: not-started, in-progress, done, canceled); {relationField, targetField} for lookup;',
+        '{states:[{name,category,default}], nextStateButton?} for workflow (categories: not-started, in-progress, done, canceled); {relationField, targetField} for lookup;',
         '{relationField, targetField, aggregate} for rollup (count, sum, avg, min, max, join, median, stdev, distinct, filled, empty, range) — or, on the System/Spaces registry record only, {via: <table>, targetField, aggregate, where?} for a rollup over a WHOLE table,',
         'the figure under a grid column (where takes weave_query clauses); {expression} for formula. Any of text, number, rating, date, daterange, checkbox, toggle, url, email, select,',
         'multiselect may also carry {default}: the value a new entity starts with when the create does not name the field (a workflow uses its default state instead).',
-        'Any field may carry {width} in px (60 minimum) to set its column, and {description}: plain text saying what the value represents and how it is written — read it back from weave_schema before filling a record.',
+        'Any field may carry {width} in px (60 minimum), and {description}: plain text saying what the value represents and how it is written — read it back from weave_schema before filling a record.',
         'Replies list open settings in next[] (number: format currency, unit, display) and slips in hints[].',
       ].join(' '),
       inputSchema: { type: 'object', properties: { db: { type: 'string' }, name: { type: 'string' }, type: { type: 'string' }, config: { type: 'object' } }, required: ['db', 'name', 'type'] },
@@ -568,12 +591,12 @@ export const COMMANDS = [
   },
   {
     name: 'relation.add',
-    engine: ['addRelation'],
+    engine: ['addRelation', 'newLinkNote'],
     writes: 'schema', minRole: 'architect', annotations: ADD,
     tool: {
       name: 'weave_add_relation',
       description: [
-        'Create a relation field. One targetDb: bidirectional — the inverse field is created automatically on the target table.',
+        'Create a relation field. One targetDb: bidirectional — the inverse field is made on the target table, hidden in its views.',
         'targetDbs (a list of 2+ tables, which may include System/Spaces and System/Tables): a target-set (polymorphic) relation — one field whose values may point at records of any member table, one-way, no inverse; lookups/rollups need a single target.',
         'Cardinality: many-to-one (this side holds one), one-to-many, many-to-many, one-to-one.',
       ].join(' '),
@@ -585,7 +608,10 @@ export const COMMANDS = [
     },
     http: { method: 'POST', path: '/api/tables/:db/relations', status: 201 },
     toolArgs: relationTo,
-    run: (w, a) => w.addRelation(a.db, { name: a.name, targetDb: a.targetDb, targetDbs: a.targetDbs, cardinality: a.cardinality ?? 'many-to-one', inverseName: a.inverseName }),
+    run: (w, a) => {
+      const made = w.addRelation(a.db, { name: a.name, targetDb: a.targetDb, targetDbs: a.targetDbs, cardinality: a.cardinality ?? 'many-to-one', inverseName: a.inverseName });
+      return hinted(made, newLinkHint(w, made.field));
+    },
   },
   {
     name: 'space.create',
@@ -918,7 +944,7 @@ export const COMMANDS = [
     },
     cli: {
       command: 'automation', sub: 'create', positional: ['db'],
-      args: (a, flags, { json }) => ({ db: a.db, name: flags.name, trigger: json('trigger'), actions: json('actions') ?? [], email: json('email'), enabled: flags.enabled !== 'false' }),
+      args: (a, flags, { json }) => ({ db: a.db, name: flags.name, trigger: json('trigger'), actions: json('actions') ?? [], email: json('email'), enabled: ['true', 'false'].includes(flags.enabled) ? flags.enabled === 'true' : flags.enabled }),
     },
     http: { method: 'POST', path: '/api/automations', status: 201 },
     run: (w, a) => w.createAutomation(a.db, { name: a.name, trigger: a.trigger, actions: a.actions, email: a.email, enabled: a.enabled }),
@@ -1146,7 +1172,7 @@ export const COMMANDS = [
     tool: {
       name: 'weave_activity',
       description: [
-        'The activity feed: every change weave recorded, newest first. Filter by entity, table, kinds, or since (ISO timestamp); pass id to read one event in full.',
+        'The activity feed: every change weave recorded, newest first. Filter by entity, table, kinds, or since (an ISO 8601 date or timestamp, such as 2026-12-26 or 2026-12-26T09:00:00Z, UTC when it names no zone; anything else is refused); pass id to read one event in full.',
         'Answers one page of 500 when you name no limit, with `total` counting every event in scope: page with offset, or pass limit -1 for the whole log.',
         'To read only what is new since a past read, pass sinceSeq instead of since: the page holds the entries after that seq, oldest first, and nextSeq is the seq to hand back next time. since compares wall-clock timestamps, which many entries share, so it cannot page without a repeat or a gap.',
         'Each entity keeps its newest 500 entries; `dropped` counts the older ones in scope that are no longer kept.',
@@ -1271,7 +1297,7 @@ export const COMMANDS = [
     writes: 'entity', minRole: 'editor', annotations: EDIT,
     tool: {
       name: 'weave_link',
-      description: 'Link entities through a relation field (bidirectional; inverse side updates automatically).',
+      description: 'Link entities through a relation field (bidirectional; inverse side updates automatically). A to-one field takes one target, which replaces the current one.',
       inputSchema: { type: 'object', properties: { entity: { type: 'string' }, field: { type: 'string' }, targets: { type: 'array', items: { type: 'string' } } }, required: ['entity', 'field', 'targets'] },
     },
     toolResult: withoutAffected,
@@ -1337,15 +1363,26 @@ export const COMMANDS = [
     writes: 'none', minRole: 'observer', annotations: READ,
     tool: {
       name: 'weave_get_entity',
-      description: 'Read one entity in full: all field values (including computed lookups/rollups/formulas), document markdown, comments, activity.',
-      inputSchema: { type: 'object', properties: { entity: { type: 'string', description: 'Entity id or "Table#publicId"' } }, required: ['entity'] },
+      description: 'Read one entity: all values, each document once in docs, comments, files. shape full adds activity, raw.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          entity: { type: 'string', description: 'Entity id or "Table#publicId"' },
+          shape: { enum: ['lean', 'full'] },
+        },
+        required: ['entity'],
+      },
     },
     cli: { command: 'get', positional: ['entity'], args: (a, flags, { entityRef }) => ({ entity: entityRef(a.entity, flags.db) }) },
     http: { method: 'GET', path: '/api/entities/:entity' },
     run: (w, a, ctx) => {
+      const mcp = ctx?.door === 'mcp';
+      const shape = a.shape ?? 'lean';
+      if (mcp && !ENTITY_SHAPES.includes(shape)) throw new WeaveError(`shape must be 'lean' or 'full' (got '${shape}')`, 'invalid');
       const e = w.readEntity(a.entity, zoned(ctx));
-      if (ctx?.door === 'mcp') noteAgentRead(w, ctx, e.id, w.documentFields(w.state.tables[e.dbId]));
-      return e;
+      const db = w.state.tables[e.dbId];
+      if (mcp) noteAgentRead(w, ctx, e.id, w.documentFields(db));
+      return mcp && shape === 'lean' ? leanEntity(e, db) : e;
     },
   },
   {
@@ -1361,14 +1398,15 @@ export const COMMANDS = [
     cli: { command: 'update', positional: ['entity'], args: (a, flags, { entityRef, json }) => ({ entity: entityRef(a.entity, flags.db), values: json('values') ?? {} }), result: withoutAffected },
     http: {
       method: 'PATCH', path: '/api/entities/:entity',
-      args: (a, body) => ({ entity: a.entity, values: body?.values ?? body }),
+      args: (a, body) => patchArgs(a.entity, body),
       fail: (err, w, a, ctx) => (err?.code === 'stale' ? [412, { ...errorBody(err), entity: w.readEntity(a.entity, zoned(ctx)) }] : null),
     },
     run: (w, a, ctx) => {
       const expectedRevision = ctx?.expectedRevision ?? null;
-      if (ctx?.door === 'mcp') checkAgentDocs(w, ctx, a.entity, a.values);
-      const hints = fillGate(ctx, recordMisses(w, w.getEntity(a.entity).dbId, a.values ?? {}, {}));
-      const { touched } = w.touching(() => w.updateEntity(a.entity, a.values, { expectedRevision, ...zoned(ctx) }));
+      const values = withName(w, a.entity, a.values, a.name);
+      if (ctx?.door === 'mcp') checkAgentDocs(w, ctx, a.entity, values);
+      const hints = fillGate(ctx, recordMisses(w, w.getEntity(a.entity).dbId, values ?? {}, {}));
+      const { touched } = w.touching(() => w.updateEntity(a.entity, values, { expectedRevision, ...zoned(ctx) }));
       return hinted({ ...heldInTrash(w.readEntity(a.entity, zoned(ctx))), affected: w.affectedBy(a.entity, touched) }, hints);
     },
   },
@@ -1404,15 +1442,16 @@ export const COMMANDS = [
           limit: { type: 'number' },
           offset: { type: 'number' },
           select: { type: 'array', items: { type: 'string' }, description: 'Field paths to return as flat rows' },
-          fields: { type: 'array', items: { type: 'string' }, description: 'Only these fields (a system column name works too); shape full keeps the envelope around them, without comments, activity and files. Not with select.' },
-          relations: { type: 'string', enum: ['full', 'chip'], description: 'Default chip: a relation value is { id, publicId, name }; shapes row and full send each related record\'s summary once, in chips (keyed by id). full: every record embeds its related records\' summaries.' },
-          includeDeleted: { type: 'boolean', description: 'Also return soft-deleted (trashed) entities' },
-          trashCount: { type: 'boolean', description: 'Also return trashCount: how many of the table\'s records are in the trash' },
-          countAll: { type: 'boolean', description: 'Also return all: the table\'s undeleted records before where and search' },
-          search: { type: 'string', description: 'Only the records weave_search finds here: name, publicId, text fields, documents, comments. Composes with where and sort.' },
+          fields: { type: 'array', items: { type: 'string' }, description: 'Only these fields (system columns too); shape full keeps the envelope around them, without comments, activity and files. Not with select.' },
+          relations: { type: 'string', enum: ['full', 'chip'], description: 'Default chip: a relation value is { id, publicId, name }; shapes row and full send each related record\'s summary once, in chips (keyed by id). full: each record embeds the summaries.' },
+          includeDeleted: { type: 'boolean', description: 'Also return trashed records' },
+          trashCount: { type: 'boolean', description: 'Also return trashCount: the table\'s records in the trash' },
+          countAll: { type: 'boolean', description: 'Also return all: undeleted records before where and search' },
+          emptyFields: { type: 'array', items: { type: 'string' }, description: 'Also return those empty in every match' },
+          search: { type: 'string', description: 'Only weave_search hits here: name, publicId, text, documents, comments. Composes with where and sort.' },
           view: { type: 'string', description: 'A saved view (id or name): its filters AND where; its sort and search apply unless you pass yours; grouped adds groups and groupTotal.' },
           groupBy: { type: 'string', description: 'Like view, groups only: no filters or search.' },
-          shape: { type: 'string', enum: ['lean', 'row', 'full'], description: 'Default lean (about 0.3 KB a row): id, publicId, name, revision and the value fields, without documents or the Chip and Card views. row: id, publicId, name, every field and the raw values that differ from their display value. full: the whole entity envelope, 2 to 25 KB a row.' },
+          shape: { type: 'string', enum: ['lean', 'row', 'full'], description: 'Default lean (about 0.3 KB a row): id, publicId, name, revision and the value fields, without documents or the Chip and Card views. row: id, publicId, name, every field and raw values that differ from the display. full: the whole envelope, 2 to 25 KB a row.' },
         },
         required: ['db'],
       },
@@ -1432,6 +1471,7 @@ export const COMMANDS = [
           offset: nonNegativeInteger('--offset', flags.offset === true ? 'true' : flags.offset),
           search: flags.search ? String(flags.search) : '',
           countAll: Boolean(flags['count-all']),
+          emptyFields: csvList(flags['empty-fields']),
           view: flags.view ? String(flags.view) : null,
           groupBy: flags['group-by'] ? String(flags['group-by']) : null,
         },
@@ -1672,9 +1712,11 @@ export const COMMANDS = [
     cli: { command: 'search', rest: 'words', args: (a, flags) => ({ query: a.words.join(' '), limit: cliNumber('limit', flags.limit, 25), [RECORDS]: true }) },
     http: {
       method: 'GET', path: '/api/search',
-      args: (a, body, q) => defined({ query: q.get('q') ?? '', limit: boundedLimit(q.get('limit'), 25), tables: q.get('tables') == null ? undefined : list(q.get('tables')) }),
+      args: (a, body, q) => defined({ query: q.get('q') ?? '', limit: boundedLimit(q.get('limit'), 25), tables: q.get('tables') == null ? undefined : list(q.get('tables')), counted: true }),
+      result: (r) => r.hits,
+      headers: (r) => ({ 'X-Total-Count': String(r.total) }),
     },
-    run: (w, a) => (a[RECORDS] ? w.search(a.query, { limit: a.limit }) : w.universalSearch(a.query, defined({ limit: a.limit ?? 25, tables: a.tables }))),
+    run: (w, a) => (a[RECORDS] ? w.search(a.query, { limit: a.limit }) : w.universalSearch(a.query, defined({ limit: a.limit ?? 25, tables: a.tables, counted: a.counted }))),
   },
   {
     name: 'undo.list',
@@ -2546,7 +2588,7 @@ export function httpReply(w, hit, body, searchParams, ctx = {}) {
     a = httpArgs(hit, body, searchParams, ctx);
     const run = () => w.inZone(ctx.viewerZone, () => hit.cmd.run(w, a, ctx));
     const result = ctx.required === 'off' ? w.waivingRequired(run) : run();
-    return { status: statusOf(hit.cmd.http.status, result, a), data: hit.cmd.http.result ? hit.cmd.http.result(result, a, ctx, w) : result, headers };
+    return { status: statusOf(hit.cmd.http.status, result, a), data: hit.cmd.http.result ? hit.cmd.http.result(result, a, ctx, w) : result, headers: { ...headers, ...hit.cmd.http.headers?.(result, a) } };
   } catch (err) {
     const failed = hit.cmd.http.fail?.(err, w, a, ctx);
     if (!failed) throw err;
