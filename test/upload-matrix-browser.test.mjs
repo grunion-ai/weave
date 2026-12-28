@@ -311,3 +311,62 @@ if (s) test('a stored upload answered 502 whose first look-up is also refused en
     await t.context.close().catch(() => {});
   }
 });
+
+const HUNG_ANSWER = {
+  'answered 504': { status: 504, tile: TILE.timeout },
+  'answered 502 while the server restarts': { status: 502, tile: TILE.restarting },
+};
+for (const [how, { status, tile }] of Object.entries(HUNG_ANSWER)) {
+  if (s) test(`an upload ${how} whose record read hangs fails within the look-up bound, and the next file is sent (Issue #2105)`, async () => {
+    const t = await lostRow(`hung read ${status}`);
+    try {
+      await t.page.evaluate(() => { globalThis.WEAVE_UPLOAD_RETRY_MS = [50]; });
+      await t.page.route(`**/api/entities/${t.row.id}`, (route) => {
+        if (route.request().method() !== 'GET' || t.net.sent !== 1) return route.continue();
+        t.net.reads += 1;
+      });
+      await t.page.route('**/api/uploads', async (route) => {
+        if (route.request().method() !== 'PUT') return route.continue();
+        t.net.sent += 1;
+        if (t.net.sent > 2 || (t.net.sent === 2 && status === 504)) return route.continue();
+        return route.fulfill(html(status));
+      });
+      const startedMs = Date.now();
+      await t.pick('hung-1.txt', 'hung-2.txt');
+      await t.failed.waitFor({ timeout: 25_000 });
+      const elapsedMs = Date.now() - startedMs;
+      assert.ok(t.net.reads >= 1, 'a record read was left hanging');
+      assert.equal(await t.failed.locator('.attach-fail-why').textContent(), tile);
+      await t.page.waitForFunction(() => !document.querySelector('[data-upload-job]:not(.is-failed)'), null, { timeout: 20_000 });
+      assert.ok(t.stored().includes('hung-2.txt'), `the second file was never stored: ${JSON.stringify({ stored: t.stored(), sent: t.net.sent, elapsedMs })}`);
+      assert.equal(await t.failed.getByRole('button', { name: 'Retry' }).count(), 1, 'the failed tile offers Retry');
+    } finally { await t.context.close().catch(() => {}); }
+  });
+}
+
+if (s) test('an upload whose grant request hangs times out with Retry, and the next file is sent (Issue #2105)', async () => {
+  const t = await lostRow('hung grant');
+  try {
+    await t.page.clock.install();
+    let grants = 0;
+    let firstGrant;
+    const granted = new Promise((r) => { firstGrant = r; });
+    await t.page.route('**/api/uploads', (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      grants += 1;
+      if (grants > 1) return route.continue();
+      firstGrant();
+    });
+    await t.pick('grant-1.txt', 'grant-2.txt');
+    await granted;
+    for (let k = 0; k < 6 && !(await t.failed.count()); k++) {
+      await t.page.clock.fastForward('01:00');
+      await t.page.waitForTimeout(200);
+    }
+    await t.failed.waitFor({ timeout: 5000 });
+    assert.equal(await t.failed.locator('.attach-fail-why').textContent(), TILE.timeout);
+    await t.page.waitForFunction(() => !document.querySelector('[data-upload-job]:not(.is-failed)'), null, { timeout: 20_000 });
+    assert.deepEqual(t.stored(), ['grant-2.txt'], 'the second file was sent');
+    assert.equal(await t.failed.getByRole('button', { name: 'Retry' }).count(), 1, 'the failed tile offers Retry');
+  } finally { await t.context.close().catch(() => {}); }
+});
