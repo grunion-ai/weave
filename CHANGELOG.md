@@ -2,6 +2,11 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.272 (2026-12-27)
+
+- When the disk refuses a bulk edit, every record keeps its old value in memory and on disk, and the reply names the storage error with code `not-saved` (503). Before, the reply listed the record as failed while the change stayed in memory and was saved by the next write ([[Issue#2107]]).
+- `PATCH /api/entities/:entity` with `{"name": ..., "values": {...}}` renames the record, as `POST /api/tables/:db/entities` does, and a key beside `values` that names no field is refused with an error naming it. Before, every key beside `values` was dropped and the call answered 200 ([[Issue#2163]]).
+
 ## v0.4.271 (2026-12-27)
 
 - A security fix. Upgrading is recommended; the details follow in a GitHub security advisory once the release is out ([[Issue#2095]]).
