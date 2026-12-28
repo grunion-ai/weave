@@ -21,7 +21,7 @@ const s = await launch('sticky add row', (weave) => {
   for (let i = 0; i < 12; i++) weave.addField(broad, { name: `A long column name ${i}`, type: 'text' });
   weave.addField(broad, { name: 'Rank', type: 'number' });
   broadRows = [];
-  for (let i = 0; i < 260; i++) broadRows.push(weave.createEntity(broad, { name: `broad ${i}`, values: { Rank: (i * 37) % 260 } }).id);
+  for (let i = 0; i < 260; i++) broadRows.push(weave.createEntity(broad, { name: `broad ${i}`, values: { Rank: (i * 37) % 260, ...(i ? {} : Object.fromEntries(Array.from({ length: 12 }, (_, c) => [`A long column name ${c}`, 'x']))) } }).id);
   ranked = weave.createTable({ space: 'Work', name: 'Ranked' });
   weave.addField(ranked, { name: 'Rank', type: 'number' });
   for (let i = 0; i < 260; i++) weave.createEntity(ranked, { name: `ranked ${i}`, values: { Rank: (i * 37) % 260 } });

@@ -7,9 +7,9 @@
 
   function defaults(fields, shown = []) {
     const by = new Map(fields.map((f) => [f.name, f]));
-    const lead = fields.find((f) => f.type === 'workflow' && eligible(f))?.name ?? null;
-    const chips = shown.filter((n) => n !== lead && eligible(by.get(n)) && !LONG_FORM.includes(by.get(n).type));
-    return { lead, chips: [...new Set(chips)], labels: false, wrap: false };
+    const state = fields.find((f) => f.type === 'workflow')?.name;
+    const chips = [state, ...shown].filter((n) => eligible(by.get(n)) && !LONG_FORM.includes(by.get(n).type));
+    return { lead: null, chips: [...new Set(chips)], labels: false, wrap: false };
   }
 
   function resolve(fields, shown, saved) {

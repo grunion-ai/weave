@@ -1,0 +1,1 @@
+- Creating or updating a workflow with an `enabled` that is not `true` or `false`, such as the text `"false"`, is refused with the value named, over MCP, REST and the command line. Before, the reply was a success and the workflow stayed On ([[Issue#2149]]).
