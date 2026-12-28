@@ -85,7 +85,8 @@ if (s) {
         assert.equal(holding, 1, 'the record was drawn with the editor stylesheet held back');
         release();
         await page.waitForFunction(() => {
-          const head = document.querySelector('#main > .view-header');
+          const whole = document.querySelector('#main > .view-header');
+          const head = whole && getComputedStyle(whole).display === 'contents' ? whole.querySelector(':scope > .record-bar') : whole;
           const pinned = parseFloat(document.documentElement.style.getPropertyValue('--wv-view-h'));
           return head?.offsetHeight > 0 && Math.abs(pinned - head.getBoundingClientRect().height) < 1;
         }, null, { timeout: 10000 });

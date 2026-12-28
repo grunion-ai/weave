@@ -7,8 +7,8 @@ const DOC = Array.from({ length: 60 }, (_, i) => `## Part ${i + 1}\n\nA paragrap
 const s = await launch('phone record pinned row', (weave) => {
   const space = weave.createSpace({ name: 'Backlog' });
   const tasks = weave.createTable({ space: 'Backlog', name: 'Tasks' });
-  weave.addField(tasks, { name: 'Description', type: 'document' });
-  const row = weave.createEntity(tasks, { name: NAME, values: { Description: DOC } });
+  const row = weave.createEntity(tasks, { name: NAME });
+  weave.setDoc(row.id, DOC);
   return { table: tasks.id, space: space.id, id: row.id, full: `#/entity/${row.id}`, peek: `#/table/${tasks.id}?e=${row.id}` };
 });
 
@@ -81,7 +81,7 @@ if (s) {
         assert.equal(top.rowToken, '60px', 'the row height is one token, read by the style and the script');
         assert.equal(top.back, 'Tasks');
         assert.equal(top.pid, '#1');
-        assert.equal(top.where, 'Copy link to task 1');
+        assert.equal(top.where, 'Copy link to record 1');
         assert.deepEqual(top.gone, [], 'the crumb row, Close, Copy permalink and the second #id leave the header');
         assert.equal(top.title.opacity, '0', 'the title is not in the row while the heading shows');
         assert.equal(top.viewH, '60px', 'sections pin under the row, not under the old header');
@@ -146,9 +146,10 @@ if (s) {
       await page.waitForSelector('.wv-menu-item, [role="menuitem"]');
       const rows = await page.evaluate(() => [...document.querySelectorAll('[role="menuitem"]')].map((n) => ({ text: n.innerText.replace(/\s+/g, ' ').trim(), href: n.getAttribute('href') })));
       assert.equal(rows[0].text, 'Backlog', `the space leads the menu: ${JSON.stringify(rows)}`);
+      assert.equal(await page.locator('#main .nav-menu').count(), 1, 'one navigation button, moved into the row');
       assert.equal(rows[0].href, `#/space/${space}`);
       assert.ok(rows.some((r) => r.text === 'Close'), `Close is on the menu: ${JSON.stringify(rows)}`);
-      await page.click('[role="menuitem"]:text-is("Close")');
+      await page.locator('.chip-pop.wv-menu .wv-menu-label', { hasText: /^Close$/ }).click();
       await page.waitForSelector('#main .wv-grid tbody tr[data-eid]');
       assert.equal(await page.evaluate(() => location.hash), `#/table/${table}`);
     } finally { await page.close(); }

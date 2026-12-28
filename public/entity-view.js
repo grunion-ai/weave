@@ -164,15 +164,11 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   const home = inPeek ? null : state.schema.find((x) => x.spaceId === db?.spaceId);
   Object.assign(shed, {
     close: poseControls.find((b) => b.classList.contains('page-close')),
-    space: home ? {
-      label: home.space, href: `#/space/${home.spaceId}`, className: 'crumb-fold-row',
-      nodes: crumbInner({ kind: 'space', icon: home.icon, label: home.space }),
-    } : null,
+    space: home ? { label: home.space, icon: home.icon ?? CRUMB_ICON_FALLBACK.space, href: `#/space/${home.spaceId}` } : null,
   });
   const rowTitle = el('span', { class: 'record-where-title' }, entity.name ?? '');
   const pinnedRow = !inPeek && db ? [
-    el('span', { class: 'crumb crumb-row record-lead' },
-      navMenuButton(),
+    el('span', { class: 'record-lead' },
       el('a', {
         class: 'crumb-item crumb-k-table record-back', href: `#/table/${entity.dbId}`, 'aria-label': `Back to ${db.name}`,
         onclick: (e) => { e.preventDefault(); closeToTable(entity); },
@@ -229,6 +225,13 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   if (pinnedRow.length) {
     const bar = mount.querySelector(':scope > .view-header > .record-bar');
     watchViewHeader(bar);
+    const header = bar.parentElement;
+    const nav = header.querySelector(':scope > .crumb-row > .nav-menu');
+    header.wvSeat = (pinned) => {
+      const seat = header.querySelector(pinned ? ':scope > .record-bar > .record-lead' : ':scope > .crumb-row');
+      if (nav.parentNode !== seat) seat.prepend(nav);
+    };
+    header.wvSeat(getComputedStyle(header).display === 'contents');
     nameInput.addEventListener('input', () => { rowTitle.textContent = nameInput.value; });
     repaint(() => { rowTitle.textContent = entity.name ?? ''; });
     new IntersectionObserver((seen) => {
