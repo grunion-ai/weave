@@ -2,6 +2,15 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.277 (2026-12-28)
+
+- `weave_activity`, `GET /api/activity` and `weave activity` now read `since` as an ISO 8601 date or timestamp, UTC when it names no zone, and refuse anything else by name, where 'yesterday' answered 0 events and '12/26/2026' answered all of them (Issue #2152).
+- The Automations, Connect an agent and Agent access guides now say that only a running `weave serve` runs the minute tick, so a rule saved over `weave mcp` alone reads Ready while its schedules, polled sources and delivery retries wait for `weave serve` (Issue #2120).
+- **Linked records read as rows on a phone** ([[Feature#428]]): a record's linked table, such as the reports on a task, used to be the desktop grid inside a card, which cut each name short and pushed the other fields off the right edge. On a phone each linked record is now a row like the ones in a table's list: its number, its name on up to two lines, its state and select fields as chips, and the first text field that has a value. The row follows the fields the eye button shows. Tap a row to open the record. The x at the right end of a row unlinks it, with **Undo** as before. **+ New** and **+ Link existing** stay under the rows.
+- A save refused because another process holds the database lock, such as a large import from the command line beside the server, answers `not-saved` (503) with "try again", and the record keeps its old value. Before, the reply was an internal error while the change stayed on the page and was saved by the next write ([[Issue#2132]]).
+- A query or stats filter that names a state or option the field does not have, or text on a number field, answers `hints` naming what the field holds, so zero rows are not read as fact. States and options match without case, as writes do, and a date such as `12/31/2026` compares as the date a write would store ([[Issue#2122]]).
+- The `weave_set_state` description now says it moves an entity along a workflow field, the type `weave_build` takes, where it said multistate field, a type weave refuses (Issue #2153).
+
 ## v0.4.276 (2026-12-28)
 
 - The Automations guide now says a `listener-changed` rule, or a `webhook-inbound` rule without `record`, needs an action even when it emails every run, where it said every such rule needs none and the save was refused (Issue #2147).
