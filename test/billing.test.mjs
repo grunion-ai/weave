@@ -37,6 +37,20 @@ test('billingFromEnv: dark unless the key and the plan slug are set', () => {
   assert.equal(typeof billingFromEnv(env).standing, 'function');
 });
 
+test('an answer from Clerk that stops halfway reads as no answer, never as no subscription (Issue #1952)', async () => {
+  const whole = clerkFake({
+    'GET /organizations/org_1/billing/subscription': [200, sub('seat')],
+    'GET /organizations/org_1/memberships': [200, { data: [{ public_user_data: { user_id: 'user_kara' }, role: 'org:admin' }] }],
+  });
+  let cut = true;
+  const billing = billingFromEnv(env, { now: () => NOW, fetch: async (url, init) => (cut ? new Response('{"subscription_items":[', { status: 200 }) : whole.f(url, init)) });
+  const seat = { workspace: { ...fresh, slug: 'acme', createdAt: '2026-10-16T01:00:00Z', billing: { orgId: 'org_1' } }, accounts: [human('kara', 'architect', 'user_kara')] };
+  await assert.rejects(billing.standing(seat), BillingUnavailable);
+  cut = false;
+  const standing = await billing.standing(seat);
+  assert.deepEqual([standing.plan, standing.seated('kara')], ['paid', true], 'and the cut answer is not kept');
+});
+
 test('billingFromEnv refuses a WEAVE_BILLING_SINCE that is not a date', () => {
   assert.throws(() => billingFromEnv({ ...env, WEAVE_BILLING_SINCE: 'soon' }), /WEAVE_BILLING_SINCE/);
 });

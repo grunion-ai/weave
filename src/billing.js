@@ -67,6 +67,7 @@ export function createBilling({ secretKey, plan, since = 0, trialDays = TRIAL_DA
       error.code = json?.errors?.[0]?.code ?? null;
       throw error;
     }
+    if (json == null && method !== 'DELETE') throw new Error(`Clerk answered ${res.status} at ${method} ${path.split('?')[0]} and stopped halfway`);
     return json;
   }
 
