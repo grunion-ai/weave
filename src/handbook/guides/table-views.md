@@ -70,6 +70,8 @@ These changes save into the current view. Hiding a column does not delete its da
 
 Open **Filters** in the View pane and tick options under a workflow, toggle, single-select or multi-select field. Each tick applies at once and saves into the current view; the pane stays open as results update. Untick an option to remove it. Several options in one field include any of them, and filters on different fields must all match. A multi-select record matches when it has any ticked option. A field with nothing ticked adds no restriction. The footer counts what is left as **X of N**, in the table's own word for its records (`7 of 413 bugs`): X after the filters and the search, N every record that is not deleted.
 
+A record you change so that it stops matching keeps its row, dimmed, until you open another record. A notice says where it went, such as **#413 moved to Review and left this view**, and **Undo** puts the old value back. In Board layout the card goes at once and the notice is the same.
+
 **Clear all** removes all filters from the view while keeping search, sorting and column layout. If the table has no workflow, toggle or select fields, the popover offers **New field**, opening the usual field tray.
 
 ## For agents

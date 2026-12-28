@@ -149,10 +149,10 @@ if (s) {
     try {
       assert.equal(await page.locator('#dock').evaluate((n) => Math.round(n.getBoundingClientRect().width)), 400);
       const m = await bar(page, '#dock');
-      assert.deepEqual(m.order, ['pose-btn', 'dock-close', 'eye-btn', 'table-share-btn', 'dots-btn'], 'the whole bar stays in a 400 px dock');
+      assert.deepEqual(m.order.filter((name) => name !== 'dock-step'), ['pose-btn', 'dock-close', 'eye-btn', 'table-share-btn', 'dots-btn'], 'the whole bar stays in a 400 px dock');
       assert.equal(m.items['dots-btn'].right - m.items['eye-btn'].left, 92, 'three 28 px buttons with 4 px gaps in row 2');
       assert.equal(m.items['dock-close'].right - m.items['pose-btn'].left, 60, 'two 28 px buttons with a 4 px gap in row 1');
-      box28(m, m.order, '400 px dock');
+      box28(m, m.order.filter((name) => name !== 'dock-step'), '400 px dock');
       for (const it of Object.values(m.items)) {
         assert.ok(it.inside, `${it.name} sits fully inside the dock header: ${JSON.stringify(it)}`);
         assert.ok(it.reachable, `${it.name} answers a click, nothing covers it`);

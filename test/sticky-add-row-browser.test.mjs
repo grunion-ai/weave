@@ -258,6 +258,8 @@ if (s) {
   test('the related-section foot on an entity page stays in the flow', async () => {
     const page = await browser.newPage({ viewport: FIT });
     await page.goto(`${base}/#/entity/${alpha.id}`, { waitUntil: 'networkidle' });
+    await page.click('.link-fold .fieldrow-fold');
+    await page.click('.link-fold [data-link="Tasks"] button');
     await page.waitForSelector('.related-section .add-entity-row td');
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.related-section .add-entity-row td')).position), 'static');
     await page.close();

@@ -60,7 +60,7 @@ test('picker-type cells are tagged so the row handler can route clicks', () => {
 test('related rows still route a click before opening the entity', () => {
   const routed = [...APP.matchAll(/const pick = rowClickTarget\(e\);\s*\n\s*if \(pick === 'ignore'\) return;\s*\n\s*if \(pick\) return openCellPicker\(pick\);\s*\n\s*(?:if \(openRegistryRow\(db, item\)\) return;\s*\n\s*)?openEntity\(/g)];
   assert.equal(routed.length, 1, 'embedded related rows route clicks; the grid edits in place');
-  assert.equal((APP.match(/openEntity\(item\.id\)/g) ?? []).length, routed.length,
+  assert.equal((APP.match(/openEntity\(item\.id[,)]/g) ?? []).length, routed.length,
     'no row surface may open the entity without routing first');
   assert.equal((APP.match(/peekEntity\(item\.id\)/g) ?? []).length, 0,
     'the grid no longer peeks — the #id link docks and ⌘-click opens a tab (one entity surface)');
@@ -853,7 +853,7 @@ test('a collection relation renders as the target table grid, in the body', () =
   assert.match(grid, /labeledEditorFor\(/, 'cells are the same named editors the table view uses (Issue #378)');
   assert.match(grid, /PICKER_FIELD_TYPES\.includes/, 'and carry the same picker/computed cell classes');
   assert.match(grid, /rowClickTarget\(e\)/, 'so a click on a picker opens the picker, not the entity');
-  assert.match(grid, /openEntity\(item\.id\)/, 'and a click elsewhere opens the row\'s page (Feature #117)');
+  assert.match(grid, /openEntity\(item\.id[,)]/, 'and a click elsewhere opens the row\'s page (Feature #117)');
   assert.match(grid, /\['id', 'in', linked\.map/, 'the rows are fetched whole, by id');
   assert.match(grid, /c\.name !== f\.inverseField/, 'the column pointing back at this record is dropped');
   assert.match(grid, /visibleCols\(target\)/, 'and the target table\'s hidden set applies — Chip/Card stay hidden until unhidden (Issue #200)');
@@ -954,7 +954,7 @@ test('the filter strip drives the engine where-language, not a client sort (Feat
   assert.ok(app.includes("['in', states]") || app.includes("'in', states]"), 'workflow states use the in operator');
   const loads = app.match(/query`, w(here)?2? \? \{ where/g) ?? app.match(/\{ where \}/g) ?? [];
   assert.ok(app.includes('where ? { where } : {}'), 'showDatabase queries through the filters');
-  assert.ok(app.includes('else await keepScroll(async () => { await showDatabase(db.id, db.view?.id);'), 'onSaved refreshes through the view and its filters');
+  assert.ok(app.includes('else await keepScroll(async () => { await showDatabase(db.id, db.view?.id,'), 'onSaved refreshes through the view and its filters');
   const chips = rulesFor('.filter-chip');
   assert.ok(chips['cursor'] === 'pointer');
 });
