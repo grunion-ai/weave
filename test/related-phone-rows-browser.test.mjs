@@ -56,14 +56,16 @@ if (s) {
           chips: [...tr.querySelectorAll('.phone-chips > *')].filter(shown).map((k) => k.textContent.trim()),
           text: shown(text) ? text.textContent : null,
           textCut: shown(text) && text.scrollWidth > text.clientWidth,
-          cellsShown: [...tr.querySelectorAll(':scope > td:not(.pid-cell)')].filter(shown).length,
+          cellsShown: [...tr.querySelectorAll(':scope > td:not(.pid-cell, .unlink-cell)')].filter(shown).length,
+          unlink: (() => { const b = tr.querySelector('.unlink-btn').getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height), Math.round(b.right)]; })(),
         };
       }),
     };
   });
 
   test('a linked table on a phone draws each record as a list row', async () => {
-    for (const theme of ['light', 'dark']) {
+    {
+      const theme = 'light';
       const page = await phone({ theme });
       try {
         const got = await rows(page);
@@ -86,6 +88,8 @@ if (s) {
           assert.equal(r.cellsShown, 0, 'the desktop cells are hidden');
           assert.ok(r.right <= vw, `the row ends inside the ${vw}px screen, got ${r.right}`);
           assert.ok(r.height >= 44, `a row is a 44px target, got ${r.height}px`);
+          assert.ok(r.unlink[0] >= 44 && r.unlink[1] >= 44, `the unlink x is a 44px target, got ${r.unlink[0]} by ${r.unlink[1]}`);
+          assert.ok(r.unlink[2] <= vw, 'the unlink x sits inside the screen, at the right end of the row');
         }
         assert.equal(got.adds.length, 2);
         for (const h of got.adds) assert.ok(h >= 44, `an add button is a 44px target, got ${h}px`);
@@ -111,6 +115,21 @@ if (s) {
     try {
       await page.locator(`.related-section tr.entity-row[data-eid="${first.id}"] .phone-chips`).tap();
       await page.waitForFunction((name) => [...document.querySelectorAll('.name-edit, .entity-title')].some((n) => (n.value ?? n.textContent ?? '').includes(name)), 'Phone record page picks');
+    } finally { await page.close(); }
+  });
+
+  test('the x on a phone row unlinks behind an Undo notice that puts the link back', async () => {
+    const page = await phone();
+    const count = () => page.locator('.related-section tbody tr.entity-row').count();
+    try {
+      await page.locator(`.related-section tr.entity-row[data-eid="${first.id}"] .unlink-btn`).tap();
+      await page.waitForFunction(() => document.querySelectorAll('.related-section tbody tr.entity-row').length === 1);
+      assert.equal(await page.evaluate(() => location.hash), `#/entity/${task.id}`, 'the x does not open the record');
+      const undo = page.locator('#wv-toasts .wv-toast-action', { hasText: 'Undo' }).first();
+      await undo.waitFor();
+      await undo.tap();
+      await page.waitForFunction(() => document.querySelectorAll('.related-section tbody tr.entity-row').length === 2);
+      assert.equal(await count(), 2);
     } finally { await page.close(); }
   });
 

@@ -2001,15 +2001,17 @@ body:has(#cmdk-back) #tray-back { z-index: var(--wv-z-tray-over-cmdk); }
 .related-section .card { overflow-x: auto; }
 .related-section .wv-grid { min-width: max-content; border-collapse: separate; border-spacing: 0; }
 .related-section .wv-grid .text-dressed { display: block; max-width: min(420px, 55vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-chips, .phone-text { display: none; }
 @media (max-width: 719px) {
   .related-section .wv-grid { display: block; width: 100%; min-width: 0; }
-  .related-section .wv-grid > thead, .related-section .wv-grid tbody tr.entity-row > td:not(.pid-cell), .related-section .wv-grid .open-arrow, .related-section .wv-grid td.pid-cell .phone-chips:empty { display: none; }
+  .related-section .wv-grid > thead, .related-section .wv-grid tbody tr.entity-row > td:not(.pid-cell, .unlink-cell), .related-section .wv-grid .open-arrow, .related-section .wv-grid td.pid-cell .phone-chips:empty { display: none; }
   .related-section .wv-grid > tbody, .related-section .wv-grid > tbody > tr, .related-section .wv-grid > tbody > tr > td { display: block; max-width: none; }
-  .related-section .wv-grid tbody tr.entity-row { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-  .related-section .wv-grid tbody tr.entity-row > td.pid-cell { position: static; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 8px; width: auto; min-height: var(--wv-hit); padding-block: 12px; padding-right: 16px; white-space: normal; }
+  .related-section .wv-grid > tbody > tr.entity-row { display: flex; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .related-section .wv-grid tbody tr.entity-row > td.pid-cell { position: static; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 8px; flex: 1 1 auto; width: auto; min-width: 0; min-height: var(--wv-hit); padding-block: 12px; padding-right: 8px; white-space: normal; }
+  .related-section .wv-grid tbody tr.entity-row > td.unlink-cell { display: flex; flex: none; align-items: center; justify-content: center; padding: 0; }
+  .related-section .wv-grid tbody tr.entity-row > td.unlink-cell > .unlink-btn { width: var(--wv-hit); height: var(--wv-hit); }
   .related-section .wv-grid td.pid-cell > :not(.open-link) { grid-column: 2; }
   .related-section .wv-grid td.pid-cell .open-link { font-size: var(--fs-grid); font-variant-numeric: tabular-nums; line-height: 20px; }
-  .related-section .wv-grid td.pid-cell .list-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: var(--fs-doc); font-weight: 600; line-height: 20px; color: var(--tblr-body-color); }
   .related-section .wv-grid td.pid-cell .phone-chips:not(:empty) { display: flex; flex-wrap: wrap; gap: 4px; max-height: 48px; overflow: hidden; }
   .related-section .wv-grid td.pid-cell .phone-chips > * { flex: none; height: 22px; max-width: 100%; overflow: hidden; font-size: var(--fs-grid); line-height: 22px; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
   .related-section .wv-grid td.pid-cell .phone-text { display: block; overflow: hidden; font-size: var(--fs-grid); line-height: 20px; white-space: nowrap; text-overflow: ellipsis; color: var(--tblr-secondary); }
@@ -2892,7 +2894,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
   #main > .table-wrap .wv-grid:is([data-density="spacious"], :not([data-density="compact"], [data-phone-wrap])) tbody tr.entity-row > td.pid-cell > .wv-cb { min-height: 38px; }
   #main > .table-wrap .wv-grid tbody .pid-cell .open-link { flex: 0 0 var(--wv-pid-w, 44px); overflow: hidden; white-space: nowrap; font-size: var(--fs-grid); font-variant-numeric: tabular-nums; line-height: 20px; color: var(--tblr-secondary); text-decoration: none; }
   #main > .table-wrap .wv-grid tbody .pid-cell .open-link.pid-probe { position: absolute; flex: none; overflow: visible; visibility: hidden; }
-  #main > .table-wrap .wv-grid tbody .pid-cell .list-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: normal; overflow-wrap: anywhere; font-size: var(--fs-doc); font-weight: 600; line-height: 20px; color: var(--tblr-body-color); }
+  :is(#main > .table-wrap .wv-grid tbody, .related-section .wv-grid) .pid-cell .list-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: normal; overflow-wrap: anywhere; font-size: var(--fs-doc); font-weight: 600; line-height: 20px; color: var(--tblr-body-color); }
   #main > .table-wrap .wv-grid[data-density="compact"] tbody .pid-cell .list-name { -webkit-line-clamp: 1; }
   #main > .table-wrap .wv-grid tbody tr.entity-row > td[data-field][data-phone-chip] { display: block; }
   #main > .table-wrap .wv-grid tbody .pid-cell .phone-lead { display: inline-flex; flex: none; max-width: 45%; overflow: hidden; }

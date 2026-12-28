@@ -170,7 +170,7 @@ The grid carries its density as `data-density`, written by `public/app.js`, and 
 
 In phone format a table page draws each row as a name line with a line of chips under it. The markup is the desktop grid's own cells. `public/phone-row.js` decides which fields show from the view's phone row setting, `public/app.js` writes the marks below, and `style.css` only reads them. A view with no saved setting has no lead field: its first state field opens the chip line, so every name starts at the same left edge (Feature #413).
 
-A record's linked table follows the same row in phone format (Feature #428): `relatedGrid` adds the name, the state and select chips and the first text field with a value to each row's number cell, drawn by `phoneLeadEl` from `phoneRowCore.defaults` over the fields the eye button shows. A tap opens the record, the chips are not editable there, and unlinking goes through **+ Link existing**.
+A record's linked table follows the same row in phone format (Feature #428): `relatedGrid` adds the name, the state and select chips and the first text field with a value to each row's number cell, drawn by `phoneLeadEl` from `phoneRowCore.defaults` over the fields the eye button shows. A tap opens the record, the chips are not editable there, and the unlink x keeps its own 44 px column at the right end of the row.
 
 | Mark | On | Meaning |
 | --- | --- | --- |

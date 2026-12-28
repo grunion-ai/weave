@@ -10690,9 +10690,9 @@ async function relatedGrid(entity, f, onSaved) {
     const text = rowFields.find((c) => c.type === 'text' && rowValues(c, item).length);
     return [
       el('span', { class: 'list-name' }, item.name ?? ''),
-      el('span', { class: 'phone-lead phone-chips' },
+      el('span', { class: 'phone-chips' },
         ...rowFields.filter((c) => PHONE_ROW_CHIPS.includes(c.type)).flatMap((c) => rowValues(c, item).map((v) => rowChip(c, v)))),
-      text ? el('span', { class: 'phone-lead phone-text' }, fieldValueCell(item.fields[text.name])) : null,
+      text ? el('span', { class: 'phone-text' }, fieldValueCell(item.fields[text.name])) : null,
     ];
   };
 
@@ -10716,7 +10716,7 @@ async function relatedGrid(entity, f, onSaved) {
         class: (isNumCell(c, item) ? 'num' : '')
           + (PICKER_FIELD_TYPES.includes(c.type) ? ' cell-pick' : READONLY_FIELD_TYPES.includes(c.type) ? ' cell-computed' : ''),
       }, labeledEditorFor(c, item, target, onSaved, { compact: true }))),
-      el('td', {}, unlinkButton(item)))),
+      el('td', { class: 'unlink-cell' }, unlinkButton(item)))),
     el('tr', { class: 'add-entity-row' },
       el('td', { colspan: String(colCount) },
         el('button', {
