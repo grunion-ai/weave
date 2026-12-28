@@ -116,4 +116,10 @@ test('a long list of unknown values answers a few hints and searches no more nam
   assert.equal(page.hints.length, 5);
   assert.ok(took < 1000, `took ${Math.round(took)} ms`);
   assert.equal(w.query('City', { where: [['Size', 'in', unknown]] }).hints.length, 5);
+  const same = Array.from({ length: 1000 }, () => 'Area');
+  const again = performance.now();
+  assert.equal(w.query('City', { where: [['Zone', 'in', same]] }).hints.length, 1);
+  assert.equal(w.query('City', { where: { or: same.map((v) => ['Zone', '=', v]) } }).hints.length, 1);
+  const repeated = performance.now() - again;
+  assert.ok(repeated < 1000, `one name a thousand times took ${Math.round(repeated)} ms`);
 });

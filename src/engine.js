@@ -9700,24 +9700,38 @@ export class Weave {
       const loose = new Map(names.toReversed().map((n) => [n.toLowerCase(), n]));
       return (v) => {
         const hit = exact.has(v) ? v : loose.get(v.toLowerCase());
-        if (hit === undefined && !this.#tableHidden(db)) say(() => noSuchChoice(path, f.type === 'workflow' ? 'state' : 'option', v, names));
+        if (hit === undefined && !this.#tableHidden(db)) say(path, v, () => noSuchChoice(path, f.type === 'workflow' ? 'state' : 'option', v, names));
         return hit ?? v;
       };
     }
-    if (['number', 'rating'].includes(f.type)) return (v) => { if (Number.isNaN(Number(v))) say(() => `${path} holds numbers, and ${shownValue(v)} is not one`); return v; };
+    if (['number', 'rating'].includes(f.type)) return (v) => { if (Number.isNaN(Number(v))) say(path, v, () => `${path} holds numbers, and ${shownValue(v)} is not one`); return v; };
     if (f.type === 'date' && f !== RECORD_STAMP) return (v) => (DG.partsOf(v) || dateWord(v) ? v : plainDay(f.config, this.#coerceDate(f.config, v)));
     return null;
   }
 
   #readWhere(db, where) {
     const hints = new Set();
-    const say = (hint) => { if (hints.size < HINTS_PER_QUERY) hints.add(hint()); };
+    const said = new Set();
+    const say = (path, value, hint) => {
+      const slip = JSON.stringify([path, value]);
+      if (said.has(slip) || said.size >= HINTS_PER_QUERY) return;
+      said.add(slip);
+      hints.add(hint());
+    };
+    const readers = new Map();
+    const readerOf = (path, op) => {
+      const key = JSON.stringify([path, DAY_OPS.has(op)]);
+      if (!readers.has(key)) {
+        const end = this.#checkPath(db, path);
+        readers.set(key, end && this.#valueReader(path, end, op, say));
+      }
+      return readers.get(key);
+    };
     const read = mapWhere(where, (cond) => {
       const [path, op, value] = cond;
       const isWord = (v) => typeof v === 'string' && v !== '';
       if (![].concat(value).some(isWord) || !(DAY_OPS.has(op) || ORDER_OPS.has(op))) return cond;
-      const end = this.#checkPath(db, path);
-      const one = end && this.#valueReader(path, end, op, say);
+      const one = readerOf(path, op);
       if (!one) return cond;
       const each = (v) => (isWord(v) ? one(v) : v);
       return [path, op, Array.isArray(value) ? value.map(each) : each(value)];
