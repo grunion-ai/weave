@@ -50,3 +50,12 @@ test('every matchMedia width in the app script is one of the three named ones (F
   const inline = [...APP.matchAll(/matchMedia\([^)]*(?:max|min)-width/g)].length;
   assert.equal(inline, named.length, 'no unnamed width query hides in the script');
 });
+
+test('the page fills the screen in phone format: no margin, corner or shadow on its card (Feature #429)', () => {
+  const base = CSS.match(/\n#main \{[^}]*\}/)[0];
+  assert.match(base, /margin: 8px 8px 8px 0;/, 'on desktop the card floats on the canvas');
+  assert.match(base, /border-radius: var\(--wv-radius-panel\); box-shadow: var\(--wv-panel-shadow\);/);
+  const phone = CSS.match(new RegExp(`@media \\(max-width: ${PHONE_MAX}px\\) \\{ #main \\{([^}]*)\\} \\}`))[1];
+  assert.match(phone, /margin: 0; border-radius: 0; box-shadow: none;/, 'a phone gives the page every pixel, as it does the record opened from a table');
+  assert.match(phone, /--wv-pane-pad-x: 16px;/, 'and text stays 16 px from the side of the screen');
+});

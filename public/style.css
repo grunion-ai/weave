@@ -345,7 +345,7 @@ a.wv-menu-row, a.wv-menu-row:hover { text-decoration: none; color: var(--tblr-bo
 .wv-menu-row.wv-menu-danger:hover, .wv-menu-row.wv-menu-danger:focus { background: color-mix(in srgb, var(--tblr-danger) 11%, transparent); }
 
 #main { --wv-pane-pad: 24px; --wv-pane-pad-x: 28px; flex: 1; padding: var(--wv-pane-pad) var(--wv-pane-pad-x); min-width: 0; margin: 8px 8px 8px 0; background: var(--tblr-bg-surface); border-radius: var(--wv-radius-panel); box-shadow: var(--wv-panel-shadow); min-height: 0; overflow-y: auto; scroll-padding-top: var(--wv-view-h, 0px); }
-@media (max-width: 719px) { #main { --wv-pane-pad: 16px; --wv-pane-pad-x: 16px; } }
+@media (max-width: 719px) { #main { --wv-pane-pad: 16px; --wv-pane-pad-x: 16px; margin: 0; border-radius: 0; box-shadow: none; } }
 .wv-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
 .wv-toolbar h1 { font-size: var(--fs-h1); margin: 0 auto 0 0; }
 .view-title-row { gap: 8px; }
@@ -792,6 +792,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .wv-av.nav-account-av { --wv-av-size: 22px; }
 .wv-av.round.nav-account-av { border-radius: 50%; corner-shape: round; }
 .entity-head textarea.name-edit { --wv-edit-fs: var(--fs-h1); --wv-edit-pad: var(--wv-nudge) 4px; width: 100%; resize: none; overflow: hidden; field-sizing: content; line-height: 1.25; text-wrap: balance; text-overflow: clip; overflow-wrap: anywhere; }
+@media (max-width: 719px) { .entity-head > textarea.name-edit:first-child { margin-left: calc(-1 * (var(--wv-space-4) + var(--wv-nudge))); } }
 .entity-head .dl-wrap { margin-left: auto; }
 .crumb { color: var(--tblr-secondary); font-size: var(--fs-grid); margin-bottom: 16px; }
 .crumb a { color: var(--tblr-primary); text-decoration: none; }
