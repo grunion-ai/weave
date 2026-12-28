@@ -7209,18 +7209,13 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
 
   const dropRows = (ids) => {
     const gone = new Set(ids);
-    const strip = (arr) => {
-      let k = 0;
-      for (let i = arr.length - 1; i >= 0; i--) if (arr[i] && gone.has(arr[i].id)) { arr.splice(i, 1); k++; }
-      return k;
+    const strip = (arr, each = () => {}) => {
+      for (let i = arr.length - 1; i >= 0; i--) if (arr[i] && gone.has(arr[i].id)) { arr.splice(i, 1); each(i); }
     };
     strip(items);
     strip(leftRows());
-    if (pager) {
-      const k = strip(pager.rows);
-      pager.total -= k;
-      pager.reach = Math.max(0, pager.reach - k);
-    } else strip(sortedItems);
+    if (pager) strip(pager.rows, (i) => pager.resize(i, -1));
+    else strip(sortedItems);
     for (const tr of live.values()) tr.remove();
     live.clear();
     for (const id of ids) built.delete(id);
@@ -11100,7 +11095,10 @@ function noteLeft(db, was, now, wrote) {
   const gesture = old === undefined ? gestures.findLast((g) => g.ids.includes(now.id)) : null;
   const run = async () => {
     try {
-      if (!gesture) return await putBack(now.id, f, old);
+      if (!gesture) {
+        const kept = JSON.stringify(valueBefore(f, await api('GET', `/entities/${now.id}`))) === JSON.stringify(valueBefore(f, now));
+        return kept ? await putBack(now.id, f, old) : toast(UNDO_REFUSED, true);
+      }
       await undoGesture(gesture);
       if ($('#dock')?.dataset.eid === now.id) await drawDock();
     } catch (err) { toast(err.message, true); }

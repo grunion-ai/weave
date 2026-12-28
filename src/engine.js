@@ -9273,7 +9273,10 @@ export class Weave {
     const out = { op, done: [], failed: [] };
     const each = (fn) => {
       for (const id of list) {
-        try { fn(this.getEntity(id)); out.done.push(id); } catch (err) { out.failed.push({ id, error: err.message }); }
+        try { fn(this.getEntity(id)); out.done.push(id); } catch (err) {
+          if (!(err instanceof WeaveError)) throw err;
+          out.failed.push({ id, error: err.message });
+        }
       }
     };
     switch (op) {
