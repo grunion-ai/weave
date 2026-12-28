@@ -11274,6 +11274,27 @@ function phoneBarAction(node = null) {
   add.parentElement.querySelector(':scope > :is(.next-state-fab, .next-state-stack)')?.remove();
   if (node) add.before(node);
 }
+function installPhoneBarRetreat() {
+  const bar = syncPhoneBar.parts?.search.parentElement;
+  const main = $('#main');
+  if (!bar || !main) return;
+  let last = null;
+  const show = () => bar.classList.remove('is-away');
+  main.addEventListener('scroll', () => {
+    const y = main.scrollTop;
+    const end = y + main.clientHeight > main.scrollHeight - 40;
+    if (last === null || !bar.getClientRects().length) { last = y; show(); return; }
+    if (Math.abs(y - last) < 6 && !end) return;
+    bar.classList.toggle('is-away', y > last && y > 40 && !end && !bar.querySelector(':focus-visible'));
+    last = y;
+  }, { passive: true });
+  bar.addEventListener('focusin', show);
+  addEventListener('hashchange', () => { last = null; show(); });
+  const overlay = (n) => n.nodeType === 1 && n.matches('[id$="-back"], .chip-pop, .picker-pop');
+  new MutationObserver((records) => { if (records.some((r) => [...r.removedNodes].some(overlay))) show(); }).observe(document.body, { childList: true });
+  const panel = $('#dock');
+  if (panel) new MutationObserver(show).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+}
 const NEW_ROW_CHOICES = 3;
 const NEW_ROW_OPTIONS = 6;
 function rowNoun(db) {
@@ -12110,6 +12131,7 @@ initPageLoader();
 startUsage();
 installBugReporter();
 installPhoneBar();
+installPhoneBarRetreat();
 toastLayer();
 wireTheme();
 wireSkipLink();

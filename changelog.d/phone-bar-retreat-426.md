@@ -1,0 +1,2 @@
+- On a phone the bottom bar slides out of the way when you scroll down a record or a table, and comes back when you scroll up or reach the end of the page.
+- The phone search capsule is now a full pill and the New button beside it a circle. Both had square corners in Safari.
