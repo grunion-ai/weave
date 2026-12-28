@@ -15,6 +15,7 @@ file changes.
 | The grid a redraw replaces is torn down | `teardownGrid`, the `destroy` closure in `renderTable`, `wvDestroy` |
 | A board layout takes the same route | `readAndDrawBoard`, `public/board-core.js`, `public/board-view.js` |
 | Which columns are drawn | `visibleCols`, `gridFields`, `fieldVisibilityPopover`, `dropDrawnColumn` |
+| Empty columns fold behind one header, in the view that opens with the table | `foldableCols`, `foldedCols`, `showEmptyCols`, `emptyColsButton`, `foldEmpty` in `public/grid-window.js` (`WeaveGridWindow`), `emptyFields` on the query |
 | Only the rows near the viewport are in the DOM | `public/grid-window.js` (`WeaveGridWindow`), the `rewindow` and `paint` pair inside `renderTable` |
 | The next page is fetched as the reader scrolls | `gridPager`, `WeaveGridWindow.feedFor` |
 | The loading state | `gridHold`, `paintGridWait`, `showGridLoader`, `hideGridLoader`, `resetGridWait` |

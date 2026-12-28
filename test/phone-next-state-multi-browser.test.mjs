@@ -5,11 +5,11 @@ import { launch, eventually, phoneBrowser, phonePage } from './lib/browser.mjs';
 const s = await launch('phone next-state with two state fields', (weave) => {
   weave.createSpace({ name: 'Development' });
   const changes = weave.createTable({ space: 'Development', name: 'Change' });
-  weave.addField(changes, { name: 'Status', type: 'workflow', config: { states: [
+  weave.addField(changes, { name: 'Status', type: 'workflow', config: { nextStateButton: true, states: [
     { name: 'Open', category: 'not-started', default: true },
     { name: 'In Progress', category: 'in-progress' },
     { name: 'Fixed', category: 'done' }] } });
-  weave.addField(changes, { name: 'Review', type: 'workflow', config: { states: [
+  weave.addField(changes, { name: 'Review', type: 'workflow', config: { nextStateButton: true, states: [
     { name: 'Pending', category: 'not-started' },
     { name: 'Approved', category: 'in-progress' },
     { name: 'Shipped', category: 'done' }] } });
@@ -19,6 +19,7 @@ const s = await launch('phone next-state with two state fields', (weave) => {
     for (const theme of ['light', 'dark']) rows[`${engine} ${theme}`] = at(weave.createEntity(changes, { name: `Both move, ${engine} ${theme}`, values: { Status: 'Open', Review: 'Pending' } }));
     rows[`${engine} last`] = at(weave.createEntity(changes, { name: `Status done, review empty, ${engine}`, values: { Status: 'Fixed', Review: null } }));
   }
+  rows.desktop = at(weave.createEntity(changes, { name: 'Both move on a desktop', values: { Status: 'Open', Review: 'Pending' } }));
   for (let i = 0; i < 4; i++) weave.createEntity(changes, { name: `Change ${i}`, values: { Status: 'Open', Review: 'Pending' } });
   return { table: `#/table/${changes.id}`, rows };
 });
@@ -29,7 +30,7 @@ const buttons = (page) => page.evaluate(() => [...document.querySelectorAll('.ne
 const fields = (page, id) => page.evaluate(async (id) => { const f = (await (await fetch(`/api/entities/${id}`)).json()).fields; return { Status: f.Status ?? null, Review: f.Review ?? null }; }, id);
 
 if (s) {
-  const { base, browser, table, rows } = s;
+  const { base, browser, weave, table, rows } = s;
   const phone = await phoneBrowser();
   const engines = [['chromium 390x844', () => browser.newPage({ viewport: { width: 390, height: 844 } })]];
   if (phone) engines.push(['webkit iPhone 15', () => phonePage(phone)]);
@@ -78,11 +79,45 @@ if (s) {
 
   }
 
-  test('on a desktop the row pane shows no next-step buttons (Issue #742)', async () => {
-    const page = await open(() => browser.newPage({ viewport: { width: 1280, height: 844 } }), rows['chromium light'][1]);
+  test('on a desktop the header of the row pane holds one chip and one named button per field, and no floating button (Feature #413)', async () => {
+    const [id, hash] = rows['desktop'];
+    const page = await open(() => browser.newPage({ viewport: { width: 1280, height: 844 } }), hash);
     try {
-      await page.waitForSelector('#dock:not([hidden]) textarea.name-edit');
+      await page.waitForSelector('#dock:not([hidden]) .record-bar .next-state-btn');
       assert.deepEqual(await buttons(page), []);
+      const read = () => page.evaluate(() => [...document.querySelectorAll('#dock .record-bar .record-state')].map((n) => [n.querySelector('.k-state').textContent.trim(), n.querySelector('.next-state-btn').textContent.trim()]));
+      assert.deepEqual(await read(), [['Open', 'Move Status to In Progress'], ['Pending', 'Move Review to Approved']]);
+      const fits = await page.evaluate(() => {
+        const bar = document.querySelector('#dock .record-bar').getBoundingClientRect();
+        return [...document.querySelectorAll('#dock .record-bar :is(.record-state, .crumb-actions)')].every((n) => { const r = n.getBoundingClientRect(); return r.left >= bar.left - 1 && r.right <= bar.right + 1; });
+      });
+      assert.ok(fits, 'both fields and the header actions stay inside the pane');
+      const spill = () => page.evaluate(() => {
+        const box = (n) => n.getBoundingClientRect();
+        const bar = document.querySelector('#dock .record-bar');
+        const items = [...bar.querySelectorAll('.record-state > *'), ...bar.querySelectorAll('.crumb-actions > *')].filter((n) => n.getClientRects().length);
+        const hits = items.flatMap((a, i) => items.slice(i + 1).filter((b) => box(a).left < box(b).right - 1 && box(b).left < box(a).right - 1 && box(a).top < box(b).bottom - 1 && box(b).top < box(a).bottom - 1).map((b) => `${a.textContent} over ${b.textContent}`));
+        const loose = [...bar.querySelectorAll('.next-state-label')].filter((n) => {
+          const btn = box(n.closest('button'));
+          return box(n).left < btn.left - 1 || box(n).right > btn.right + 1 || (n.scrollWidth > n.clientWidth && getComputedStyle(n).overflowX !== 'hidden');
+        }).map((n) => n.textContent);
+        return { hits, loose, past: items.filter((n) => box(n).right > box(bar).right + 1).map((n) => n.textContent) };
+      });
+      assert.deepEqual(await spill(), { hits: [], loose: [], past: [] });
+      weave.updateField('Change', 'Review', { config: { states: [
+        { id: 'pending', name: 'Waiting on the customer', category: 'not-started' }, { id: 'approved', name: 'Approved by the customer in writing', category: 'in-progress' }, { id: 'shipped', name: 'Shipped', category: 'done' }] } });
+      await page.evaluate(() => localStorage.setItem('wv-dock-width', '400'));
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForSelector('#dock:not([hidden]) .record-bar .next-state-btn');
+      assert.ok(await page.evaluate(() => document.querySelector('#dock').getBoundingClientRect().width) < 440, 'the narrowest panel');
+      assert.deepEqual(await spill(), { hits: [], loose: [], past: [] }, 'long state names wrap or shorten, and never run over the chip or the icons');
+      weave.updateField('Change', 'Review', { config: { states: [
+        { id: 'pending', name: 'Pending', category: 'not-started' }, { id: 'approved', name: 'Approved', category: 'in-progress' }, { id: 'shipped', name: 'Shipped', category: 'done' }] } });
+      await page.evaluate(() => localStorage.removeItem('wv-dock-width'));
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.locator('#dock .next-state-btn', { hasText: 'Move Review to Approved' }).click();
+      assert.deepEqual(await eventually(() => fields(page, id), { Status: 'Open', Review: 'Approved' }), { Status: 'Open', Review: 'Approved' });
+      assert.deepEqual(await eventually(read, [['Open', 'Move Status to In Progress'], ['Approved', 'Move Review to Shipped']]), [['Open', 'Move Status to In Progress'], ['Approved', 'Move Review to Shipped']]);
     } finally { await page.close(); }
   });
 }

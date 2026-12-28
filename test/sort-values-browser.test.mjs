@@ -27,7 +27,7 @@ const s = await launch('a grid sorts by value, not costume', (weave) => {
   journal = weave.createTable({ space: 'Agent', name: 'Journal' });
   weave.addField(journal, { name: 'Note', type: 'text' });
   for (let i = 1; i <= 12; i++) {
-    const e = weave.createEntity(journal, { name: `j${String(i).padStart(2, '0')}` });
+    const e = weave.createEntity(journal, { name: `j${String(i).padStart(2, '0')}`, ...(i === 1 ? { values: { Note: 'first' } } : {}) });
     weave.state.entities[e.id].updatedAt = `2026-09-${String(20 - i).padStart(2, '0')}T08:00:00.000Z`;
   }
   weave.updateTable(journal, { systemFields: ['Modified At'], sort: [{ field: 'Modified At', dir: 'desc' }] });
