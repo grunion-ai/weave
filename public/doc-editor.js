@@ -2101,7 +2101,7 @@ function tiptapWrapped(list) {
     return {
       ...item,
       content: [
-        { ...lead, content: lead.content?.map((n) => (n.type === 'text' ? { ...n, text: n.text.replace(/\n {0,}/g, `\n${pad}`) } : n)) },
+        { ...lead, content: lead.content?.map((n) => (n.type === 'text' ? { ...n, text: n.text.replace(/\n/g, `\n${pad}`) } : n)) },
         ...rest.map((n, k) => (n.type === 'horizontalRule' ? { type: 'rawHtml', attrs: { html: '***' } }
           : n.type === 'rawHtml' && rest[k + 1] ? { type: 'rawHtml', attrs: { html: `${n.attrs.html}\n` } } : n)),
       ],
