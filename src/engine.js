@@ -2435,6 +2435,7 @@ export class Weave {
     if (this.#detachedStorage) return err;
     this.#adoptRolledBack(loaded);
     this.#forgetPending();
+    this.#undoPending.length = 0;
     return notSaved(err);
   }
 

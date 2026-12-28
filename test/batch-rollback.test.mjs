@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { Weave } from '../src/engine.js';
 import { Store } from '../src/store.js';
 import { startServer } from '../src/server.js';
@@ -94,4 +95,42 @@ test('every store batch hands its rollback to the engine that owns the store, so
   assert.deepEqual(seen, [['inner', 'object']]);
   const { w } = fixture(t);
   assert.equal(typeof w.store.onRollback, 'function', 'the engine registers its rollback on the store it opens');
+});
+
+function impatientFixture(t) {
+  const exec = DatabaseSync.prototype.exec;
+  DatabaseSync.prototype.exec = function (sql) { return exec.call(this, sql.replace('busy_timeout = 5000', 'busy_timeout = 50')); };
+  try { return fixture(t); } finally { DatabaseSync.prototype.exec = exec; }
+}
+
+function holdWriteLock(t, path) {
+  const other = new DatabaseSync(path);
+  other.exec('BEGIN IMMEDIATE');
+  t.after(() => other.close());
+  return () => other.exec('ROLLBACK');
+}
+
+test('a save refused because another process holds the write lock leaves memory and is never written later (Issue #2132)', (t) => {
+  const { w, path, keep } = impatientFixture(t);
+  const release = holdWriteLock(t, path);
+  assert.throws(() => w.updateEntity(keep.id, { Name: 'Refused' }), (err) => err.code === 'not-saved' && /database is locked/.test(err.message) && /try again/.test(err.message));
+  assert.deepEqual(names(w), ['Keep'], 'the refused value is gone from memory');
+  release();
+  w.createEntity('Task', { name: 'Later' });
+  assert.deepEqual(names(w), ['Keep', 'Later']);
+  assert.deepEqual(onDisk(path), ['Keep', 'Later'], 'the next save does not carry the refused value');
+  const undo = w.store.listUndo({ limit: 100, actor: w.actor ?? null });
+  assert.ok(undo.some((u) => u.kind === 'create' && u.name === 'Later'));
+  assert.ok(!undo.some((u) => u.kind === 'update' && u.entityId === keep.id), 'no undo entry for the refused write rides the later save');
+});
+
+test('a batch refused at the write lock answers not-saved, runs nothing and leaves the store out of its batch (Issue #2132)', (t) => {
+  const { w, path } = impatientFixture(t);
+  const release = holdWriteLock(t, path);
+  assert.throws(() => w.createEntity('Task', { name: 'Ghost' }), (err) => err.code === 'not-saved');
+  assert.equal(w.store.batching, false);
+  assert.deepEqual(names(w), ['Keep']);
+  release();
+  w.createEntity('Task', { name: 'Later' });
+  assert.deepEqual(onDisk(path), ['Keep', 'Later']);
 });
