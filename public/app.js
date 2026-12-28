@@ -5576,7 +5576,7 @@ async function readAndDrawTable(db, dbId, search, cold = false, gen = navDraw, k
   noteEmptyCols(db, bare, key);
   if (tableSearch.dbId === dbId && tableSearch.text.trim() !== search) return;
   if (!whole) rememberFirstPage(pageKey, result);
-  if (cached && globalThis.WeaveGridWindow.samePage(cached, result, query.fields)) return;
+  if (cached && !bare && globalThis.WeaveGridWindow.samePage(cached, result, query.fields)) return;
   paint(result, domains);
 }
 
