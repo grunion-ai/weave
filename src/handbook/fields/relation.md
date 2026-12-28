@@ -34,6 +34,6 @@ Traverse with a dotted path: `[["Project.Name", "=", "Apollo"]]`.
 
 Name the field for **what is on the other end** (`Project`, `Assignee`), and the inverse for what this side is, plural (`Tasks`). The field name is what the chip reads and what every lookup path starts with — `Task-Project` makes both unreadable.
 
-Deleting a relation deletes both ends. Deleting a member table of a target set prunes it from the set; the last member takes the field with it.
+Deleting a relation deletes both ends, and the lookups and rollups beside it that read through it. While anything else reads one of those fields, such as a formula on a lookup or a rollup on the far table, the delete is refused and the message names each reader. Deleting a member table of a target set prunes it from the set; the last member takes the field with it.
 
 Lookups and rollups need a single-target relation — a target set has no one far table to read a field from. Filters still traverse it: each linked record resolves against its own table, so `[["Scope.Name", "=", "Apollo"]]` matches whichever member table Apollo lives in.
