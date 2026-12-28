@@ -10249,10 +10249,10 @@ async function showEntity(id, openLinks = new Set()) {
 
 function nextSteps(entity, db) {
   const flows = (db?.fields ?? []).filter((x) => x.type === 'workflow' && fieldDialogCore.nextStateOn(x) && !(db.system === 'workflows' && x.name === 'State'));
-  return flows.map((f) => ({ f, next: fieldDialogCore.nextState(f, entity.fields?.[f.name] ?? null), named: flows.length > 1 })).filter((step) => step.next);
+  return flows.map((f) => ({ f, next: fieldDialogCore.nextState(f, entity.fields?.[f.name] ?? null), named: flows.length > 1 }));
 }
 function nextStateButton(entity, db, refresh) {
-  const steps = nextSteps(entity, db);
+  const steps = nextSteps(entity, db).filter((step) => step.next);
   if (!steps.length) return null;
   const buttons = steps.map((step) => nextStateFor(entity, step, refresh, 'wv-btn-xl next-state-fab'));
   return steps[0].named ? el('div', { class: 'next-state-stack' }, ...buttons) : buttons[0];
@@ -10262,7 +10262,7 @@ function nextStateHeader(entity, db, refresh) {
   if (!steps.length) return null;
   return el('span', { class: 'record-states' }, ...steps.map((step) => el('span', { class: 'record-state' },
     labeledEditorFor(step.f, entity, db, refresh, { label: step.f.name }),
-    nextStateFor(entity, step, refresh, 'btn-sm next-state-btn'))));
+    step.next ? nextStateFor(entity, step, refresh, 'btn-sm next-state-btn') : null)));
 }
 function nextStateFor(entity, { f, next, named }, refresh, look) {
   const was = entity.fields?.[f.name] ?? null;
