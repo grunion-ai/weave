@@ -10720,7 +10720,12 @@ export class Weave {
   webhookTimeoutMs = 5000;
   deliveryAttempts = DELIVERY_ATTEMPTS;
 
+  #checkEnabled(enabled) {
+    if (enabled != null && typeof enabled !== 'boolean') throw new WeaveError(`enabled takes true or false, got ${JSON.stringify(enabled)}. Nothing was saved`, 'invalid');
+  }
+
   createAutomation(dbRef, { name, trigger, actions, email, enabled = true }) {
+    this.#checkEnabled(enabled);
     const db = this.getTable(dbRef);
     const compiled = this.#compileSpec({ table: db.id, trigger, actions, email });
     const reg = this.#reg;
@@ -11379,8 +11384,9 @@ export class Weave {
       const row = this.#ruleRowOr404(ref);
       const unknown = Object.keys(p).find((k) => !RULE_PATCH.includes(k));
       if (unknown) throw new WeaveError(`'${unknown}' is not a part of a workflow; a patch takes ${RULE_PATCH.join(', ')}`, 'invalid');
+      this.#checkEnabled(p.enabled);
       if (p.base != null && reg.docBase(row.id, 'Script') !== p.base) throw new WeaveError('This workflow changed since you read it; nothing was written', 'stale');
-      const values = { ...(p.name != null ? { Name: p.name } : {}), ...(p.enabled != null ? { On: !!p.enabled } : {}) };
+      const values = { ...(p.name != null ? { Name: p.name } : {}), ...(p.enabled != null ? { On: p.enabled } : {}) };
       const script = this.#patchedScript(row, p);
       if (script != null) {
         const rule = reg.#workflowRule(row, script);
