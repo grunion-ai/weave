@@ -135,7 +135,7 @@ test('weave_build still takes a bare spec, and refuses a stray key beside it or 
   refused(call(w, 'weave_build', { spec: { spaces: [{ name: 'Ops' }] }, spaces: [{ name: 'Extra' }] }), /weave_build takes spec, dryRun, skipExistingRows; unknown 'spaces'/);
   assert.deepEqual(w.listSpaces().map((s) => s.name).filter((n) => ['Ops', 'Extra'].includes(n)), [], 'a misspelled dryRun wrote nothing');
   const nested = ok(call(w, 'weave_build', { spaces: [{ name: 'Ops', tables: [{ name: 'Task', colour: 'red' }] }] }));
-  assert.deepEqual(nested.ignored, [{ path: 'spaces[0].tables[0]', keys: ['colour'] }], 'inside the spec the build keeps its own ignored report');
+  assert.deepEqual(nested.ignored, [{ path: 'spaces[0].tables[0]', keys: ['colour'], reason: 'takes name, icon, description, describe, fields, records, rows, fieldOrder, hidden, sort, automations' }], 'inside the spec the build keeps its own ignored report');
 });
 
 test('a call that leaves out a required argument is refused, naming the tool, the argument and what it takes (Issue #2011)', () => {
