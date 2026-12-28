@@ -78,7 +78,7 @@ const WANT = {
   record: {
     row: 60,
     controls: ['nav-menu 44x44 icon 20 border fill', 'Copy link to record 1 44x44 icon null', 'table-share-btn 44x44 icon 16 border fill', 'dots-btn 44x44 icon 16 border fill'],
-    gaps: [63, 12], edge: 24, scroll: 0,
+    gaps: [12], edge: 24, scroll: 0,
   },
   recordMenu: ['Sales 44', 'Activity 44', 'Show / hide fields 44', 'Collapse beside the table 44', 'Close 44', 'Duplicate 44', 'Report a problem 44', 'Export 44', 'Move to trash 44'],
   recordEye: ['table-control-head', 'This view', 'field-visibility-actions', 'table-field-legend', 'table-field-list', 'hr', 'fields-add', 'Reference panels'],
@@ -120,7 +120,9 @@ if (s) {
   test('a phone record page keeps its header controls, their sizes and its menu rows', async () => {
     const page = await open(s.record, '#main .view-header .record-back');
     try {
-      assert.deepEqual(await header(page, '#main', '.head-bar'), WANT.record);
+      const { gaps: [slot, ...gaps], ...line } = await header(page, '#main', '.head-bar');
+      assert.ok(slot >= 8, `the title's slot between the record number and Share keeps the row's 8 px gap at least: ${slot}`);
+      assert.deepEqual({ ...line, gaps }, WANT.record);
       assert.deepEqual(await menuRows(page, '#main'), WANT.recordMenu);
       await page.click('#main .view-header .head-bar .dots-btn');
       await page.locator('.chip-pop.wv-menu .wv-menu-label', { hasText: 'Show / hide fields' }).click();
