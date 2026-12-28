@@ -50,3 +50,11 @@ test('every matchMedia width in the app script is one of the three named ones (F
   const inline = [...APP.matchAll(/matchMedia\([^)]*(?:max|min)-width/g)].length;
   assert.equal(inline, named.length, 'no unnamed width query hides in the script');
 });
+
+test('the page card keeps one inset on all four sides in phone format (Feature #429)', () => {
+  const base = CSS.match(/\n#main \{[^}]*\}/)[0];
+  assert.match(base, /margin: 8px 8px 8px 0;/, 'on desktop the navigation sits against its left side');
+  const phone = CSS.match(new RegExp(`@media \\(max-width: ${PHONE_MAX}px\\) \\{ #main \\{([^}]*)\\} \\}`))[1];
+  assert.match(phone, /margin-left: var\(--wv-space-8\);/, 'a phone has no navigation beside the card, so the left side takes the inset of the other three');
+  assert.match(phone, /--wv-pane-pad-x: 16px;/, 'and the text column stays 16 px inside the card');
+});
