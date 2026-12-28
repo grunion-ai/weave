@@ -67,12 +67,12 @@ if (s) {
             const seen = await read(page);
             assert.equal(seen.theme, theme);
             assert.equal(seen.sheet, true, 'the same menu() draws a sheet');
-            const phoneOnly = ['Report a problem', 'Activity', 'Show / hide fields', 'Share (Beta)', 'Collapse beside the table'];
+            const phoneOnly = ['Report a problem', 'Activity', 'Show / hide fields', 'Share (Beta)', 'Collapse beside the table', 'Product', 'Close'];
             assert.deepEqual(seen.labels.filter((l) => !phoneOnly.includes(l)), desktop.labels.filter((l) => l !== 'Dock beside table'),
               'the desktop rows, in the desktop order; the desktop pose row reads Collapse beside the table on a phone');
             assert.deepEqual(seen.labels.filter((l) => phoneOnly.includes(l)),
-              what === 'record' ? ['Activity', 'Show / hide fields', 'Collapse beside the table', 'Report a problem'] : [],
-              'plus the rows a phone header sheds, Share staying in row 2 (Features #377, #384), and the row a phone has no other route to (Issue #1023)');
+              what === 'record' ? ['Product', 'Activity', 'Show / hide fields', 'Collapse beside the table', 'Close', 'Report a problem'] : [],
+              'plus the rows a phone header sheds, the space and Close among them (Feature #424), Share staying in the row (Features #377, #384), and the row a phone has no other route to (Issue #1023)');
             assert.ok(seen.heights.every((h) => h >= 44), `every row is a 44px target: ${seen.heights}`);
             assert.ok(Math.abs(seen.box.bottom - seen.vh) <= 1, `pinned to the bottom edge (${seen.box.bottom} vs ${seen.vh})`);
             assert.ok(seen.box.left <= 0.5 && seen.box.right >= seen.vw - 0.5, 'full width');
@@ -150,8 +150,8 @@ if (s) {
           const labels = () => page.evaluate(() => [...document.querySelectorAll('.chip-pop.wv-menu-sheet > .wv-menu-row')]
             .map((n) => n.querySelector('.wv-menu-label, .hold-label')?.textContent.trim() ?? n.textContent.trim()));
           const drawer = await labels();
-          assert.deepEqual(drawer, ['Activity', 'Show / hide fields', 'Collapse beside the table', 'Duplicate', 'Report a problem', 'Export', 'Move to trash'],
-            'the drawer lists seven rows, one of them Export');
+          assert.deepEqual(drawer, ['Product', 'Activity', 'Show / hide fields', 'Collapse beside the table', 'Close', 'Duplicate', 'Report a problem', 'Export', 'Move to trash'],
+            'the drawer lists nine rows, one of them Export');
           assert.equal(await page.locator('.chip-pop.wv-menu-sheet .wv-menu-section').count(), 0, 'and no Export heading sits over the one row');
           await page.locator('.chip-pop.wv-menu-sheet .wv-menu-label', { hasText: 'Export' }).tap();
           await page.waitForSelector('.chip-pop.wv-menu-sheet .wv-menu-section');

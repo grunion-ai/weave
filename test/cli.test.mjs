@@ -76,3 +76,13 @@ test('CLI target-set relation: --target-dbs makes a one-way polymorphic field', 
   const t = JSON.parse(cli('create', 'Ticket', 'Bug', '--values', '{"Scope": ["Apollo"]}'));
   assert.equal(t.fields.Scope.db, 'Work/Project');
 });
+
+test('CLI reads --flag=value as --flag value (Issue #2167)', () => {
+  cli('space', 'create', 'Eq');
+  cli('db', 'create', 'Eq', 'Item');
+  cli('create', 'Item', 'a');
+  cli('create', 'Item', 'b');
+  const q = JSON.parse(cli('query', 'Item', '--where=[["Name","=","a"]]'));
+  assert.equal(q.total, 1);
+  assert.equal(q.items[0].Name ?? q.items[0].name, 'a');
+});
