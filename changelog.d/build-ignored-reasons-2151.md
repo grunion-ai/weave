@@ -1,0 +1,1 @@
+- Every key a `weave_build` reply lists under `ignored` now carries a reason saying what that part of the spec takes. A workflow field sent with `options` is told it takes `states: [{name, category, default}]` ([[Issue#2151]]).
