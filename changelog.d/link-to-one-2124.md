@@ -1,0 +1,1 @@
+- Linking two targets on a relation that holds one record is refused, over MCP, REST, the command line and bulk edits. Before, the last target was kept and the reply was a success. A link with no target now changes nothing; it used to clear such a relation ([[Issue#2124]]).

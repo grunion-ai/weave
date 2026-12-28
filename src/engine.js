@@ -9165,9 +9165,9 @@ export class Weave {
     const db = this.state.tables[e.dbId];
     const field = this.getField(db.id, fieldRef);
     if (field.type !== 'relation') throw new WeaveError(`Field '${field.name}' is not a relation`, 'invalid');
-    const addIds = this.#normalizeRelationInput(field, targetRefs);
+    const addIds = [...new Set(this.#normalizeRelationInput(field, targetRefs))];
     const cur = this.#relationIds(e, field);
-    const next = field.config.many ? [...new Set([...cur, ...addIds])] : addIds.slice(-1);
+    const next = field.config.many ? [...new Set([...cur, ...addIds])] : addIds.length ? addIds : cur;
     const before = this.#undoBefore(e, db, [field]);
     this.#setRelationValue(e, db, field, next);
     if (this.#undoChanged(e, before)) this.#recordUndo('update', e, { before });
