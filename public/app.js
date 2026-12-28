@@ -11227,6 +11227,7 @@ function noteLeft(db, was, now, wrote) {
   const run = async () => {
     try {
       if (!gesture) {
+        warmGets.delete(`/entities/${now.id}`);
         const kept = JSON.stringify(valueBefore(f, await api('GET', `/entities/${now.id}`))) === JSON.stringify(valueBefore(f, now));
         return kept ? await putBack(now.id, f, old) : toast(UNDO_REFUSED, true);
       }

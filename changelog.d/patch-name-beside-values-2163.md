@@ -1,0 +1,1 @@
+- `PATCH /api/entities/:entity` with `{"name": ..., "values": {...}}` renames the record, as `POST /api/tables/:db/entities` does, and a key beside `values` that names no field is refused with an error naming it. Before, every key beside `values` was dropped and the call answered 200 ([[Issue#2163]]).
