@@ -21,6 +21,7 @@ const s = await launch('grid ranges', (weave) => {
   weave.updateEntity(ids[0], { Kind: 'bug', Tags: ['red', 'blue'] });
   weave.link(ids[0], 'Peer', [ids[1]]);
   weave.updateEntity(ids[0], { Peers: ['Ann', 'Cy'] });
+  weave.setDoc(ids[19], 'Words');
   return { rows, ids };
 });
 
@@ -385,6 +386,20 @@ if (s) {
       assert.equal(value(2, 'Kind'), 'chore', 'the option, by name, through the same plan a range paste uses');
       assert.equal(await page.locator('.picker-pop').count(), 0, 'the picker closed: the cell was written under it');
     } finally { await ctx.close(); reset(); }
+  });
+
+  test('a range across the open row still shows which of its cells it holds (Feature #411)', async () => {
+    const { ctx, page } = await grid();
+    try {
+      await page.locator(`tr[data-eid="${s.ids[1]}"] .open-link`).click();
+      await page.waitForSelector(`tr[data-eid="${s.ids[1]}"].row-docked`);
+      await page.focus(sel(0, 'Note'));
+      await page.keyboard.press('Shift+ArrowDown');
+      await page.keyboard.press('Shift+ArrowDown');
+      assert.ok((await painted(page)).includes(`${s.ids[1]}:Note`), 'the range crosses the open row');
+      const ground = (field) => page.locator(sel(1, field)).evaluate((n) => getComputedStyle(n).backgroundColor);
+      assert.notEqual(await ground('Note'), await ground('Kind'), 'the cell in the range is not the plain open row');
+    } finally { await ctx.close(); }
   });
 
   test('a relation chip still opens its record on one click', async () => {

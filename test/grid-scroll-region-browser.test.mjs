@@ -10,7 +10,7 @@ const s = await launch('one scroll region on the table page', (weave) => {
   weave.createSpace({ name: 'Ledger' });
   wide = weave.createTable({ space: 'Ledger', name: 'Wide', description: DESC });
   for (let i = 0; i < 12; i++) weave.addField(wide, { name: `A long column name ${i}`, type: 'number' });
-  for (let i = 0; i < 40; i++) weave.createEntity('Wide', { name: `w${i}`, values: { 'A long column name 0': i } });
+  for (let i = 0; i < 40; i++) weave.createEntity('Wide', { name: `w${i}`, values: i ? { 'A long column name 0': i } : Object.fromEntries(Array.from({ length: 12 }, (_, c) => [`A long column name ${c}`, i])) });
 });
 
 if (s) {

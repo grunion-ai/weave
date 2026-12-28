@@ -32,11 +32,11 @@ function issues() {
   return w;
 }
 
-test('a view nobody set leads with the first workflow field and chips the rest of its columns, long-form types off', () => {
-  assert.deepEqual(PR.defaults(FIELDS, ['Name', 'Description', 'Status', 'Severity', 'Symptom', 'Card']),
-    { lead: 'Status', chips: ['Severity', 'Symptom'], labels: false, wrap: false });
-  assert.deepEqual(PR.defaults(FIELDS.filter((f) => f.type !== 'workflow'), ['Name', 'Severity']).lead, null, 'no workflow, no lead');
-  assert.deepEqual(PR.defaults(FIELDS, ['Due', 'Severity']).chips, ['Due', 'Severity'], 'chips follow the desktop column order');
+test('a view nobody set has no lead: the first workflow field opens the chip line, then the other columns, long-form types off (Feature #413)', () => {
+  assert.deepEqual(PR.defaults(FIELDS, ['Name', 'Description', 'Severity', 'Status', 'Symptom', 'Card']),
+    { lead: null, chips: ['Status', 'Severity', 'Symptom'], labels: false, wrap: false });
+  assert.deepEqual(PR.defaults(FIELDS.filter((f) => f.type !== 'workflow'), ['Name', 'Severity']), { lead: null, chips: ['Severity'], labels: false, wrap: false }, 'no workflow, just the columns');
+  assert.deepEqual(PR.defaults(FIELDS, ['Due', 'Severity']).chips, ['Status', 'Due', 'Severity'], 'the state shows on a phone even as a hidden column, and the rest follow the desktop column order');
 });
 
 test('a saved phone row wins over the defaults, and names the table no longer has drop out', () => {
@@ -77,7 +77,8 @@ test('phoneRow is a view setting: absent until written, merged key by key, null 
   const w = issues();
   assert.equal(w.tableView('Issue/Standard').phoneRow, undefined);
   const v = w.tableView('Issue/Standard', { phoneRow: { chips: ['Symptom', 'Severity'] } });
-  assert.deepEqual(v.phoneRow, { lead: 'Status', chips: ['Symptom', 'Severity'] }, 'an unnamed key keeps its default');
+  assert.deepEqual(v.phoneRow, { lead: null, chips: ['Symptom', 'Severity'] }, 'an unnamed key keeps its default');
+  assert.deepEqual(w.tableView('Issue/Standard', { phoneRow: { lead: 'Status' } }).phoneRow, { lead: 'Status', chips: ['Symptom', 'Severity'] }, 'a view can still save a lead of its own');
   assert.deepEqual(w.tableView('Issue/Standard', { phoneRow: { labels: true } }).phoneRow, { lead: 'Status', chips: ['Symptom', 'Severity'], labels: true });
   assert.deepEqual(w.tableView('Issue/Standard', { phoneRow: { lead: null, wrap: true } }).phoneRow, { lead: null, chips: ['Symptom', 'Severity'], labels: true, wrap: true });
   assert.deepEqual(w.tableView('Issue/Copy', { from: 'Standard' }).phoneRow.chips, ['Symptom', 'Severity'], 'a copied view keeps it');
@@ -96,7 +97,7 @@ test('phoneRow refuses the name field, unknown fields, duplicates and stray keys
   assert.throws(() => w.tableView('Issue/Standard', { phoneRow: { colour: 'red' } }), /lead, chips, labels, wrap/);
   assert.throws(() => w.tableView('Issue/Standard', { phoneRow: { labels: 'yes' } }), /true or false/);
   assert.throws(() => w.tableView('Issue/Standard', { phoneRow: ['Severity'] }), /lead, chips, labels, wrap/);
-  assert.deepEqual(w.tableView('Issue/Standard').phoneRow, { lead: 'Status', chips: ['Severity'] });
+  assert.deepEqual(w.tableView('Issue/Standard').phoneRow, { lead: null, chips: ['Severity'] });
 });
 
 test('phoneRow follows a renamed field and drops a deleted one', () => {
@@ -113,7 +114,7 @@ test('describeSchema carries phoneRow, applySchema round-trips it, export/import
   w.tableView('Issue/Standard', { phoneRow: { chips: ['Severity'], wrap: true } });
   const doc = w.describeSchema();
   const t = doc.flatMap((s) => s.tables).find((x) => x.name === 'Issue');
-  assert.deepEqual(t.views[0].phoneRow, { lead: 'Status', chips: ['Severity'], wrap: true });
+  assert.deepEqual(t.views[0].phoneRow, { lead: null, chips: ['Severity'], wrap: true });
   assert.deepEqual(w.applySchema(doc), [], 'an untouched document is a no-op');
   t.views[0].phoneRow = { lead: 'Severity', chips: ['Symptom'] };
   w.applySchema(doc);

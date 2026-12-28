@@ -60,15 +60,15 @@ if (s) {
     } finally { await page.close(); }
   });
 
-  test('the dock bar is the eye, Share and the menu in row 2, and Expand and Close in row 1 (Feature #384)', async () => {
+  test('the dock bar is the eye, Share and the menu in row 2, and the steps, Expand and Close in row 1 (Feature #384, Feature #412)', async () => {
     const page = await split();
     try {
       const m = await bar(page, '#dock');
-      assert.deepEqual(m.pane, ['pose-btn', 'dock-close']);
+      assert.deepEqual(m.pane, ['dock-step', 'pose-btn', 'dock-close']);
       assert.deepEqual(m.tools, ['eye-btn', 'table-share-btn', 'dots-btn']);
-      boxes(m, 'dock');
+      boxes({ ...m, order: m.order.filter((name) => name !== 'dock-step') }, 'dock');
       assert.deepEqual(m.gaps, [4, 4]);
-      assert.deepEqual(m.paneGaps, [4]);
+      assert.deepEqual(m.paneGaps, [8, 4], 'the steps stand a little apart');
       assert.equal(m.items['dots-btn'].right - m.items['eye-btn'].left, 92);
       assert.equal(m.row.h, 28);
       assert.deepEqual([m.copy.w, m.copy.h, m.copy.icon], [28, 28, 16], 'Copy permalink is the md step like the rest of the header (Issue #1865)');

@@ -47,6 +47,11 @@ const EDITED = [
   ['a line break inside a heading', '### one<br>two\n', '### oneX<br>two\n'],
   ['escaped dollar signs and references', 'one \\$x\\$ \\[\\[Note#1\\]\\]\n', 'oneX \\$x\\$ \\[[Note#1]]\n'],
   ['an image name with one bracket', 'one ![a \\] b](/x.png)\n', 'oneX ![a \\] b](/x.png)\n'],
+  ['a link definition inside a list item', '- one [docs]\n- Then build\n\n  [docs]: https://example.com/a_b "T"\n\nMore in [docs].\n', '- oneX [docs](https://example.com/a_b "T")\n- Then build\n\n  [docs]: https://example.com/a_b "T"\n\nMore in [docs].\n'],
+  ['a definition inside a quote that stands twice', '> one\n>\n> [d]: https://example.com/1\n\n[d]: https://example.com/2\n\nSee [d].\n', '> oneX\n>\n> [d]: https://example.com/1\n\n[d]: https://example.com/2\n\nSee [d].\n'],
+  ['a one-word footnote inside a list', '- one costs a lot[^a].\n- x\n\n  [^a]: Really\n', '- oneX costs a lot[^a].\n- x\n\n  [^a]: Really\n'],
+  ['a line break at the end of a source line', 'Type: one<br>\nDefault: none\n', 'Type: oneX<br>\nDefault: none\n'],
+  ['emphasis inside emphasis', '*Note: one *object* is new.*\n', '*Note: oneX object is new.*\n'],
   ['a list item that opens with code', '- one\n- ```js\n  x\n  ```\n', '- oneX\n- ```js\n  x\n  ```\n'],
 ];
 
@@ -161,12 +166,12 @@ for (const engine of ['chromium', 'webkit']) {
   test(`${engine}: links that show their own address stay an ordinary list or table`, async () => {
     const { page } = await open('hello\n');
     try {
-      const types = await page.evaluate(() => ['- See [https://e.co](https://e.co) now\n- two\n', '| a | b |\n|---|---|\n| [me@e.co](mailto:me@e.co) | [x.md](x.md) |\n', '> [https://e.co](https://e.co)\n'].map((md) => {
+      const types = await page.evaluate(() => ['- See [https://e.co](https://e.co) now\n- two\n', '| a | b |\n|---|---|\n| [me@e.co](mailto:me@e.co) | [x.md](x.md) |\n', '> [https://e.co](https://e.co)\n', '| a | b |\n|---|---|\n| x | y | |\n', '_Note: one _object_ is new._\n'].map((md) => {
         const editor = [...window.__weaveEditors][0];
         editor.setValue(md);
         return editor.tiptap.state.doc.firstChild.type.name;
       }));
-      assert.deepEqual(types, ['bulletList', 'table', 'blockquote']);
+      assert.deepEqual(types, ['bulletList', 'table', 'blockquote', 'table', 'paragraph']);
     } finally { await page.close(); }
   });
 

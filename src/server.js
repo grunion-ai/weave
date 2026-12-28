@@ -764,7 +764,7 @@ export function createServer(defaultWeave, { workspaces = {}, build = () => null
     extra: `${paintLog ? `<script src="/paint.js" data-build="${VERSION}" defer></script>\n` : ''}${posthog ? `<script src="/consent.js" data-posthog-key="${posthog.key}" defer></script>\n` : ''}`,
   });
   const minified = createMinified();
-  const serveStatic = (path, rx, { head = null } = {}) => {
+  const staticFile = (path) => {
     const pinned = PINNED_VENDOR.exec(path);
     const asked = pinned ? `${pinned[1]}${pinned[3]}` : path;
     const aliased = asked === '/vendor/vditor/dist/js/mermaid/mermaid.min.js';
@@ -773,7 +773,14 @@ export function createServer(defaultWeave, { workspaces = {}, build = () => null
       : aliased ? '/vendor/mermaid.min.js'
       : asked;
     const full = join(PUBLIC_DIR, file.replace(/\.\./g, ''));
-    if (!existsSync(full) || full.endsWith('/')) return null;
+    if (!existsSync(full)) return null;
+    const st = statSync(full);
+    return st.isFile() ? { file, full, st, pinned, aliased } : null;
+  };
+  const serveStatic = (path, rx, { head = null } = {}) => {
+    const hit = staticFile(path);
+    if (!hit) return null;
+    const { file, full, st, pinned, aliased } = hit;
     const match = rx?.header?.('if-none-match');
     const matches = (etag) => etagMatches(match, etag);
     if (file === '/index.html') {
@@ -782,7 +789,6 @@ export function createServer(defaultWeave, { workspaces = {}, build = () => null
       return matches(etag) ? { status: 304, headers, body: '' } : { status: 200, headers, body };
     }
     const v = rx?.searchParams?.get?.('v');
-    const st = statSync(full);
     const { mtime, size } = st;
     const headers = {
       'Content-Type': MIME[extname(full)] ?? 'application/octet-stream',
@@ -809,6 +815,7 @@ export function createServer(defaultWeave, { workspaces = {}, build = () => null
     updates,
     cloudBackups,
     serveStatic,
+    isStaticFile: (path) => !!staticFile(path),
     origin,
     trustProxy,
     oidc,
