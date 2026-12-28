@@ -1,0 +1,1 @@
+- The Files card on a record takes dropped files and carries its own **+ file** button on a desktop, and a file let go anywhere else on the record does nothing instead of opening in a browser tab (Issue #2112).
