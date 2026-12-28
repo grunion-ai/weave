@@ -113,3 +113,80 @@ test('a schema apply that keeps a reader of the dropped relation is refused and 
   assert.match(refusal(() => x.w.applySchema(doc, { allowDestructive: true, partial: true })), /Note\.Deal owner/);
   assert.equal(x.read(x.n1, 'Deal owner'), 'Maya');
 });
+
+function salesDoc(x, edit, order = ['Owner', 'Deal', 'Note']) {
+  const doc = x.w.describeSchema().filter((s) => s.space === 'Sales');
+  edit(doc[0]);
+  doc[0].tables.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+  return doc;
+}
+const without = (space, gone) => { for (const t of space.tables) t.fields = t.fields.filter((f) => !(gone[t.name] ?? []).includes(f.name)); };
+const live = (x) => x.w.listTables().filter((t) => !t.system).map((t) => t.name).sort();
+
+for (const order of [['Deal', 'Owner'], ['Owner', 'Deal']]) {
+  test(`a schema apply drops a table with its own readers and the field pointing back at it, ${order.join(' first, then ')} (Issue #1743)`, () => {
+    const x = sales();
+    x.w.addField(x.note.id, { name: 'Deal amount', type: 'lookup', config: { relationField: 'Deal', targetField: 'Amount' } });
+    const doc = salesDoc(x, (space) => { space.tables = space.tables.filter((t) => t.name !== 'Note'); without(space, { Deal: ['Notes'] }); }, order);
+    x.w.applySchema(doc, { allowDestructive: true, partial: true });
+    assert.deepEqual(live(x), ['Deal', 'Owner']);
+    assert.ok(!x.fields(x.deal).includes('Notes'));
+  });
+
+  test(`a schema apply moves a rollup to another relation while it drops the first, ${order.join(' first, then ')} (Issue #1743)`, () => {
+    const x = sales();
+    x.w.addRelation(x.deal.id, { name: 'Backup', targetDb: x.owner.id, cardinality: 'many-to-one', inverseName: 'Backups' });
+    x.add.total();
+    const doc = salesDoc(x, (space) => {
+      without(space, { Deal: ['Owner'], Owner: ['Deals'] });
+      space.tables.find((t) => t.name === 'Owner').fields.find((f) => f.name === 'Total').via = 'Backups';
+    }, order);
+    x.w.applySchema(doc, { allowDestructive: true, partial: true });
+    x.w.updateEntity(x.d1.id, { Backup: x.maya.id });
+    assert.equal(x.read(x.maya, 'Total'), 5);
+  });
+
+  test(`a schema apply that keeps a lookup and drops its relation is refused, ${order.join(' first, then ')} (Issue #1743)`, () => {
+    const x = sales();
+    x.add.ownerName();
+    const doc = salesDoc(x, (space) => without(space, { Deal: ['Owner'], Owner: ['Deals'] }), order);
+    assert.match(refusal(() => x.w.applySchema(doc, { allowDestructive: true, partial: true })), /Deal\.Owner name/);
+    assert.equal(x.read(x.d1, 'Owner name'), 'Maya');
+  });
+}
+
+test('a full schema apply drops a whole space whose tables read through a dropped relation (Issue #1743)', () => {
+  const x = sales();
+  x.w.createSpace({ name: 'Archive' });
+  const old = x.w.createTable({ space: 'Archive', name: 'Old' });
+  x.w.addRelation(old.id, { name: 'Deal', targetDb: x.deal.id, cardinality: 'many-to-one', inverseName: 'Olds' });
+  x.w.addField(old.id, { name: 'Deal amount', type: 'lookup', config: { relationField: 'Deal', targetField: 'Amount' } });
+  const doc = x.w.describeSchema().filter((s) => s.space !== 'Archive');
+  without(doc.find((s) => s.space === 'Sales'), { Deal: ['Olds'] });
+  x.w.applySchema(doc, { allowDestructive: true });
+  assert.deepEqual(live(x), ['Deal', 'Note', 'Owner']);
+});
+
+test('a reader in the trash does not hold up a relation delete (Issue #1743)', () => {
+  const x = sales();
+  x.w.addField(x.note.id, { name: 'Deal amount', type: 'lookup', config: { relationField: 'Deal', targetField: 'Amount' } });
+  assert.match(refusal(() => x.w.deleteField(x.deal.id, 'Notes')), /Note\.Deal amount \(through Deal\)/);
+  x.w.deleteTable(x.note.id);
+  assert.equal(x.w.deleteField(x.deal.id, 'Notes').deleted, true);
+});
+
+test('a reader in a space the person cannot open is counted and not named (Issue #1743)', () => {
+  const x = sales();
+  x.add.ownerName();
+  x.w.createSpace({ name: 'Board' });
+  const plan = x.w.createTable({ space: 'Board', name: 'Plan' });
+  x.w.addRelation(plan.id, { name: 'Deal', targetDb: x.deal.id, cardinality: 'many-to-one', inverseName: 'Plans' });
+  x.w.addField(plan.id, { name: 'Bonus owner', type: 'lookup', config: { relationField: 'Deal', targetField: 'Owner name' } });
+  x.w.createAccount({ name: 'arc', role: 'architect' });
+  const { account } = x.w.createAccount({ name: 'olive', role: 'editor' });
+  x.w.setSpaceMember('Sales', 'olive', { role: 'architect' });
+  x.w.updateSpace('Board', { access: 'private' });
+  assert.match(refusal(() => x.w.deleteField(x.deal.id, 'Owner')), /Plan\.Bonus owner \(through Owner name\) reads it/);
+  const told = refusal(() => x.w.asAccount(account, () => x.w.deleteField(x.deal.id, 'Owner')));
+  assert.equal(told, "Cannot delete 'Owner': 1 field in a space you cannot open reads it. Ask an architect of the workspace");
+});
