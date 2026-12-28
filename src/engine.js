@@ -969,12 +969,12 @@ function numberReader(c) {
     try { mark = new Intl.NumberFormat('en-US', { style: 'currency', currency: code }).formatToParts(0).find((p) => p.type === 'currency').value; } catch { mark = code; }
   }
   const tail = c.format === 'percent' ? '%' : c.unit ?? '';
-  const whole = c.separator || mark ? '\\d{1,3}(?:,\\d{3})+|\\d+' : '\\d+';
+  const whole = c.separator || mark ? '[1-9]\\d{0,2}(?:,\\d{3})+|\\d+' : '\\d+';
   const shape = new RegExp(`^(-?) ?(?:${literal(mark)})? ?((?:${whole})(?:\\.\\d+)?) ?(${literal(tail)})?$`);
   return (cell) => {
     const text = cell.replace(/[\u00a0\u202f]/g, ' ').trim();
     const m = shape.exec(c.accounting ? text.replace(/^\((.+)\)$/, '-$1') : text);
-    if (!m) return cell;
+    if (!m || (c.decimals !== 3 && /\.\d{3}$/.test(m[2]))) return cell;
     const n = Number(m[2].replaceAll(',', ''));
     const value = c.format === 'percent' && m[3] ? Number((n / 100).toPrecision(15)) : n;
     return m[1] ? -value : value;
@@ -982,6 +982,7 @@ function numberReader(c) {
 }
 
 function shownDate(c, text, year = null) {
+  if (c.format === 'quarter' || c.format === 'relative') return null;
   const words = text.replace(/\d{1,2}:\d{2}.*$/, '').match(/[a-z]+|\d+/gi) ?? [];
   const month = words.map((w) => DG.MON.indexOf(w.slice(0, 3)) + 1).find(Boolean) ?? null;
   const y = words.find((w) => /^\d{4}$/.test(w)) ?? year;
@@ -992,21 +993,26 @@ function shownDate(c, text, year = null) {
   const parts = { y, m, d, t: c.time ? DG.parseClock(text) : null };
   if (grain.some((part) => !parts[part[0]])) return null;
   const stored = DG.storeOf(grain, parts, c.time);
+  try { DG.coerce({ ...c, time: !!parts.t }, stored); } catch { return null; }
   return c.zone === 'instant' ? DG.toInstant(stored, c.viewerZone) : stored;
 }
 
+const sameText = (a, b) => a.replace(/\b0+(?=\d)/g, '') === b.replace(/\b0+(?=\d)/g, '');
+
 function readDateCell(c, cell) {
   const stored = shownDate(c, cell);
-  return stored && DG.formatDate(stored, c) === cell ? stored : cell;
+  return stored && sameText(DG.formatDate(stored, c), cell) ? stored : cell;
 }
 
 function readRangeCell(c, cell) {
   const sides = cell.split(cell.includes(' – ') ? ' – ' : '/').map((s) => s.trim());
   if (sides.length !== 2) return cell;
-  if (sides.every((s) => DG.partsOf(s))) return { start: sides[0], end: sides[1] };
   const end = shownDate(c, sides[1].replace(/ · [^·]*$/, ''));
   const start = end && shownDate(c, sides[0], DG.partsOf(end).y);
-  return start && DG.formatDateRange({ start, end }, c) === cell ? { start, end } : cell;
+  const inOrder = start <= end || !DG.grainOf(c).includes('year');
+  if (start && inOrder && sameText(DG.formatDateRange({ start, end }, c), cell)) return { start, end };
+  const [from, to] = sides.map((s) => s.replace(/^(\d{4}-\d{2}-\d{2}) /, '$1T'));
+  return DG.partsOf(from) && DG.partsOf(to) ? { start: from, end: to } : cell;
 }
 
 function numberConfig(config, { formula = false } = {}) {

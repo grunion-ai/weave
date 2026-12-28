@@ -79,10 +79,32 @@ test('text that does not say which value it means is refused, never guessed (Iss
     const out = w.importCSV('Item', `Name,Value\n${cells.map((c, i) => `r${i},"${c}"`).join('\n')}\n`);
     return [out.created, out.errors.map((e) => e.row)];
   };
-  assert.deepEqual(refusals('number', { format: 'currency', currency: 'USD' }, ['1,5', '1.234,50', '€5.00', '$1.2M', '5 kg']), [0, [2, 3, 4, 5, 6]]);
+  assert.deepEqual(refusals('number', { format: 'currency', currency: 'USD' }, ['1,5', '1.234,50', '€5.00', '$1.2M', '5 kg', '0,125']), [0, [2, 3, 4, 5, 6, 7]]);
+  assert.deepEqual(refusals('number', { unit: 'kg', separator: true }, ['0,500 kg', '1.234 kg', '00,125 kg']), [0, [2, 3, 4]], 'a decimal comma is not a group, and a group is not three decimals');
   assert.deepEqual(refusals('number', {}, ['1,234', '$5', '(5)']), [0, [2, 3, 4]]);
   assert.deepEqual(refusals('daterange', { format: 'short' }, ['Dec 1 – Dec 5']), [0, [2]], 'the year is not in the text');
-  assert.deepEqual(refusals('daterange', {}, ['1.12.2026 – 5.12.2026', 'Dec 1, 2026', '2026-12-01/']), [0, [2, 3, 4]]);
+  assert.deepEqual(refusals('daterange', {}, ['1.12.2026 – 5.12.2026', 'Dec 1, 2026', '2026-12-01/', 'Dec 30 – Jan 2, 2027']), [0, [2, 3, 4, 5]]);
+  assert.deepEqual(refusals('date', { format: 'eu' }, ['31.4.2026', '29.2.2027', '32.1.2026']), [0, [2, 3, 4]], 'a day that month does not have');
+  assert.deepEqual(refusals('date', { grain: ['year', 'month'], format: 'quarter' }, ['Q1 2026']), [0, [2]], 'three months show the same text');
+});
+
+test('a day-first date reads the same with or without its leading zeros (Issue #2182)', () => {
+  for (const pad of [false, true]) {
+    const w = table('date', { format: 'eu', pad });
+    assert.deepEqual(w.importCSV('Item', 'Name,Value\nr0,05.12.2026\nr1,5.12.2026\nr2,29.02.2028\n').errors, []);
+    assert.deepEqual(stored(w), ['2026-12-05', '2026-12-05', '2028-02-29']);
+  }
+});
+
+test('an ISO range with times is stored the way a write stores it (Issue #2155)', () => {
+  const w = table('daterange', { format: 'iso', time: true, clock: '24h' });
+  assert.deepEqual(w.importCSV('Item', 'Name,Value\nr0,2026-12-01 09:00 – 2026-12-05 17:30\nr1,2026-12-01T09:00/2026-12-05T17:30\nr2,2026-12-01 09:00/2026-12-05 17:30\n').errors, []);
+  assert.deepEqual(stored(w), Array(3).fill(range('2026-12-01T09:00', '2026-12-05T17:30')));
+});
+
+test('three decimals read back where the field shows three (Issue #2154)', () => {
+  const { out, after } = roundTrip('number', { unit: 'kg', decimals: 3, separator: true }, [1.234, 1234.567]);
+  assert.deepEqual([out.errors, after], [[], [1.234, 1234.567]]);
 });
 
 test('plain numbers still read as before in every costume (Issue #2154)', () => {
