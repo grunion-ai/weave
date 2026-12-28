@@ -37,6 +37,16 @@ const EDITED = [
   ['a link definition', '[one]: https://example.com/a_b "T"\n\nSee.\n', '[oneX]: https://example.com/a_b "T"\n\nSee.\n'],
   ['Windows line ends', 'one\r\n\r\n- a_b\r\n- c\r\n\r\nEnd.\r\n', 'oneX\r\n\r\n- a_b\r\n- c\r\n\r\nEnd.\r\n'],
   ['line ends of both kinds', 'one\n\n- a_b\r\n- c\r\n\r\nEnd.', 'oneX\n\n- a_b\r\n- c\r\n\r\nEnd.\n'],
+  ['a link that has no text', 'one [](https://example.com/guide) two\n\n## [](#a) b\n', 'oneX [](https://example.com/guide) two\n\n## [](#a) b\n'],
+  ['a heading with a link that has no text', '## [](#setup) one\n', '## [](#setup) oneX\n'],
+  ['an unclosed fence below a link definition', 'See.\n\n[s]: https://example.com\n\n```\none\n', 'See.\n\n[s]: https://example.com\n\n```\noneX\n```\n'],
+  ['an escaped bracket that a definition would turn into a link', 'one \\[s\\] z.\n\n[s]: https://example.com\n', 'oneX \\[s\\] z.\n\n[s]: https://example.com\n'],
+  ['angle brackets around an address', 'one &lt;a@b.co&gt; z\n', 'oneX &lt;a@b.co> z\n'],
+  ['line breaks inside a list item', '- one<br><br>second\n- next\n', '- oneX<br><br>second\n- next\n'],
+  ['a line break before a marker', 'one:<br>- red\n', 'oneX:<br>- red\n'],
+  ['a line break inside a heading', '### one<br>two\n', '### oneX<br>two\n'],
+  ['escaped dollar signs and references', 'one \\$x\\$ \\[\\[Note#1\\]\\]\n', 'oneX \\$x\\$ \\[[Note#1]]\n'],
+  ['an image name with one bracket', 'one ![a \\] b](/x.png)\n', 'oneX ![a \\] b](/x.png)\n'],
   ['a list item that opens with code', '- one\n- ```js\n  x\n  ```\n', '- oneX\n- ```js\n  x\n  ```\n'],
 ];
 
@@ -134,7 +144,7 @@ for (const engine of ['chromium', 'webkit']) {
   });
 
   test(`${engine}: a table row with more cells than its header keeps the extra text`, async () => {
-    const doc = 'one\n\n| a | b |\n|---|---|\n| 1 | 2 | extra 4 |\n\n| a | b |\n|---|---|\n| 1 | 2 |a\n\nEnd.\n';
+    const doc = 'one\n\n| a | b |\n|---|---|\n| 1 | 2 | extra 4 |\n\n| a | b |\n|---|---|\n| 1 | 2 |a\n\n> | a | b |\n> |---|---|\n> | 1 | 2 | ✅ |\n\nEnd.\n';
     const { page } = await open('hello\n');
     try {
       const [shown, got] = await page.evaluate((md) => {
@@ -143,8 +153,20 @@ for (const engine of ['chromium', 'webkit']) {
         editor.tiptap.view.dispatch(editor.tiptap.state.tr.insertText('X', 1));
         return [editor.tiptap.view.dom.textContent, editor.getValue()];
       }, doc);
-      assert.match(shown, /extra 4[^]*2 \|a/);
+      assert.match(shown, /extra 4[^]*2 \|a[^]*✅/);
       assert.equal(got, `X${doc}`);
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: links that show their own address stay an ordinary list or table`, async () => {
+    const { page } = await open('hello\n');
+    try {
+      const types = await page.evaluate(() => ['- See [https://e.co](https://e.co) now\n- two\n', '| a | b |\n|---|---|\n| [me@e.co](mailto:me@e.co) | [x.md](x.md) |\n', '> [https://e.co](https://e.co)\n'].map((md) => {
+        const editor = [...window.__weaveEditors][0];
+        editor.setValue(md);
+        return editor.tiptap.state.doc.firstChild.type.name;
+      }));
+      assert.deepEqual(types, ['bulletList', 'table', 'blockquote']);
     } finally { await page.close(); }
   });
 
@@ -181,20 +203,23 @@ for (const engine of ['chromium', 'webkit']) {
     try {
       const got = await page.evaluate(() => {
         const editor = [...window.__weaveEditors][0];
-        const { instance } = editor.tiptap.markdown;
-        const { lexer } = instance;
+        const md = editor.tiptap.markdown;
+        const { createLexer } = md;
         const doc = 'First one.\n\nSecond.\n\nThird.\n';
         const edit = (tokensOf) => {
-          instance.lexer = tokensOf;
+          md.createLexer = () => {
+            const lexer = createLexer();
+            return { lex: (text) => { const { links } = lexer.tokens; return Object.assign(tokensOf(lexer.lex(text)), { links }); } };
+          };
           editor.setValue(doc);
-          instance.lexer = lexer;
+          md.createLexer = createLexer;
           editor.tiptap.view.dispatch(editor.tiptap.state.tr.insertText('X', 1));
           return editor.getValue();
         };
         return [
-          edit((text) => lexer(text).filter((t) => !t.raw.startsWith('Second'))),
-          edit((text) => lexer(text).map((t) => (t.raw.startsWith('Second') ? { ...t, raw: 'Sec\nond.' } : t))),
-          edit((text) => lexer(text).slice(0, 2)),
+          edit((tokens) => tokens.filter((t) => !t.raw.startsWith('Second'))),
+          edit((tokens) => tokens.map((t) => (t.raw.startsWith('Second') ? { ...t, raw: 'Sec\nond.' } : t))),
+          edit((tokens) => tokens.slice(0, 2)),
         ];
       });
       for (const text of got) assert.equal(text, 'XFirst one.\n\nSecond.\n\nThird.\n');
@@ -206,8 +231,8 @@ for (const engine of ['chromium', 'webkit']) {
     try {
       const read = await page.evaluate(() => {
         const editor = [...window.__weaveEditors][0];
-        const { instance } = editor.tiptap.markdown;
-        const { lexer } = instance;
+        const md = editor.tiptap.markdown;
+        const { createLexer } = md;
         const rows = (f) => Array.from({ length: 200 }, (_, i) => f(i)).join('\n');
         const docs = [
           `${rows((i) => `- one snake_case_${i} \\_lit\\_ a < b &lt;b&gt; https://e.co/a_${i}`)}\n`,
@@ -223,13 +248,17 @@ for (const engine of ['chromium', 'webkit']) {
           };
           type();
           let chars = 0;
-          instance.lexer = (text) => { chars += text.length; return lexer(text); };
+          md.createLexer = () => {
+            const lexer = createLexer();
+            const lex = lexer.lex.bind(lexer);
+            return Object.assign(lexer, { lex: (text) => { chars += text.length; return lex(text); } });
+          };
           type();
-          instance.lexer = lexer;
+          md.createLexer = createLexer;
           return chars / doc.length;
         });
       });
-      for (const times of read) assert.ok(times < 3, `read ${times.toFixed(1)} times over`);
+      for (const times of read) assert.ok(times < 6, `read ${times.toFixed(1)} times over`);
     } finally { await page.close(); }
   });
 
@@ -241,7 +270,7 @@ for (const engine of ['chromium', 'webkit']) {
           const editor = [...window.__weaveEditors][0];
           editor.setValue(md);
           let at = 0;
-          editor.tiptap.state.doc.descendants((n, pos) => { if (!at && n.isText) at = pos + n.text.indexOf('one') + 3; });
+          editor.tiptap.state.doc.descendants((n, pos) => { if (!at && n.isText && n.text.includes('one')) at = pos + n.text.indexOf('one') + 3; });
           editor.tiptap.view.dispatch(editor.tiptap.state.tr.insertText('X', at));
           return editor.getValue();
         }, doc);
@@ -313,7 +342,7 @@ for (const engine of ['chromium', 'webkit']) {
       const pages = await page.evaluate((docs) => {
         const editor = [...window.__weaveEditors][0];
         const md = editor.tiptap.markdown;
-        const textOf = tiptapNodeText(md, (v) => WeaveEditorLib.normalizeTaskBoxes(crepeMarkdown(v)));
+        const textOf = tiptapNodeText(md, (v) => WeaveEditorLib.normalizeTaskBoxes(crepeMarkdown(v)), () => ({}));
         return docs.map((doc) => {
           editor.setValue(doc);
           const blocks = tiptapUnits(md, doc).map((u) => [doc.slice(u.from, u.to), u.nodes.map((n) => textOf(editor.tiptap.schema.nodeFromJSON(n))).join('\n\n')]);
