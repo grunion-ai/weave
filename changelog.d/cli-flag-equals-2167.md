@@ -1,0 +1,1 @@
+- The command line reads `--flag=value` the same as `--flag value`, for every command and flag; a value that holds `=` stays whole. Before, `--enabled=false` was read as a flag named `enabled=false`, and the command answered success with the setting ignored ([[Issue#2167]]).
