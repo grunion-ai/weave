@@ -1,1 +1,0 @@
-- **PDF export no longer stalls on unclosed brackets** ([[Issue#2101]]): a document full of `[` or `![` characters with no closing bracket used to hold the server for seconds while its PDF printed, about three seconds for 40,000 of them. Links, images and references are now read in one pass, so the same export takes a few milliseconds and prints the same text.
