@@ -378,7 +378,7 @@ A rule switched Off keeps sending the deliveries already waiting. Deleting the r
 | `Attempts` | each attempt's time and outcome, one per line |
 | `Last Error`, `Last Attempt` | the most recent failure and when it happened |
 
-Replay a record to send it again: set its `Status` to `Replay` in the grid, or run one of these. weave sends the stored request, with a fresh signature for a signed webhook, and on success runs the steps after it, so the rule reads `Healthy` and the record `Delivered`. A replay that fails again is retried on the same schedule and returns the same record to `Failed`, its new attempts added. A record already `Delivered` is not sent twice.
+Replay a record to send it again: set its `Status` to `Replay` in the grid, or run one of these. weave sends the stored request, with a fresh signature for a signed webhook, and on success runs the steps after it, so the rule reads `Healthy` and the record `Delivered`. A replay that fails again is retried on the same schedule and returns the same record to `Failed`, its new attempts added. A record already `Delivered` is not sent twice. A replay sets the rule's `Health` but never moves `Last Run` back: replaying a delivery from an older run leaves `Last Run` at the newer run, so a schedule slot that already ran does not come due again.
 
 | Door | Call |
 | --- | --- |

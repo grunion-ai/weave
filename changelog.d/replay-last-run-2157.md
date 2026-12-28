@@ -1,0 +1,1 @@
+- Replaying an older Failed Deliveries record of a scheduled rule no longer moves the rule's `Last Run` back to that older run. Before, the next tick ran the day's slot again and sent its webhooks a second time ([[Issue#2157]]).
