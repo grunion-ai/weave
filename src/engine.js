@@ -2376,10 +2376,13 @@ export class Weave {
     const engines = [...new Set([this, this.#reg])];
     for (const w of engines) w.#saveHold++;
     try { return fn(); } finally {
-      for (const w of engines) {
-        if (--w.#saveHold || !w.#saveOwed) continue;
-        w.#saveOwed = false;
-        w.save();
+      const owed = engines.filter((w) => !--w.#saveHold && w.#saveOwed);
+      for (const w of owed) w.#saveOwed = false;
+      while (owed.length) {
+        try { owed.shift().save(); } catch (err) {
+          for (const w of owed) if (w.store.path && !w.store.batching) w.#rolledBack(err, w.store.reload());
+          throw err;
+        }
       }
     }
   }
@@ -2430,10 +2433,13 @@ export class Weave {
     this.#buildProven = null;
   }
 
+  #reloads = 0;
+
   #rolledBack(err, loaded) {
     this.#freedBlobs.clear();
     if (this.#detachedStorage) return err;
     this.#adoptRolledBack(loaded);
+    if (loaded) this.#reloads++;
     this.#forgetPending();
     this.#undoPending.length = 0;
     return notSaved(err);
@@ -3650,9 +3656,11 @@ export class Weave {
     const state = structuredClone(this.state);
     const dirty = new Set(this.#dirty);
     const dirtyAll = this.#dirtyAll;
+    const reloads = this.#reloads;
     try {
       return this.store.batch(fn);
     } catch (err) {
+      if (this.#reloads !== reloads) throw err;
       this.#freedBlobs.clear();
       this.#adoptRolledBack(state);
       this.#dirty = dirty;

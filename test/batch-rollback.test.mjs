@@ -134,3 +134,53 @@ test('a batch refused at the write lock answers not-saved, runs nothing and leav
   w.createEntity('Task', { name: 'Later' });
   assert.deepEqual(onDisk(path), ['Keep', 'Later']);
 });
+
+test('a schema apply refused at the write lock keeps the table another process made meanwhile (Issue #2132)', (t) => {
+  const { w, path } = impatientFixture(t);
+  const [ops] = w.describeSchema().filter((s) => s.space === 'Ops');
+  const other = new Weave({ path });
+  other.createTable({ space: 'Ops', name: 'Elsewhere' });
+  other.createEntity('Elsewhere', { name: 'Kept' });
+  other.store.close();
+  const release = holdWriteLock(t, path);
+  const doc = [{ ...ops, tables: [...ops.tables, { ...structuredClone(ops.tables[0]), name: 'Fresh' }] }];
+  assert.throws(() => w.applySchema(doc, { partial: true }), (err) => err.code === 'not-saved');
+  release();
+  w.createEntity('Task', { name: 'Later' });
+  const fresh = new Weave({ path });
+  try {
+    assert.deepEqual(fresh.query('Elsewhere').items.map((e) => e.name), ['Kept'], 'the later save does not delete the other table');
+    assert.ok(!fresh.listTables().some((x) => x.name === 'Fresh'), 'the refused table is not written');
+  } finally { fresh.store.close(); }
+});
+
+test('a member write refused at the lock leaves its hub saving, with no trace of the refused field (Issue #2132)', (t) => {
+  const dir = tempDir('weave-hub-lock-');
+  const [hubPath, memberPath] = ['hub.db', 'member.db'].map((f) => join(dir, f));
+  const exec = DatabaseSync.prototype.exec;
+  DatabaseSync.prototype.exec = function (sql) { return exec.call(this, sql.replace('busy_timeout = 5000', 'busy_timeout = 50')); };
+  let hub; let member;
+  try {
+    hub = new Weave({ path: hubPath });
+    member = new Weave({ path: memberPath });
+  } finally { DatabaseSync.prototype.exec = exec; }
+  t.after(() => { hub.store.close(); member.store.close(); });
+  hub.updateWorkspace({ name: 'root' });
+  member.updateWorkspace({ name: 'studio' });
+  member.createSpace({ name: 'Dev' });
+  member.createTable({ space: 'Dev', name: 'Task' });
+  member.joinRegistry(hub);
+  const release = holdWriteLock(t, memberPath);
+  assert.throws(() => member.addField('Dev/Task', { name: 'Cost', type: 'number' }), (err) => err.code === 'not-saved');
+  release();
+  const mirrored = (w) => w.listEntities(w.getTable('System/Fields').id).filter((e) => w.entityName(e) === 'Cost').length;
+  assert.equal(mirrored(hub), 0);
+  hub.createSpace({ name: 'Later' });
+  const fresh = new Weave({ path: hubPath });
+  try {
+    assert.ok(fresh.listSpaces().some((s) => s.name === 'Later'), 'the hub still writes to disk');
+    assert.equal(mirrored(fresh), 0);
+  } finally { fresh.store.close(); }
+  member.addField('Dev/Task', { name: 'Cost', type: 'number' });
+  assert.equal(mirrored(hub), 1);
+});
