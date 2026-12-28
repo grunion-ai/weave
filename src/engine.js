@@ -10044,12 +10044,9 @@ export class Weave {
     if (typeof d.scale === 'number') return d.scale;
     const index = this.#derived();
     const key = this.#derivedKey(db, f.id);
-    if (!index.scales.has(key)) {
-      const vals = this.#seenLiveRows(db).map((r) => this.#resolve(r, db, f, 0)).filter((v) => typeof v === 'number' && Number.isFinite(v));
-      index.scales.set(key, vals.length ? aggregateValues('max', vals) : null);
-      index.cached.add(db.id);
-    }
-    return index.scales.get(key);
+    if (index.scales.has(key)) return index.scales.get(key);
+    const vals = this.#seenLiveRows(db).map((r) => this.#resolve(r, db, f, 0)).filter((v) => typeof v === 'number' && Number.isFinite(v));
+    return this.#remember(index.scales, key, vals.length ? aggregateValues('max', vals) : null);
   }
 
   #ratingOf(db, f) {
