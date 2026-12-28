@@ -2097,9 +2097,15 @@ function tiptapNodeText(md, clean) {
     const [only, more] = read(text);
     try { return !more && !!only && node.type.schema.nodeFromJSON(only).eq(node); } catch { return false; }
   };
+  const cellLines = (node) => (!node.content ? node : {
+    ...node,
+    content: !/^table(Cell|Header)$/.test(node.type) ? node.content.map(cellLines) : node.content.flatMap((child) => (child.type === 'paragraph' ? child
+      : write(child).split('\n').map((text) => ({ type: 'paragraph', content: text ? [{ type: 'text', text, marks: [{ type: 'rawInline' }] }] : [] })))),
+  });
+  const write = (node) => clean(md.serialize({ type: 'doc', content: [tiptapVerbatim(cellLines(node))] })).replace(/^\n+|\n+$/g, '').replaceAll(TIPTAP_ESCAPE, '\\');
   const blockText = (node) => {
     if (node.type.name === 'paragraph' && node.textContent && reads(node.textContent, node)) return node.textContent;
-    let out = clean(md.serialize({ type: 'doc', content: [tiptapVerbatim(node.toJSON())] })).replace(/^\n+|\n+$/g, '').replaceAll(TIPTAP_ESCAPE, '\\');
+    let out = write(node.toJSON());
     if (node.type.name === 'heading' && node.attrs.level < 3 && out.includes('\n')) out = `${out.replace(/^#+ /, '')}\n${node.attrs.level === 1 ? '===' : '---'}`;
     if (node.type.name !== 'codeBlock' && node.type.name !== 'rawHtml') {
       const joined = tiptapJoinItem(out);

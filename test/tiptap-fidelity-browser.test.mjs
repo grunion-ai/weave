@@ -147,6 +147,34 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await page.close(); }
   });
 
+  test(`${engine}: a block moved into a table cell keeps its text`, async () => {
+    const { page } = await open('hello\n');
+    try {
+      const got = await page.evaluate(() => {
+        const editor = [...window.__weaveEditors][0];
+        const { tiptap } = editor;
+        return ['| c | d |\n| --- | --- |\n| 3 | 4 |', '- x\n  - y', '> q', '```\nlet a;\n```', '## H', '<div>z</div>'].map((block) => {
+          editor.setValue(`| a | b |\n| --- | --- |\n| one | 2 |\n\n${block}\n`);
+          const { doc, tr } = tiptap.state;
+          const at = doc.firstChild.nodeSize;
+          const moved = doc.child(1);
+          let cell = 0;
+          doc.descendants((n, pos) => { if (n.isText && n.text === 'one') cell = pos + 4; });
+          tiptap.view.dispatch(tr.delete(at, at + moved.nodeSize).insert(cell, moved));
+          return editor.getValue().split('\n')[2];
+        });
+      });
+      assert.deepEqual(got, [
+        '| one<br>\\| c \\| d \\|<br>\\| --- \\| --- \\|<br>\\| 3 \\| 4 \\| | 2 |',
+        '| one<br>- x<br>- y | 2 |',
+        '| one<br>> q | 2 |',
+        '| one<br>```<br>let a;<br>``` | 2 |',
+        '| one<br>## H | 2 |',
+        '| one<br><div>z</div> | 2 |',
+      ]);
+    } finally { await page.close(); }
+  });
+
   test(`${engine}: a document the reader cannot place keeps all of its text`, async () => {
     const { page } = await open('hello\n');
     try {
