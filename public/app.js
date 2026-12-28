@@ -4445,7 +4445,7 @@ const filePanel = (() => {
         icon('Close (Esc)', 'lucide:x', { class: 'wv-act-icon wv-act-close', onclick: close })),
       el('div', { class: `wv-file-body kind-${kind}` }, fileBodyEl(file, 'wv-file-frame')));
     const side = $('#side');
-    if (files.length > 1) onSideSwipe(next.querySelector('.wv-file-body'), step);
+    if (files.length > 1) onSideSwipe(next.querySelector('.wv-file-body'), (d) => { if (dockCoversScreen.matches) step(d); });
     if (panel?.parentElement === side) panel.replaceWith(next); else side.replaceChildren(next);
     panel = next;
     side.hidden = false;

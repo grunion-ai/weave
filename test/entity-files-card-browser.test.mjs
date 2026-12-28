@@ -384,13 +384,15 @@ if (s) {
     await page.close();
   });
 
-  test('on a desktop the Files card keeps its file name chips and the viewer shows no count (Feature #425)', async () => {
+  test('on a desktop the Files card keeps its file name chips and the viewer shows no count and takes no swipe (Feature #425)', async () => {
     const page = await open(`/entity/${gallery.id}`, null, '.entity-files-card .attach-item');
     assert.equal(await page.$eval(strip, (n) => n.getClientRects().length), 0, 'the thumbnail row draws on a desktop');
     assert.equal((await itemsOn(page)).length, 5, 'the chips are gone on a desktop');
     await page.locator('.entity-files-card .attach-item a', { hasText: 'second.png' }).click();
     await page.waitForSelector('.wv-file-panel');
     assert.deepEqual(await viewerSays(page), { name: 'second.png', count: '2 of 3', countShown: false });
+    await swipe(page, -120);
+    assert.equal((await viewerSays(page)).name, 'second.png', 'a sideways swipe moved to another file outside the phone format');
     await page.close();
   });
 }
