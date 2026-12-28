@@ -5445,7 +5445,9 @@ function tableGroup(db) {
 function serverSums(result) {
   return { sums: new Map((result.groups ?? []).map((g) => [g.path.map((p) => p.value).join(listCore.SEP), g])), grand: result.groupTotal ?? null };
 }
+let foldWrites = 0;
 function dropFoldPages() {
+  foldWrites++;
   for (const [key, page] of firstPages) if (page.emptyFields) firstPages.delete(key);
 }
 const FOLD_OPEN_KEY = 'weave-empty-open';
@@ -5475,8 +5477,9 @@ function foldableCols(db) {
     return f && f.role !== 'name' && !NEVER_FOLDS.has(f.type) && !held.has(f.id) && !used.has(c);
   });
 }
-function noteEmptyCols(db, result) {
-  if (result?.emptyFields) emptyAnswers.set(db.view.id, { names: result.emptyFields, rows: result.total });
+const foldKey = (db) => JSON.stringify([filterWhere(db) ?? null, showsDeleted(db), foldWrites]);
+function noteEmptyCols(db, result, key = null) {
+  if (result?.emptyFields) emptyAnswers.set(db.view.id, { names: result.emptyFields, rows: result.total, key });
 }
 function visitFold(db, opened) {
   const key = JSON.stringify([db.view?.id, filterWhere(db) ?? null, showsDeleted(db)]);
@@ -5562,14 +5565,15 @@ async function readAndDrawTable(db, dbId, search, cold = false, gen = navDraw, k
   const pageKey = `${db.id}|${JSON.stringify(query)}`;
   const cached = cold && !whole ? firstPages.get(pageKey) : null;
   if (cached) paint(cached, null);
-  const unsearched = search && asks.emptyFields && !emptyAnswers.has(db.view.id)
+  const key = foldKey(db);
+  const unsearched = search && asks.emptyFields && emptyAnswers.get(db.view.id)?.key !== key
     ? api('POST', `/tables/${db.id}/query`, { ...(where ? { where } : {}), includeDeleted: showDeleted, limit: 0, ...asks }) : null;
   const [result, domains, bare] = await Promise.all([
     api('POST', `/tables/${db.id}/query`, { ...query, trashCount: true, countAll: true }).then((res) => graftChips(db, res)),
     group ? Promise.all(group.map((l) => { const f = db.fields.find((x) => x.name === l.field); return f?.type === 'relation' && f.targetDbId ? listTargetRows(f).catch(() => []) : null; })) : null,
     unsearched,
   ]);
-  noteEmptyCols(db, bare);
+  noteEmptyCols(db, bare, key);
   if (tableSearch.dbId === dbId && tableSearch.text.trim() !== search) return;
   if (!whole) rememberFirstPage(pageKey, result);
   if (cached && globalThis.WeaveGridWindow.samePage(cached, result, query.fields)) return;
