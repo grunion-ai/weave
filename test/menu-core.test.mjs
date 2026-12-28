@@ -116,7 +116,7 @@ test('every kind has exactly one definition, and the registry names them all', (
 test('the definitions match the target menu table', () => {
   const shape = (kind) => Object.fromEntries(core.SECTIONS.map((s) => [s, core.definition(kind)[s] ?? []]).filter(([, ids]) => ids.length));
   assert.deepEqual(shape('table'), { settings: ['icon', 'description'], organize: ['move', 'duplicate', 'trash'], share: ['share-page', 'forms', 'create-link'], export: ['csv'], delete: ['delete'] });
-  assert.deepEqual(shape('record'), { organize: ['activity', 'eye', 'share', 'pose', 'duplicate', 'report'], export: ['md', 'html', 'pdf'], delete: ['delete'] });
+  assert.deepEqual(shape('record'), { organize: ['space', 'activity', 'eye', 'share', 'pose', 'close', 'duplicate', 'report'], export: ['md', 'html', 'pdf'], delete: ['delete'] });
   assert.deepEqual(shape('doc'), { export: ['md', 'mmd', 'html', 'pdf'] });
   assert.deepEqual(shape('space'), { organize: ['trash'], delete: ['delete'] });
   assert.deepEqual(shape('share-page'), { delete: ['delete'] });
@@ -130,6 +130,14 @@ test('the workspace menu holds one row, Delete workspace…; invite and link pre
   assert.deepEqual(core.assemble('workspace', { delete: { label: 'Delete workspace…', run } }).map((r) => [r.section, r.id, r.label]), [['delete', 'delete', 'Delete workspace…']]);
   assert.throws(() => core.assemble('workspace', { invite: { label: 'Invite people…', run } }), /"invite" is not on the workspace menu/);
   assert.throws(() => core.assemble('workspace', { 'link-preview': { label: 'Link preview before sign-in', run } }), /"link-preview" is not on the workspace menu/);
+});
+
+test('a record menu carries the space and Close for the one-row phone header, the space first (Feature #424)', () => {
+  const rows = core.assemble('record', { close: { label: 'Close', run }, duplicate: { label: 'Duplicate', run }, space: { label: 'Sales', href: '#/space/s1' } });
+  assert.deepEqual(rows.map((r) => [r.section, r.id]), [['organize', 'space'], ['organize', 'close'], ['organize', 'duplicate']]);
+  for (const kind of ['table', 'doc']) {
+    assert.throws(() => core.assemble(kind, { close: { label: 'Close', run } }), new RegExp(`"close" is not on the ${kind} menu`));
+  }
 });
 
 test('Share is a header button; only a record menu carries it, for a condensed phone header (Issue #765, Feature #377)', () => {

@@ -22,6 +22,8 @@ const flags = {};
 const positional = [];
 for (let i = 0; i < argv.length; i++) {
   if (argv[i].startsWith('--')) {
+    const eq = argv[i].indexOf('=');
+    if (eq > 2) { flags[argv[i].slice(2, eq)] = argv[i].slice(eq + 1); continue; }
     const key = argv[i].slice(2);
     if (i + 1 < argv.length && !argv[i + 1].startsWith('--')) flags[key] = argv[++i];
     else flags[key] = true;

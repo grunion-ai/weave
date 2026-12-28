@@ -1619,7 +1619,10 @@ function mountCrepeEditor(host, { value, entityId, placeholder, onInput: hand, o
       [M.Crepe.Feature.Placeholder]: { text: placeholder ?? '', mode: 'doc' },
       [M.Crepe.Feature.BlockEdit]: { buildMenu: crepeReferenceMenu(M) },
       [M.Crepe.Feature.ImageBlock]: {
-        onUpload: (file) => streamUpload(`/entities/${entityId}/files`, { entity: entityId, file }).then((meta) => `${WS_PREFIX}/api/files/${meta.id}`),
+        onUpload: (file) => streamUpload(`/entities/${entityId}/files`, { entity: entityId, file }).then(
+          (meta) => `${WS_PREFIX}/api/files/${meta.id}`,
+          (err) => { toast(uploadCore.failure(file, err).message, true); throw err; },
+        ),
       },
     },
   });
@@ -1959,14 +1962,19 @@ function tiptapHolds(raw, nodes) {
   return tiptapWords(bare).every((w) => have.has(w) || shown.includes(w));
 }
 
+function tiptapNode(schema, json) {
+  try {
+    const node = schema.nodeFromJSON(json);
+    node.check();
+    return node;
+  } catch { return null; }
+}
+
 function tiptapFit(schema, units, source) {
   const text = source.replace(/\r\n|\r/g, '\n');
   return units.map((u) => {
     const raw = text.slice(u.from, u.to);
-    try {
-      u.nodes.forEach((n) => schema.nodeFromJSON(n).check());
-      if (tiptapHolds(raw, u.nodes)) return u;
-    } catch {}
+    if (u.nodes.every((n) => tiptapNode(schema, n)) && tiptapHolds(raw, u.nodes)) return u;
     return { ...u, nodes: [{ type: 'rawHtml', attrs: { html: raw } }] };
   });
 }
@@ -2143,7 +2151,7 @@ function tiptapNodeText(md, clean, known) {
   const read = (text) => tiptapUnits(md, text, known()).flatMap((u) => u.nodes);
   const reads = (text, node) => {
     const [only, more] = read(text);
-    try { return !more && !!only && node.type.schema.nodeFromJSON(only).eq(node); } catch { return false; }
+    return !more && !!only && !!tiptapNode(node.type.schema, only)?.eq(node);
   };
   const cellLines = (node) => (!node.content ? node : {
     ...node,

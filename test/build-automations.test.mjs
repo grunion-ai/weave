@@ -87,7 +87,7 @@ test('a re-run keeps the rule of the same name, and unknown rule keys are listed
   assert.equal(again.ok, true, JSON.stringify(again.errors));
   assert.equal(again.created.automations ?? 0, 0);
   assert.ok(again.existing.includes('automation Work/Tasks: Stamp the done date'), JSON.stringify(again.existing));
-  assert.deepEqual(again.ignored, [{ path: 'spaces[0].tables[0].automations[0]', keys: ['colour'] }]);
+  assert.deepEqual(again.ignored, [{ path: 'spaces[0].tables[0].automations[0]', keys: ['colour'], reason: 'takes name, trigger, actions, email, on' }]);
   assert.equal(w.listAutomations().length, 1);
 });
 

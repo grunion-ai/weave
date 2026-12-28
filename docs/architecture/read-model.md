@@ -49,9 +49,11 @@ These are the slots of the same object that `#forgetDerived` clears.
 | `sortOrders` | The full sorted row list | `#queryIn`, only for a query with a sort and no filter, search or workspace scope |
 | `whereHits` | Ids of the rows that match one filter | `#queryIn` |
 
-`sortKeys`, `sortOrders` and `whereHits` hold at most `DERIVED_CACHE_CAP` (32)
-entries each. `#remember` drops the oldest entry when a map is full. `scales`
-has no cap, because it holds one number per displayed field.
+`scales`, `sortKeys`, `sortOrders` and `whereHits` hold at most
+`DERIVED_CACHE_CAP` (32) entries each. `#remember` drops the oldest entry when a
+map is full. A `scales` entry is one number per displayed field, viewer time
+zone, day, hidden-space set and role, so a field read from many zones fills the
+map like any other.
 
 `#queryIn` reuses these answers before it pages: it takes the rows, applies the
 search, the filter and the sort, then cuts the page. Two queries that differ

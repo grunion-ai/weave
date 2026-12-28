@@ -123,6 +123,7 @@ const withErrorId = (text, id) => {
   const at = id ? text.indexOf(id) : -1;
   return at < 0 ? [text] : [text.slice(0, at), el('span', { class: 'wv-error-id' }, id), text.slice(at + id.length)];
 };
+const LOOKUP_REFUSED = Symbol('look-up refused');
 const uploadWaits = () => globalThis.WEAVE_UPLOAD_RETRY_MS ?? uploadCore.RESTART_WAIT_MS;
 
 function paintUploadTile(tile, job) {
@@ -236,7 +237,8 @@ async function runJobs(key, jobs) {
       const ids = await job.before;
       return ids && st.ctl.found?.(file, new Set([...ids, ...st.landed]));
     };
-    const stored = (ms) => Promise.race([lookUp().catch(() => null), new Promise((r) => { if (ms) setTimeout(r, ms, null); })]);
+    const stored = () => Promise.race([lookUp().catch(() => LOOKUP_REFUSED), new Promise((r) => { setTimeout(r, uploadCore.LOOKUP_MS, null); })]);
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const repaint = () => { for (const t of document.querySelectorAll(`[data-upload-job="${job.id}"]`)) if (!t.classList.contains('is-failed')) paintUploadTile(t, job); };
     const progress = (p) => {
       job.percent = Math.min(100, Math.max(job.percent, Math.floor(p * 100)));
@@ -244,17 +246,24 @@ async function runJobs(key, jobs) {
       repaint();
     };
     try {
-      let data = job.unsure ? await stored(uploadCore.LOOKUP_MS) : null;
-      for (const wait of data ? [] : [...uploadWaits(), null]) {
+      let data = job.unsure ? await stored() : null;
+      if (data === LOOKUP_REFUSED) data = null;
+      const waits = data ? [] : [...uploadWaits(), null];
+      for (let k = 0; k < waits.length; k++) {
         try {
           data = await st.ctl.send(file, progress);
           break;
         } catch (err) {
-          if (wait == null || uploadCore.reasonOf(err) !== 'restarting') throw err;
+          if (waits[k] == null || uploadCore.reasonOf(err) !== 'restarting') throw err;
           job.state = 'restarting';
           repaint();
-          await new Promise((r) => setTimeout(r, wait));
+          await sleep(waits[k]);
           data = await stored();
+          while (data === LOOKUP_REFUSED) {
+            if (waits[k + 1] == null) throw err;
+            await sleep(waits[++k]);
+            data = await stored();
+          }
           if (data) break;
         }
       }
@@ -262,8 +271,8 @@ async function runJobs(key, jobs) {
     } catch (err) {
       const lost = uploadCore.maybeStored(err);
       job.unsure ||= lost;
-      const kept = lost ? await stored(err.kind === 'offline' ? uploadCore.LOOKUP_MS : null) : null;
-      if (kept) await land(kept); else fail(err);
+      const kept = lost ? await stored() : null;
+      if (kept && kept !== LOOKUP_REFUSED) await land(kept); else fail(err);
     }
     paintUploads(key);
   }
@@ -1033,7 +1042,7 @@ saves.onSaved((written, job) => {
   $('#main > :is(.table-wrap, .board-wrap)')?.wvSaved?.(written, job.field).catch((err) => toast(err.message, true));
 });
 const dockHoldsSaveMark = () => (dockCoversScreen.matches || $('#app').classList.contains('table-yield')) && !!$('#dock:not([hidden])');
-const saveMarkHome = () => (dockHoldsSaveMark() && $('#dock .view-header .crumb-row')) || $('#main .view-header .crumb-row');
+const saveMarkHome = () => (dockHoldsSaveMark() && $('#dock .view-header .crumb-row')) || [...document.querySelectorAll('#main .view-header :is(.crumb-row, .record-lead)')].find((row) => row.getClientRects().length) || $('#main .view-header .crumb-row');
 const saveMark = WeaveSaveQueue.saveGlyph(saves, { icon: iconEl, place: saveMarkHome });
 const saveMarkFor = (inDock) => (inDock === dockHoldsSaveMark() ? saveMark : null);
 const touchOnly = matchMedia('(hover: none) and (pointer: coarse)');
@@ -1376,11 +1385,13 @@ function publishKeyboardInset() {
 }
 function publishHeaderOn(holder, box, pane) {
   if (!holder || !box) return;
-  const h = box.getBoundingClientRect().height;
+  const row = getComputedStyle(box).display === 'contents' ? box.querySelector(':scope > .record-bar') : null;
+  box.wvSeat?.(!!row);
+  const h = (row ?? box).getBoundingClientRect().height;
   const keyboard = keyboardInset();
   const writing = keyboard > 0 && dockCoversScreen.matches;
   const banner = !!box.querySelector(':scope > .entity-cover');
-  const holds = !banner && h <= (pane - keyboard) / (writing ? 4 : 2);
+  const holds = !banner && !(row && writing) && h <= (pane - keyboard) / (writing ? 4 : 2);
   holder.classList.toggle('view-header-loose', !holds);
   const v = holds ? `${h}px` : '0px';
   if (holder.style.getPropertyValue('--wv-view-h') !== v) holder.style.setProperty('--wv-view-h', v);
@@ -1520,6 +1531,8 @@ function shedRows(shed, inPeek, from) {
   const gone = (btn) => !!btn?.isConnected && !btn.getClientRects().length;
   const row = (btn, label, icon) => (gone(btn) ? { label, icon, run: () => btn.click() } : null);
   return {
+    space: gone(shed?.close) ? shed.space : null,
+    close: row(shed?.close, 'Close', 'lucide:x'),
     activity: row(shed?.activity, 'Activity', 'lucide:history'),
     eye: gone(shed?.eye) ? { label: 'Show / hide fields', icon: 'lucide:eye', run: () => shed.eye.wvOpenFromMenu(from) } : null,
     share: row(shed?.share, 'Share (Beta)', 'lucide:upload'),
@@ -4206,10 +4219,21 @@ async function streamUpload(path, { entity, field = null, file, preview: wantsPr
   const refusal = fileTooBig(file);
   if (refusal) throw new Error(refusal);
   const preview = wantsPreview ? await WeavePreview.make(file) : null;
-  const grant = await api('POST', '/uploads', {
+  const body = {
     entity, field, name: file.name, mime: file.type || 'application/octet-stream', size: file.size,
     ...(preview ? { preview: { contentBase64: await fileBase64(preview) } } : {}),
-  });
+  };
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), UPLOAD_STALL_MS);
+  let grant;
+  try {
+    grant = await api('POST', '/uploads', body, { signal: deadline.signal });
+  } catch (err) {
+    if (deadline.signal.aborted) throw Object.assign(new Error('timeout'), { kind: 'timeout' });
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
   return sendUpload(path, file, onProgress, grant);
 }
 
@@ -4254,6 +4278,37 @@ function attachItemEl(file, { remove = null, group = null } = {}) {
         ...(viewable ? { onclick: (e) => { if (!plainClick(e)) return; e.preventDefault(); filePanel.open(siblings, siblings.indexOf(file)); } } : {}),
       }, file.name),
     ...(remove ? [remove(file)] : []));
+}
+function attachStripEl(files) {
+  const viewable = files.filter(isViewableFile);
+  return el('div', { class: 'attach-strip' }, ...files.map((file) => {
+    const face = !file.missing && isPictureFile(file)
+      ? el('img', { class: 'attach-thumb-face', loading: 'lazy', decoding: 'async', src: previewUrl(file), alt: '' })
+      : el('span', { class: 'attach-thumb-face' }, iconEl(fileIconName(file), 'wv-icon'));
+    const name = el('span', { class: 'attach-thumb-name' }, el('span', { class: 'attach-thumb-text' }, file.name), file.missing ? el('span', { class: 'attach-thumb-gone' }, MISSING_TAIL.trim()) : null);
+    if (file.missing) return el('span', { class: 'attach-thumb is-missing', title: 'The stored file is gone. Only its name is left.' }, face, name);
+    const opens = viewable.includes(file);
+    return el('a', {
+      class: 'attach-thumb', href: opens ? fileViewUrl(file) : fileUrl(file), target: '_blank', title: file.name, dataset: { fileId: file.id },
+      ...(opens ? { onclick: (e) => { if (!plainClick(e)) return; e.preventDefault(); filePanel.open(viewable, viewable.indexOf(file)); } } : {}),
+    }, face, name);
+  }));
+}
+const SWIPE_MIN_PX = 48;
+function onSideSwipe(node, go) {
+  let from = null;
+  node.addEventListener('touchstart', (e) => { from = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+  node.addEventListener('touchcancel', () => { from = null; }, { passive: true });
+  node.addEventListener('touchend', (e) => {
+    const was = from;
+    const to = e.changedTouches[0];
+    from = null;
+    if (!was || !to || e.touches.length || (window.visualViewport?.scale ?? 1) > 1.01) return;
+    const dx = to.clientX - was.x;
+    const dy = to.clientY - was.y;
+    if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    go(dx < 0 ? 1 : -1);
+  }, { passive: true });
 }
 function attachSheetEl(files, { size = 'medium', fit = 'trim' } = {}, { remove = null } = {}) {
   const sheet = el('div', { class: `attach-sheet size-${size} fit-${fit}` });
@@ -4405,6 +4460,7 @@ const filePanel = (() => {
       el('div', { class: 'wv-act-head wv-file-head' },
         iconEl(fileIconName(file), 'wv-icon wv-file-kind'),
         el('h3', { class: 'wv-file-name', title: file.name }, file.name),
+        files.length > 1 ? el('span', { class: 'wv-file-count' }, `${index + 1} of ${files.length}`) : null,
         files.length > 1 ? icon('Previous', 'lucide:chevron-left', { disabled: index > 0 ? undefined : '', onclick: () => step(-1) }) : null,
         files.length > 1 ? icon('Next', 'lucide:chevron-right', { disabled: index < files.length - 1 ? undefined : '', onclick: () => step(1) }) : null,
         icon('Full screen', 'lucide:maximize-2', { onclick: () => fileLightbox(files, index) }),
@@ -4413,6 +4469,7 @@ const filePanel = (() => {
         icon('Close (Esc)', 'lucide:x', { class: 'wv-act-icon wv-act-close', onclick: close })),
       el('div', { class: `wv-file-body kind-${kind}` }, fileBodyEl(file, 'wv-file-frame')));
     const side = $('#side');
+    if (files.length > 1) onSideSwipe(next.querySelector('.wv-file-body'), (d) => { if (dockCoversScreen.matches) step(d); });
     if (panel?.parentElement === side) panel.replaceWith(next); else side.replaceChildren(next);
     panel = next;
     side.hidden = false;
@@ -11717,6 +11774,30 @@ function phoneBarAction(node = null) {
   add.parentElement.querySelector(':scope > :is(.next-state-fab, .next-state-stack)')?.remove();
   if (node) add.before(node);
 }
+const PHONE_BAR_KEEP_PX = 40;
+const PHONE_BAR_JITTER_PX = 6;
+function installPhoneBarRetreat() {
+  const bar = syncPhoneBar.parts?.search.parentElement;
+  const main = $('#main');
+  if (!bar || !main) return;
+  let last = null;
+  const show = () => bar.classList.remove('is-away');
+  main.addEventListener('scroll', () => {
+    if (!dockCoversScreen.matches) return;
+    const y = main.scrollTop;
+    const end = y + main.clientHeight > main.scrollHeight - PHONE_BAR_KEEP_PX;
+    if (last === null || !bar.getClientRects().length) { last = y; show(); return; }
+    if (Math.abs(y - last) < PHONE_BAR_JITTER_PX && !end) return;
+    bar.classList.toggle('is-away', y > last && y > PHONE_BAR_KEEP_PX && !end && !bar.querySelector(':focus-visible'));
+    last = y;
+  }, { passive: true });
+  bar.addEventListener('focusin', show);
+  addEventListener('hashchange', () => { last = null; show(); });
+  const overlay = (n) => n.nodeType === 1 && n.matches('[id$="-back"], .chip-pop, .picker-pop');
+  new MutationObserver((records) => { if (records.some((r) => [...r.removedNodes].some(overlay))) show(); }).observe(document.body, { childList: true });
+  const panel = $('#dock');
+  if (panel) new MutationObserver(show).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+}
 const NEW_ROW_CHOICES = 3;
 const NEW_ROW_OPTIONS = 6;
 function rowNoun(db) {
@@ -12599,6 +12680,7 @@ initPageLoader();
 startUsage();
 installBugReporter();
 installPhoneBar();
+installPhoneBarRetreat();
 toastLayer();
 wireTheme();
 wireSkipLink();

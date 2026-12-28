@@ -1,6 +1,6 @@
 {
- "version": "0.4.272",
- "generatedAt": "2026-12-28T01:08:29.727Z",
+ "version": "0.4.276",
+ "generatedAt": "2026-12-28T16:37:38.973Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -13146,7 +13146,7 @@
   },
   {
    "name": "Error: test/shell-breakpoints-browser.test.mjs flakes on main",
-   "status": "Fixed",
+   "status": "Open",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -13818,7 +13818,7 @@
   },
   {
    "name": "Slow: feedback phone-search|phone over its budget on main",
-   "status": "Fixed",
+   "status": "Open",
    "severity": "Low",
    "symptom": [
     "Slow"
@@ -14897,7 +14897,7 @@
   },
   {
    "name": "Looks broken: renders switch-view|desktop over its budget on main",
-   "status": "Fixed",
+   "status": "Open",
    "severity": "Low",
    "symptom": [
     "Looks broken"
@@ -15146,7 +15146,7 @@
   },
   {
    "name": "Issue #2070: details held until a fix ships",
-   "status": "Open",
+   "status": "Fixed",
    "held": true
   },
   {
@@ -15379,7 +15379,7 @@
   },
   {
    "name": "Slow: PDF export of a document with 40,000 unclosed link openers holds the server for 3.9 s",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Slow"
@@ -15405,7 +15405,7 @@
   },
   {
    "name": "Error: an upload to a server that stops answering stays on Uploading and blocks the rest of the batch",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Error"
@@ -15413,7 +15413,7 @@
   },
   {
    "name": "Wrong data: a refused look-up counts as file not stored, so the automatic retry stores a second copy",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -15437,7 +15437,7 @@
   },
   {
    "name": "Error: a failed picture upload in the Crepe image block shows the person nothing",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -15533,7 +15533,7 @@
   },
   {
    "name": "Wrong data: read-model.md says the scales cache holds one number per displayed field, but it holds one per field, time zone, day and hidden-space set",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -15549,7 +15549,7 @@
   },
   {
    "name": "Wrong data: weave_query drops an unknown sort key, so {field, direction: \"desc\"} sorts ascending",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -15557,7 +15557,7 @@
   },
   {
    "name": "Wrong data: weave_link on a to-one relation keeps the last target and reports success",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -15655,7 +15655,7 @@
   },
   {
    "name": "Slow: each one-minute schedule tick scans every minute since the last run for every weekly or monthly rule",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Slow"
@@ -15684,7 +15684,7 @@
   },
   {
    "name": "Wrong data: webhook step refuses HTTPS:// that the http-request step accepts",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -15724,7 +15724,7 @@
   },
   {
    "name": "Wrong data: Handbook says a run reads waiting only for an outside request, but a schedule run over 200 records also reads waiting",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -15732,7 +15732,7 @@
   },
   {
    "name": "Wrong data: Handbook says a rule that emails every run needs no action, but webhook-inbound without record and listener-changed refuse it",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -15748,7 +15748,7 @@
   },
   {
    "name": "Wrong data: weave_create_automation and weave_automations update take enabled \"false\" as On",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -15764,7 +15764,7 @@
   },
   {
    "name": "Error: weave_build drops a workflow field's options with no reason, then blames the record",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Error"
@@ -15815,7 +15815,7 @@
   },
   {
    "name": "Wrong data: replaying an old failed delivery of a scheduled rule moves Last Run backwards, and the next tick runs the day's slot again",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -15823,7 +15823,7 @@
   },
   {
    "name": "Slow: a long run of spaces followed by any character renders markdown in quadratic time",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Slow"
@@ -15867,6 +15867,106 @@
    "name": "Error: test/view-reset-browser.test.mjs flakes on main",
    "status": "Open",
    "severity": "Low",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Decision: a workflow run whose email failed reads \"succeeded\" over REST, MCP and the command line",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Error: a saved view that filters on a field with a dot in its name cannot be read",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Wrong data: the command line drops --flag=value without a word",
+   "status": "Fixed",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "A notice at the foot of the window covers the selection bar when rows are ticked",
+   "status": "Open",
+   "severity": "Low"
+  },
+  {
+   "name": "Dragging a field in a docked record can move the wrong table column on screen while empty columns are folded",
+   "status": "Open",
+   "severity": "Low"
+  },
+  {
+   "name": "Reset view switches on a new link that waits in the Fields list",
+   "status": "Open",
+   "severity": "Low"
+  },
+  {
+   "name": "A folded column that someone else fills during a search stays folded",
+   "status": "Open",
+   "severity": "Low"
+  },
+  {
+   "name": "Slow: feedback open-row|desktop over its budget on main",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Slow"
+   ]
+  },
+  {
+   "name": "Error: test/phone-record-pinned-row-browser.test.mjs flakes on main",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Wrong data: Undo after the × on Fields brings back a column whose hide was still saving",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: Undo of a Fields clear forgets where a hidden column stood",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Looks broken: a board with no group and Completed by set offers no × on its Group header",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Looks broken"
+   ]
+  },
+  {
+   "name": "Wrong data: clearing a view that was deleted in another tab creates a new view named after its id",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Error: test/fetch-failures-browser.test.mjs fails on main",
+   "status": "Fixed",
+   "severity": "High",
    "symptom": [
     "Error"
    ]
@@ -17753,19 +17853,19 @@
   },
   {
    "name": "Grid and panel details: open row, number cell, state picker, linked tables, selection bar, View beside a record",
-   "status": "Building"
+   "status": "Shipped"
   },
   {
    "name": "Moving through open records: arrow keys, folded empty links, a notice when a row leaves the view",
-   "status": "Building"
+   "status": "Shipped"
   },
   {
    "name": "Defaults for views and state fields: new links, phone names, next-state switch, folded empty columns",
-   "status": "Building"
+   "status": "Shipped"
   },
   {
    "name": "Sidebar room: tucked away beside an open record on a laptop, longer names",
-   "status": "Building"
+   "status": "Shipped"
   },
   {
    "name": "View panel: one control per setting, Layout on top, Undo on every clear",
@@ -21111,11 +21211,65 @@
   {
    "name": "v0.4.272",
    "date": "Dec 27, 2026",
+   "commit": "cbeaecb9392dd3e4b308a81dfca146a9ea3a86cd",
    "fixes": [
     "Wrong data: a bulk edit reports a record as failed when its change was kept and saved later",
     "Wrong data: PATCH /api/entities/:entity drops a name sent beside values and answers 200"
    ],
-   "description": "## v0.4.272 (2026-12-27)\n\nFixed:\n\n- [[Issue#2107]] Wrong data: a bulk edit reports a record as failed when its change was kept and saved later (GitHub PR 1693)\n- [[Issue#2163]] Wrong data: PATCH /api/entities/:entity drops a name sent beside values and answers 200 (GitHub PR 1694)\n\n- When the disk refuses a bulk edit, every record keeps its old value in memory and on disk, and the reply names the storage error with code `not-saved` (503). Before, the reply listed the record as failed while the change stayed in memory and was saved by the next write ([[Issue#2107]]).\n- `PATCH /api/entities/:entity` with `{\"name\": ..., \"values\": {...}}` renames the record, as `POST /api/tables/:db/entities` does, and a key beside `values` that names no field is refused with an error naming it. Before, every key beside `values` was dropped and the call answered 200 ([[Issue#2163]]).\n"
+   "description": "## v0.4.272 (2026-12-27)\n\nFixed:\n\n- [[Issue#2107]] Wrong data: a bulk edit reports a record as failed when its change was kept and saved later (GitHub PR 1693)\n- [[Issue#2163]] Wrong data: PATCH /api/entities/:entity drops a name sent beside values and answers 200 (GitHub PR 1694)\n\n- When the disk refuses a bulk edit, every record keeps its old value in memory and on disk, and the reply names the storage error with code `not-saved` (503). Before, the reply listed the record as failed while the change stayed in memory and was saved by the next write ([[Issue#2107]]).\n- `PATCH /api/entities/:entity` with `{\"name\": ..., \"values\": {...}}` renames the record, as `POST /api/tables/:db/entities` does, and a key beside `values` that names no field is refused with an error naming it. Before, every key beside `values` was dropped and the call answered 200 ([[Issue#2163]]).\n\n\n\nLanded on main as cbeaecb9392dd3e4b308a81dfca146a9ea3a86cd."
+  },
+  {
+   "name": "v0.4.273",
+   "date": "Dec 27, 2026",
+   "commit": "61df2fda674fff568cfb53c55e5934165e5a41ee",
+   "fixes": [
+    "Wrong data: replaying an old failed delivery of a scheduled rule moves Last Run backwards, and the next tick runs the day's slot again",
+    "Wrong data: the command line drops --flag=value without a word",
+    "Wrong data: a refused look-up counts as file not stored, so the automatic retry stores a second copy",
+    "Wrong data: weave_query drops an unknown sort key, so {field, direction: \"desc\"} sorts ascending",
+    "Wrong data: weave_link on a to-one relation keeps the last target and reports success",
+    "Wrong data: weave_create_automation and weave_automations update take enabled \"false\" as On",
+    "Error: weave_build drops a workflow field's options with no reason, then blames the record"
+   ],
+   "ships": [
+    "Moving through open records: arrow keys, folded empty links, a notice when a row leaves the view",
+    "Defaults for views and state fields: new links, phone names, next-state switch, folded empty columns",
+    "Sidebar room: tucked away beside an open record on a laptop, longer names"
+   ],
+   "description": "## v0.4.273 (2026-12-27)\n\nFixed:\n\n- [[Issue#2157]] Wrong data: replaying an old failed delivery of a scheduled rule moves Last Run backwards, and the next tick runs the day's slot again (GitHub PR 1709)\n- [[Issue#2167]] Wrong data: the command line drops --flag=value without a word (GitHub PR 1710)\n- [[Issue#2106]] Wrong data: a refused look-up counts as file not stored, so the automatic retry stores a second copy (GitHub PR 1711)\n\n- Creating or updating a workflow with an `enabled` that is not `true` or `false`, such as the text `\"false\"`, is refused with the value named, over MCP, REST and the command line. Before, the reply was a success and the workflow stayed On ([[Issue#2149]]).\n- Every key a `weave_build` reply lists under `ignored` now carries a reason saying what that part of the spec takes. A workflow field sent with `options` is told it takes `states: [{name, category, default}]` ([[Issue#2151]]).\n- The command line reads `--flag=value` the same as `--flag value`, for every command and flag; a value that holds `=` stays whole. Before, `--enabled=false` was read as a flag named `enabled=false`, and the command answered success with the setting ignored ([[Issue#2167]]).\n- A link made from another table no longer adds a column to every saved view of the table it points at. The new field waits in that table's Fields list, switched off, with a **New link** tag that goes once any view shows it, and the reply to `weave_add_relation` names the field and the views that hide it. Until then it is off the record's page as well, which shows the fields of the view that opens with the table. Existing views stay as they are, and both sides still show when a table links to itself or when one build makes both tables ([[Feature#413]]).\n- On a phone every record name in a list starts at the same left edge. The state chip moved from in front of the name to the start of the chip line below it. A view that saved its own lead field keeps it ([[Feature#413]]).\n- The next-state button is now a setting of the state field: **Next-state button** in the field's settings, or `nextStateButton` in its config. It is off until someone turns it on, so the button at the foot of a phone's record page goes away until then. Turned on, the record panel and the record page also show the state and the button at the top on a desktop. It never offers a canceled state, and it goes away once a record is done or canceled, while the state stays ([[Feature#413]]).\n- In the view that opens with a table, columns that hold nothing in any record fold behind one header at the end, such as **6 empty**. Press it to bring them back in place. The choice stays in your browser and changes nothing for anyone else. `weave_query` takes `emptyFields`, a list of fields, and answers which of them are empty in every matching record ([[Feature#413]]).\n- Linking two targets on a relation that holds one record is refused, over MCP, REST, the command line and bulk edits. Before, the last target was kept and the reply was a success. A link with no target now changes nothing; it used to clear such a relation ([[Issue#2124]]).\n- **Links with nothing linked share one row on a record** ([[Feature#412]]): each empty link used to take a full section of its own at the end of the record. They now fold into one row, such as **8 empty links**, that lists their names. **Add post** opens that link's section where it belongs, with **+ New** and **+ Link existing**. **Fold empty fields** in the eye menu covers links too.\n- **The arrow keys move the open record** ([[Feature#412]]): with a record open beside the table, ↑ and ↓ open the record the cursor lands on, and a held key loads only the one it stops on. The panel's top row says where the record stands in the view, such as **3 of 89**, with a button on each side to step to the previous or the next one.\n- **A record that leaves the view says so** ([[Feature#412]]): change a record so that it no longer matches the view's filters or search and its row stays in place, dimmed, until you open another record. A notice such as **#413 moved to Review and left this view** offers **Undo**, which puts the old value back. On a board the card goes at once, with the same notice.\n- **The phone bottom bar hides while you read** ([[Feature#426]]): on a phone the bar with Search slides below the screen when you scroll down a record or a table, and comes back when you scroll up, reach the end of the page or close a sheet.\n- **A round search capsule and New button on a phone** ([[Feature#426]]): the search capsule is a full pill and the New button beside it a circle. Both had square corners in Safari.\n- **Pictures in the Files card show as thumbnails on a phone** ([[Feature#425]]): the files of a record draw as one row of thumbnails with the file name under each. Scroll the row sideways to see the rest. A file that is not a picture sits in the same row as a tile with a file icon.\n- **A swipe moves between pictures in the file viewer on a phone** ([[Feature#425]]): swipe sideways on a picture to open the previous or next file. A count such as 2 of 6 shows under the file name.\n- Replaying an older Failed Deliveries record of a scheduled rule no longer moves the rule's `Last Run` back to that older run. Before, the next tick ran the day's slot again and sent its webhooks a second time ([[Issue#2157]]).\n- **Sidebar that steps aside for a record** ([[Feature#414]]). In a window from 1200 to 1440 px wide, the sidebar tucks away while a record is open beside the table, so the columns after the name stay in view. It comes back when the record closes. The button and the left edge that bring back a hidden sidebar work as before. Show it by hand and it stays while you step from record to record. A sidebar you keep hidden stays hidden.\n- **Room for your name in the sidebar** ([[Feature#414]]). The account row shows your name on one line and your role under it in small text, so the name reads in full in a 200 px sidebar. In a sidebar narrower than 264 px, **Update** stands where the role is, so it does not cut the name.\n- A sort item with a key other than `field` and `dir`, such as `direction` or `order`, is refused with `dir` named, in a query, a saved view, a table's own sort and a relation's subtable. Before, the key was dropped and the rows came back ascending ([[Issue#2123]]).\n- An upload the server stored but answered `502` or `503`, whose look-up of the row was refused too, is no longer sent a second time on the next automatic try. weave reads the row again before it sends, so the record keeps one copy of the file ([[Issue#2106]]).\n\n\n\nLanded on main as 61df2fda674fff568cfb53c55e5934165e5a41ee."
+  },
+  {
+   "name": "v0.4.274",
+   "date": "Dec 28, 2026",
+   "commit": "defd1e9b",
+   "fixes": [
+    "Slow: a long run of spaces followed by any character renders markdown in quadratic time",
+    "Slow: PDF export of a document with 40,000 unclosed link openers holds the server for 3.9 s",
+    "Slow: each one-minute schedule tick scans every minute since the last run for every weekly or monthly rule",
+    "Error: an upload to a server that stops answering stays on Uploading and blocks the rest of the batch"
+   ],
+   "description": "## v0.4.274 (2026-12-28)\n\nFixed:\n\n- [[Issue#2158]] Slow: a long run of spaces followed by any character renders markdown in quadratic time (GitHub PR 1717)\n- [[Issue#2101]] Slow: PDF export of a document with 40,000 unclosed link openers holds the server for 3.9 s (GitHub PR 1718)\n- [[Issue#2137]] Slow: each one-minute schedule tick scans every minute since the last run for every weekly or monthly rule (GitHub PR 1719)\n- [[Issue#2105]] Error: an upload to a server that stops answering stays on Uploading and blocks the rest of the batch (GitHub PR 1720)\n\n- **A wide table in a document shows that it scrolls** ([[Feature#430]]): a table wider than its column used to end mid-word with nothing to say there was more. Its edge now fades on the side that has more to see: the right at first, both sides as you scroll, the left at the end. A table that fits looks as it did, and the fade steps aside while you edit the document and when you print. The fade needs Safari 26, Chrome 120 or a newer browser.\n- **A long run of spaces no longer stalls the server** ([[Issue#2158]]): text with a long run of spaces or tabs followed by any other character used to render in time that grew with the square of the run, so 80,000 spaces held every page, save and API call for about five seconds. Hard breaks and trailing spaces are now found in one pass, and the same text renders in about ten milliseconds. Output is unchanged.\n- **PDF export no longer stalls on unclosed brackets** ([[Issue#2101]]): a document full of `[` or `![` characters with no closing bracket used to hold the server for seconds while its PDF printed, about three seconds for 40,000 of them. Links, images and references are now read in one pass, so the same export takes a few milliseconds and prints the same text.\n- **One pinned row on the phone record page** ([[Feature#424]]): a record page on a phone keeps a single 60 px row at the top with the navigation button, a back chip to the table, the record number, Share and the menu. The title scrolls with the page and shows in the row once it is out of view.\n- **Record number as the copy-link button on a phone** ([[Feature#424]]): a tap on the record number copies the permalink. The small copy-link button leaves the phone header.\n- **Space and Close in the record menu on a phone** ([[Feature#424]]): the record menu opens the space and closes the record, since the space crumb and the Close button leave the phone header. The back chip closes the record to its table.\n- **Weekly and monthly schedules no longer slow every minute** ([[Issue#2137]]): each one-minute schedule check used to look at every minute since a rule was armed or last ran, up to a week, so 20 weekly rules six days in held the server for about 290 ms once a minute. A check that finds nothing due now marks the minute it looked at, and the next check looks at one minute; the same check takes under a millisecond. Catch-up after the server sleeps and slots that come due during a running workflow still fire once.\n- **An upload to a server that stops answering now fails and lets the batch carry on** ([[Issue#2105]]): when the server took the file and then stopped answering, the check for whether the file had landed waited forever, so the tile sat on \"Uploading 0%\" with no Retry and later files in the batch never went out. Each such check now gives up after 5 seconds, and the request that opens an upload gives up after 30 seconds. The tile then reads \"Timed out\" or \"Still restarting\" with a Retry, and the next file is sent.\n\n\n\nLanded on main as defd1e9b3723e03c35020109122c9d3bac12dfbb."
+  },
+  {
+   "name": "v0.4.275",
+   "date": "Dec 28, 2026",
+   "commit": "c1797126",
+   "fixes": [
+    "Error: test/fetch-failures-browser.test.mjs fails on main",
+    "Error: a failed picture upload in the Crepe image block shows the person nothing",
+    "Wrong data: read-model.md says the scales cache holds one number per displayed field, but it holds one per field, time zone, day and hidden-space set"
+   ],
+   "description": "## v0.4.275 (2026-12-28)\n\nFixed:\n\n- [[Issue#2178]] Error: test/fetch-failures-browser.test.mjs fails on main (GitHub PR 1722)\n- [[Issue#2109]] Error: a failed picture upload in the Crepe image block shows the person nothing (GitHub PR 1723)\n- [[Issue#2121]] Wrong data: read-model.md says the scales cache holds one number per displayed field, but it holds one per field, time zone, day and hidden-space set (GitHub PR 1724)\n\nChangelog:\n\n- A picture that the Crepe editor's image block cannot upload now shows a toast naming the file and why it was not saved, where it used to show nothing (Issue #2109).\n- The bar, ring and heat scale cache now holds at most 32 entries like the other read caches, and the read-model doc describes it as it is, where a field read from many time zones used to add an entry per zone with no limit (Issue #2121).\n- The Tiptap change that keeps a stored document unchanged on open is back on main. It had been reverted because its two new quiet error catches pushed the app over the silent-catch limit; both now share one checked node reader (Issue #2178).\n- Opening a document in the Tiptap editor and leaving it writes nothing. A document with extra blank lines, a `[X]` task box, Windows line ends or a link definition used to be rewritten from top to bottom as soon as the editor lost focus. An edit now rewrites only the block you typed in, and that block keeps its images, inline HTML, math, references, code spans, nested lists and plain `snake_case`, `<` and `>` as they were stored (Issue #1881).\n- Tiptap reads lists nested under numbered items at the depth Vditor shows, and opening many documents in one session no longer slows it down (Issue #1881).\n- An edit in Tiptap no longer cuts text from other blocks when a document holds a table whose header and delimiter rows differ in length, or the same link definition twice. A code block set one space deeper than its list item, the link around an image, table cells past the last header column, and a table dragged into a table cell keep their text too (Issue #1881).\n- Typing in a list or table of hundreds of rows in Tiptap reads the changed row, where each key used to read the whole block up to 90 times (Issue #1881).\n\n\n\nLanded on main as c1797126615495b7f006753c98a60e8c21475fcd."
+  },
+  {
+   "name": "v0.4.276",
+   "date": "Dec 28, 2026",
+   "fixes": [
+    "Wrong data: Handbook says a run reads waiting only for an outside request, but a schedule run over 200 records also reads waiting",
+    "Wrong data: webhook step refuses HTTPS:// that the http-request step accepts",
+    "Wrong data: Handbook says a rule that emails every run needs no action, but webhook-inbound without record and listener-changed refuse it"
+   ],
+   "description": "## v0.4.276 (2026-12-28)\n\nFixed:\n\n- [[Issue#2146]] Wrong data: Handbook says a run reads waiting only for an outside request, but a schedule run over 200 records also reads waiting (GitHub PR 1726)\n- [[Issue#2141]] Wrong data: webhook step refuses HTTPS:// that the http-request step accepts (GitHub PR 1727)\n- [[Issue#2147]] Wrong data: Handbook says a rule that emails every run needs no action, but webhook-inbound without record and listener-changed refuse it (GitHub PR 1728)\n\nChangelog:\n\n- The Automations guide now says a run over 200 records goes through them in batches and reads `waiting` until the last batch lands, and that a second run sent meanwhile is refused with 409, where it named only an outside request as a cause of `waiting` (Issue #2146).\n- A webhook step now takes an http(s) address whatever the case of its scheme and with spaces around it, as the http-request step does, where `HTTPS://` left the rule Setup incomplete (Issue #2141).\n- The Automations guide now says a `listener-changed` rule, or a `webhook-inbound` rule without `record`, needs an action even when it emails every run, where it said every such rule needs none and the save was refused (Issue #2147).\n"
   }
  ]
 }

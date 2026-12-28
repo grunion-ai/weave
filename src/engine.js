@@ -160,6 +160,12 @@ function plainDay(config, raw) {
   return writtenWall(raw);
 }
 const shownValue = (raw) => (typeof raw === 'string' ? `'${raw}'` : JSON.stringify(raw) ?? String(raw));
+const HINT_CHOICES = 20;
+const HINTS_PER_QUERY = 5;
+function noSuchChoice(path, kind, given, names) {
+  const some = names.length > HINT_CHOICES ? `nearest of its ${names.length}: ${nearestNames(given, names, 3).join(', ')}` : names.length ? `it has ${names.join(', ')}` : 'it has none';
+  return `${path} has no ${kind} ${shownValue(given)}; ${some}`;
+}
 function notFound(message, kind, given, names) {
   const near = nearestNames(given, names);
   return new WeaveError(near.length ? `${message}; ${kind}: ${near.join(', ')}` : message, 'not-found');
@@ -187,6 +193,7 @@ const fileBlobIds = (f) => (f.preview?.id ? [f.id, f.preview.id] : [f.id]);
 export const PREVIEW_MAX_BYTES = 256 * 1024;
 export const FILE_MAX_BYTES = 10 * 1024 * 1024;
 export const SCHEDULE_ROW_BUDGET = 200;
+const HTTP_URL = /^(https?):\/\/([^/?#]*)/i;
 export const mbText = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
 export const workspaceFileMaxBytes = (env = process.env) => {
   const mb = Number(env.WEAVE_WORKSPACE_FILE_MAX_MB);
@@ -372,6 +379,10 @@ const PATH_SYSTEM_KEYS = new Set(['id', 'publicId', 'Public Id', 'createdAt', 'u
 const CONDITION_SHAPE = 'a condition is a [path, operator, value] list, e.g. [["Name", "=", "x"]]';
 const INVALID_WHERE_NODE = `Invalid where node: where is a list of conditions or an {and} or {or} group, and ${CONDITION_SHAPE}`;
 const isBareCondition = (where) => Array.isArray(where) && (where.length === 2 || where.length === 3) && typeof where[0] === 'string' && typeof where[1] === 'string';
+function checkSortKeys(item, at) {
+  const extra = Object.keys(item).filter((k) => k !== 'field' && k !== 'dir');
+  if (extra.length) throw new WeaveError(`${at} takes field and dir, not ${extra.join(', ')}; dir is 'asc' or 'desc'`, 'invalid');
+}
 function checkQueryDocs(where, sort) {
   if (isBareCondition(where)) throw new WeaveError(`where is a list of conditions, so wrap a single condition in a list: ${JSON.stringify([where])}`, 'invalid');
   if (where != null) {
@@ -384,6 +395,7 @@ function checkQueryDocs(where, sort) {
     if (typeof item === 'string') return;
     if (item === null || typeof item !== 'object' || Array.isArray(item)) throw new WeaveError(`sort[${i}] must be a field name or a {field, dir} object, not ${describeValue(item)}`, 'invalid');
     if (typeof item.field !== 'string' || !item.field) throw new WeaveError(`sort[${i}].field must be a field name string, not ${describeValue(item.field)}`, 'invalid');
+    checkSortKeys(item, `sort[${i}]`);
     if (item.dir != null && item.dir !== 'asc' && item.dir !== 'desc') throw new WeaveError(`sort[${i}].dir must be 'asc' or 'desc', not ${describeValue(item.dir)}`, 'invalid');
   });
 }
@@ -1504,7 +1516,8 @@ const parseSortPart = (part) => {
   if (part && typeof part === 'object' && !Array.isArray(part)) {
     const field = String(part.field ?? part.name ?? '').trim();
     const dir = String(part.dir ?? part.direction ?? 'asc').trim().toLowerCase();
-    if (!field || !['asc', 'desc'].includes(dir)) throw new WeaveError(`${SORT_FORM}; got ${JSON.stringify(part)}`, 'invalid');
+    const known = Object.keys(part).every((k) => ['field', 'name', 'dir', 'direction'].includes(k));
+    if (!field || !known || !['asc', 'desc'].includes(dir)) throw new WeaveError(`${SORT_FORM}; got ${JSON.stringify(part)}`, 'invalid');
     return { field, dir };
   }
   const s = String(part ?? '').trim();
@@ -3619,11 +3632,12 @@ export class Weave {
 
   #checkSort(db, sort) {
     if (!Array.isArray(sort)) throw new WeaveError('sort is a list of { field, dir }', 'invalid');
-    const out = sort.map((s) => {
+    const out = sort.map((s, i) => {
       const f = this.findField(db, s.field);
       if (!f && !Object.hasOwn(SYSTEM_SORT_KEYS, s.field)) {
         throw new WeaveError(`Field '${s.field}' not found in table '${db.name}'. ${SORT_FORM}, e.g. 'Date desc'`, 'not-found');
       }
+      checkSortKeys(s, `sort[${i}]`);
       const name = f ? f.name : s.field;
       const dir = s.dir ?? 'asc';
       if (!['asc', 'desc'].includes(dir)) throw new WeaveError(`Sort direction is asc or desc, got '${s.dir}'`, 'invalid');
@@ -4087,7 +4101,7 @@ export class Weave {
     };
     const extra = (path, obj, keys) => {
       const left = Object.keys(obj).filter((k) => !keys.includes(k));
-      if (left.length) ignored.push({ path, keys: left });
+      if (left.length) ignored.push({ path, keys: left, reason: `takes ${keys.join(', ')}` });
     };
     const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
     const cosmetic = (path, holder, key, check) => {
@@ -4202,7 +4216,7 @@ export class Weave {
         }
         if (type === 'relation') {
           const { to, cardinality, inverseName, required, ...rest } = config;
-          if (Object.keys(rest).length) ignored.push({ path: at, keys: Object.keys(rest) });
+          if (Object.keys(rest).length) ignored.push({ path: at, keys: Object.keys(rest), reason: 'type relation takes to, cardinality, inverseName, required' });
           const where = Array.isArray(to) ? { targetDbs: to.map(target) } : { targetDb: to == null ? undefined : target(to) };
           const made = step(at, () => this.addRelation(tb.db.id, { name, ...where, cardinality, inverseName, required }));
           if (!made) { tb.failed.add(name); continue; }
@@ -4215,9 +4229,10 @@ export class Weave {
         if (!field) { tb.failed.add(name); continue; }
         created.fields += 1;
         if (p >= 2) computedMade.push({ tb, name: field.name });
-        const takes = new Set([...(FIELD_TYPE_VOCABULARY.find((v) => v.type === type)?.config ?? []), 'width', 'description', 'default', 'relation']);
+        const vocab = FIELD_TYPE_VOCABULARY.find((v) => v.type === type)?.config ?? [];
+        const takes = new Set([...vocab, 'width', 'description', 'default', 'relation']);
         const dropped = Object.keys(config).filter((k) => !(k in field.config) && !takes.has(k));
-        if (dropped.length) ignored.push({ path: at, keys: dropped });
+        if (dropped.length) ignored.push({ path: at, keys: dropped, reason: `type ${type} takes ${type === 'workflow' ? 'states: [{name, category, default}]' : [...vocab, 'description'].join(', ')}` });
       }
     }
 
@@ -7697,8 +7712,9 @@ export class Weave {
     if (fields) out.fields = fields.map(named);
     const filter = list('filter');
     if (filter?.length) { this.#checkWhere(target, filter); out.filter = structuredClone(filter); }
-    const sort = (list('sort') ?? []).map((s) => {
+    const sort = (list('sort') ?? []).map((s, i) => {
       const { field: name, dir = 'asc' } = typeof s === 'string' ? { field: s } : s ?? {};
+      if (s && typeof s === 'object') checkSortKeys(s, `sort[${i}]`);
       if (dir !== 'asc' && dir !== 'desc') throw new WeaveError('A subtable sort runs asc or desc', 'invalid');
       return { field: Object.hasOwn(SYSTEM_SORT_KEYS, name) ? name : named(name), dir };
     });
@@ -9721,6 +9737,53 @@ export class Weave {
     }
   }
 
+  #valueReader(path, { db, f }, op, say) {
+    const choices = f.type === 'workflow' ? f.config.states : f.type === 'select' || f.type === 'multiselect' ? f.config.options : null;
+    if (choices && DAY_OPS.has(op)) {
+      const names = choices.map((o) => o.name);
+      const exact = new Set(names);
+      const loose = new Map(names.toReversed().map((n) => [n.toLowerCase(), n]));
+      return (v) => {
+        const hit = exact.has(v) ? v : loose.get(v.toLowerCase());
+        if (hit === undefined && !this.#tableHidden(db)) say(path, v, () => noSuchChoice(path, f.type === 'workflow' ? 'state' : 'option', v, names));
+        return hit ?? v;
+      };
+    }
+    if (['number', 'rating'].includes(f.type)) return (v) => { if (Number.isNaN(Number(v))) say(path, v, () => `${path} holds numbers, and ${shownValue(v)} is not one`); return v; };
+    if (f.type === 'date' && f !== RECORD_STAMP) return (v) => (DG.partsOf(v) || dateWord(v) ? v : plainDay(f.config, this.#coerceDate(f.config, v)));
+    return null;
+  }
+
+  #readWhere(db, where) {
+    const hints = new Set();
+    const said = new Set();
+    const say = (path, value, hint) => {
+      const slip = JSON.stringify([path, value]);
+      if (said.has(slip) || said.size >= HINTS_PER_QUERY) return;
+      said.add(slip);
+      hints.add(hint());
+    };
+    const readers = new Map();
+    const readerOf = (path, op) => {
+      const key = JSON.stringify([path, DAY_OPS.has(op)]);
+      if (!readers.has(key)) {
+        const end = this.#checkPath(db, path);
+        readers.set(key, end && this.#valueReader(path, end, op, say));
+      }
+      return readers.get(key);
+    };
+    const read = mapWhere(where, (cond) => {
+      const [path, op, value] = cond;
+      const isWord = (v) => typeof v === 'string' && v !== '';
+      if (![].concat(value).some(isWord) || !(DAY_OPS.has(op) || ORDER_OPS.has(op))) return cond;
+      const one = readerOf(path, op);
+      if (!one) return cond;
+      const each = (v) => (isWord(v) ? one(v) : v);
+      return [path, op, Array.isArray(value) ? value.map(each) : each(value)];
+    });
+    return { where: read, hints: [...hints] };
+  }
+
   #checkWhere(db, node, depth = -1) {
     if (Array.isArray(node)) {
       if (isCondition(node)) return this.#checkCondition(db, node);
@@ -9767,8 +9830,10 @@ export class Weave {
     const only = field == null ? null : this.getField(db.id, field);
     let rows = this.#seenLiveRows(db);
     let narrowed = false;
+    let hints = [];
     if (where && (Array.isArray(where) ? where.length : true)) {
       this.#checkWhere(db, where);
+      ({ where, hints } = this.#readWhere(db, where));
       const node = this.#datedWhere(Array.isArray(where) ? { and: where } : where);
       rows = rows.filter((r) => this.#matchNode(r, db, node));
       narrowed = true;
@@ -9842,7 +9907,7 @@ export class Weave {
       const over = new Map(this.#rollupsOver(db, rows, () => null, { withWhere: true, ids: true }).map((r) => [r.fieldId, r]));
       rollups = rollups.map((r) => (over.has(r.fieldId) ? { ...r, value: over.get(r.fieldId).value, display: over.get(r.fieldId).display } : r));
     }
-    const out = { table: this.qualifiedName(db), rows: rows.length, columns, rollups };
+    const out = { table: this.qualifiedName(db), rows: rows.length, columns, rollups, ...(hints.length ? { hints } : {}) };
     if (by) {
       const byF = this.getField(db.id, by);
       const keys = dressAll(byF);
@@ -10035,12 +10100,9 @@ export class Weave {
     if (typeof d.scale === 'number') return d.scale;
     const index = this.#derived();
     const key = this.#derivedKey(db, f.id);
-    if (!index.scales.has(key)) {
-      const vals = this.#seenLiveRows(db).map((r) => this.#resolve(r, db, f, 0)).filter((v) => typeof v === 'number' && Number.isFinite(v));
-      index.scales.set(key, vals.length ? aggregateValues('max', vals) : null);
-      index.cached.add(db.id);
-    }
-    return index.scales.get(key);
+    if (index.scales.has(key)) return index.scales.get(key);
+    const vals = this.#seenLiveRows(db).map((r) => this.#resolve(r, db, f, 0)).filter((v) => typeof v === 'number' && Number.isFinite(v));
+    return this.#remember(index.scales, key, vals.length ? aggregateValues('max', vals) : null);
   }
 
   #ratingOf(db, f) {
@@ -10126,8 +10188,10 @@ export class Weave {
     }
     const trashed = trashCount ? table.length - live : null;
     const filtered = where && (Array.isArray(where) ? where.length : true);
+    let hints = [];
     if (filtered) {
       const index = this.#derived();
+      ({ where, hints } = this.#readWhere(db, where));
       where = this.#datedWhere(where, now);
       const whereKey = this.#derivedKey(db, JSON.stringify(where));
       const hits = index.whereHits.get(whereKey);
@@ -10184,7 +10248,7 @@ export class Weave {
       for (const path of select) out[path] = this.#pathValue(e, db, path);
       return out;
     });
-    return { total, ...(liveTotal != null ? { liveTotal } : {}), ...(nextOffset != null ? { nextOffset } : {}), items, ...(chips ? { chips } : {}), ...(trashCount ? { trashCount: trashed } : {}), ...(countAll ? { all } : {}), ...(bare ? { emptyFields: bare } : {}), ...(groups ?? {}) };
+    return { total, ...(liveTotal != null ? { liveTotal } : {}), ...(nextOffset != null ? { nextOffset } : {}), items, ...(chips ? { chips } : {}), ...(trashCount ? { trashCount: trashed } : {}), ...(countAll ? { all } : {}), ...(bare ? { emptyFields: bare } : {}), ...(groups ?? {}), ...(hints.length ? { hints } : {}) };
   }
 
   #emptyAmong(db, rows, names) {
@@ -10847,10 +10911,11 @@ export class Weave {
       }
       if (a?.type === 'add-comment') return { type: 'add-comment', text: String(a.text ?? ''), ...(a.author && a.author !== 'automation' ? { author: a.author } : {}) };
       if (a?.type === 'webhook') {
-        if (!/^https?:\/\//.test(a.url ?? '')) throw new WeaveError('Webhook action needs an http(s) url', 'invalid');
-        if (a.signWith == null || a.signWith === '') return { type: 'webhook', url: a.url };
+        const url = typeof a.url === 'string' ? a.url.trim() : '';
+        if (!HTTP_URL.test(url)) throw new WeaveError('Webhook action needs an http(s) url', 'invalid');
+        if (a.signWith == null || a.signWith === '') return { type: 'webhook', url };
         if (typeof a.signWith !== 'string') throw new WeaveError('A webhook action\'s signWith names a credential held in the keystore, as a string: its value never enters the Script', 'invalid');
-        return { type: 'webhook', url: a.url, signWith: a.signWith };
+        return { type: 'webhook', url, signWith: a.signWith };
       }
       if (a?.type === 'upsert-row') return this.#compileUpsert(a);
       if (a?.type === 'http-request') return this.#compileHttpRequest(db, a);
@@ -10972,7 +11037,7 @@ export class Weave {
     const method = String(a.method ?? 'POST').toUpperCase();
     if (!INTEGRATION_METHODS.includes(method)) throw new WeaveError(`The http-request method '${a.method}' is not one of ${INTEGRATION_METHODS.join(', ')}`, 'invalid');
     const url = typeof a.url === 'string' ? a.url.trim() : '';
-    const origin = /^(https?):\/\/([^/?#]*)/i.exec(url);
+    const origin = HTTP_URL.exec(url);
     if (!origin) throw new WeaveError('The http-request action needs an http(s) url', 'invalid');
     if (origin[2].includes('{{')) throw new WeaveError('The scheme and host of an http-request url are written out, so weave can check them when the rule is saved: templates go in the path, the query, the headers or the body', 'invalid');
     try { new URL(blankTemplates(url)); } catch { throw new WeaveError(`'${url}' is not a URL`, 'invalid'); }
@@ -11239,8 +11304,10 @@ export class Weave {
   #stampRun(row, failure, at = nowISO(), waiting = null, note = null) {
     const health = this.#wfField('Health');
     const reasonF = this.#wfField('Health Reason');
+    const lastF = this.#wfField('Last Run');
+    const stored = row.values[lastF.id];
     this.#stamp(row, () => {
-      row.values[this.#wfField('Last Run').id] = at;
+      if (!(stored && Date.parse(stored) > Date.parse(at))) row.values[lastF.id] = at;
       this.#setOption(row, health, failure ? 'Failed' : waiting ? 'Warning' : 'Healthy');
       row.values[reasonF.id] = failure ?? waiting ?? note ?? null;
     });
@@ -12680,7 +12747,10 @@ export class Weave {
       if (seen === undefined && lastRun == null) continue;
       const since = new Date(Math.max(lastRun ? Date.parse(lastRun) : 0, seen ?? 0));
       if (this.#stillRunning(row.id)) continue;
-      if (!dueBetween(parseCron(rule.trigger.cron), rule.trigger.zone, since, now)) continue;
+      if (!dueBetween(parseCron(rule.trigger.cron), rule.trigger.zone, since, now)) {
+        this.#scheduleSince.set(row.id, now.getTime());
+        continue;
+      }
       const db = this.state.tables[rule.dbId];
       const rows = this.#orFailed(rule, () => this.#dueRows(rule, db, now), now.toISOString());
       if (rows) this.#fireRule(rule, db, rows, { type: 'schedule' }, 0, now.toISOString());

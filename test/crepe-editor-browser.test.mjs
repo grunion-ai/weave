@@ -201,4 +201,22 @@ if (s) {
       } finally { await page.close(); }
     });
   }
+
+  test('a picture the image block cannot upload says so in a toast naming the file (Issue #2109)', async () => {
+    const { page, id } = await open('Image block upload fails');
+    try {
+      await page.keyboard.type('/image', { delay: 50 });
+      await page.waitForTimeout(KEY_GAP * 4);
+      await press(page, 'Enter');
+      await page.route('**/api/uploads**', (route) => (route.request().method() === 'PUT'
+        ? route.fulfill({ status: 502, contentType: 'text/plain', body: 'Bad Gateway' }) : route.continue()));
+      const input = page.locator('.wv-crepe .milkdown-image-block input[type="file"]').first();
+      await input.waitFor({ state: 'attached', timeout: 10000 });
+      await input.setInputFiles({ name: 'sunset.png', mimeType: 'image/png', buffer: Buffer.from(PNG_B64, 'base64') });
+      const toast = page.locator('.wv-toast', { hasText: 'sunset.png' });
+      await toast.waitFor({ timeout: 10000 });
+      assert.match(await toast.innerText(), /not saved/, 'the toast says the picture was not saved');
+      assert.equal(weave.readEntity(id).files.length, 0, 'nothing attached to the record');
+    } finally { await page.close(); }
+  });
 }

@@ -39,7 +39,7 @@ if (s) {
     await page.waitForSelector('#main .entity-grid.side-open .doc-section .vditor-reset li');
   };
   const openPreview = async (page) => {
-    await page.locator('.entity-files-card .attach-item a', { hasText: 'report.html' }).click();
+    await page.locator('.entity-files-card :is(.attach-item a, a.attach-thumb):visible', { hasText: 'report.html' }).click();
     await page.waitForSelector('#side:not([hidden]) > .wv-file-panel iframe');
   };
 
