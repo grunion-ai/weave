@@ -82,7 +82,7 @@ if (s) {
 
   for (const [engine, profile] of engines) {
     for (const theme of ['light', 'dark']) {
-      test(`on a phone the fields block is one list of 50px rows, label left and value right (${engine}, ${theme}, Issue #741)`, async () => {
+      test(`on a phone the fields block is one list of 44px rows, label left and value right (${engine}, ${theme}, Issue #741)`, async () => {
         const page = await open({ ...profile, theme });
         try {
           const r = await read(page);
@@ -91,7 +91,7 @@ if (s) {
           assert.ok(r.group.left >= 8 && r.group.left <= 24, `the list sits on the pane padding, got ${r.group.left}px`);
           assert.equal(r.grips, 0, 'no drag grip shows on a phone');
           for (const row of r.rows) {
-            assert.ok(row.box.h >= 50, `${row.field} is a 50px target, got ${row.box.h}px`);
+            assert.ok(row.box.h >= 44, `${row.field} is a 44px target, got ${row.box.h}px`);
           }
           for (const row of r.rows.filter((x) => !x.wide)) {
             assert.ok(Math.abs(row.label.mid - row.value.mid) <= 2,

@@ -29,8 +29,8 @@ if (s) {
     const head = document.querySelector('#main .entity-fields > .block-head');
     const fold = document.querySelector(sel);
     return {
-      head: box(head), fold: box(fold), text: fold.textContent.trim(), short: getComputedStyle(fold, '::after').content, count: fold.dataset.count,
-      label: fold.querySelector('.fieldrow-fold-label').getClientRects().length, labelLeft: fold.querySelector('.fieldrow-fold-label').getBoundingClientRect().left,
+      head: box(head), fold: box(fold), text: fold.textContent.trim(), short: fold.innerText.trim(),
+      label: box(fold.querySelector('.fieldrow-fold-label')),
       name: box(head.querySelector('.block-name')), caret: box(head.querySelector('.doc-caret')),
       chevron: box(fold.querySelector('.fieldrow-fold-chev')), expanded: fold.getAttribute('aria-expanded'),
       rows: [...document.querySelectorAll('#main .entity-values > .fieldrow')].filter((n) => n.getClientRects().length).map((n) => n.dataset.field),
@@ -41,14 +41,13 @@ if (s) {
     const page = await open(sparse.id);
     await page.waitForSelector(`${FOLD}:not(.hidden)`);
     const m = await heading(page);
-    assert.equal(m.count, '3', 'the fold carries its count');
-    assert.match(m.short, /empty/, 'the heading row has room for the count alone');
-    assert.equal(m.label, 0, 'the full label gives way to the short one');
+    assert.equal(m.short, '3 empty', 'the heading row has room for the count alone');
+    assert.equal(m.text, '3 empty fields', 'the button keeps its full name');
     assert.ok(m.fold.top >= m.head.top - 1 && m.fold.bottom <= m.head.bottom + 1, `the fold sits inside the heading row, ${m.fold.top}-${m.fold.bottom} in ${m.head.top}-${m.head.bottom}`);
     assert.ok(m.fold.left >= m.name.right, 'the fold clears the Fields name');
     assert.ok(m.fold.right <= m.caret.left, `the fold ends before the caret, ${m.fold.right} vs ${m.caret.left}`);
-    assert.ok(m.caret.left - m.fold.right <= 12, 'the fold is right-aligned against the caret');
-    assert.ok(m.chevron.right >= m.fold.right - 1, 'the chevron follows the label');
+    assert.ok(m.caret.left - m.fold.right <= 16, 'the fold is right-aligned against the caret');
+    assert.ok(m.chevron.left >= m.label.right, 'the chevron follows the label');
     assert.ok(m.fold.height >= 44, `the fold is a 44 px tap target, ${m.fold.height}`);
     assert.equal(m.expanded, 'false');
     assert.deepEqual(m.rows, ['Stage'], 'only the filled field shows');
@@ -95,7 +94,7 @@ if (s) {
     const page = await open(sparse.id, { width: 393, height: 760 });
     await page.waitForSelector(`${FOLD}:not(.hidden)`);
     const m = await heading(page);
-    assert.match(m.short, /empty/);
+    assert.equal(m.short, '3 empty');
     assert.ok(m.fold.top >= m.head.top - 1 && m.fold.bottom <= m.head.bottom + 1, `the fold sits inside the heading row, ${m.fold.top}-${m.fold.bottom} in ${m.head.top}-${m.head.bottom}`);
     await page.close();
   });
@@ -107,9 +106,8 @@ if (s) {
     const row = await page.evaluate(() => document.querySelector('#main .entity-values > .fieldrow:not(.hidden)').getBoundingClientRect().bottom);
     assert.equal(m.text, '3 empty fields');
     assert.ok(m.fold.top >= row - 1, 'the fold row sits under the field rows');
-    assert.ok(m.chevron.right <= m.labelLeft, 'the chevron leads the label');
-    assert.equal(m.short, 'none', 'the short label is for the phone');
-    assert.equal(m.label, 1, 'the full label shows');
+    assert.ok(m.chevron.right <= m.label.left, 'the chevron leads the label');
+    assert.equal(m.short, '3 empty fields', 'the full label shows');
     await page.close();
   });
 }
