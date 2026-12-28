@@ -166,7 +166,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     close: poseControls.find((b) => b.classList.contains('page-close')),
     space: home ? { label: home.space, icon: home.icon ?? CRUMB_ICON_FALLBACK.space, href: `#/space/${home.spaceId}` } : null,
   });
-  const rowTitle = el('span', { class: 'record-where-title' }, entity.name ?? '');
+  const rowTitle = el('span', { class: 'record-where-title', 'aria-hidden': 'true' }, entity.name ?? '');
   const pinnedRow = !inPeek && db ? [
     el('span', { class: 'record-lead' },
       el('a', {

@@ -9,7 +9,9 @@ const s = await launch('phone record pinned row', (weave) => {
   const tasks = weave.createTable({ space: 'Backlog', name: 'Tasks' });
   const row = weave.createEntity(tasks, { name: NAME });
   weave.setDoc(row.id, DOC);
-  return { table: tasks.id, space: space.id, id: row.id, full: `#/entity/${row.id}`, peek: `#/table/${tasks.id}?e=${row.id}` };
+  const wide = weave.createTable({ space: 'Backlog', name: 'Career applications' });
+  const far = weave.createEntity(wide, { name: NAME });
+  return { table: tasks.id, space: space.id, id: row.id, full: `#/entity/${row.id}`, peek: `#/table/${tasks.id}?e=${row.id}`, long: `#/entity/${far.id}` };
 });
 
 const read = (page) => page.evaluate(() => {
@@ -46,7 +48,7 @@ const scrollMain = async (page, y) => {
 };
 
 if (s) {
-  const { base, browser, table, space, id, full, peek } = s;
+  const { base, browser, table, space, id, full, peek, long } = s;
   const phone = await phoneBrowser();
   const sized = (o = {}) => browser.newPage({ viewport: { width: 393, height: 760 }, isMobile: true, hasTouch: true, ...o });
   const engines = [['chromium 393x760', sized]];
@@ -78,6 +80,7 @@ if (s) {
         for (const i of [0, 2, 3, 4]) assert.ok(top.order[i].height >= 44 && top.order[i].width >= 44, `control ${i} is a 44 px target: ${JSON.stringify(top.order[i])}`);
         assert.ok(top.hit.height >= 44 && top.hit.width >= 44, `the back chip takes a 44 px touch: ${JSON.stringify(top.hit)}`);
         assert.equal(top.titleIn, null, 'the title in the row is no button or link');
+        assert.equal(await page.getAttribute('#main .record-where-title', 'aria-hidden'), 'true', 'a screen reader hears the name once, from the heading');
         assert.equal(top.rowToken, '60px', 'the row height is one token, read by the style and the script');
         assert.equal(top.back, 'Tasks');
         assert.equal(top.pid, '#1');
@@ -169,6 +172,34 @@ if (s) {
       assert.deepEqual(m.gone.sort(), ['.view-header .crumb-copy', '.view-header .page-close', '.view-header .record-kind', '.view-header > .crumb-row'], 'the crumb row and its buttons are back');
       assert.equal(m.order[1], null, 'the back chip is not drawn');
       assert.equal(m.order[2], null, 'the #id button is not drawn');
+      assert.equal(await page.locator('#main .view-header > .crumb-row > .nav-menu').isVisible(), true, 'the navigation button is back in the crumb row and shows');
+    } finally { await page.close(); }
+  });
+
+  test('a long table name cuts on one line and a five-digit record number still shows whole (Feature #424)', async () => {
+    const page = await open(sized, long);
+    try {
+      await page.evaluate(() => { document.querySelector('#main .record-copy > .record-pid').textContent = '#12345'; });
+      await page.waitForTimeout(200);
+      const m = await page.evaluate(() => {
+        const bar = document.querySelector('#main .view-header > .record-bar');
+        const box = (sel) => bar.querySelector(sel).getBoundingClientRect().toJSON();
+        const name = bar.querySelector('.record-back > .crumb-nm');
+        const pid = bar.querySelector('.record-copy > .record-pid');
+        return {
+          bar: bar.getBoundingClientRect().toJSON(), chip: box('.record-back'), copy: box('.record-copy'), pid: pid.getBoundingClientRect().toJSON(), share: box('.table-share-btn'), nav: box('.nav-menu'),
+          nameCut: name.scrollWidth > name.clientWidth, nameLines: Math.round(name.getBoundingClientRect().height / parseFloat(getComputedStyle(name).lineHeight)),
+          scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      assert.equal(Math.round(m.chip.height), 36, `the chip keeps its 36 px pill: ${JSON.stringify(m.chip)}`);
+      assert.equal(m.nameLines, 1, 'the table name keeps to one line');
+      assert.ok(m.nameCut, 'and cuts with an ellipsis');
+      assert.ok(m.chip.width >= 44 && m.chip.left >= m.nav.right - 0.5, `the chip gives way without leaving the row: ${JSON.stringify(m.chip)}`);
+      assert.ok(m.pid.left >= m.copy.left - 0.5 && m.pid.right <= m.copy.right + 0.5, `the record number shows whole inside its button: ${JSON.stringify({ pid: m.pid, copy: m.copy })}`);
+      assert.ok(m.copy.left >= m.chip.right - 0.5 && m.copy.right <= m.share.left + 0.5, `the number sits between the chip and Share: ${JSON.stringify({ chip: m.chip, copy: m.copy, share: m.share })}`);
+      assert.equal(Math.round(m.bar.height), 60);
+      assert.equal(m.scroll, 0, 'the page does not scroll sideways');
     } finally { await page.close(); }
   });
 
