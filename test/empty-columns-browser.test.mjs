@@ -39,10 +39,11 @@ const s = await launch('empty columns fold in the default view', (w) => {
   const order = seed('Trip', 12, () => ({ Due: '2026-12-23' }));
   const back = seed('Visit', 12, () => ({ Due: '2026-12-23' }));
   const tour = seed('Tour', 12, () => ({ Due: '2026-12-23' }));
+  const walk = seed('Walk', 12, () => ({ Due: '2026-12-23' }));
   const linked = seed('Stay', 3);
   const rooms = w.createTable({ space: 'Backlog', name: 'Lodge' });
   w.addRelation(rooms, { name: 'Stays', targetDb: linked.id, cardinality: 'many-to-many', inverseName: 'Lodges' });
-  return { paged, short, board, held, edit, order, back, tour, linked };
+  return { paged, short, board, held, edit, order, back, tour, walk, linked };
 });
 
 if (s) {
@@ -222,6 +223,33 @@ if (s) {
     } finally {
       await page.close();
       weave.tableView('Task/Standard', { search: '' });
+    }
+  });
+
+  test('a column filled while a search is on is back when the table opens again with that search (Feature #413)', async () => {
+    const page = await open(s.walk);
+    const away = async () => {
+      await page.evaluate(() => { location.hash = '#/'; });
+      await page.waitForSelector(GRID, { state: 'detached' });
+      await page.evaluate((id) => { location.hash = `#/table/${id}`; }, s.walk.id);
+      await page.waitForSelector(`${GRID} tbody tr.entity-row`);
+      await page.waitForLoadState('networkidle');
+    };
+    const write = (name) => page.evaluate(([id, field]) => api('PATCH', `/entities/${id}`, { values: { [field]: 'Attic' } }), [s.walk.rows[4], name]);
+    try {
+      assert.equal(await page.locator(FOLD).textContent(), '4 empty');
+      await page.fill('#main .table-search-input', 'Walk 12');
+      await page.waitForFunction((grid) => document.querySelectorAll(`${grid} tbody tr.entity-row`).length === 1, GRID);
+      assert.equal(await eventually(() => weave.tableView('Walk/Standard').search, 'Walk 12'), 'Walk 12');
+      await write('Room');
+      await away();
+      assert.ok((await heads(page)).includes('Room'), (await heads(page)).join(', '));
+      await write('Phone');
+      await away();
+      assert.ok((await heads(page)).includes('Phone'), (await heads(page)).join(', '));
+    } finally {
+      await page.close();
+      weave.tableView('Walk/Standard', { search: '' });
     }
   });
 
