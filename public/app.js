@@ -123,6 +123,7 @@ const withErrorId = (text, id) => {
   const at = id ? text.indexOf(id) : -1;
   return at < 0 ? [text] : [text.slice(0, at), el('span', { class: 'wv-error-id' }, id), text.slice(at + id.length)];
 };
+const LOOKUP_REFUSED = Symbol('look-up refused');
 const uploadWaits = () => globalThis.WEAVE_UPLOAD_RETRY_MS ?? uploadCore.RESTART_WAIT_MS;
 
 function paintUploadTile(tile, job) {
@@ -236,7 +237,8 @@ async function runJobs(key, jobs) {
       const ids = await job.before;
       return ids && st.ctl.found?.(file, new Set([...ids, ...st.landed]));
     };
-    const stored = (ms) => Promise.race([lookUp().catch(() => null), new Promise((r) => { if (ms) setTimeout(r, ms, null); })]);
+    const stored = (ms) => Promise.race([lookUp().catch(() => LOOKUP_REFUSED), new Promise((r) => { if (ms) setTimeout(r, ms, null); })]);
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const repaint = () => { for (const t of document.querySelectorAll(`[data-upload-job="${job.id}"]`)) if (!t.classList.contains('is-failed')) paintUploadTile(t, job); };
     const progress = (p) => {
       job.percent = Math.min(100, Math.max(job.percent, Math.floor(p * 100)));
@@ -245,16 +247,23 @@ async function runJobs(key, jobs) {
     };
     try {
       let data = job.unsure ? await stored(uploadCore.LOOKUP_MS) : null;
-      for (const wait of data ? [] : [...uploadWaits(), null]) {
+      if (data === LOOKUP_REFUSED) data = null;
+      const waits = data ? [] : [...uploadWaits(), null];
+      for (let k = 0; k < waits.length; k++) {
         try {
           data = await st.ctl.send(file, progress);
           break;
         } catch (err) {
-          if (wait == null || uploadCore.reasonOf(err) !== 'restarting') throw err;
+          if (waits[k] == null || uploadCore.reasonOf(err) !== 'restarting') throw err;
           job.state = 'restarting';
           repaint();
-          await new Promise((r) => setTimeout(r, wait));
+          await sleep(waits[k]);
           data = await stored();
+          while (data === LOOKUP_REFUSED) {
+            if (waits[k + 1] == null) throw err;
+            await sleep(waits[++k]);
+            data = await stored();
+          }
           if (data) break;
         }
       }
@@ -263,7 +272,7 @@ async function runJobs(key, jobs) {
       const lost = uploadCore.maybeStored(err);
       job.unsure ||= lost;
       const kept = lost ? await stored(err.kind === 'offline' ? uploadCore.LOOKUP_MS : null) : null;
-      if (kept) await land(kept); else fail(err);
+      if (kept && kept !== LOOKUP_REFUSED) await land(kept); else fail(err);
     }
     paintUploads(key);
   }
