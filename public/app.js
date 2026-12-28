@@ -4255,6 +4255,37 @@ function attachItemEl(file, { remove = null, group = null } = {}) {
       }, file.name),
     ...(remove ? [remove(file)] : []));
 }
+function attachStripEl(files) {
+  const viewable = files.filter(isViewableFile);
+  return el('div', { class: 'attach-strip' }, ...files.map((file) => {
+    const face = !file.missing && isPictureFile(file)
+      ? el('img', { class: 'attach-thumb-face', loading: 'lazy', decoding: 'async', src: previewUrl(file), alt: '' })
+      : el('span', { class: 'attach-thumb-face' }, iconEl(fileIconName(file), 'wv-icon'));
+    const name = el('span', { class: 'attach-thumb-name' }, el('span', { class: 'attach-thumb-text' }, file.name), file.missing ? el('span', { class: 'attach-thumb-gone' }, MISSING_TAIL.trim()) : null);
+    if (file.missing) return el('span', { class: 'attach-thumb is-missing', title: 'The stored file is gone. Only its name is left.' }, face, name);
+    const opens = viewable.includes(file);
+    return el('a', {
+      class: 'attach-thumb', href: opens ? fileViewUrl(file) : fileUrl(file), target: '_blank', title: file.name, dataset: { fileId: file.id },
+      ...(opens ? { onclick: (e) => { if (!plainClick(e)) return; e.preventDefault(); filePanel.open(viewable, viewable.indexOf(file)); } } : {}),
+    }, face, name);
+  }));
+}
+const SWIPE_MIN_PX = 48;
+function onSideSwipe(node, go) {
+  let from = null;
+  node.addEventListener('touchstart', (e) => { from = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+  node.addEventListener('touchcancel', () => { from = null; }, { passive: true });
+  node.addEventListener('touchend', (e) => {
+    const was = from;
+    const to = e.changedTouches[0];
+    from = null;
+    if (!was || !to || e.touches.length || (window.visualViewport?.scale ?? 1) > 1.01) return;
+    const dx = to.clientX - was.x;
+    const dy = to.clientY - was.y;
+    if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    go(dx < 0 ? 1 : -1);
+  }, { passive: true });
+}
 function attachSheetEl(files, { size = 'medium', fit = 'trim' } = {}, { remove = null } = {}) {
   const sheet = el('div', { class: `attach-sheet size-${size} fit-${fit}` });
   const viewable = files.filter(isViewableFile);
@@ -4405,6 +4436,7 @@ const filePanel = (() => {
       el('div', { class: 'wv-act-head wv-file-head' },
         iconEl(fileIconName(file), 'wv-icon wv-file-kind'),
         el('h3', { class: 'wv-file-name', title: file.name }, file.name),
+        files.length > 1 ? el('span', { class: 'wv-file-count' }, `${index + 1} of ${files.length}`) : null,
         files.length > 1 ? icon('Previous', 'lucide:chevron-left', { disabled: index > 0 ? undefined : '', onclick: () => step(-1) }) : null,
         files.length > 1 ? icon('Next', 'lucide:chevron-right', { disabled: index < files.length - 1 ? undefined : '', onclick: () => step(1) }) : null,
         icon('Full screen', 'lucide:maximize-2', { onclick: () => fileLightbox(files, index) }),
@@ -4413,6 +4445,7 @@ const filePanel = (() => {
         icon('Close (Esc)', 'lucide:x', { class: 'wv-act-icon wv-act-close', onclick: close })),
       el('div', { class: `wv-file-body kind-${kind}` }, fileBodyEl(file, 'wv-file-frame')));
     const side = $('#side');
+    if (files.length > 1) onSideSwipe(next.querySelector('.wv-file-body'), (d) => { if (dockCoversScreen.matches) step(d); });
     if (panel?.parentElement === side) panel.replaceWith(next); else side.replaceChildren(next);
     panel = next;
     side.hidden = false;

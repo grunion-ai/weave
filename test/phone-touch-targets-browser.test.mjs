@@ -460,7 +460,7 @@ if (s) {
     ['a file link in an attachments field', '.attach-box .attach-item > a'],
     ['Remove on a file chip', '.attach-box .attach-item > button'],
     ['+ file', '.attach-box .attach-chips > button'],
-    ['a Files card link', '.entity-files-card .attach-item > a'],
+    ['a Files card link', '.entity-files-card a.attach-thumb'],
   ];
   for (const [engine, b, profile] of engines) {
     for (const theme of themesOn(engine)) {
