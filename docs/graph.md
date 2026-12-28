@@ -127,7 +127,7 @@ Server dispatch. `createServer()` (`src/server.js:663`) hands every request to t
 | GET /api/schema | `loadSchema()` in `public/app.js` | `schema.describe`, `src/commands.js:1804` |
 | POST /api/build | `runStarter()` in `public/app.js` | `build`, `src/commands.js:1851` |
 | GET /api/onboarding | `maybeOnboard()` in `public/app.js` | `workspaceRoutes()`, `src/routes.js:1420` |
-| POST /api/onboarding | `onboard()` in `public/app.js` | `workspaceRoutes()`, `src/routes.js:1428` |
+| POST /api/onboarding | `onboard()` in `public/onboarding.js` | `workspaceRoutes()`, `src/routes.js:1428` |
 | GET /api/accounts | `showIntroControls()` in `public/app.js`; `inviteDialog()` in `public/invite-dialog.js` | `account.list`, `src/commands.js:1987` |
 | GET /api/invites | `homeReads()` in `public/app.js`; `inviteDialog()` in `public/invite-dialog.js` | `invite.list`, `src/commands.js:2116` |
 | POST /api/invites | `inviteDialog()` in `public/invite-dialog.js` | `invite.create`, `src/commands.js:2099` |

@@ -58,7 +58,7 @@ test('route, MCP and CLI carry the count (parity)', async () => {
     const feed = await (await fetch(`${base}/api/activity?entity=${e.id}`)).json();
     assert.equal(feed.dropped, OVER, 'GET /api/activity');
   });
-  assert.equal(dispatchTool(w, 'weave_get_entity', { entity: e.id }).activityDropped, OVER);
+  assert.equal(dispatchTool(w, 'weave_get_entity', { entity: e.id, shape: 'full' }).activityDropped, OVER);
   assert.equal(dispatchTool(w, 'weave_activity', { entity: e.id }).dropped, OVER);
 
   const dir = tempDir('weave-actcap-');

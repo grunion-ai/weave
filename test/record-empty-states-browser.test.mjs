@@ -7,7 +7,7 @@ let instances, bare, written, filling, standard, allFields;
 const s = await launch('record panel empty states', (weave) => {
   weave.createSpace({ name: 'Stack' });
   const projects = weave.createTable({ space: 'Stack', name: 'Project' });
-  weave.createEntity(projects, { name: 'Harness' });
+  weave.createEntity(projects, { name: 'Harbor' });
   instances = weave.createTable({ space: 'Stack', name: 'Instance' });
   weave.addField(instances, { name: 'Kind', type: 'select', config: { options: ['Workspace', 'Account'] } });
   weave.addField(instances, { name: 'Vendor ID', type: 'text' });
@@ -15,9 +15,9 @@ const s = await launch('record panel empty states', (weave) => {
   weave.addRelation(instances.id, { name: 'Project', targetDb: projects.id, cardinality: 'many-to-one' });
   weave.addField(instances, { name: 'Role', type: 'select', config: { options: ['Owner', 'Member'] } });
   weave.addField(instances, { name: 'Confirmed', type: 'checkbox' });
-  bare = weave.createEntity(instances, { name: 'Railway undersight workspace', values: { Kind: 'Workspace', 'Vendor ID': '1a14974a-554' } });
+  bare = weave.createEntity(instances, { name: 'Railway lighthouse workspace', values: { Kind: 'Workspace', 'Vendor ID': '11111111-222' } });
   filling = weave.createEntity(instances, { name: 'Railway scratch', values: { Kind: 'Workspace', 'Vendor ID': 'f00' } });
-  written = weave.createEntity(instances, { name: 'Railway grunion', values: { Kind: 'Account' }, doc: 'Billing lives on the grunion account.' });
+  written = weave.createEntity(instances, { name: 'Railway harbor', values: { Kind: 'Account' }, doc: 'Billing lives on the harbor account.' });
   standard = weave.tableView('Instance/Standard', { fields: ['Name', 'Kind', 'Vendor ID', 'Note', 'Project', 'Role', 'Confirmed', 'Description'] });
   allFields = weave.tableView('Instance/All fields', { from: 'Standard', showEmptyFields: true });
 });

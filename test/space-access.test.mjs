@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { tempDir } from './lib/temp.mjs';
 process.env.WEAVE_KEYSTORE = join(tempDir('weave-ks-'), 'keystore.json');
 const { Weave } = await import('../src/engine.js');
+const { dispatchTool } = await import('../src/mcp.js');
 const { createWorkspaceHub } = await import('../src/server.js');
 const { client } = await import('./lib/fixtures.mjs');
 
@@ -302,4 +303,255 @@ test('agent tokens: every write a scoped token makes lands in the audit log', as
   assert.equal(made.status, 201);
   const audit = w.listAudit({ limit: 20 });
   assert.ok(audit.some((r) => r.action === 'token-write' && r.actor === 'bot'), 'the scoped write is audited');
+});
+
+test('a field roll back needs the design rights of the space it changes (Issue #2089)', () => {
+  const w = new Weave();
+  for (const name of ['Ops', 'Fin']) {
+    w.createSpace({ name });
+    w.createTable({ space: name, name: `${name} table` });
+    w.addField(`${name}/${name} table`, { name: 'P', type: 'select', config: { options: ['A'] } });
+    w.updateField(`${name}/${name} table`, 'P', { config: { options: ['A', 'B'] } });
+  }
+  const mia = w.createAccount({ name: 'mia', role: 'observer' }).account;
+  w.setSpaceMember('Ops', 'mia', { role: 'architect' });
+  const entry = (table) => w.activityFeed({ kinds: ['field-config-updated'] }).items.find((a) => a.detail.table === table).id;
+  const caller = { tier: 'architect', workspaceTier: 'observer', role: 'observer' };
+  const rollBack = (table) => w.asAccount(mia, () => dispatchTool(w, 'weave_rollback_field', { activity: entry(table) }, { caller }));
+  assert.throws(() => rollBack('Fin/Fin table'), (err) => err.code === 'forbidden' && /architect of that space/.test(err.message));
+  assert.equal(w.getField('Fin/Fin table', 'P').config.options.length, 2);
+  rollBack('Ops/Ops table');
+  assert.equal(w.getField('Ops/Ops table', 'P').config.options.length, 1);
+});
+
+function registry() {
+  const { w, call, t } = build();
+  const sys = (name) => w.getTable(`System/${name}`);
+  w.updateSpace('Sales', { description: 'Sales plans' });
+  const ledger = w.createTable({ space: 'Sales', name: 'Ledger', description: 'Money in progress' });
+  const balance = w.addField(ledger.id, { name: 'Balance', type: 'number' });
+  w.addField(sys('Tables').id, { name: 'Weight', type: 'number', config: { display: 'bar' } });
+  const rowOf = (name, sysId) => w.listEntities(sys(name).id).find((e) => e.sysId === sysId);
+  w.updateEntity(rowOf('Tables', ledger.id).id, { Weight: 991717171717 });
+  w.updateEntity(rowOf('Tables', T).id, { Weight: 5 });
+  const mirrors = [['Spaces', w.getSpace('Sales').id], ['Tables', ledger.id], ['Fields', balance.id]].map(([name, sysId]) => ({ name, row: rowOf(name, sysId) }));
+  t.bot = w.createAccount({ name: 'bot', role: 'editor', space: 'Ops' }).token;
+  const rpc = async (token, name, args) => (await call('POST', '/api/mcp', { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } })).json.result;
+  return { w, call, t, sys, mirrors, rpc, without: ['obs', 'olive', 'bot'], within: ['sam', 'arc'] };
+}
+const total = async (call, token, id) => (await call('POST', `/api/tables/${id}/query`, { token, body: {} })).json.total;
+
+test('registry statistics: every column, group and filter counts the rows the viewer can list', async () => {
+  const { w, call, t, sys, without, within } = registry();
+  for (const name of ['Spaces', 'Tables', 'Fields', 'Views', 'Workflows', 'Forms', 'Runs']) {
+    const table = sys(name);
+    const stats = (token, query = '') => call('GET', `/api/tables/${table.id}/stats${query}`, { token });
+    for (const who of without) {
+      const seen = await total(call, t[who], table.id);
+      assert.equal((await stats(t[who])).json.rows, seen, `${name} for ${who}`);
+      for (const f of Object.values(table.fields)) {
+        const res = await stats(t[who], `?by=${encodeURIComponent(f.name)}`);
+        assert.equal(res.status, 200, `${name} by ${f.name}`);
+        assert.ok(!(res.json.groups ?? []).some((g) => /Sales|Ledger|Balance|Money in progress/.test(JSON.stringify(g))), `${name} by ${f.name} for ${who}`);
+        assert.ok(!JSON.stringify(res.json).includes('991717171717'), `${name} by ${f.name} for ${who}`);
+      }
+    }
+    for (const who of within) assert.equal((await stats(t[who])).json.rows, w.listEntities(table.id).length, `${name} for ${who}`);
+  }
+  const where = encodeURIComponent(JSON.stringify([['Weight', '=', 991717171717]]));
+  const kept = async (who) => (await call('GET', `/api/tables/${sys('Tables').id}/stats?where=${where}`, { token: t[who] })).json.rows;
+  for (const who of without) assert.equal(await kept(who), 0, who);
+  for (const who of within) assert.equal(await kept(who), 1, who);
+});
+
+test('registry statistics: MCP answers from the same rows as REST', async () => {
+  const { t, rpc, without, within } = registry();
+  const names = async (who, table) => JSON.parse((await rpc(t[who], 'weave_stats', { table, by: 'Name' })).content[0].text.replace(/^<weave_data[^>]*>|<\/weave_data>$/g, '')).groups.map((g) => g.value);
+  for (const [table, value] of [['System/Spaces', 'Sales'], ['System/Tables', 'Ledger'], ['System/Fields', 'Balance']]) {
+    for (const who of without) assert.ok(!(await names(who, table)).includes(value), `${table} for ${who}`);
+    for (const who of within) assert.ok((await names(who, table)).includes(value), `${table} for ${who}`);
+  }
+});
+
+test('registry export: the CSV holds the rows the viewer can list', async () => {
+  const { w, call, t, sys, without, within } = registry();
+  for (const name of ['Spaces', 'Tables', 'Fields']) {
+    const table = sys(name);
+    const lines = (who) => { const a = w.listAccounts().find((x) => x.name === who); return w.asAccount(a, () => w.exportCSV(table.id)).trim().split('\n').slice(1).map((l) => l.split(',')[1]); };
+    for (const who of without) {
+      assert.equal((await call('GET', `/api/tables/${table.id}/export.csv`, { token: t[who] })).status, 200, `${name} for ${who}`);
+      assert.ok(!lines(who).some((n) => ['Sales', 'Ledger', 'Balance'].includes(n)), `${name} for ${who}`);
+      assert.equal(lines(who).length, await total(call, t[who], table.id));
+    }
+    for (const who of within) assert.equal(lines(who).length, w.listEntities(table.id).length, `${name} for ${who}`);
+  }
+});
+
+test('registry counts and scales: schema, ontology, search and bars measure the rows the viewer can list', async () => {
+  const { w, call, t, sys, rpc, without, within } = registry();
+  for (const who of [...without, ...within]) {
+    const schema = (await call('GET', '/api/schema', { token: t[who] })).json.flatMap((s) => s.tables);
+    const found = (await call('GET', '/api/search?q=System', { token: t[who] })).json;
+    for (const name of ['Spaces', 'Tables', 'Fields']) {
+      const seen = await total(call, t[who], sys(name).id);
+      assert.equal(schema.find((d) => d.id === sys(name).id).entityCount, seen, `${name} in the schema for ${who}`);
+      assert.equal(found.find((h) => h.id === sys(name).id).entityCount, seen, `${name} in search for ${who}`);
+      const page = (await rpc(t[who], 'weave_ontology', { concept: `System/${name}` })).content[0].text;
+      assert.match(page, new RegExp(`System/${name}: ${seen} record`), `${name} in the ontology for ${who}`);
+    }
+    const rows = (await call('POST', `/api/tables/${sys('Tables').id}/query`, { token: t[who], body: {} })).json.items;
+    assert.equal(rows[0].scales.Weight, without.includes(who) ? 5 : 991717171717, `the bar scale for ${who}`);
+  }
+  assert.equal(w.describeSchema().flatMap((s) => s.tables).find((d) => d.id === sys('Tables').id).entityCount, w.listEntities(sys('Tables').id).length);
+});
+
+test('registry records: a number or name finds the record only for a viewer who can list it', async () => {
+  const { w, call, t, mirrors, without, within } = registry();
+  for (const { name, row } of mirrors) {
+    const ref = encodeURIComponent(`${name}#${row.publicId}`);
+    for (const suffix of ['', '/view']) {
+      for (const who of without) assert.equal((await call('GET', `/api/entities/${ref}${suffix}`, { token: t[who] })).status, 404, `${name}${suffix} for ${who}`);
+      for (const who of within) assert.equal((await call('GET', `/api/entities/${ref}${suffix}`, { token: t[who] })).status, 200, `${name}${suffix} for ${who}`);
+    }
+    const obs = w.listAccounts().find((a) => a.name === 'obs');
+    assert.equal(w.asAccount(obs, () => w.findEntity(`System/${name}`, w.entityName(row)))?.id === row.id, false, name);
+    assert.equal(w.findEntity(`System/${name}`, `#${row.publicId}`).id, row.id);
+  }
+});
+
+test('registry automations: the list holds the automations of the tables the viewer can list', async () => {
+  const { w, call, t, without, within } = registry();
+  for (const table of ['Sales/Ledger', 'Ops/Task']) w.createAutomation(table, { name: `Greet ${table}`, trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'Hello' }] });
+  const names = async (who) => (await call('GET', '/api/automations', { token: t[who] })).json.map((a) => a.name).sort();
+  for (const who of without) assert.deepEqual(await names(who), ['Greet Ops/Task'], who);
+  for (const who of within) assert.deepEqual(await names(who), ['Greet Ops/Task', 'Greet Sales/Ledger'], who);
+});
+
+const HELLO = { trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'Hello' }] };
+const HISTORY_NAMES = ['Ledger greeting', 'Ledger draft', 'Ledger final', 'Ledger retired', 'Ledger hook'];
+
+function history() {
+  const base = registry();
+  const { w } = base;
+  w.createAutomation('Sales/Ledger', { name: 'Ledger greeting', ...HELLO });
+  w.updateAutomation(w.createAutomation('Sales/Ledger', { name: 'Ledger draft', ...HELLO }).id, { name: 'Ledger final' });
+  w.deleteAutomation(w.createAutomation('Sales/Ledger', { name: 'Ledger retired', ...HELLO }).id);
+  const hook = w.createAutomation('Sales/Ledger', { name: 'Ledger hook', trigger: { type: 'webhook-inbound', record: 'id' }, actions: HELLO.actions });
+  w.revealHookSecret(hook.id);
+  w.createAutomation('Ops/Task', { name: 'Task greeting', ...HELLO });
+  w.deleteAutomation(w.createAutomation('Ops/Task', { name: 'Task retired', ...HELLO }).id);
+  return base;
+}
+
+function untagged(w) {
+  for (const r of w.store.listAudit({ limit: -1, actions: AUTOMATION_ENTRIES })) {
+    const { spaces, ...detail } = r.detail;
+    w.store.setAuditDetail(r.seq, detail);
+  }
+}
+const AUTOMATION_ENTRIES = ['automation-created', 'automation-updated', 'automation-deleted', 'hook-secret-revealed'];
+const namesIn = (value, names = HISTORY_NAMES) => names.filter((n) => JSON.stringify(value).includes(n));
+const audited = async (call, token) => {
+  const rows = (await call('GET', '/api/audit?limit=500', { token })).json;
+  return rows.filter((r) => AUTOMATION_ENTRIES.includes(r.action));
+};
+const feed = async (call, token) => (await call('GET', '/api/activity?limit=500', { token })).json.items;
+const reads = async ({ w, call, t, sys, rpc }, who) => {
+  const home = w.listEntities(sys('Workspaces').id)[0];
+  const items = await feed(call, t[who]);
+  const linked = items.find((i) => i.entityId === home.id && i.detail.field === 'Workflows');
+  return {
+    feed: items,
+    page: (await call('GET', `/api/activity?entity=${home.id}&limit=500`, { token: t[who] })).json,
+    entry: (await call('GET', `/api/activity/${linked.id}`, { token: t[who] })).json,
+    record: (await call('GET', `/api/entities/${home.id}`, { token: t[who] })).json.activity,
+    mcp: await rpc(t[who], 'weave_activity', { limit: 500 }),
+  };
+};
+
+test('automation history: the activity feed and the Workspaces record name the automations the viewer can list', async () => {
+  const base = history();
+  for (const who of base.without) {
+    for (const [surface, value] of Object.entries(await reads(base, who))) {
+      assert.deepEqual(namesIn(value), [], `${surface} for ${who}`);
+      if (surface !== 'entry') assert.deepEqual(namesIn(value, ['Task greeting', 'Task retired']), ['Task greeting', 'Task retired'], `${surface} for ${who}`);
+    }
+  }
+  for (const who of base.within) {
+    const { feed: items, record } = await reads(base, who);
+    for (const value of [items, record]) assert.deepEqual(namesIn(value, ['Ledger greeting', 'Ledger draft', 'Ledger retired', 'Ledger hook']), ['Ledger greeting', 'Ledger draft', 'Ledger retired', 'Ledger hook'], who);
+  }
+});
+
+for (const [age, prepare] of [['new entries', () => {}], ['entries without a space', untagged]]) {
+  test(`automation history: the audit log names the automations the viewer can list, ${age}`, async () => {
+    const { w, call, t, rpc, without, within } = history();
+    prepare(w);
+    for (const who of without) {
+      const rows = await audited(call, t[who]);
+      assert.deepEqual(namesIn(rows, [...HISTORY_NAMES, 'Ledger']), [], who);
+      assert.deepEqual(rows.map((r) => [r.action, r.detail.table, r.detail.name]), [
+        ['automation-deleted', 'Task', 'Task retired'], ['automation-created', 'Task', 'Task retired'], ['automation-created', 'Task', 'Task greeting'],
+      ], who);
+      assert.deepEqual(namesIn(await rpc(t[who], 'weave_audit', { limit: 500 })), [], who);
+    }
+    for (const who of within) {
+      const rows = await audited(call, t[who]);
+      assert.deepEqual(namesIn(rows), HISTORY_NAMES, who);
+      assert.equal(rows.length, 10, who);
+    }
+  });
+}
+
+test('automation history: a table name used again in an open space keeps the older entries with the first table', async () => {
+  const { w, call, t, without, within } = history();
+  untagged(w);
+  w.updateTable('Sales/Ledger', { name: 'Books' });
+  w.createTable({ space: 'Ops', name: 'Ledger' });
+  for (const who of without) {
+    assert.deepEqual(namesIn(await audited(call, t[who])), [], who);
+    assert.deepEqual(namesIn(await feed(call, t[who])), [], who);
+  }
+  for (const who of within) assert.deepEqual(namesIn(await audited(call, t[who])), HISTORY_NAMES, who);
+});
+
+test('automation history: an entry that no longer ties to a space keeps its name for an architect only', async () => {
+  const base = history();
+  const { w, call, t } = base;
+  untagged(w);
+  w.deleteSpace('Sales', { hard: true });
+  for (const who of ['obs', 'olive', 'bot', 'sam']) {
+    const rows = await audited(call, t[who]);
+    assert.deepEqual(namesIn(rows, [...HISTORY_NAMES, 'Ledger']), [], who);
+    assert.ok(rows.some((r) => r.action === 'automation-deleted' && r.detail.name === 'Private' && r.detail.table === 'Private'), who);
+    assert.ok(rows.some((r) => r.detail.name === 'Task greeting'), who);
+    const linked = (await feed(call, t[who])).filter((i) => i.db === 'System/Workspaces' && i.detail.field === 'Workflows');
+    assert.deepEqual(namesIn(linked), [], who);
+    assert.deepEqual(namesIn(linked, ['Task greeting', 'Task retired']), ['Task greeting', 'Task retired'], who);
+  }
+  assert.deepEqual(namesIn(await audited(call, t.arc)), HISTORY_NAMES);
+  assert.deepEqual(namesIn(await feed(call, t.arc), ['Ledger greeting', 'Ledger retired']), ['Ledger greeting', 'Ledger retired']);
+  assert.deepEqual(namesIn(w.listAudit({ limit: 500 })), HISTORY_NAMES);
+});
+
+test('automation history: a workspace of open spaces shows every name to everyone', async () => {
+  const { w, call, t } = history();
+  untagged(w);
+  w.updateSpace('Sales', { access: 'open' });
+  for (const who of ['obs', 'olive', 'sam', 'arc']) {
+    assert.deepEqual(namesIn(await audited(call, t[who])), HISTORY_NAMES, who);
+    assert.deepEqual(namesIn(await feed(call, t[who]), ['Ledger greeting', 'Ledger draft', 'Ledger retired', 'Ledger hook']), ['Ledger greeting', 'Ledger draft', 'Ledger retired', 'Ledger hook'], who);
+  }
+});
+
+test('automation history: a shared registry names an automation only for a viewer of its own workspace', () => {
+  const root = new Weave();
+  root.updateWorkspace({ name: 'root' });
+  const { w } = history();
+  w.joinRegistry(root);
+  w.createAutomation('Sales/Ledger', { name: 'Ledger joined', ...HELLO });
+  const viewer = root.createAccount({ name: 'rita', role: 'observer' }).account;
+  const linked = () => root.activityFeed({ limit: -1 }).items.filter((i) => i.db === 'System/Workspaces' && i.detail.field === 'Workflows');
+  assert.deepEqual(namesIn(linked(), ['Ledger joined']), ['Ledger joined']);
+  assert.deepEqual(namesIn(root.asAccount(viewer, linked), ['Ledger joined', ...HISTORY_NAMES]), []);
 });

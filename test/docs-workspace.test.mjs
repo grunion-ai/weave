@@ -6,7 +6,7 @@ import { seedWeaver } from '../src/weaver-seed.js';
 import { leaveWorkspace, isDocsWorkspace, BUG_FORM_NAME } from '../src/forms.js';
 import { startIdp, serveOidc, cookieOf } from './lib/idp.mjs';
 
-const KYLE = { sub: 'user_kyle', email: 'kyle@example.com', email_verified: true };
+const KARA = { sub: 'user_kara', email: 'kara@example.com', email_verified: true };
 const STRANGER = { sub: 'user_nobody', email: 'nobody@example.com', email_verified: true };
 const forbidden = (err) => err instanceof WeaveError && err.code === 'forbidden' && /built in/.test(err.message);
 
@@ -26,10 +26,10 @@ function member(name, { issuer = null } = {}) {
   w.createSpace({ name: 'Dev' });
   w.createTable({ space: 'Dev', name: 'Task' });
   const owner = w.createAccount({ name: 'owner', role: 'architect' }).token;
-  const kyle = w.createAccount({ name: 'kyle', role: 'editor' }).token;
-  if (issuer) w.redeemIdentityInvite(w.linkIdentity('kyle', { issuer }).code, { issuer, subject: KYLE.sub });
+  const kara = w.createAccount({ name: 'kara', role: 'editor' }).token;
+  if (issuer) w.redeemIdentityInvite(w.linkIdentity('kara', { issuer }).code, { issuer, subject: KARA.sub });
   w.setRequireAuth(true);
-  return { w, owner, kyle };
+  return { w, owner, kara };
 }
 
 test('the docs workspace is known by its name', () => {
@@ -62,9 +62,9 @@ test('engine: nobody can leave the docs workspace; leaving another workspace rem
   assert.throws(() => leaveWorkspace(docs, 'curator'), forbidden);
   assert.ok(docs.listAccounts().some((a) => a.name === 'curator'));
   const { w } = member('alpha');
-  const kyleId = w.listAccounts().find((a) => a.name === 'kyle').id;
-  assert.deepEqual(leaveWorkspace(w, 'kyle'), { id: kyleId, left: true, workspace: 'alpha' });
-  assert.ok(!w.listAccounts().some((a) => a.name === 'kyle'));
+  const karaId = w.listAccounts().find((a) => a.name === 'kara').id;
+  assert.deepEqual(leaveWorkspace(w, 'kara'), { id: karaId, left: true, workspace: 'alpha' });
+  assert.ok(!w.listAccounts().some((a) => a.name === 'kara'));
   assert.throws(() => leaveWorkspace(w, 'owner'), (err) => err.code === 'invalid' && /last architect/.test(err.message));
 });
 
@@ -113,7 +113,7 @@ async function oidcHub() {
   };
   const cookie = () => [...jar].map(([k, v]) => `${k}=${v}`).join('; ') || undefined;
   const call = async (method, path, opts = {}) => take(await s.call(method, path, { cookie: cookie(), ...opts }));
-  const signIn = async (ws, claims = KYLE) => {
+  const signIn = async (ws, claims = KARA) => {
     const start = await s.call('GET', `/w/${ws}/api/auth/oidc/start?next=${encodeURIComponent(`/w/${ws}/`)}`);
     const back = idp.approve(start.headers.get('location'), claims);
     return take(await s.call('GET', back.pathname + back.search, { cookie: [cookie(), cookieOf(start)].filter(Boolean).join('; ') }));
@@ -134,13 +134,13 @@ test('routes: a fresh login opens the docs workspace as an Observer, without an 
     assert.equal(me.status, 200);
     const body = await me.json();
     assert.equal(body.role, 'observer');
-    assert.equal(body.account.name, 'kyle');
+    assert.equal(body.account.name, 'kara');
     assert.equal((await h.call('POST', '/w/weave/api/tables/Development%2FIssue/query', { body: {} })).status, 200, 'an Observer reads');
     assert.equal((await h.call('POST', '/w/weave/api/tables/Development%2FIssue/entities', { body: { name: 'direct' } })).status, 403, 'an Observer cannot write the table');
     const filed = await h.call('POST', '/w/weave/api/bug-report', { body: { categories: ['slow'], note: 'from a visitor', events: [], client: {} } });
     assert.equal(filed.status, 201, 'but may submit a bug through the form');
     const issue = h.docs.readEntity((await filed.json()).id);
-    assert.equal(issue.createdBy, 'visitor: kyle', 'the visitor is named without impersonating a local account');
+    assert.equal(issue.createdBy, 'visitor: kara', 'the visitor is named without impersonating a local account');
     const forms = await (await h.call('GET', '/w/weave/api/forms')).json();
     const bug = forms.find((f) => f.name === BUG_FORM_NAME);
     assert.equal((await h.call('POST', `/w/weave/api/forms/${bug.id}/submit`, { body: { note: 'second', events: [] } })).status, 201);
@@ -178,7 +178,7 @@ test('routes: a login no workspace on the hub knows is still refused at the docs
 test('routes: a token from any workspace on the hub reads the docs workspace as an Observer', async () => {
   const h = await oidcHub();
   try {
-    const token = h.alpha.kyle;
+    const token = h.alpha.kara;
     assert.equal((await h.s.call('POST', '/w/weave/api/tables/Development%2FIssue/query', { token, body: {} })).status, 200);
     assert.equal((await h.s.call('POST', '/w/weave/api/tables/Development%2FIssue/entities', { token, body: { name: 'x' } })).status, 403);
     assert.equal((await h.s.call('POST', '/w/weave/api/tables/Development%2FIssue/query', { token: 'wv_nonsense', body: {} })).status, 401);

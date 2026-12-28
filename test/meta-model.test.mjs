@@ -91,9 +91,9 @@ test('custom fields live on registry rows like any other entity values', () => {
   const w = fresh();
   w.addField('Spaces', { name: 'Owner', type: 'text' });
   const row = w.listEntities(w.getTable('Spaces').id)[0];
-  w.updateEntity(row.id, { Owner: 'kyle' });
+  w.updateEntity(row.id, { Owner: 'kara' });
   const ownerField = Object.values(w.getTable('Spaces').fields).find((f) => f.name === 'Owner');
-  assert.equal(w.getEntity(row.id).values[ownerField.id], 'kyle');
+  assert.equal(w.getEntity(row.id).values[ownerField.id], 'kara');
   assert.ok(w.getSpace('Dev'), 'a value write does not disturb the real space');
 });
 

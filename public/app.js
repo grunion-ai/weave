@@ -221,9 +221,9 @@ async function runJobs(key, jobs) {
     const land = async (data) => {
       st.jobs = st.jobs.filter((x) => x !== job);
       if (data?.id) st.landed.add(data.id);
-      await st.ctl.landed?.(file, data);
       results.push({ ok: true, name: file.name, size: file.size });
       landed += 1;
+      try { await st.ctl.landed?.(file, data); } catch (err) { toast(err.message, true); }
       refreshUploads(st);
     };
     if (uploadCore.tooBig(file)) {
@@ -411,6 +411,56 @@ const TOAST_LIMIT = 3;
 const TOAST_ICON = { info: 'lucide:info', success: 'lucide:check', warn: 'lucide:triangle-alert', err: 'lucide:circle-alert', automation: 'lucide:workflow' };
 const toastsUp = [];
 
+const EXIT_MS = 200;
+const EXIT_LOOK = ['opacity', 'transform', 'color', 'background-color', 'border-color', 'box-shadow', 'outline', 'outline-offset', 'text-decoration'];
+let exitStage = null;
+
+function clearExits(kind) {
+  if (!exitStage) {
+    const host = el('div', { id: 'wv-exits' });
+    exitStage = host.attachShadow({ mode: 'closed' });
+    exitStage.append(...[...document.querySelectorAll('link[rel="stylesheet"]')].map((l) => l.cloneNode()), el('div', { class: 'wv-exits', inert: '', 'aria-hidden': 'true' }));
+    document.body.append(host);
+  }
+  for (const n of exitStage.querySelectorAll(kind)) n.remove();
+}
+
+function drawExit(node) {
+  const styled = exitStage && [...exitStage.querySelectorAll('link')].every((l) => l.sheet);
+  if (!styled || document.hidden || !node.getClientRects().length) return;
+  const twin = node.cloneNode(true);
+  const from = [node, ...node.querySelectorAll('*')];
+  const to = [twin, ...twin.querySelectorAll('*')];
+  const moving = new Set(node.getAnimations({ subtree: true }).map((a) => a.effect.target));
+  from.forEach((n, i) => {
+    if (!moving.has(n) && !n.matches(':hover, :focus-within, :is(:hover, :focus-within) > *')) return;
+    const now = getComputedStyle(n);
+    for (const p of EXIT_LOOK) to[i].style.setProperty(p, now.getPropertyValue(p));
+  });
+  if (node.matches('.wv-toast')) {
+    const { width, transform } = getComputedStyle(node);
+    const { left, top } = node.getBoundingClientRect();
+    Object.assign(twin.style, { position: 'fixed', left: `${left}px`, top: `${top - new DOMMatrix(transform).f}px`, width });
+  }
+  twin.style.zIndex = Number(getComputedStyle(node.closest('#wv-toasts') ?? node).zIndex) + 1;
+  twin.classList.add('wv-exit');
+  const stage = exitStage.lastElementChild;
+  for (const n of [exitStage.host, stage]) n.dataset.bsTheme = document.documentElement.dataset.bsTheme;
+  stage.append(twin);
+  from.forEach((n, i) => {
+    if (n.scrollTop || n.scrollLeft) Object.assign(to[i], { scrollTop: n.scrollTop, scrollLeft: n.scrollLeft });
+    if (n.localName === 'select') to[i].selectedIndex = n.selectedIndex;
+  });
+  setTimeout(() => twin.remove(), EXIT_MS);
+}
+
+function withExit(pop) {
+  clearExits('.chip-pop');
+  const remove = pop.remove.bind(pop);
+  pop.remove = () => { drawExit(pop); remove(); };
+  return pop;
+}
+
 function toastLayer() {
   let layer = document.querySelector('#wv-toasts');
   if (layer) return layer;
@@ -467,6 +517,7 @@ function toast(msg, isErr = false, action = null, { kind, key = null, mono = nul
   toastsUp.push(item);
   layer.append(node);
   while (toastsUp.length > TOAST_LIMIT) dropToast(toastsUp.find((t) => t.kind !== 'err' && t.kind !== 'warn') ?? toastsUp[0]);
+  clearExits('.wv-toast');
   const live = layer.querySelector(kind === 'err' ? '#wv-live-alert' : '#wv-live-status');
   live.textContent = '';
   setTimeout(() => { live.textContent = text; }, 50);
@@ -478,6 +529,7 @@ function dropToast(item) {
   const i = toastsUp.indexOf(item);
   if (i === -1) return;
   toastsUp.splice(i, 1);
+  if (!i) drawExit(item.node);
   item.node.remove();
 }
 
@@ -526,7 +578,7 @@ function releasePage() {
     }
   }
 }
-function holdPage(back, box, label = box.querySelector('h2')) {
+function holdPage(back, box, label = box.querySelector('h2'), { afterPaint = false } = {}) {
   const opener = document.activeElement;
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
@@ -538,12 +590,17 @@ function holdPage(back, box, label = box.querySelector('h2')) {
   wrap?.addEventListener('focus', () => stops()[0]?.focus());
   document.body.append(back);
   const hold = { back, held: [] };
-  for (const n of document.body.children) {
-    if (n === back || n.inert || n.matches(MODAL_LIVE)) continue;
-    n.inert = true;
-    hold.held.push(n);
-  }
   holds.push(hold);
+  const still = () => {
+    if (!back.isConnected) return;
+    for (const n of document.body.children) {
+      if (n === back || n.inert || n.matches(MODAL_LIVE)) continue;
+      n.inert = true;
+      hold.held.push(n);
+    }
+  };
+  if (afterPaint) requestAnimationFrame(() => setTimeout(still));
+  else still();
   whileConnected(back, 'keydown', (e) => {
     if (e.defaultPrevented || holds.at(-1) !== hold) return;
     const at = document.activeElement ?? document.body;
@@ -616,10 +673,12 @@ function modal(title, bodyNodes, onSubmit, submitLabel = 'Create', submitClass =
 function tray(title, bodyNodes, onSubmit, submitLabel = 'Create', { stay = false, autofocus = true } = {}) {
   document.querySelector('#tray-back')?.remove();
   document.querySelector('#modal-back')?.remove();
+  clearExits('#tray-back');
   const opener = document.activeElement;
   const close = () => {
     const at = document.activeElement;
     const held = !at || at === document.body || back.contains(at);
+    drawExit(back);
     back.remove();
     releasePage();
     if (held && opener?.isConnected) opener.focus();
@@ -722,6 +781,7 @@ function externalLinksOpenInTabs(e) {
   a.rel = 'noopener';
 }
 addEventListener('click', externalLinksOpenInTabs, true);
+addEventListener('touchstart', () => {}, { passive: true });
 
 const NATIVE_CLICK_KEEPS = 'a[href], input, textarea, select, button, label, [contenteditable], .text-dressed';
 function openNativeClick(e) {
@@ -2091,15 +2151,23 @@ function swallowClick(ms = 600) {
   addEventListener('click', eat, true);
 }
 
+function restRect(node) {
+  const r = node.getBoundingClientRect();
+  const pressed = parseFloat(getComputedStyle(node).scale) || 1;
+  const width = r.width / pressed;
+  const height = r.height / pressed;
+  return new DOMRect(r.x - (width - r.width) / 2, r.y - (height - r.height) / 2, width, height);
+}
+
 function placeNear(pop, anchor, { gap = 4 } = {}) {
-  const r = anchor.getBoundingClientRect();
+  const r = restRect(anchor);
   const h = pop.offsetHeight;
   pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + 'px';
   pop.style.top = (r.bottom + gap + h > innerHeight ? Math.max(8, r.top - h - gap) : r.bottom + gap) + 'px';
 }
 function showPopover(trigger, rows, { owns = (t) => trigger.contains(t) } = {}) {
   document.querySelector('.chip-pop')?.remove();
-  const pop = el('div', { class: 'chip-pop' }, ...rows);
+  const pop = withExit(el('div', { class: 'chip-pop' }, ...rows));
   document.body.append(pop);
   placeNear(pop, trigger);
   dismissOutside({ open: () => pop.isConnected, inside: (t) => pop.contains(t), swallow: owns, close: () => pop.remove() });
@@ -2257,9 +2325,9 @@ function searchPicker({ anchor = null, title = '', placeholder: given = null, op
   const box = el('div', { class: 'picker-box' }, chips, input, readout);
   const list = el('div', { class: 'picker-list' });
   const foot = el('div', { class: 'picker-foot', hidden: '' });
-  const pop = el('div', { class: 'chip-pop picker-pop' + (quiet ? ' picker-quiet' : '') + (quiet && !multi ? ' picker-short' : '') },
+  const pop = withExit(el('div', { class: 'chip-pop picker-pop' + (quiet ? ' picker-quiet' : '') + (quiet && !multi ? ' picker-short' : '') },
     heading ? el('div', { class: 'picker-title' }, heading) : null,
-    box, list, foot);
+    box, list, foot));
   const commit = async () => { pop.remove(); await multi.onCommit(core.ids(st)); };
   const dismiss = () => { if (multi) commit(); else pop.remove(); anchor?.focus?.(); };
   if (sheet) pop.prepend(sheetGrip(pop, dismiss));
@@ -2440,12 +2508,12 @@ function anchorPop(pop, anchor) {
 function valuePop({ anchor = null, title = '', type = 'text', placeholder = '', apply = 'Apply', value = '', onApply }) {
   document.querySelector('.chip-pop')?.remove();
   const input = el('input', { class: 'form-control form-control-sm', type, placeholder, enterkeyhint: 'done', value: value ?? '' });
-  const pop = el('div', { class: 'chip-pop picker-pop value-pop' },
+  const pop = withExit(el('div', { class: 'chip-pop picker-pop value-pop' },
     title ? el('div', { class: 'picker-title' }, title) : null,
     el('form', {
       class: 'value-form',
       onsubmit: async (ev) => { ev.preventDefault(); pop.remove(); await onApply(input.value); },
-    }, input, el('button', { class: 'btn btn-primary btn-sm', type: 'submit' }, apply)));
+    }, input, el('button', { class: 'btn btn-primary btn-sm', type: 'submit' }, apply))));
   input.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); pop.remove(); anchor?.focus?.(); } });
   document.body.append(pop);
   anchorPop(pop, anchor);
@@ -3261,10 +3329,10 @@ function menu(items, { anchor = null, point = null, sheet = dockCoversScreen.mat
   openMenu?.close();
   for (const p of document.querySelectorAll('.chip-pop')) p.remove();
   const sections = globalThis.menuCore.plan(items, { sheet });
-  const pop = el('div', {
+  const pop = withExit(el('div', {
     class: ['chip-pop', 'wv-menu', sheet ? 'wv-menu-sheet' : '', className].filter(Boolean).join(' '),
     role: 'menu', 'aria-label': label ?? head?.title ?? trigger?.title ?? 'Actions', tabindex: '-1',
-  });
+  }));
   let off = () => {};
   const close = ({ focus = false } = {}) => {
     if (openMenu?.pop !== pop) return;
@@ -3307,7 +3375,7 @@ function menu(items, { anchor = null, point = null, sheet = dockCoversScreen.mat
       left = fitX(point.x);
       top = point.y + h > innerHeight - 8 ? Math.max(8, point.y - h) : point.y;
     } else {
-      const a = anchor.getBoundingClientRect();
+      const a = restRect(anchor);
       const bounds = menuBounds(anchor);
       const side = menuSide({ anchorLeft: a.left, anchorRight: a.right, width: w, boundsLeft: bounds.left, boundsRight: bounds.right, prefer: align });
       left = fitX(side === 'right' ? a.right - w : a.left);
@@ -5433,14 +5501,14 @@ function tableControlPopover(anchor, db, className, rows, { selector = `.${[...a
   const same = old?.classList.contains(className) && old.tableId === db.id;
   old?.remove();
   if (same) return null;
-  const pop = el('div', { class: `chip-pop table-control-popover ${className}`, role: 'dialog', 'aria-label': anchor.getAttribute('aria-label') || anchor.textContent.trim() }, ...rows);
+  const pop = withExit(el('div', { class: `chip-pop table-control-popover ${className}`, role: 'dialog', 'aria-label': anchor.getAttribute('aria-label') || anchor.textContent.trim() }, ...rows));
   pop.tableId = db.id;
   pop.viewId = db.view?.id;
   pop.triggerSelector = selector;
   const home = anchor.closest('#main, #dock');
   const trigger = () => (home ?? document.querySelector('#main'))?.querySelector(selector) || anchor;
   const position = () => {
-    const r = trigger().getBoundingClientRect();
+    const r = restRect(trigger());
     if (['table-fields-popover', 'table-filter-popover', 'subtable-popover'].includes(className)) pop.style.maxHeight = `${dockCoversScreen.matches && className === 'table-filter-popover' ? innerHeight - 16 : Math.max(220, innerHeight - r.bottom - 22)}px`;
     pop.style.left = `${Math.max(8, Math.min(r.right - pop.offsetWidth, innerWidth - pop.offsetWidth - 8))}px`;
     pop.style.top = `${Math.max(8, Math.min(r.bottom + 6, innerHeight - pop.offsetHeight - 8))}px`;
@@ -6287,7 +6355,7 @@ function tableToolsButton(header, ref) {
   };
   btn.addEventListener('click', () => {
     if (row().classList.contains('tools-open')) return shut();
-    const r = btn.getBoundingClientRect();
+    const r = restRect(btn);
     row().style.setProperty('--tools-top', `${r.bottom + 8}px`);
     row().style.setProperty('--tools-right', `${document.documentElement.clientWidth - r.right}px`);
     row().classList.add('tools-open');
@@ -6299,6 +6367,7 @@ function tableToolsButton(header, ref) {
     });
     addEventListener('keydown', esc, true);
   });
+  sheet()?.querySelector('.table-share-btn')?.addEventListener('click', shut);
   return btn;
 }
 
@@ -6912,6 +6981,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
   const refit = () => {
     fitFrame = 0;
     if (!wrap.isConnected) return;
+    for (let above = wrap.previousElementSibling; above; above = above.previousElementSibling) fitWatch.observe(above);
     const fit = wrap.scrollWidth <= wrap.clientWidth + 1;
     wrap.style.setProperty('--wv-wrap-w', `${wrap.clientWidth}px`);
     wrap.classList.toggle('wv-fit', fit);
@@ -8191,7 +8261,8 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     for (const name of new Set(names)) {
       const f = fieldNamed(name);
       if (f?.type !== 'relation') continue;
-      const dbIds = f.targetDbIds ?? (f.targetDbId ? [f.targetDbId] : []);
+      const dbIds = f.targetDbIds ?? [f.targetDbId];
+      if (!dbIds.every(Boolean)) continue;
       try {
         const lists = await Promise.all(dbIds.map((id) => api('POST', `/tables/${id}/query`, { select: ['Name'] })));
         out.set(name, { rows: lists.flatMap((l) => l.items), many: !!f.many });
@@ -9842,7 +9913,7 @@ function nextStateFor(entity, f, named, refresh) {
         toast(named ? `Moved ${f.name} to ${next.name}` : `Moved to ${next.name}`, false, { label: 'Undo', run: () => move(was).catch((err) => toast(err.message, true)) });
       } catch (err) { btn.disabled = false; toast(err.message, true); }
     },
-  }, label);
+  }, el('span', { class: 'next-state-label' }, label));
 }
 
 function pageGo(next) {
@@ -10056,91 +10127,9 @@ async function maybeOnboard() {
   onboardingAsked = true;
   let got;
   try { got = await api('GET', '/onboarding'); } catch { return; }
-  if (got.show && !document.querySelector('#modal-back')) onboard(got.name);
-}
-
-function onboard(defaultName) {
-  const STEPS = [
-    { icon: 'lucide:sparkles', title: 'Welcome to weave' },
-    { icon: 'lucide:house', title: 'Your workspace', line: 'Rename it anytime from the sidebar.' },
-    { icon: 'lucide:layout-grid', title: 'Your first space' },
-  ];
-  const back = el('div', { id: 'modal-back', class: 'wv-onboard-back' });
-  const dots = el('div', { class: 'wv-onboard-dots', 'aria-hidden': 'true' }, ...STEPS.map(() => el('span')));
-  const marker = el('span', { class: 'visually-hidden' });
-  const iconSlot = el('div', { class: 'wv-onboard-icon' });
-  const heading = el('h2', {});
-  const line = el('p', { class: 'wv-onboard-line' });
-  const body = el('div', { class: 'wv-onboard-body' });
-  const skip = el('button', { class: 'btn wv-onboard-skip', type: 'button', onclick: () => leave() }, 'Skip setup');
-  const actions = el('div', { class: 'actions' }, skip);
-  const box = el('div', { id: 'modal', class: 'wv-onboard' }, dots, marker, iconSlot, heading, line, body, actions);
-  back.append(box);
-  holdPage(back, box);
-  let name = defaultName;
-  let busy = false;
-  const leave = () => finish(box.dataset.step === '3' ? { name } : {});
-
-  const primary = (label, run) => el('button', { class: 'btn btn-primary wv-onboard-next', type: 'button', onclick: run }, label);
-  function show(i) {
-    const step = STEPS[i];
-    box.dataset.step = String(i + 1);
-    [...dots.children].forEach((d, k) => d.classList.toggle('on', k <= i));
-    marker.textContent = `Step ${i + 1} of ${STEPS.length}`;
-    const icon = iconEl(step.icon, 'wv-icon wv-onboard-glyph');
-    iconSlot.replaceChildren(icon);
-    heading.textContent = step.title;
-    line.textContent = step.line ?? '';
-    line.hidden = !step.line;
-    actions.querySelector('.wv-onboard-next')?.remove();
-    let focus;
-    if (i === 0) {
-      body.replaceChildren();
-      actions.append(focus = primary('Get started', () => show(1)));
-    } else if (i === 1) {
-      const input = el('input', { name: 'name', value: name, class: 'form-control', 'aria-label': 'Workspace name', autocomplete: 'off', spellcheck: 'false' });
-      input.addEventListener('input', () => { name = input.value; });
-      const form = el('form', { class: 'wv-onboard-form' }, input);
-      form.addEventListener('submit', (e) => { e.preventDefault(); name = input.value; show(2); });
-      body.replaceChildren(form);
-      actions.append(primary('Continue', () => form.requestSubmit()));
-      focus = input;
-    } else {
-      body.replaceChildren(el('div', { class: 'wv-start-templates' },
-        ...WeaveStarters.TEMPLATES.filter((t) => t.featured).map((t) => el('button', {
-          class: 'wv-start-template', type: 'button', dataset: { template: t.id },
-          onclick: () => finish({ name, template: t }),
-        },
-        el('span', { class: 'wv-start-title' }, t.title),
-        el('span', { class: 'wv-start-blurb' }, t.blurb)))));
-      actions.append(focus = primary('Start with your empty workspace', () => finish({ name })));
-    }
-    focus.focus();
-    if (i === 1) focus.select();
-    if (icon?.classList.contains('mi')) playIcon(icon);
-  }
-
-  async function finish(choice = {}) {
-    if (busy) return;
-    busy = true;
-    const controls = [...box.querySelectorAll('button, input')];
-    for (const c of controls) c.disabled = true;
-    if (choice.template) toast(`Setting up ${choice.template.title}…`);
-    try {
-      const done = await api('POST', '/onboarding', { ...(choice.name != null ? { name: choice.name } : {}), ...(choice.template ? { template: choice.template.id } : {}) });
-      const base = WS_PREFIX ? done.url : '/';
-      location.href = base + (done.table ? `#/table/${done.table}` : '#/');
-      if (location.pathname === base) location.reload();
-    } catch (err) {
-      busy = false;
-      for (const c of controls) c.disabled = false;
-      toast(err.message, true);
-      if (choice.name != null) show(1);
-    }
-  }
-
-  whileConnected(back, 'keydown', (e) => { if (e.key === 'Escape' && !e.target.closest?.('#wv-toasts')) { e.preventDefault(); leave(); } });
-  show(0);
+  if (!got.show || document.querySelector('#modal-back')) return;
+  try { await lazyScript('/onboarding.js'); } catch { onboardingAsked = false; toast('The welcome did not load. Check the connection and open the home page again.', true); return; }
+  if (!document.querySelector('#modal-back')) onboard(got.name);
 }
 
 const SCHEMA_OPEN_KEY = 'weave-schema-open';
@@ -10554,7 +10543,7 @@ function paletteShell(opts) {
   };
   back.addEventListener('click', (e) => { if (e.target === back) close(); }, { signal: early.signal });
   input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }, { signal: early.signal });
-  holdPage(back, box, 'Search');
+  holdPage(back, box, 'Search', { afterPaint: true });
   input.focus();
   return { back, box, row, list, input, adopt: () => early.abort() };
 }
@@ -11270,8 +11259,8 @@ function sheetGrip(sheet, close) {
     from = null;
     grip.releasePointerCapture?.(e.pointerId);
     if (reach > height * 0.3 || (reach > 24 && speed > 0.5)) {
-      settle();
       close();
+      settle();
       return;
     }
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || !at) return settle();

@@ -324,7 +324,7 @@ const BOARD_LAYOUT = [
 ];
 const offersBoard = /\bboards?\b/i;
 const bare = (text) => BOARD_LAYOUT.reduce((t, ok) => t.split(ok).join(''), text);
-test('no agent-facing string offers a board view kind; Board is only a table layout (Issue #75, Issue #438; Net Task #122)', () => {
+test('no agent-facing string offers a board view kind; Board is only a table layout (Issue #75, Issue #438)', () => {
   assert.deepEqual(VOCABULARY.viewKinds, ['table']);
   assert.match(bare('view: board'), offersBoard);
   assert.match(bare('kind: board'), offersBoard);

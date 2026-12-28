@@ -129,7 +129,7 @@ test('document endpoints serve MD, HTML, PDF natively', async () => {
 });
 
 test('comments, search, csv, automations over HTTP', async () => {
-  const c = await api('POST', `/api/entities/${taskId}/comments`, { author: 'kyle', text: 'ship it' });
+  const c = await api('POST', `/api/entities/${taskId}/comments`, { author: 'kara', text: 'ship it' });
   assert.equal(c.status, 201);
 
   const s = await api('GET', '/api/search?q=design');

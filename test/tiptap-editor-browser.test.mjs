@@ -157,6 +157,27 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await page.close(); }
   });
 
+  test(`${engine}: a table or a list pasted as plain text into a table cell is saved (Issue #1881)`, async () => {
+    const { page, id } = await open('Paste in a cell');
+    const pasteIn = async (text) => {
+      await page.evaluate((t) => {
+        const editor = [...window.__weaveEditors][0];
+        editor.setValue('| a | b |\n| --- | --- |\n| one | z |\n\ntail\n');
+        let at = 0;
+        editor.tiptap.state.doc.descendants((n, pos) => { if (n.isText && n.text === 'one') at = pos + 3; });
+        editor.tiptap.commands.focus(at);
+        const data = new DataTransfer();
+        data.setData('text/plain', t);
+        document.querySelector('.wv-tiptap .ProseMirror').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      }, text);
+      return saved(page, id, /last/);
+    };
+    try {
+      assert.equal(await pasteIn('| Q3 | 100 |\n| --- | --- |\n| Q4 | last |'), '| a | b |\n| --- | --- |\n| one\\| Q3 \\| 100 \\|<br>\\| --- \\| --- \\|<br>\\| Q4 \\| last \\| | z |\n\ntail\n');
+      assert.equal(await pasteIn('- x\n- last'), '| a | b |\n| --- | --- |\n| one- x<br>- last | z |\n\ntail\n');
+    } finally { await page.close(); }
+  });
+
   test(`${engine}: ${'⌘'}B bolds a selection and the bubble toolbar shows on a selection only`, async () => {
     const { page, id } = await open('Bold', 'Make this bold now.\n');
     try {

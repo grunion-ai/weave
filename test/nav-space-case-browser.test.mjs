@@ -2,16 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launch } from './lib/browser.mjs';
 
-let harness;
+let harbor;
 
 const s = await launch('sentence case space names and section heads', (weave) => {
   weave.markOnboarded();
   weave.createSpace({ name: 'Stack', icon: 'lucide:layers' });
   const projects = weave.createTable({ space: 'Stack', name: 'Project' });
-  harness = weave.createEntity(projects, { name: 'Harness' });
+  harbor = weave.createEntity(projects, { name: 'Harbor' });
   const instances = weave.createTable({ space: 'Stack', name: 'Instance' });
   weave.addRelation(instances.id, { name: 'Project', targetDb: projects.id, cardinality: 'many-to-one' });
-  weave.createEntity(instances, { name: 'Railway grunion', values: { Project: 'Harness' } });
+  weave.createEntity(instances, { name: 'Railway harbor', values: { Project: 'Harbor' } });
 });
 
 const LABEL = `window.__label = (n) => {
@@ -48,7 +48,7 @@ if (s) {
     const page = await s.browser.newPage({ viewport: { width: 1440, height: 900 } });
     try {
       await page.addInitScript(LABEL);
-      await page.goto(`${s.base}/#/entity/${harness.id}`, { waitUntil: 'networkidle' });
+      await page.goto(`${s.base}/#/entity/${harbor.id}`, { waitUntil: 'networkidle' });
       await page.locator('#main .related-name').first().waitFor({ state: 'attached' });
       const read = await page.evaluate(() => window.__label(document.querySelector('#main .related-name')));
       sentenceCase('the linked-records head', read);

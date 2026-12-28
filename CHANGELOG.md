@@ -2,6 +2,63 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.270 (2026-12-27)
+
+- On a phone, file links, Remove on a file chip, + file and the links on the Files card take a 44 px target, so opening or removing a file no longer needs a precise tap on a 20 px strip ([[Issue#2115]]).
+- A file dropped into a document that reaches the server after you open another record now counts as saved: no "not saved" toast and no dead Retry, and the document links the file in Vditor, Crepe and Tiptap ([[Issue#2104]]).
+
+## v0.4.269 (2026-12-27)
+
+- A file removed from an attachments field on a record leaves the field and joins the Files card at once, focus moves to the next file or to + file, and a second removal no longer writes the first file back ([[Issue#2111]]).
+- On a phone, the remove control on a photo in an attachments field is drawn and takes a 44 px target, so a tap on the corner of a photo no longer takes it out of the field through an invisible button ([[Issue#2113]]).
+- A CSV import or build with many unmatched related names no longer holds the server for seconds: the closest-names hint is worked out for the first three misses of a call, the rest say only that no record has that name, and a build's valid forward references compute no hint at all ([[Issue#2099]]).
+
+## v0.4.268 (2026-12-27)
+
+- `Dev gate` and `PR gate` now fail on a draft pull request instead of skipping, and run again when it is marked ready for review, so a draft marked ready can no longer merge on the draft-time skips before its gates run (Issue #1954).
+- A replay of a failed delivery needs an editor of the rule's space, as running the rule by hand does, so an observer of that space is refused on the replay route, the replay tool and every way of setting `Status` to `Replay`, and the receiver gets no second request ([[Issue#2138]]).
+- A scheduled rule whose run is still waiting on a webhook or http-request step, or on a retry of one, no longer fires again on the next minute tick, so a slow endpoint gets each row once per due minute instead of once per tick, and a minute that came due meanwhile fires once when the run ends ([[Issue#2118]]).
+- Search breaks equal scores by last edit, newest first, so a broad query keeps today's records inside the limit, and `GET /api/search` reports how many records matched in an `X-Total-Count` header while its body stays a list ([[Issue#2098]]).
+- Search finds a record whose name and text hold every word of the query in any order, each word matched at the start of a word and ranked under a whole-phrase match, and reads `task 12` as `task#12` when no record matches the phrase, in ⌘K, the table search box, the API and `weave_search` ([[Issue#2097]]).
+
+## v0.4.267 (2026-12-26)
+
+- **The shipped tracker file holds names and states only** (Issue #2054): `docs/development.json` no longer carries Issue and Feature write-ups, which makes the repository, the source tarball and the container image about 8 MB lighter. A security fix is named in the release that ships it.
+- Sample data in tests, mockups and guides uses invented names (Issue #2055).
+
+## v0.4.266 (2026-12-26)
+
+- `weave_get_entity` sends each document once, under `docs`, and leaves out the activity, the Chip and Card views and any raw value equal to its shown value, so a long record no longer fills an agent's context four times over; `shape: 'full'` returns the whole record as before ([[Issue#2093]]).
+
+## v0.4.265 (2026-12-26)
+
+- Opening search on a phone paints the palette and focuses its input before the page behind goes inert, so the tap answers in one frame instead of waiting on a whole-page restyle ([[Issue#1900]]).
+
+## v0.4.264 (2026-12-25)
+
+- The grid refits its scroll box when the header above it changes height, so its bottom edge and horizontal scroll bar stay inside the panel instead of sliding below it ([[Issue#2073]]).
+
+## v0.4.263 (2026-12-25)
+
+- The phone drawer close button draws only the X, with its own sidebar icon hidden beside it ([[Issue#2092]]).
+
+## v0.4.262 (2026-12-24)
+
+- In Safari, a gallery or board that is narrowed by the Compare panel or an open record lays its cards out again at their new height, so a card no longer covers the title of the one above it ([[Issue#1370]]).
+- An active button on the Tiptap selection toolbar wears the same 10% primary fill as a selected picker row and slash menu row, in light and dark ([[Issue#2069]]).
+- A field roll back needs the same design rights as the edit it reverses, whichever way it is asked for (Issue #2089).
+- On a phone the Invite people dialog keeps its email field, seat picker, sign-in link and every button at 44 px, and a pending invite puts the "invited by" text on a second line so the whole Revoke button stays inside the dialog ([[Issue#1225]], [[Issue#2065]]).
+- A plain date stored as typed text before Issue #2058, such as `Dec 20, 2026`, now filters and sorts as the day it names; the stored text is left as it was (Issue #2085).
+- The three-step welcome in an empty workspace loads from its own file, `onboarding.js`, only when a person has not finished it, so every other page load downloads less code ([[Issue#1041]]).
+- On a phone the Phone row sheet keeps its scroll bar clear of the Off slot, so Off takes a tap across its full 44 px after the sheet has been scrolled ([[Issue#1185]]).
+- On a phone the Add link form in the Share panel keeps its Purpose, Name and Expires fields at 44 px tall, for a table and for a record, and the edit form of a link follows the same rule ([[Issue#1188]]).
+
+## v0.4.261 (2026-12-24)
+
+- Saving a select or multi-select field in its settings tray keeps each option's icon, and an icon picked in the tray is saved (Issue #2087).
+- Renaming a select option or a workflow state rewrites it in every saved table view filter on that field, so the view keeps showing its records (Issue #2088).
+- On a phone, the first tap in a table's Share panel opened from the tools sheet now reaches its button: opening Share closes the tools sheet behind it (Issue #2090).
+
 ## v0.4.260 (2026-12-24)
 
 - A record, table or space link that carries no workspace, such as `/e/<id>`, moves to the workspace that holds it only for a caller who can open that workspace, or when the workspace is open to everyone or has Link preview before sign-in turned on. With a sign-in provider set up, everyone else signs in first and then lands on the record (Issue #2079).

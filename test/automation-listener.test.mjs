@@ -28,7 +28,7 @@ async function source() {
 }
 
 async function workspace(api, { dir = tempDir('weave-listener-'), path, budget } = {}) {
-  const w = new Weave({ actor: 'kyle', path, keystorePath: join(dir, 'keystore.json') });
+  const w = new Weave({ actor: 'kara', path, keystorePath: join(dir, 'keystore.json') });
   const clock = { t: START };
   w.now = () => new Date(clock.t);
   w.createSpace({ name: 'Ops' });
@@ -247,7 +247,7 @@ test('a restart keeps the snapshot and the cursor, and the credential appears no
     await tick(first.w, first.clock, 0);
     first.w.save();
     first.w.close?.();
-    const w = new Weave({ actor: 'kyle', path, keystorePath: join(dir, 'keystore.json') });
+    const w = new Weave({ actor: 'kara', path, keystorePath: join(dir, 'keystore.json') });
     const clock = { t: first.clock.t };
     w.now = () => new Date(clock.t);
     api.list.data[0] = { ...api.list.data[0], status: 'done' };

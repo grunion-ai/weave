@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, eventually } from './lib/browser.mjs';
+import { engineOf, launch, eventually } from './lib/browser.mjs';
 import { pointer, centre } from './lib/reorder-surfaces.mjs';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
@@ -18,6 +18,7 @@ const s = await launch('board compare', (weave) => {
 
 if (s) {
   const { base, browser, weave } = s;
+  const safari = await engineOf('webkit');
   const seed = () => {
     for (const e of weave.listEntities(list.id)) weave.deleteEntity(e.id, { hard: true });
     const mk = (name, price, Store = 'Costco') => weave.createEntity(list.id, { name, values: { State: 'Ready to Buy', 'Best Price': price, Store } }).id;
@@ -28,8 +29,8 @@ if (s) {
       fields: ['Name', 'State', 'Best Price', 'Store', 'Photo'], order: null, filters: {}, sort: [],
     });
   };
-  const open = async ({ theme = 'light', phone = false } = {}) => {
-    const page = await browser.newPage(phone
+  const open = async ({ theme = 'light', phone = false, on = browser } = {}) => {
+    const page = await on.newPage(phone
       ? { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, colorScheme: theme }
       : { viewport: { width: 1280, height: 900 }, colorScheme: theme });
     page.errors = [];
@@ -164,28 +165,30 @@ if (s) {
     } finally { await page.close(); }
   });
 
-  test('Esc closes the compare pane; a card click swaps it for the record', async () => {
-    seed();
-    const page = await open();
-    try {
-      await pick(page, ids.desk);
-      await pick(page, ids.chair);
-      await page.click('.board-footer .board-compare');
-      await page.waitForSelector('#dock:not([hidden]) .wv-compare');
-      await page.evaluate(() => document.activeElement?.blur());
-      await page.keyboard.press('Escape');
-      await page.waitForSelector('#dock', { state: 'hidden' });
-      assert.deepEqual(await picked(page), [ids.desk, ids.chair], 'closing keeps the picks');
-      await page.click('.board-footer .board-compare');
-      await page.waitForSelector('#dock:not([hidden]) .wv-compare');
-      await page.click(`${tile(ids.rug)} .tile-title`);
-      await page.waitForFunction(() => document.querySelector('#dock .name-edit')?.value === 'Rug');
-      assert.equal(await page.locator('#dock .wv-compare').count(), 0);
-      await page.click('.board-footer .board-clear');
-      assert.deepEqual(await picked(page), []);
-      assert.equal(await page.locator('.board-footer .board-compare').count(), 0);
-    } finally { await page.close(); }
-  });
+  for (const [engine, on] of [['chromium', browser], ['webkit', safari]]) {
+    test(`Esc closes the compare pane; a card click swaps it for the record (${engine}, Issue #1370)`, async () => {
+      seed();
+      const page = await open({ on });
+      try {
+        await pick(page, ids.desk);
+        await pick(page, ids.chair);
+        await page.click('.board-footer .board-compare');
+        await page.waitForSelector('#dock:not([hidden]) .wv-compare');
+        await page.evaluate(() => document.activeElement?.blur());
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#dock', { state: 'hidden' });
+        assert.deepEqual(await picked(page), [ids.desk, ids.chair], 'closing keeps the picks');
+        await page.click('.board-footer .board-compare');
+        await page.waitForSelector('#dock:not([hidden]) .wv-compare');
+        await page.click(`${tile(ids.rug)} .tile-title`);
+        await page.waitForFunction(() => document.querySelector('#dock .name-edit')?.value === 'Rug');
+        assert.equal(await page.locator('#dock .wv-compare').count(), 0);
+        await page.click('.board-footer .board-clear');
+        assert.deepEqual(await picked(page), []);
+        assert.equal(await page.locator('.board-footer .board-compare').count(), 0);
+      } finally { await page.close(); }
+    });
+  }
 
   test('on a phone a long-press picks, taps then pick, and Compare opens a full-screen sheet that scrolls sideways', async () => {
     seed();

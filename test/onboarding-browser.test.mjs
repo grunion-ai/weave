@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Weave } from '../src/engine.js';
 import { launch, PHONE, phoneBrowser, phonePage } from './lib/browser.mjs';
+import { HTML, LAZY, read } from './lib/source.mjs';
 
 const other = new Weave();
 other.state.meta.name = 'taken';
@@ -48,7 +49,53 @@ async function landsHome(page, act) {
   assert.equal(await page.locator('.wv-onboard').count(), 0);
 }
 
+test('the welcome lives in onboarding.js, and app.js keeps only its loader (Issue #1041)', () => {
+  const app = read('public/app.js');
+  assert.match(read('public/onboarding.js'), /function onboard\(/);
+  assert.doesNotMatch(app, /function onboard\(/, 'app.js no longer carries the welcome');
+  assert.ok(LAZY.includes('public/onboarding.js'), 'app.js fetches it through lazyScript');
+  assert.match(HTML, /<template id="lazy-assets">[^]*?<script src="\/onboarding\.js"><\/script>[^]*?<\/template>/, 'the server stamps its version');
+});
+
 if (s) {
+  test('a workspace that finished its welcome never fetches the file, and one that has not fetches it once (Issue #1041)', async () => {
+    await reset();
+    s.weave.state.meta.onboardedAt = new Date().toISOString();
+    const page = await s.browser.newPage();
+    try {
+      const fetched = [];
+      page.on('request', (r) => { if (/\/onboarding\.js(\?|$)/.test(r.url())) fetched.push(r.url()); });
+      const asked = page.waitForResponse((r) => r.url().endsWith('/api/onboarding'));
+      await page.goto(`${s.base}/#/`, { waitUntil: 'networkidle' });
+      assert.equal((await (await asked).json()).show, false);
+      assert.deepEqual(fetched, []);
+      delete s.weave.state.meta.onboardedAt;
+      await page.reload();
+      await step(page, 1);
+      assert.equal(fetched.length, 1);
+    } finally { await page.close(); }
+  });
+
+  test('a dialog opened while the file is on its way keeps the screen (Issue #1041)', async () => {
+    await reset();
+    const page = await s.browser.newPage();
+    try {
+      let release;
+      const held = new Promise((r) => { release = r; });
+      await page.route(/\/onboarding\.js(\?|$)/, async (r) => { await held; await r.continue(); });
+      const wanted = page.waitForRequest(/\/onboarding\.js(\?|$)/);
+      await page.goto(`${s.base}/#/`);
+      await wanted;
+      await page.evaluate(() => modal('Rename', [], async () => {}));
+      const arrived = page.waitForResponse(/\/onboarding\.js(\?|$)/);
+      release();
+      await (await arrived).finished();
+      await page.waitForFunction(() => typeof onboard === 'function');
+      assert.equal(await page.locator('.wv-onboard').count(), 0, 'the welcome never lands on an open dialog');
+      assert.equal(await page.locator('#modal h2, #modal h3').first().textContent(), 'Rename');
+    } finally { await page.close(); }
+  });
+
   for (const theme of ['light', 'dark']) {
     test(`${theme}: the welcome reads on its ground, one heading and one primary button per step`, async () => {
       const page = await open({ theme });
@@ -228,6 +275,33 @@ if (s) {
     assert.equal(await again.locator('.wv-onboard').count(), 0);
     await again.close();
   });
+
+  for (const theme of ['light', 'dark']) {
+    test(`finished bars are paler than the bar of the step on screen, going back too, ${theme} theme`, async () => {
+      const page = await open({ theme });
+      const bars = () => page.evaluate(() => {
+        const probe = document.querySelector('.wv-onboard-dots').cloneNode();
+        const paint = (color) => { probe.style.background = color; return getComputedStyle(probe).backgroundColor; };
+        document.querySelector('.wv-onboard').append(probe);
+        const names = { [paint('var(--tblr-primary)')]: 'full', [paint('color-mix(in srgb, var(--tblr-primary) 45%, var(--tblr-bg-surface))')]: 'pale', [paint('var(--tblr-border-color)')]: 'coming' };
+        probe.remove();
+        return { said: document.querySelector('.wv-onboard > .visually-hidden').textContent, names: Object.keys(names).length,
+          look: [...document.querySelectorAll('.wv-onboard-dots span')].map((n) => names[getComputedStyle(n).backgroundColor] ?? getComputedStyle(n).backgroundColor) };
+      });
+      assert.deepEqual(await bars(), { said: 'Step 1 of 3', names: 3, look: ['full', 'coming', 'coming'] });
+      await page.keyboard.press('Enter');
+      await step(page, 2);
+      assert.deepEqual(await bars(), { said: 'Step 2 of 3', names: 3, look: ['pale', 'full', 'coming'] });
+      await page.fill('.wv-onboard input', 'taken');
+      await page.keyboard.press('Enter');
+      await step(page, 3);
+      assert.deepEqual(await bars(), { said: 'Step 3 of 3', names: 3, look: ['pale', 'pale', 'full'] });
+      await page.click('.wv-onboard .wv-start-template[data-template="crm"]');
+      await step(page, 2);
+      assert.deepEqual(await bars(), { said: 'Step 2 of 3', names: 3, look: ['pale', 'full', 'coming'] });
+      await page.close();
+    });
+  }
 
   test('a taken name is refused in place: a toast, back on the name, nothing built', async () => {
     const page = await open();

@@ -16,7 +16,7 @@ const s = await launch('record activity panel', (weave) => {
   weave.setDoc(id, 'spec one', 'Spec');
   weave.setDoc(id, 'spec two', 'Spec');
   weave.updateEntity(id, { Priority: 'P1' });
-  weave.addComment(id, { author: 'kyle', text: 'looks right' });
+  weave.addComment(id, { author: 'kara', text: 'looks right' });
   lone = weave.createEntity(t, { name: 'Lone', doc: 'only text' }).id;
 });
 
@@ -188,7 +188,7 @@ if (s) {
   });
 
   test('a long value wraps inside the panel, and chips that do not fit a 300px context pane wait under More (Issue #907, Feature #348)', async () => {
-    const url = 'https://adriany.fibery.io/Task_Management/Task/a-path-that-keeps-going-past-the-panel-edge-1234';
+    const url = 'https://tasks.example.com/Work_Management/Task/a-path-that-keeps-going-past-the-panel-edge-1234';
     weave.updateEntity(lone, { Link: url });
     const page = await open(lone);
     try {

@@ -24,10 +24,45 @@ const EDITED = [
   ['an image inside a sentence', 'one ![a dot](/dot.png "Dot") two\n', 'oneX ![a dot](/dot.png "Dot") two\n'],
   ['code inside bold', 'one **bold `code` text**', 'oneX **bold `code` text**\n'],
   ['a table', '| one | b |\n| --- | ---: |\n| x<br>y | `p\\|q` |\n| | c_d_e |\n', '| oneX | b |\n| --- | ---: |\n| x<br>y | `p\\|q` |\n| | c_d_e |\n'],
+  ['cells that look like a rule, a list or a heading', '| one | b |\n| --- | --- |\n| \\| --- \\| | - x |\n| # y | --- |\n| 1. z | = |\n', '| oneX | b |\n| --- | --- |\n| \\| --- \\| | - x |\n| # y | --- |\n| 1. z | = |\n'],
   ['a table cell whose code holds bare pipes', '| one | b |\n| --- | --- |\n| Table | `| a | b |` |\n', '| oneX | b |\n| --- | --- |\n| Table | `\\| a \\| b \\|` |\n'],
   ['a fence that holds a fence', '````md\none\n```js\nx\n```\n````\n', '````md\noneX\n```js\nx\n```\n````\n'],
+  ['a fence set one space deep in a list item', '- one\n\n   ```ts file=a.ts\n   let kept = 1;\n   ```\n- two\n', '- oneX\n  ```ts file=a.ts\n  let kept = 1;\n  ```\n- two\n'],
+  ['a fence set one space deep in a quote', '> one\n>\n>  ```\n>  kept\n>  ```\n', '> oneX\n>\n> ```\n> kept\n> ```\n'],
+  ['a linked image', 'one [![a dot](/dot.png)](https://example.com/a) two\n', 'oneX [![a dot](/dot.png)](https://example.com/a) two\n'],
+  ['a linked image in bold beside a word', 'one **[![a](/a.png) b](https://example.com/a)**\n', 'oneX [**![a](/a.png) b**](https://example.com/a)\n'],
+  ['link titles that hold quotes and a link target that holds spaces', 'one [a](https://e.co "t \\"q\\" z") [b](<https://e.co/a b>) [c](https://e.co/a_(b))\n', 'oneX [a](https://e.co "t \\"q\\" z") [b](<https://e.co/a b>) [c](https://e.co/a_(b))\n'],
+  ['lines that would open a heading, a list or a rule', 'one\n\\# not\n\\- not\n1\\. not\n\\+ not\n\\---\n', 'oneX\n\\# not\n\\- not\n1\\. not\n\\+ not\n\\---\n'],
+  ['a paragraph that starts like a numbered item', '1986\\. one\n', '1986\\. oneX\n'],
+  ['a link definition', '[one]: https://example.com/a_b "T"\n\nSee.\n', '[oneX]: https://example.com/a_b "T"\n\nSee.\n'],
+  ['Windows line ends', 'one\r\n\r\n- a_b\r\n- c\r\n\r\nEnd.\r\n', 'oneX\r\n\r\n- a_b\r\n- c\r\n\r\nEnd.\r\n'],
+  ['line ends of both kinds', 'one\n\n- a_b\r\n- c\r\n\r\nEnd.', 'oneX\n\n- a_b\r\n- c\r\n\r\nEnd.\n'],
+  ['a link that has no text', 'one [](https://example.com/guide) two\n\n## [](#a) b\n', 'oneX [](https://example.com/guide) two\n\n## [](#a) b\n'],
+  ['a heading with a link that has no text', '## [](#setup) one\n', '## [](#setup) oneX\n'],
+  ['an unclosed fence below a link definition', 'See.\n\n[s]: https://example.com\n\n```\none\n', 'See.\n\n[s]: https://example.com\n\n```\noneX\n```\n'],
+  ['an escaped bracket that a definition would turn into a link', 'one \\[s\\] z.\n\n[s]: https://example.com\n', 'oneX \\[s\\] z.\n\n[s]: https://example.com\n'],
+  ['angle brackets around an address', 'one &lt;a@b.co&gt; z\n', 'oneX &lt;a@b.co> z\n'],
+  ['line breaks inside a list item', '- one<br><br>second\n- next\n', '- oneX<br><br>second\n- next\n'],
+  ['a line break before a marker', 'one:<br>- red\n', 'oneX:<br>- red\n'],
+  ['a line break inside a heading', '### one<br>two\n', '### oneX<br>two\n'],
+  ['escaped dollar signs and references', 'one \\$x\\$ \\[\\[Note#1\\]\\]\n', 'oneX \\$x\\$ \\[[Note#1]]\n'],
+  ['an image name with one bracket', 'one ![a \\] b](/x.png)\n', 'oneX ![a \\] b](/x.png)\n'],
   ['a list item that opens with code', '- one\n- ```js\n  x\n  ```\n', '- oneX\n- ```js\n  x\n  ```\n'],
 ];
+
+const TAIL = '\n\nTail one here.\n\nMiddle para.\n\n- a\n- b\n\nEnd of it.\n';
+const AROUND = {
+  'a table whose header has more cells than its delimiter row': `Intro\n\n| a | b | c |\n|---|---|\n| 1 | 2 | 3 |${TAIL}`,
+  'a table whose header has fewer cells than its delimiter row': `| a | b |\n|---|---|---|\n| 1 | 2 | 3 |${TAIL}`,
+  'an uneven table right under a sentence': `Text line\n| a | b | c |\n|---|---|\n| 1 | 2 | 3 |${TAIL}`,
+  'a sentence that runs into a table header': `See: | a | b |\n|---|---|\n| \`1|x\` | 2 |${TAIL}`,
+  'an uneven table without outer pipes': `a | b | c\n---|---\n1 | 2${TAIL}`,
+  'an indented uneven table': `x\n\n  | a | b | c |\n  |---|---|${TAIL}`,
+  'two uneven tables': `| a | b | c |\n|---|---|\n\nx\n\n| d | e | f |\n|---|---|${TAIL}`,
+  'a link definition written twice': `See [s].\n\n[s]: https://example.com/1\n\n[s]: https://example.com/2${TAIL}`,
+  'link definitions that differ in case': `See [s].\n\n[s]: https://example.com/1\n[S]: https://example.com/2${TAIL}`,
+  'a footnote written twice': `Text[^1].\n\n[^1]: a\n\n[^1]: b${TAIL}`,
+};
 
 const PAGES = [
   ...FORMATTING_SAMPLES.map((s) => s.doc),
@@ -90,6 +125,143 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await page.close(); }
   });
 
+  test(`${engine}: a key typed in one block leaves the blocks around an odd one byte for byte`, async () => {
+    for (const [name, doc] of Object.entries(AROUND)) {
+      const { page, stored } = await open(doc);
+      try {
+        await page.evaluate(() => {
+          const { tiptap } = [...window.__weaveEditors][0];
+          let at = 0;
+          tiptap.state.doc.descendants((n, pos) => { if (!at && n.isText && n.text.includes('Tail one')) at = pos + 'Tail one'.length; });
+          tiptap.commands.focus(at);
+        });
+        await page.waitForFunction(() => document.activeElement?.classList.contains('ProseMirror'));
+        await page.keyboard.type('X');
+        await page.evaluate(() => window.__weaveFlushDocSaves());
+        assert.equal(stored(), doc.replace('Tail one', 'Tail oneX'), name);
+      } finally { await page.close(); }
+    }
+  });
+
+  test(`${engine}: a table row with more cells than its header keeps the extra text`, async () => {
+    const doc = 'one\n\n| a | b |\n|---|---|\n| 1 | 2 | extra 4 |\n\n| a | b |\n|---|---|\n| 1 | 2 |a\n\n> | a | b |\n> |---|---|\n> | 1 | 2 | ✅ |\n\nEnd.\n';
+    const { page } = await open('hello\n');
+    try {
+      const [shown, got] = await page.evaluate((md) => {
+        const editor = [...window.__weaveEditors][0];
+        editor.setValue(md);
+        editor.tiptap.view.dispatch(editor.tiptap.state.tr.insertText('X', 1));
+        return [editor.tiptap.view.dom.textContent, editor.getValue()];
+      }, doc);
+      assert.match(shown, /extra 4[^]*2 \|a[^]*✅/);
+      assert.equal(got, `X${doc}`);
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: links that show their own address stay an ordinary list or table`, async () => {
+    const { page } = await open('hello\n');
+    try {
+      const types = await page.evaluate(() => ['- See [https://e.co](https://e.co) now\n- two\n', '| a | b |\n|---|---|\n| [me@e.co](mailto:me@e.co) | [x.md](x.md) |\n', '> [https://e.co](https://e.co)\n'].map((md) => {
+        const editor = [...window.__weaveEditors][0];
+        editor.setValue(md);
+        return editor.tiptap.state.doc.firstChild.type.name;
+      }));
+      assert.deepEqual(types, ['bulletList', 'table', 'blockquote']);
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: a block moved into a table cell keeps its text`, async () => {
+    const { page } = await open('hello\n');
+    try {
+      const got = await page.evaluate(() => {
+        const editor = [...window.__weaveEditors][0];
+        const { tiptap } = editor;
+        return ['| c | d |\n| --- | --- |\n| 3 | 4 |', '- x\n  - y', '> q', '```\nlet a;\n```', '## H', '<div>z</div>'].map((block) => {
+          editor.setValue(`| a | b |\n| --- | --- |\n| one | 2 |\n\n${block}\n`);
+          const { doc, tr } = tiptap.state;
+          const at = doc.firstChild.nodeSize;
+          const moved = doc.child(1);
+          let cell = 0;
+          doc.descendants((n, pos) => { if (n.isText && n.text === 'one') cell = pos + 4; });
+          tiptap.view.dispatch(tr.delete(at, at + moved.nodeSize).insert(cell, moved));
+          return editor.getValue().split('\n')[2];
+        });
+      });
+      assert.deepEqual(got, [
+        '| one<br>\\| c \\| d \\|<br>\\| --- \\| --- \\|<br>\\| 3 \\| 4 \\| | 2 |',
+        '| one<br>- x<br>- y | 2 |',
+        '| one<br>> q | 2 |',
+        '| one<br>```<br>let a;<br>``` | 2 |',
+        '| one<br>## H | 2 |',
+        '| one<br><div>z</div> | 2 |',
+      ]);
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: a document the reader cannot place keeps all of its text`, async () => {
+    const { page } = await open('hello\n');
+    try {
+      const got = await page.evaluate(() => {
+        const editor = [...window.__weaveEditors][0];
+        const md = editor.tiptap.markdown;
+        const { createLexer } = md;
+        const doc = 'First one.\n\nSecond.\n\nThird.\n';
+        const edit = (tokensOf) => {
+          md.createLexer = () => {
+            const lexer = createLexer();
+            return { lex: (text) => { const { links } = lexer.tokens; return Object.assign(tokensOf(lexer.lex(text)), { links }); } };
+          };
+          editor.setValue(doc);
+          md.createLexer = createLexer;
+          editor.tiptap.view.dispatch(editor.tiptap.state.tr.insertText('X', 1));
+          return editor.getValue();
+        };
+        return [
+          edit((tokens) => tokens.filter((t) => !t.raw.startsWith('Second'))),
+          edit((tokens) => tokens.map((t) => (t.raw.startsWith('Second') ? { ...t, raw: 'Sec\nond.' } : t))),
+          edit((tokens) => tokens.slice(0, 2)),
+        ];
+      });
+      for (const text of got) assert.equal(text, 'XFirst one.\n\nSecond.\n\nThird.\n');
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: a key in a long list or table reads the rest of it once`, async () => {
+    const { page } = await open('hello\n');
+    try {
+      const read = await page.evaluate(() => {
+        const editor = [...window.__weaveEditors][0];
+        const md = editor.tiptap.markdown;
+        const { createLexer } = md;
+        const rows = (f) => Array.from({ length: 200 }, (_, i) => f(i)).join('\n');
+        const docs = [
+          `${rows((i) => `- one snake_case_${i} \\_lit\\_ a < b &lt;b&gt; https://e.co/a_${i}`)}\n`,
+          `${rows((i) => `${i + 1}. one \\*lit\\* foo_bar [x${i}](https://e.co/${i})`)}\n`,
+          `| one | b |\n| --- | --- |\n${rows((i) => `| r_${i} \\_z\\_ &lt;b&gt; | https://e.co/a_${i} |`)}\n`,
+        ];
+        return docs.map((doc) => {
+          editor.setValue(doc);
+          const type = () => {
+            let at = 0;
+            editor.tiptap.state.doc.descendants((n, pos) => { if (!at && n.isText && n.text.includes('one')) at = pos + 3; });
+            editor.tiptap.view.dispatch(editor.tiptap.state.tr.insertText('X', at));
+          };
+          type();
+          let chars = 0;
+          md.createLexer = () => {
+            const lexer = createLexer();
+            const lex = lexer.lex.bind(lexer);
+            return Object.assign(lexer, { lex: (text) => { chars += text.length; return lex(text); } });
+          };
+          type();
+          md.createLexer = createLexer;
+          return chars / doc.length;
+        });
+      });
+      for (const times of read) assert.ok(times < 6, `read ${times.toFixed(1)} times over`);
+    } finally { await page.close(); }
+  });
+
   test(`${engine}: typing in a block keeps the rest of that block as written`, async () => {
     const { page } = await open('hello\n');
     try {
@@ -98,7 +270,7 @@ for (const engine of ['chromium', 'webkit']) {
           const editor = [...window.__weaveEditors][0];
           editor.setValue(md);
           let at = 0;
-          editor.tiptap.state.doc.descendants((n, pos) => { if (!at && n.isText) at = pos + n.text.indexOf('one') + 3; });
+          editor.tiptap.state.doc.descendants((n, pos) => { if (!at && n.isText && n.text.includes('one')) at = pos + n.text.indexOf('one') + 3; });
           editor.tiptap.view.dispatch(editor.tiptap.state.tr.insertText('X', at));
           return editor.getValue();
         }, doc);
@@ -170,7 +342,7 @@ for (const engine of ['chromium', 'webkit']) {
       const pages = await page.evaluate((docs) => {
         const editor = [...window.__weaveEditors][0];
         const md = editor.tiptap.markdown;
-        const textOf = tiptapNodeText(md, (v) => WeaveEditorLib.normalizeTaskBoxes(crepeMarkdown(v)));
+        const textOf = tiptapNodeText(md, (v) => WeaveEditorLib.normalizeTaskBoxes(crepeMarkdown(v)), () => ({}));
         return docs.map((doc) => {
           editor.setValue(doc);
           const blocks = tiptapUnits(md, doc).map((u) => [doc.slice(u.from, u.to), u.nodes.map((n) => textOf(editor.tiptap.schema.nodeFromJSON(n))).join('\n\n')]);

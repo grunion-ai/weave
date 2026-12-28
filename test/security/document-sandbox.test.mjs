@@ -89,8 +89,8 @@ test('POST /api/markdown escapes HTML blocks, at the top level and inside a quot
 
 test('the task applet returns its description with HTML blocks escaped', async () => {
   const dir = tempDir('weave-docbox-applet-');
-  const w = new Weave({ path: join(dir, 'uno.json') });
-  w.state.meta.name = 'uno';
+  const w = new Weave({ path: join(dir, 'studio.json') });
+  w.state.meta.name = 'studio';
   const space = w.createSpace({ name: 'Product' });
   const db = w.createTable({ space: space.id, name: 'Task' });
   w.addField(db.id, { name: 'State', type: 'workflow', config: { states: [{ id: 'open', name: 'Open', category: 'not-started', default: true }] } });

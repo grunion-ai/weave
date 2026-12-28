@@ -11,6 +11,7 @@ let featureTable;
 let notes;
 let tasks;
 let task;
+let removing;
 
 const s = await launch('ledger files on the entity page', (weave) => {
   weave.createSpace({ name: 'Development' });
@@ -28,7 +29,7 @@ const s = await launch('ledger files on the entity page', (weave) => {
 
   notes = weave.createTable({ space: 'Development', name: 'Note' });
   weave.addField(notes, { name: 'Owner', type: 'text' });
-  placed = weave.createEntity(notes, { name: 'Standup', values: { Owner: 'Kyle' } });
+  placed = weave.createEntity(notes, { name: 'Standup', values: { Owner: 'Kara' } });
   weave.attachFile(placed.id, { name: 'agenda.txt', mime: 'text/plain', bytes: Buffer.from('a') });
 
   featureTable = weave.createTable({ space: 'Development', name: 'Feature' });
@@ -43,6 +44,14 @@ const s = await launch('ledger files on the entity page', (weave) => {
   weave.updateTable(tasks, { bodyOrder: ['Brief', '@files', '@values'] });
   task = weave.createEntity(tasks, { name: 'Write the brief', values: { Owner: 'bo' } });
   weave.attachFile(task.id, { name: 'brief.pdf', mime: 'application/pdf', bytes: Buffer.from('p') });
+
+  removing = [];
+  for (const name of ['Board deck', 'Board pack']) {
+    const row = weave.createEntity(decks, { name });
+    weave.attachToField(row.id, 'Slides', { name: 'dropme.txt', mime: 'text/plain', bytes: Buffer.from('d') });
+    weave.attachToField(row.id, 'Slides', { name: 'second.txt', mime: 'text/plain', bytes: Buffer.from('s') });
+    removing.push(row);
+  }
 });
 
 if (s) {
@@ -194,6 +203,48 @@ if (s) {
       assert.deepEqual(await eventually(() => blocksIn(docked, '#dock'), want), want, 'the docked panel');
       await docked.close();
       await full.close();
+    });
+  }
+
+  const slidesOf = (row) => {
+    const e = weave.readEntity(row.id);
+    const byId = new Map((e.files ?? []).map((f) => [f.id, f.name]));
+    return (e.raw?.Slides ?? []).map((fid) => byId.get(fid));
+  };
+  const removeIn = async (page, root, name) => {
+    await page.locator(`${root} .attach-box .attach-item`).filter({ hasText: name }).locator('button[title="Remove from this field"]').click();
+  };
+  const fieldChips = (page, root) => page.$$eval(`${root} .attach-box .attach-item`, (ns) => ns.map((n) => n.textContent.trim()));
+  const cardItems = (page, root) => page.$$eval(`${root} .entity-files-card .attach-item`, (ns) => ns.map((n) => n.textContent.trim()).sort());
+
+  for (const [where, row] of [['the full page', 0], ['the docked panel', 1]]) {
+    test(`a file removed from a field leaves the field and joins the Files card without a reload, on ${where} (Issue #2111)`, async () => {
+      const target = removing[row];
+      let page;
+      let root;
+      if (where === 'the full page') {
+        page = await open(`/entity/${target.id}`, null, '.attach-box .attach-item');
+        root = '#main';
+      } else {
+        page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+        await page.goto(`${base}/#/table/${target.dbId}`, { waitUntil: 'networkidle' });
+        await page.click(`tr[data-eid="${target.id}"] .open-link`);
+        await page.waitForSelector('#dock:not([hidden]) .attach-box .attach-item');
+        root = '#dock';
+      }
+      await removeIn(page, root, 'dropme.txt');
+      await eventually(() => slidesOf(target), ['second.txt']);
+      assert.deepEqual(slidesOf(target), ['second.txt'], 'the server did not take the removal');
+      assert.deepEqual(await eventually(() => fieldChips(page, root), ['second.txt']), ['second.txt'], 'the removed file is still drawn in the field');
+      assert.deepEqual(await eventually(() => cardItems(page, root), ['dropme.txt']), ['dropme.txt'], 'the Files card does not list the removed file');
+      const focused = await page.evaluate(() => document.activeElement?.closest('.attach-item')?.textContent.trim() ?? document.activeElement?.textContent.trim());
+      assert.equal(focused, 'second.txt', 'focus did not move to the next file');
+      await removeIn(page, root, 'second.txt');
+      assert.deepEqual(await eventually(() => slidesOf(target), []), [], 'the second removal wrote a stale list back');
+      assert.deepEqual(await eventually(() => cardItems(page, root), ['dropme.txt', 'second.txt']), ['dropme.txt', 'second.txt'], 'the Files card did not take the second file');
+      const plus = await page.evaluate(() => document.activeElement?.textContent.trim());
+      assert.equal(plus, '+ file', 'focus did not land on + file once the field emptied');
+      await page.close();
     });
   }
 }

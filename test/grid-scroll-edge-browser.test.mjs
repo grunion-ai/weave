@@ -25,7 +25,7 @@ if (s) {
     const db = weave.createTable({ space: 'Development', name: `Issue ${++n}` });
     for (const [name, type, config] of FIELDS) weave.addField(db, { name, type, ...(config ? { config } : {}) });
     for (let i = 0; i < rows; i++) {
-      weave.createEntity(db, { name: `Looks broken: row ${i}`, values: { Severity: 'Medium', Status: 'Open', Area: 'Grid', Reporter: 'Kyle', Points: i, Link: 'https://example.com' } });
+      weave.createEntity(db, { name: `Looks broken: row ${i}`, values: { Severity: 'Medium', Status: 'Open', Area: 'Grid', Reporter: 'Kara', Points: i, Link: 'https://example.com' } });
     }
     if (frozen) weave.tableView(`${db.id}/${weave.tableView(db.id).views[0].id}`, { frozen });
     return db;

@@ -416,7 +416,7 @@
     const t = state.type;
     const config = {};
     if (t === 'select' || t === 'multiselect') {
-      config.options = (state.options ?? []).map((o) => ({ ...(o.id ? { id: o.id } : {}), name: o.name, color: o.color ?? '' }));
+      config.options = (state.options ?? []).map((o) => ({ ...(o.id ? { id: o.id } : {}), name: o.name, color: o.color ?? '', ...('icon' in o ? { icon: o.icon ?? '' } : {}) }));
     } else if (t === 'workflow') {
       const di = (state.states ?? []).findIndex((s) => s.default && String(s.name ?? '').trim());
       config.states = (state.states ?? []).map((s, i) => ({ ...(s.id ? { id: s.id } : {}), name: s.name, category: s.category ?? 'in-progress', ...(s.icon ? { icon: s.icon } : {}), ...(s.hue ? { hue: s.hue } : {}), ...(i === di ? { default: true } : {}) }));
@@ -499,7 +499,7 @@
     if (def.type === 'select' || def.type === 'multiselect') {
       const d = [].concat(c.default ?? []).map((x) => String(x).toLowerCase());
       let marked = 0;
-      state.options = (c.options ?? []).map((o) => (typeof o === 'string' ? { name: o, color: '' } : { ...(o.id ? { id: o.id } : {}), name: o.name, color: o.color ?? '' }))
+      state.options = (c.options ?? []).map((o) => (typeof o === 'string' ? { name: o, color: '' } : { ...(o.id ? { id: o.id } : {}), name: o.name, color: o.color ?? '', ...(o.icon ? { icon: o.icon } : {}) }))
         .map((o) => ((d.includes(String(o.id ?? '').toLowerCase()) || d.includes(String(o.name).toLowerCase())) && (def.type === 'multiselect' || !marked++) ? { ...o, default: true } : o));
     } else if (def.type === 'workflow') {
       state.states = (c.states ?? defaultStates()).map((s) => (typeof s === 'string'
