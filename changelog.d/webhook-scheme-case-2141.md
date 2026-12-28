@@ -1,0 +1,1 @@
+- A webhook step now takes an http(s) address whatever the case of its scheme and with spaces around it, as the http-request step does, where `HTTPS://` left the rule Setup incomplete (Issue #2141).
