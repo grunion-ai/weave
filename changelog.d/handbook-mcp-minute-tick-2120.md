@@ -1,0 +1,1 @@
+- The Automations, Connect an agent and Agent access guides now say that only a running `weave serve` runs the minute tick, so a rule saved over `weave mcp` alone reads Ready while its schedules, polled sources and delivery retries wait for `weave serve` (Issue #2120).
