@@ -1,0 +1,1 @@
+- A sort item with a key other than `field` and `dir`, such as `direction` or `order`, is refused with `dir` named, in a query, a saved view, a table's own sort and a relation's subtable. Before, the key was dropped and the rows came back ascending ([[Issue#2123]]).

@@ -372,6 +372,10 @@ const PATH_SYSTEM_KEYS = new Set(['id', 'publicId', 'Public Id', 'createdAt', 'u
 const CONDITION_SHAPE = 'a condition is a [path, operator, value] list, e.g. [["Name", "=", "x"]]';
 const INVALID_WHERE_NODE = `Invalid where node: where is a list of conditions or an {and} or {or} group, and ${CONDITION_SHAPE}`;
 const isBareCondition = (where) => Array.isArray(where) && (where.length === 2 || where.length === 3) && typeof where[0] === 'string' && typeof where[1] === 'string';
+function checkSortKeys(item, at) {
+  const extra = Object.keys(item).filter((k) => k !== 'field' && k !== 'dir');
+  if (extra.length) throw new WeaveError(`${at} takes field and dir, not ${extra.join(', ')}; dir is 'asc' or 'desc'`, 'invalid');
+}
 function checkQueryDocs(where, sort) {
   if (isBareCondition(where)) throw new WeaveError(`where is a list of conditions, so wrap a single condition in a list: ${JSON.stringify([where])}`, 'invalid');
   if (where != null) {
@@ -384,6 +388,7 @@ function checkQueryDocs(where, sort) {
     if (typeof item === 'string') return;
     if (item === null || typeof item !== 'object' || Array.isArray(item)) throw new WeaveError(`sort[${i}] must be a field name or a {field, dir} object, not ${describeValue(item)}`, 'invalid');
     if (typeof item.field !== 'string' || !item.field) throw new WeaveError(`sort[${i}].field must be a field name string, not ${describeValue(item.field)}`, 'invalid');
+    checkSortKeys(item, `sort[${i}]`);
     if (item.dir != null && item.dir !== 'asc' && item.dir !== 'desc') throw new WeaveError(`sort[${i}].dir must be 'asc' or 'desc', not ${describeValue(item.dir)}`, 'invalid');
   });
 }
@@ -1504,7 +1509,8 @@ const parseSortPart = (part) => {
   if (part && typeof part === 'object' && !Array.isArray(part)) {
     const field = String(part.field ?? part.name ?? '').trim();
     const dir = String(part.dir ?? part.direction ?? 'asc').trim().toLowerCase();
-    if (!field || !['asc', 'desc'].includes(dir)) throw new WeaveError(`${SORT_FORM}; got ${JSON.stringify(part)}`, 'invalid');
+    const known = Object.keys(part).every((k) => ['field', 'name', 'dir', 'direction'].includes(k));
+    if (!field || !known || !['asc', 'desc'].includes(dir)) throw new WeaveError(`${SORT_FORM}; got ${JSON.stringify(part)}`, 'invalid');
     return { field, dir };
   }
   const s = String(part ?? '').trim();
@@ -3619,11 +3625,12 @@ export class Weave {
 
   #checkSort(db, sort) {
     if (!Array.isArray(sort)) throw new WeaveError('sort is a list of { field, dir }', 'invalid');
-    const out = sort.map((s) => {
+    const out = sort.map((s, i) => {
       const f = this.findField(db, s.field);
       if (!f && !Object.hasOwn(SYSTEM_SORT_KEYS, s.field)) {
         throw new WeaveError(`Field '${s.field}' not found in table '${db.name}'. ${SORT_FORM}, e.g. 'Date desc'`, 'not-found');
       }
+      checkSortKeys(s, `sort[${i}]`);
       const name = f ? f.name : s.field;
       const dir = s.dir ?? 'asc';
       if (!['asc', 'desc'].includes(dir)) throw new WeaveError(`Sort direction is asc or desc, got '${s.dir}'`, 'invalid');
@@ -7698,8 +7705,9 @@ export class Weave {
     if (fields) out.fields = fields.map(named);
     const filter = list('filter');
     if (filter?.length) { this.#checkWhere(target, filter); out.filter = structuredClone(filter); }
-    const sort = (list('sort') ?? []).map((s) => {
+    const sort = (list('sort') ?? []).map((s, i) => {
       const { field: name, dir = 'asc' } = typeof s === 'string' ? { field: s } : s ?? {};
+      if (s && typeof s === 'object') checkSortKeys(s, `sort[${i}]`);
       if (dir !== 'asc' && dir !== 'desc') throw new WeaveError('A subtable sort runs asc or desc', 'invalid');
       return { field: Object.hasOwn(SYSTEM_SORT_KEYS, name) ? name : named(name), dir };
     });
