@@ -1914,6 +1914,14 @@ const USER_PRIVATE = new Set(['Email', 'Identities']);
 const hidesChange = (withheld, a) => !!withheld && a.kind === 'field-updated' && withheld.has(a.detail?.field);
 const capital = (s) => String(s ?? '').charAt(0).toUpperCase() + String(s ?? '').slice(1);
 
+const ISO_SINCE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/;
+function isoSince(since) {
+  const text = String(since);
+  const ms = ISO_SINCE.test(text) ? Date.parse(/T[^Z+-]*$/.test(text) ? `${text}Z` : text) : NaN;
+  if (!Number.isFinite(ms)) throw new WeaveError(`since is an ISO 8601 timestamp, such as 2026-12-26 or 2026-12-26T09:00:00Z; got '${since}'`, 'invalid');
+  return new Date(ms).toISOString();
+}
+
 export class Weave {
   #dirty = new Set();
   #dirtyAll = false;
@@ -10604,6 +10612,7 @@ export class Weave {
     const after = sinceSeq == null ? null : Number(sinceSeq);
     if (after != null && !Number.isFinite(after)) throw new WeaveError('sinceSeq is the seq a page ended on, a number', 'invalid');
     if (after != null && since) throw new WeaveError('Read the feed by sinceSeq or by since, not both: sinceSeq pages it, since cuts it at a timestamp', 'invalid');
+    if (since) since = isoSince(since);
     const wanted = kinds?.length ? new Set(kinds) : null;
     const dbId = tableRef ? this.getTable(tableRef).id : null;
     const tableOnly = entityId && own(this.state.tables, entityId) ? entityId : null;
