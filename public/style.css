@@ -898,6 +898,23 @@ input.wv-empty-add::placeholder { color: var(--tblr-tertiary); opacity: 1; font-
 .entity-files-card { margin: 0 0 16px; }
 .entity-files-card > .attach-chips { display: flex; padding-left: 24px; }
 .entity-files-card > .entity-files-page { margin-top: 8px; }
+.attach-strip, .wv-file-count { display: none; }
+@media (max-width: 719px) {
+  .entity-body .entity-files-card > .attach-chips { display: none; }
+  .entity-files-card > .attach-strip { display: flex; gap: var(--wv-space-8); margin-inline: calc(-1 * var(--wv-pane-pad-x, 16px)); padding: var(--wv-space-4) var(--wv-pane-pad-x, 16px) var(--wv-space-8); overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: var(--wv-pane-pad-x, 16px); scrollbar-width: none; }
+  .entity-files-card > .attach-strip::-webkit-scrollbar { display: none; }
+  .attach-thumb { flex: none; width: 112px; color: var(--tblr-secondary); text-decoration: none; scroll-snap-align: start; }
+  .attach-thumb-face { box-sizing: border-box; display: grid; place-items: center; width: 112px; height: 84px; object-fit: cover; border: 1px solid var(--tblr-border-color); border-radius: var(--wv-radius-control); background: var(--tblr-bg-surface-secondary); }
+  .attach-thumb-face > .wv-icon { width: 24px; height: 24px; }
+  .attach-thumb-name { display: flex; gap: var(--wv-space-4); margin-top: var(--wv-space-4); font-size: var(--fs-secondary); line-height: 16px; white-space: nowrap; }
+  .attach-thumb-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .attach-thumb-gone { flex: none; }
+  .attach-thumb.is-missing > .attach-thumb-face { border-style: dashed; background: none; }
+  .wv-file-head:has(> .wv-file-count) { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; align-items: center; }
+  .wv-file-head:has(> .wv-file-count) > :is(.wv-file-kind, .wv-act-icon) { grid-row: 1 / span 2; }
+  .wv-file-head:has(> .wv-file-count) > .wv-file-name { grid-area: 1 / 2; align-self: end; }
+  .wv-file-count { display: block; grid-area: 2 / 2; align-self: start; overflow: hidden; text-overflow: ellipsis; color: var(--tblr-secondary); font-size: var(--fs-secondary); line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+}
 .entity-body > .attach-block { grid-template-columns: 16px 150px minmax(0, 1fr); gap: 0 8px; align-items: center;
   min-height: 32px; padding: 2px 8px 2px 0; margin: 4px 0 16px -8px; border-radius: var(--wv-radius-control); }
 .entity-body > .attach-block:hover { background: var(--wv-pill-hover); }

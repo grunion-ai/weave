@@ -1,0 +1,2 @@
+- On a phone, the pictures in a record's Files card show as one row of thumbnails with the file name under each. Scroll the row sideways to see the rest. A file that is not a picture sits in the same row as a tile with a file icon ([[Feature#425]]).
+- In the file viewer on a phone, swipe sideways on a picture to move to the previous or next file. A count such as 2 of 6 shows beside the file name ([[Feature#425]]).

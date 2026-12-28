@@ -588,12 +588,13 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     filesCard = null;
     if (!loose.length) { old?.remove(); return; }
     const filesBody = el('div', { class: 'attach-chips' }, ...loose.map((file) => attachItemEl(file, { group: loose })));
+    const filesStrip = attachStripEl(loose);
     const introTable = db.fields.some((f) => f.type === 'attachments' && (f.displayInline || f.preview === 'intro'));
     const pages = (introTable ? [] : loose.filter((file) => !file.missing && fileKind(file) === 'html')).map((file) => el('div', { class: 'entity-files-page' }, fileViewerEl(file)));
-    const filesCaret = foldCaret('Collapse files', id, FILES_BLOCK, [filesBody, ...pages], { stop: true });
+    const filesCaret = foldCaret('Collapse files', id, FILES_BLOCK, [filesBody, filesStrip, ...pages], { stop: true });
     const filesHead = el('div', { class: 'block-head' },
       handle('the files'), filesCaret, el('span', { class: 'block-name' }, `Files · ${loose.length}`));
-    filesCard = wireBlock(FILES_BLOCK, el('div', { class: 'entity-files-card' }, filesHead, filesBody, ...pages), [filesHead.querySelector('.opt-grip'), filesHead]);
+    filesCard = wireBlock(FILES_BLOCK, el('div', { class: 'entity-files-card' }, filesHead, filesBody, filesStrip, ...pages), [filesHead.querySelector('.opt-grip'), filesHead]);
     if (old?.isConnected) { old.replaceWith(filesCard); return; }
     if (!placed) return;
     const next = weaveEntityView.blocksAfter(FILES_BLOCK, db.bodyBlocks, [...blocks.keys()]).map((k) => blocks.get(k)).find((n) => n.isConnected);
