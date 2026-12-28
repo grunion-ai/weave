@@ -24,7 +24,7 @@ function roundTrip(type, config, values, opts) {
 
 const range = (start, end) => ({ start, end });
 const SAME = {
-  'number with separators': ['number', { separator: true }, [1234.5, -1234567.25]],
+  'number with separators': ['number', { separator: true }, [1234.5, -1234567.25, 6779.864, 1.234, 0.125]],
   'number with a unit': ['number', { unit: 'kg' }, [3, -4, 0]],
   'number with a unit that is a percent sign': ['number', { unit: '%' }, [25]],
   'number with a unit, separators and decimals': ['number', { unit: 'm²', separator: true, decimals: 1 }, [12345.5]],
@@ -49,6 +49,8 @@ const SAME = {
   'date range of clock times': ['daterange', { grain: [], time: true, clock: '12h', elapsed: true }, [range('09:15', '17:40')]],
   'date range of months': ['daterange', { grain: ['year', 'month'] }, [range('2026-11', '2026-12')]],
   'date range of years': ['daterange', { grain: ['year'] }, [range('2026', '2027')]],
+  'date range of days without a year, over New Year': ['daterange', { grain: ['month', 'day'] }, [range('--12-30', '--01-02')]],
+  'date range that was stored back to front': ['daterange', { format: 'us' }, [range('2027-01-02', '2026-12-30')]],
 };
 
 for (const [name, [type, config, values]] of Object.entries(SAME)) {
@@ -94,6 +96,12 @@ test('a day-first date reads the same with or without its leading zeros (Issue #
     assert.deepEqual(w.importCSV('Item', 'Name,Value\nr0,05.12.2026\nr1,5.12.2026\nr2,29.02.2028\n').errors, []);
     assert.deepEqual(stored(w), ['2026-12-05', '2026-12-05', '2028-02-29']);
   }
+});
+
+test('a day-first date with a time reads with either clock, and with spaces after its dots (Issue #2182)', () => {
+  const w = table('date', { format: 'eu', time: true });
+  assert.deepEqual(w.importCSV('Item', 'Name,Value\nr0,05.12.2026 14:30\nr1,5.12.2026 2:30 pm\nr2,5. 12. 2026 14:30\n').errors, []);
+  assert.deepEqual(stored(w), Array(3).fill('2026-12-05T14:30'));
 });
 
 test('an ISO range with times is stored the way a write stores it (Issue #2155)', () => {

@@ -974,7 +974,7 @@ function numberReader(c) {
   return (cell) => {
     const text = cell.replace(/[\u00a0\u202f]/g, ' ').trim();
     const m = shape.exec(c.accounting ? text.replace(/^\((.+)\)$/, '-$1') : text);
-    if (!m || (c.decimals !== 3 && /\.\d{3}$/.test(m[2]))) return cell;
+    if (!m || (c.decimals !== 3 && /^[1-9]\d{0,2}\.\d{3}$/.test(m[2]))) return cell;
     const n = Number(m[2].replaceAll(',', ''));
     const value = c.format === 'percent' && m[3] ? Number((n / 100).toPrecision(15)) : n;
     return m[1] ? -value : value;
@@ -997,11 +997,14 @@ function shownDate(c, text, year = null) {
   return c.zone === 'instant' ? DG.toInstant(stored, c.viewerZone) : stored;
 }
 
-const sameText = (a, b) => a.replace(/\b0+(?=\d)/g, '') === b.replace(/\b0+(?=\d)/g, '');
+function showsAs(c, format, value, cell) {
+  const bare = (s) => s.replace(/\b0+(?=\d)/g, '').replace(/\s+/g, '').toLowerCase();
+  return DG.CLOCKS.some((clock) => bare(format(value, { ...c, clock })) === bare(cell));
+}
 
 function readDateCell(c, cell) {
   const stored = shownDate(c, cell);
-  return stored && sameText(DG.formatDate(stored, c), cell) ? stored : cell;
+  return stored && showsAs(c, DG.formatDate, stored, cell) ? stored : cell;
 }
 
 function readRangeCell(c, cell) {
@@ -1009,8 +1012,8 @@ function readRangeCell(c, cell) {
   if (sides.length !== 2) return cell;
   const end = shownDate(c, sides[1].replace(/ · [^·]*$/, ''));
   const start = end && shownDate(c, sides[0], DG.partsOf(end).y);
-  const inOrder = start <= end || !DG.grainOf(c).includes('year');
-  if (start && inOrder && sameText(DG.formatDateRange({ start, end }, c), cell)) return { start, end };
+  const lentYear = DG.grainOf(c).includes('year') && !/\d{4}/.test(sides[0]);
+  if (start && !(lentYear && start > end) && showsAs(c, DG.formatDateRange, { start, end }, cell)) return { start, end };
   const [from, to] = sides.map((s) => s.replace(/^(\d{4}-\d{2}-\d{2}) /, '$1T'));
   return DG.partsOf(from) && DG.partsOf(to) ? { start: from, end: to } : cell;
 }
