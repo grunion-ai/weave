@@ -479,7 +479,7 @@ export class Store {
       result = fn();
       this.#db.exec('COMMIT');
     } catch (err) {
-      this.#db.exec('ROLLBACK');
+      if (this.#db.isTransaction) this.#db.exec('ROLLBACK');
       throw this.onRollback?.(err, this.#loadState()) ?? err;
     } finally { this.#batch = false; }
     this.onCommit?.();

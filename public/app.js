@@ -7296,18 +7296,13 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
 
   const dropRows = (ids) => {
     const gone = new Set(ids);
-    const strip = (arr) => {
-      let k = 0;
-      for (let i = arr.length - 1; i >= 0; i--) if (arr[i] && gone.has(arr[i].id)) { arr.splice(i, 1); k++; }
-      return k;
+    const strip = (arr, each = () => {}) => {
+      for (let i = arr.length - 1; i >= 0; i--) if (arr[i] && gone.has(arr[i].id)) { arr.splice(i, 1); each(i); }
     };
     strip(items);
     strip(leftRows());
-    if (pager) {
-      const k = strip(pager.rows);
-      pager.total -= k;
-      pager.reach = Math.max(0, pager.reach - k);
-    } else strip(sortedItems);
+    if (pager) strip(pager.rows, (i) => pager.resize(i, -1));
+    else strip(sortedItems);
     for (const tr of live.values()) tr.remove();
     live.clear();
     for (const id of ids) built.delete(id);
@@ -10255,10 +10250,10 @@ async function showEntity(id, openLinks = new Set()) {
 
 function nextSteps(entity, db) {
   const flows = (db?.fields ?? []).filter((x) => x.type === 'workflow' && fieldDialogCore.nextStateOn(x) && !(db.system === 'workflows' && x.name === 'State'));
-  return flows.map((f) => ({ f, next: fieldDialogCore.nextState(f, entity.fields?.[f.name] ?? null), named: flows.length > 1 })).filter((step) => step.next);
+  return flows.map((f) => ({ f, next: fieldDialogCore.nextState(f, entity.fields?.[f.name] ?? null), named: flows.length > 1 }));
 }
 function nextStateButton(entity, db, refresh) {
-  const steps = nextSteps(entity, db);
+  const steps = nextSteps(entity, db).filter((step) => step.next);
   if (!steps.length) return null;
   const buttons = steps.map((step) => nextStateFor(entity, step, refresh, 'wv-btn-xl next-state-fab'));
   return steps[0].named ? el('div', { class: 'next-state-stack' }, ...buttons) : buttons[0];
@@ -10268,7 +10263,7 @@ function nextStateHeader(entity, db, refresh) {
   if (!steps.length) return null;
   return el('span', { class: 'record-states' }, ...steps.map((step) => el('span', { class: 'record-state' },
     labeledEditorFor(step.f, entity, db, refresh, { label: step.f.name }),
-    nextStateFor(entity, step, refresh, 'btn-sm next-state-btn'))));
+    step.next ? nextStateFor(entity, step, refresh, 'btn-sm next-state-btn') : null)));
 }
 function nextStateFor(entity, { f, next, named }, refresh, look) {
   const was = entity.fields?.[f.name] ?? null;
@@ -11219,7 +11214,10 @@ function noteLeft(db, was, now, wrote) {
   const gesture = old === undefined ? gestures.findLast((g) => g.ids.includes(now.id)) : null;
   const run = async () => {
     try {
-      if (!gesture) return await putBack(now.id, f, old);
+      if (!gesture) {
+        const kept = JSON.stringify(valueBefore(f, await api('GET', `/entities/${now.id}`))) === JSON.stringify(valueBefore(f, now));
+        return kept ? await putBack(now.id, f, old) : toast(UNDO_REFUSED, true);
+      }
       await undoGesture(gesture);
       if ($('#dock')?.dataset.eid === now.id) await drawDock();
     } catch (err) { toast(err.message, true); }
