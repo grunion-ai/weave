@@ -1,0 +1,1 @@
+- A picture that the Crepe editor's image block cannot upload now shows a toast naming the file and why it was not saved, where it used to show nothing (Issue #2109).

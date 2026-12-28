@@ -1619,7 +1619,10 @@ function mountCrepeEditor(host, { value, entityId, placeholder, onInput: hand, o
       [M.Crepe.Feature.Placeholder]: { text: placeholder ?? '', mode: 'doc' },
       [M.Crepe.Feature.BlockEdit]: { buildMenu: crepeReferenceMenu(M) },
       [M.Crepe.Feature.ImageBlock]: {
-        onUpload: (file) => streamUpload(`/entities/${entityId}/files`, { entity: entityId, file }).then((meta) => `${WS_PREFIX}/api/files/${meta.id}`),
+        onUpload: (file) => streamUpload(`/entities/${entityId}/files`, { entity: entityId, file }).then(
+          (meta) => `${WS_PREFIX}/api/files/${meta.id}`,
+          (err) => { toast(uploadCore.failure(file, err).message, true); throw err; },
+        ),
       },
     },
   });
