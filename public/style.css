@@ -2747,7 +2747,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
   .phone-bar { display: flex; align-items: flex-end; gap: 8px; position: fixed; left: 16px; right: 16px; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: var(--wv-z-rail); pointer-events: none; }
   .phone-bar > * { pointer-events: auto; }
   .phone-bar { transition: transform .22s ease, opacity .22s ease; }
-  .phone-bar.is-away { transform: translateY(calc(100% + 24px + env(safe-area-inset-bottom, 0px))); opacity: 0; }
+  .phone-bar.is-away { transform: translateY(calc(100% + var(--wv-space-24) + env(safe-area-inset-bottom, 0px))); opacity: 0; }
   .phone-bar.is-away > * { pointer-events: none; }
   @media (prefers-reduced-motion: reduce) { .phone-bar { transition: none; } }
   .phone-search, .phone-new { border-radius: var(--wv-radius-pill); corner-shape: round; }

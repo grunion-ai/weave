@@ -11708,18 +11708,22 @@ function phoneBarAction(node = null) {
   add.parentElement.querySelector(':scope > :is(.next-state-fab, .next-state-stack)')?.remove();
   if (node) add.before(node);
 }
+const PHONE_BAR_KEEP_PX = 40;
+const PHONE_BAR_JITTER_PX = 6;
 function installPhoneBarRetreat() {
   const bar = syncPhoneBar.parts?.search.parentElement;
   const main = $('#main');
   if (!bar || !main) return;
+  const phone = matchMedia('(max-width: 719px)');
   let last = null;
   const show = () => bar.classList.remove('is-away');
   main.addEventListener('scroll', () => {
+    if (!phone.matches) return;
     const y = main.scrollTop;
-    const end = y + main.clientHeight > main.scrollHeight - 40;
+    const end = y + main.clientHeight > main.scrollHeight - PHONE_BAR_KEEP_PX;
     if (last === null || !bar.getClientRects().length) { last = y; show(); return; }
-    if (Math.abs(y - last) < 6 && !end) return;
-    bar.classList.toggle('is-away', y > last && y > 40 && !end && !bar.querySelector(':focus-visible'));
+    if (Math.abs(y - last) < PHONE_BAR_JITTER_PX && !end) return;
+    bar.classList.toggle('is-away', y > last && y > PHONE_BAR_KEEP_PX && !end && !bar.querySelector(':focus-visible'));
     last = y;
   }, { passive: true });
   bar.addEventListener('focusin', show);
