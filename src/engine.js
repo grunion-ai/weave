@@ -7669,8 +7669,9 @@ export class Weave {
     if (fields) out.fields = fields.map(named);
     const filter = list('filter');
     if (filter?.length) { this.#checkWhere(target, filter); out.filter = structuredClone(filter); }
-    const sort = (list('sort') ?? []).map((s) => {
+    const sort = (list('sort') ?? []).map((s, i) => {
       const { field: name, dir = 'asc' } = typeof s === 'string' ? { field: s } : s ?? {};
+      if (s && typeof s === 'object') checkSortKeys(s, `sort[${i}]`);
       if (dir !== 'asc' && dir !== 'desc') throw new WeaveError('A subtable sort runs asc or desc', 'invalid');
       return { field: Object.hasOwn(SYSTEM_SORT_KEYS, name) ? name : named(name), dir };
     });

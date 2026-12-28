@@ -107,3 +107,15 @@ test('a saved view, a table sort and a view record refuse a sort key they do not
   assert.throws(() => w.updateEntity(row.id, { Sort: '[{"field":"Name","order":"desc"}]' }), /Sort reads 'Field asc\|desc/);
   assert.deepEqual(w.tableView('S/Task/Largest').sort, kept);
 });
+
+test('a relation subtable refuses a sort key it does not know and keeps the sort it had (Issue #2123)', () => {
+  const w = stocked();
+  w.createTable({ space: 'S', name: 'Project' });
+  w.addField('S/Task', { name: 'Est', type: 'number' });
+  w.addRelation('S/Project', { name: 'Tasks', targetDb: 'Task', cardinality: 'one-to-many' });
+  const subtable = () => w.findField(w.getTable('S/Project'), 'Tasks').config.subtable;
+  const kept = { sort: [{ field: 'Est', dir: 'desc' }] };
+  w.updateField('S/Project', 'Tasks', { config: { subtable: kept } });
+  assert.throws(() => w.updateField('S/Project', 'Tasks', { config: { subtable: { sort: [{ field: 'Est', direction: 'desc' }] } } }), (err) => err.code === 'invalid' && /sort\[0\] takes field and dir, not direction/.test(err.message));
+  assert.deepEqual(subtable(), kept);
+});
