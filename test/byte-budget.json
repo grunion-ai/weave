@@ -396,7 +396,7 @@
   },
   "boot": {
     "gzip": 359000,
-    "br": 296077,
-    "why": "Feature #424: the pinned phone row on the record page, merged with the Files card thumbnails and the phone bar that hides while reading, took the eager sum to 357,307 gzip past its 357,084 budget; budget set at 359,000. br unchanged"
+    "br": 298500,
+    "why": "Feature #415: the View panel, one control per setting, with the review fixes for cleared filters, refused clears and the phone reorder handle, took the eager br sum to 296,539 past its 296,077 budget; br set at 298,500. gzip unchanged"
   }
 }
