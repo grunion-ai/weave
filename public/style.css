@@ -1443,6 +1443,16 @@ button.wv-act-subject { border: 0; background: none; padding: 0; text-align: lef
 .wv-file-tools button:hover { color: var(--tblr-primary); border-color: var(--tblr-primary); }
 .doc-editor .vditor-ir pre.vditor-reset { padding: 0 !important; font-size: var(--fs-doc); background: transparent; }
 .doc-editor .vditor-ir pre.vditor-reset[contenteditable="false"] { opacity: 1; }
+@property --wv-cue-start { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --wv-cue-end { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes wv-scroll-cue {
+  0% { --wv-cue-start: 0px; --wv-cue-end: var(--wv-space-24); }
+  12%, 88% { --wv-cue-start: var(--wv-space-24); --wv-cue-end: var(--wv-space-24); }
+  100% { --wv-cue-start: var(--wv-space-24); --wv-cue-end: 0px; }
+}
+@supports (animation-timeline: scroll()) {
+  .doc-editor .vditor-reset table { mask-image: linear-gradient(to right, transparent, #000 var(--wv-cue-start), #000 calc(100% - var(--wv-cue-end)), transparent); animation: wv-scroll-cue linear both; animation-timeline: scroll(self inline); }
+}
 .doc-editor .vditor-ir .vditor-reset > h1 { font-size: var(--fs-h1); }
 .doc-editor .vditor-ir .vditor-reset > h2 { font-size: var(--fs-h2); }
 .doc-editor .vditor-ir .vditor-reset > h3 { font-size: var(--fs-doc); font-weight: 700; }

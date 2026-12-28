@@ -1,0 +1,1 @@
+- **A wide table in a document shows that it scrolls** ([[Feature#430]]): a table wider than its column used to end mid-word with nothing to say there was more. Its edge now fades on the side that has more to see: the right at first, both sides as you scroll, the left at the end. A table that fits looks as it did. The fade needs Safari 26, Chrome 115 or a newer browser.
