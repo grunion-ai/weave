@@ -1,0 +1,1 @@
+- An upload the server stored but answered `502` or `503`, whose look-up of the row was refused too, is no longer sent a second time on the next automatic try. weave reads the row again before it sends, so the record keeps one copy of the file ([[Issue#2106]]).
