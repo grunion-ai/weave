@@ -81,12 +81,13 @@ if (s) {
 
       const after = await chromeDepth(page, pane);
       assert.ok(after.reach <= 72, `the first readable line sits ${after.reach}px below the top of the pane, was ${before.reach}px`);
-      assert.ok(after.reach < before.reach - 60, `that is a real drop: ${before.reach}px to ${after.reach}px`);
+      const drop = m.header > 60 ? 61 : m.header - 1;
+      assert.ok(after.reach <= before.reach - drop, `that is a real drop, the height of the header that let go: ${before.reach}px to ${after.reach}px`);
     } finally { await page.close(); }
   };
 
   test('on a phone the keyboard un-pins the row header opened by permalink (Issue #708)', () =>
-    unpins('#main', '#main > .view-header', `${base}/#/entity/${row.id}`));
+    unpins('#main', '#main > .view-header > .record-bar', `${base}/#/entity/${row.id}`));
 
   test('on a phone the keyboard un-pins the row header opened from a table (Issue #708)', () =>
     unpins('#dock', '#dock .dock-entity > .view-header', `${base}/#/table/${notes.id}?e=${row.id}`));

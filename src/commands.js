@@ -944,7 +944,7 @@ export const COMMANDS = [
     },
     cli: {
       command: 'automation', sub: 'create', positional: ['db'],
-      args: (a, flags, { json }) => ({ db: a.db, name: flags.name, trigger: json('trigger'), actions: json('actions') ?? [], email: json('email'), enabled: flags.enabled !== 'false' }),
+      args: (a, flags, { json }) => ({ db: a.db, name: flags.name, trigger: json('trigger'), actions: json('actions') ?? [], email: json('email'), enabled: ['true', 'false'].includes(flags.enabled) ? flags.enabled === 'true' : flags.enabled }),
     },
     http: { method: 'POST', path: '/api/automations', status: 201 },
     run: (w, a) => w.createAutomation(a.db, { name: a.name, trigger: a.trigger, actions: a.actions, email: a.email, enabled: a.enabled }),
@@ -1297,7 +1297,7 @@ export const COMMANDS = [
     writes: 'entity', minRole: 'editor', annotations: EDIT,
     tool: {
       name: 'weave_link',
-      description: 'Link entities through a relation field (bidirectional; inverse side updates automatically).',
+      description: 'Link entities through a relation field (bidirectional; inverse side updates automatically). A to-one field takes one target, which replaces the current one.',
       inputSchema: { type: 'object', properties: { entity: { type: 'string' }, field: { type: 'string' }, targets: { type: 'array', items: { type: 'string' } } }, required: ['entity', 'field', 'targets'] },
     },
     toolResult: withoutAffected,

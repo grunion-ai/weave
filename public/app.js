@@ -123,6 +123,7 @@ const withErrorId = (text, id) => {
   const at = id ? text.indexOf(id) : -1;
   return at < 0 ? [text] : [text.slice(0, at), el('span', { class: 'wv-error-id' }, id), text.slice(at + id.length)];
 };
+const LOOKUP_REFUSED = Symbol('look-up refused');
 const uploadWaits = () => globalThis.WEAVE_UPLOAD_RETRY_MS ?? uploadCore.RESTART_WAIT_MS;
 
 function paintUploadTile(tile, job) {
@@ -236,7 +237,8 @@ async function runJobs(key, jobs) {
       const ids = await job.before;
       return ids && st.ctl.found?.(file, new Set([...ids, ...st.landed]));
     };
-    const stored = (ms) => Promise.race([lookUp().catch(() => null), new Promise((r) => { if (ms) setTimeout(r, ms, null); })]);
+    const stored = (ms) => Promise.race([lookUp().catch(() => LOOKUP_REFUSED), new Promise((r) => { if (ms) setTimeout(r, ms, null); })]);
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const repaint = () => { for (const t of document.querySelectorAll(`[data-upload-job="${job.id}"]`)) if (!t.classList.contains('is-failed')) paintUploadTile(t, job); };
     const progress = (p) => {
       job.percent = Math.min(100, Math.max(job.percent, Math.floor(p * 100)));
@@ -245,16 +247,23 @@ async function runJobs(key, jobs) {
     };
     try {
       let data = job.unsure ? await stored(uploadCore.LOOKUP_MS) : null;
-      for (const wait of data ? [] : [...uploadWaits(), null]) {
+      if (data === LOOKUP_REFUSED) data = null;
+      const waits = data ? [] : [...uploadWaits(), null];
+      for (let k = 0; k < waits.length; k++) {
         try {
           data = await st.ctl.send(file, progress);
           break;
         } catch (err) {
-          if (wait == null || uploadCore.reasonOf(err) !== 'restarting') throw err;
+          if (waits[k] == null || uploadCore.reasonOf(err) !== 'restarting') throw err;
           job.state = 'restarting';
           repaint();
-          await new Promise((r) => setTimeout(r, wait));
+          await sleep(waits[k]);
           data = await stored();
+          while (data === LOOKUP_REFUSED) {
+            if (waits[k + 1] == null) throw err;
+            await sleep(waits[++k]);
+            data = await stored();
+          }
           if (data) break;
         }
       }
@@ -263,7 +272,7 @@ async function runJobs(key, jobs) {
       const lost = uploadCore.maybeStored(err);
       job.unsure ||= lost;
       const kept = lost ? await stored(err.kind === 'offline' ? uploadCore.LOOKUP_MS : null) : null;
-      if (kept) await land(kept); else fail(err);
+      if (kept && kept !== LOOKUP_REFUSED) await land(kept); else fail(err);
     }
     paintUploads(key);
   }
@@ -617,7 +626,7 @@ function holdPage(back, box, label = box.querySelector('h2'), { afterPaint = fal
     watch.disconnect();
     releasePage();
     const at = document.activeElement;
-    if ((!at || at === document.body) && opener?.isConnected) opener.focus();
+    if ((!at || at === document.body) && opener?.isConnected) (navStandIn(opener) ?? opener).focus();
   }).observe(document.body, { childList: true });
 }
 
@@ -1033,7 +1042,7 @@ saves.onSaved((written, job) => {
   $('#main > :is(.table-wrap, .board-wrap)')?.wvSaved?.(written, job.field).catch((err) => toast(err.message, true));
 });
 const dockHoldsSaveMark = () => (dockCoversScreen.matches || $('#app').classList.contains('table-yield')) && !!$('#dock:not([hidden])');
-const saveMarkHome = () => (dockHoldsSaveMark() && $('#dock .view-header .crumb-row')) || $('#main .view-header .crumb-row');
+const saveMarkHome = () => (dockHoldsSaveMark() && $('#dock .view-header .crumb-row')) || [...document.querySelectorAll('#main .view-header :is(.crumb-row, .record-lead)')].find((row) => row.getClientRects().length) || $('#main .view-header .crumb-row');
 const saveMark = WeaveSaveQueue.saveGlyph(saves, { icon: iconEl, place: saveMarkHome });
 const saveMarkFor = (inDock) => (inDock === dockHoldsSaveMark() ? saveMark : null);
 const touchOnly = matchMedia('(hover: none) and (pointer: coarse)');
@@ -1160,6 +1169,7 @@ const GRID_FLOOR = 480;
 const gridUnderFloor = () => $('#main').getBoundingClientRect().width < GRID_FLOOR;
 let paneCameLast = false;
 function fitPanes() {
+  tuckNav();
   const app = $('#app');
   app.classList.remove('pane-over', 'table-yield');
   const floats = !($('#view-pane').hidden && $('#share-pane').hidden);
@@ -1237,7 +1247,7 @@ const inFloatingPane = (node) => $('#app').classList.contains('pane-over') && !!
 const DOCK_ESC_OWNERS = '.chip-pop, .cell-pop, .date-pop, .doc-rail.peek, #tray-back, #modal-back, #cmdk-back, #fsv-back, #app.nav-held';
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !dock) return;
-  if (document.querySelector(DOCK_ESC_OWNERS)) return;
+  if (document.querySelector(DOCK_ESC_OWNERS) || $('#app').classList.contains('nav-peek')) return;
   if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
   if (inFloatingPane(e.target)) return closeSharePanel ? closeSharePanel() : setPaneOpen(false);
   if (!weaveBreadcrumbs.navCanBack(crumbNav)) return dockDismiss();
@@ -1375,11 +1385,13 @@ function publishKeyboardInset() {
 }
 function publishHeaderOn(holder, box, pane) {
   if (!holder || !box) return;
-  const h = box.getBoundingClientRect().height;
+  const row = getComputedStyle(box).display === 'contents' ? box.querySelector(':scope > .record-bar') : null;
+  box.wvSeat?.(!!row);
+  const h = (row ?? box).getBoundingClientRect().height;
   const keyboard = keyboardInset();
   const writing = keyboard > 0 && dockCoversScreen.matches;
   const banner = !!box.querySelector(':scope > .entity-cover');
-  const holds = !banner && h <= (pane - keyboard) / (writing ? 4 : 2);
+  const holds = !banner && !(row && writing) && h <= (pane - keyboard) / (writing ? 4 : 2);
   holder.classList.toggle('view-header-loose', !holds);
   const v = holds ? `${h}px` : '0px';
   if (holder.style.getPropertyValue('--wv-view-h') !== v) holder.style.setProperty('--wv-view-h', v);
@@ -1519,6 +1531,8 @@ function shedRows(shed, inPeek, from) {
   const gone = (btn) => !!btn?.isConnected && !btn.getClientRects().length;
   const row = (btn, label, icon) => (gone(btn) ? { label, icon, run: () => btn.click() } : null);
   return {
+    space: gone(shed?.close) ? shed.space : null,
+    close: row(shed?.close, 'Close', 'lucide:x'),
     activity: row(shed?.activity, 'Activity', 'lucide:history'),
     eye: gone(shed?.eye) ? { label: 'Show / hide fields', icon: 'lucide:eye', run: () => shed.eye.wvOpenFromMenu(from) } : null,
     share: row(shed?.share, 'Share (Beta)', 'lucide:upload'),
@@ -1956,8 +1970,6 @@ async function refreshAccountChip() {
       lucideEl('user', 'wv-icon nav-account-ic'), el('span', { class: 'nav-account-name' }, 'Open access')));
 }
 
-const ACCOUNT_ROLE_HUES = { Architect: 'purple', Editor: 'blue', Observer: 'slate' };
-
 function accountChip(me) {
   const name = accountDisplayName(me.account.name) || 'Signed in';
   const role = ACCOUNT_ROLE_LABELS[me.role] ?? me.role ?? '';
@@ -1979,8 +1991,9 @@ function accountChip(me) {
   return el('span', {
     class: 'nav-account-chip',
     title: `${name}${role ? `, ${role}` : ''} in ${accountWorkspaceName()}`,
-  }, avatar, el('span', { class: 'nav-account-name' }, name),
-  role ? el('span', { class: `k k-select nav-account-role hue-${ACCOUNT_ROLE_HUES[role] ?? 'slate'}` }, role) : null);
+  }, avatar, el('span', { class: 'nav-account-text' },
+    el('span', { class: 'nav-account-name' }, name),
+    role ? el('span', { class: 'nav-account-role' }, role) : null));
 }
 
 function closeAccountMenu() {
@@ -4255,6 +4268,37 @@ function attachItemEl(file, { remove = null, group = null } = {}) {
       }, file.name),
     ...(remove ? [remove(file)] : []));
 }
+function attachStripEl(files) {
+  const viewable = files.filter(isViewableFile);
+  return el('div', { class: 'attach-strip' }, ...files.map((file) => {
+    const face = !file.missing && isPictureFile(file)
+      ? el('img', { class: 'attach-thumb-face', loading: 'lazy', decoding: 'async', src: previewUrl(file), alt: '' })
+      : el('span', { class: 'attach-thumb-face' }, iconEl(fileIconName(file), 'wv-icon'));
+    const name = el('span', { class: 'attach-thumb-name' }, el('span', { class: 'attach-thumb-text' }, file.name), file.missing ? el('span', { class: 'attach-thumb-gone' }, MISSING_TAIL.trim()) : null);
+    if (file.missing) return el('span', { class: 'attach-thumb is-missing', title: 'The stored file is gone. Only its name is left.' }, face, name);
+    const opens = viewable.includes(file);
+    return el('a', {
+      class: 'attach-thumb', href: opens ? fileViewUrl(file) : fileUrl(file), target: '_blank', title: file.name, dataset: { fileId: file.id },
+      ...(opens ? { onclick: (e) => { if (!plainClick(e)) return; e.preventDefault(); filePanel.open(viewable, viewable.indexOf(file)); } } : {}),
+    }, face, name);
+  }));
+}
+const SWIPE_MIN_PX = 48;
+function onSideSwipe(node, go) {
+  let from = null;
+  node.addEventListener('touchstart', (e) => { from = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+  node.addEventListener('touchcancel', () => { from = null; }, { passive: true });
+  node.addEventListener('touchend', (e) => {
+    const was = from;
+    const to = e.changedTouches[0];
+    from = null;
+    if (!was || !to || e.touches.length || (window.visualViewport?.scale ?? 1) > 1.01) return;
+    const dx = to.clientX - was.x;
+    const dy = to.clientY - was.y;
+    if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    go(dx < 0 ? 1 : -1);
+  }, { passive: true });
+}
 function attachSheetEl(files, { size = 'medium', fit = 'trim' } = {}, { remove = null } = {}) {
   const sheet = el('div', { class: `attach-sheet size-${size} fit-${fit}` });
   const viewable = files.filter(isViewableFile);
@@ -4405,6 +4449,7 @@ const filePanel = (() => {
       el('div', { class: 'wv-act-head wv-file-head' },
         iconEl(fileIconName(file), 'wv-icon wv-file-kind'),
         el('h3', { class: 'wv-file-name', title: file.name }, file.name),
+        files.length > 1 ? el('span', { class: 'wv-file-count' }, `${index + 1} of ${files.length}`) : null,
         files.length > 1 ? icon('Previous', 'lucide:chevron-left', { disabled: index > 0 ? undefined : '', onclick: () => step(-1) }) : null,
         files.length > 1 ? icon('Next', 'lucide:chevron-right', { disabled: index < files.length - 1 ? undefined : '', onclick: () => step(1) }) : null,
         icon('Full screen', 'lucide:maximize-2', { onclick: () => fileLightbox(files, index) }),
@@ -4413,6 +4458,7 @@ const filePanel = (() => {
         icon('Close (Esc)', 'lucide:x', { class: 'wv-act-icon wv-act-close', onclick: close })),
       el('div', { class: `wv-file-body kind-${kind}` }, fileBodyEl(file, 'wv-file-frame')));
     const side = $('#side');
+    if (files.length > 1) onSideSwipe(next.querySelector('.wv-file-body'), (d) => { if (dockCoversScreen.matches) step(d); });
     if (panel?.parentElement === side) panel.replaceWith(next); else side.replaceChildren(next);
     panel = next;
     side.hidden = false;
@@ -8741,12 +8787,18 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
   }, true);
 
   let popTimer = 0;
-  wrap.addEventListener('mouseover', (e) => {
-    const td = canHover.matches ? e.target.closest('td.clipped') : null;
+  const armCellPop = (e) => {
+    const td = canHover.matches && !slidUnder(e) ? e.target.closest('td.clipped') : null;
     clearTimeout(popTimer);
     if (td && wrap.contains(td) && !cellIsEditing(td)) {
       popTimer = setTimeout(() => { if (!cellIsEditing(td)) showCellPop(td, wrap); }, CELL_POP_DELAY);
     } else hideCellPop(wrap);
+  };
+  wrap.addEventListener('mouseover', armCellPop);
+  wrap.addEventListener('mousemove', (e) => {
+    if (!slid || slidUnder(e)) return;
+    slid = null;
+    armCellPop(e);
   });
   const dropCellPop = () => { clearTimeout(popTimer); hideCellPop(wrap); };
   wrap.addEventListener('mouseleave', dropCellPop);
@@ -11609,8 +11661,10 @@ function renderRoute() {
   return Promise.resolve().then(() => {
     const body = dispatchRoute();
     const gen = navDraw;
+    const due = dockDue;
     return Promise.resolve(body)
       .catch((err) => { if (navOwns(gen)) throw err; })
+      .finally(() => dockArrived(due))
       .finally(() => { if (navOwns(gen)) cancelSkeleton(); });
   });
 }
@@ -11628,6 +11682,7 @@ function dispatchRoute() {
   phoneBarAction();
   closeSharePanel?.();
   teardownDocEditors();
+  dockDue = addressDocks();
   dockClose();
   for (const pop of document.querySelectorAll('.chip-pop, .picker-pop')) {
     const nextTable = location.hash.match(/^#\/(?:table|db)\/([^/?]+)/)?.[1];
@@ -11707,6 +11762,30 @@ function phoneBarAction(node = null) {
   if (!add) return;
   add.parentElement.querySelector(':scope > :is(.next-state-fab, .next-state-stack)')?.remove();
   if (node) add.before(node);
+}
+const PHONE_BAR_KEEP_PX = 40;
+const PHONE_BAR_JITTER_PX = 6;
+function installPhoneBarRetreat() {
+  const bar = syncPhoneBar.parts?.search.parentElement;
+  const main = $('#main');
+  if (!bar || !main) return;
+  let last = null;
+  const show = () => bar.classList.remove('is-away');
+  main.addEventListener('scroll', () => {
+    if (!dockCoversScreen.matches) return;
+    const y = main.scrollTop;
+    const end = y + main.clientHeight > main.scrollHeight - PHONE_BAR_KEEP_PX;
+    if (last === null || !bar.getClientRects().length) { last = y; show(); return; }
+    if (Math.abs(y - last) < PHONE_BAR_JITTER_PX && !end) return;
+    bar.classList.toggle('is-away', y > last && y > PHONE_BAR_KEEP_PX && !end && !bar.querySelector(':focus-visible'));
+    last = y;
+  }, { passive: true });
+  bar.addEventListener('focusin', show);
+  addEventListener('hashchange', () => { last = null; show(); });
+  const overlay = (n) => n.nodeType === 1 && n.matches('[id$="-back"], .chip-pop, .picker-pop');
+  new MutationObserver((records) => { if (records.some((r) => [...r.removedNodes].some(overlay))) show(); }).observe(document.body, { childList: true });
+  const panel = $('#dock');
+  if (panel) new MutationObserver(show).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
 }
 const NEW_ROW_CHOICES = 3;
 const NEW_ROW_OPTIONS = 6;
@@ -12073,6 +12152,13 @@ function wireWsNew() {
 }
 
 const tightShell = matchMedia('(max-width: 1199px)');
+const dockTucksNav = matchMedia('(max-width: 1440px)');
+const NAV_BESIDE_KEY = 'weave-nav-beside';
+const addressDocks = () => (/\?e=/.test(WeaveResume.follow(location)) ? {} : null);
+let dockDue = addressDocks();
+let navHidden = false;
+let navBeside = dockDue && WeavePrefs.read(NAV_BESIDE_KEY, WeavePrefs.tab()) ? 'kept' : null;
+if (!dockDue) WeavePrefs.drop(NAV_BESIDE_KEY, WeavePrefs.tab());
 let navPeekDwell, navPeekLeave;
 function closeNavPeek() {
   clearTimeout(navPeekDwell);
@@ -12080,13 +12166,49 @@ function closeNavPeek() {
   navPeekDwell = navPeekLeave = null;
   $('#app').classList.remove('nav-peek');
 }
+const SLIDE_MS = 500;
+let pointer = null;
+let slid = null;
+const slidUnder = (e) => !!slid && Math.hypot(e.clientX - slid.x, e.clientY - slid.y) <= TAP_SLOP;
+addEventListener('pointerdown', (e) => { pointer = { x: e.clientX, y: e.clientY }; }, true);
+for (const type of ['mousedown', 'click', 'dblclick']) addEventListener(type, (e) => {
+  if (!slidUnder(e) || e.target.closest?.('#sidebar')) return;
+  if (e.detail < 2 && (canHover.matches || e.timeStamp - slid.at > SLIDE_MS)) { slid = null; return; }
+  slid.at = e.timeStamp;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+const navStandIn = (n) => (!dockCoversScreen.matches && $('#sidebar')?.contains(n) && !reachableStop(n) ? [...document.querySelectorAll('#main .nav-menu, #dock .nav-menu')].find(reachableStop) ?? null : null);
 function showNavCollapsed(collapsed) {
-  $('#app').classList.toggle('nav-collapsed', collapsed);
+  const app = $('#app');
+  const at = document.activeElement;
+  if (app.classList.contains('nav-collapsed') !== collapsed) slid = pointer && { ...pointer, at: performance.now() };
+  app.classList.toggle('nav-collapsed', collapsed);
   closeNavPeek();
+  navStandIn(at)?.focus({ preventScroll: true });
+}
+function restNav() {
+  showNavCollapsed(tightShell.matches || navBeside === 'tucked' || (!navBeside && navHidden));
+}
+function tuckNav(kept = navBeside === 'kept') {
+  const was = navBeside;
+  const docked = dockDue || !$('#dock').hidden;
+  navBeside = !docked ? null : kept ? 'kept' : dockTucksNav.matches ? 'tucked' : null;
+  if (navBeside === was) return;
+  if (navBeside === 'kept') WeavePrefs.write(NAV_BESIDE_KEY, '1', WeavePrefs.tab());
+  else WeavePrefs.drop(NAV_BESIDE_KEY, WeavePrefs.tab());
+  if (!tightShell.matches) restNav();
+}
+function dockArrived(due) {
+  if (dockDue === due) dockDue = null;
+  tuckNav();
 }
 function setNavCollapsed(collapsed) {
+  tuckNav(!collapsed);
   showNavCollapsed(collapsed);
-  if (!tightShell.matches) WeavePrefs.write('weave-nav-collapsed', collapsed ? '1' : '');
+  if (tightShell.matches || (navBeside && dockTucksNav.matches)) return;
+  navHidden = collapsed;
+  WeavePrefs.write('weave-nav-collapsed', collapsed ? '1' : '');
 }
 function wireNavCollapse() {
   const app = $('#app');
@@ -12099,7 +12221,6 @@ function wireNavCollapse() {
   const strip = el('div', { id: 'nav-hot-strip', 'aria-hidden': 'true' });
   app.append(strip);
   const panel = [sidebar, rail, strip];
-  let pointer = null;
   const leave = () => {
     clearTimeout(navPeekDwell);
     navPeekDwell = null;
@@ -12131,7 +12252,11 @@ function wireNavCollapse() {
     });
   }
   addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNavPeek(); });
-  const rest = () => showNavCollapsed(tightShell.matches || WeavePrefs.read('weave-nav-collapsed') === '1');
+  const rest = () => {
+    navHidden = WeavePrefs.read('weave-nav-collapsed') === '1';
+    tuckNav();
+    restNav();
+  };
   rest();
   tightShell.addEventListener('change', rest);
   const shut = closeNavPeek;
@@ -12544,6 +12669,7 @@ initPageLoader();
 startUsage();
 installBugReporter();
 installPhoneBar();
+installPhoneBarRetreat();
 toastLayer();
 wireTheme();
 wireSkipLink();

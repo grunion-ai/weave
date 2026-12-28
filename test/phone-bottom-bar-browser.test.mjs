@@ -21,16 +21,18 @@ const s = await launch('phone bottom bar', (weave) => {
     },
   });
   const task = weave.createEntity(tasks.id, { name: 'Ship the bottom bar', doc: 'First line.\n' });
+  const read = weave.createEntity(tasks.id, { name: 'Read to the end', doc: Array.from({ length: 80 }, (_, i) => `Paragraph ${i} of a long description.`).join('\n\n') });
   return {
     tableId: issues.id,
     table: `#/table/${issues.id}`,
     docked: `#/table/${issues.id}?e=${row.id}`,
     record: `#/entity/${task.id}`,
+    longRecord: `#/entity/${read.id}`,
   };
 });
 
 if (s) {
-  const { base, browser, tableId, table, docked, record } = s;
+  const { base, browser, tableId, table, docked, record, longRecord } = s;
   const open = async (hash, { width, theme = 'light' } = {}) => {
     const page = width ? await browser.newPage({ viewport: { width, height: 844 } }) : await phonePage(await phoneBrowser());
     await page.addInitScript((t) => localStorage.setItem('weave-theme', t), theme);
@@ -197,6 +199,117 @@ if (s) {
     const page = await open(table, { width: 1280 });
     try {
       assert.equal(await page.$eval('#main', (m) => getComputedStyle(m).scrollPaddingBottom), 'auto');
+    } finally { await page.close(); }
+  });
+
+  const scrollMain = async (page, to) => {
+    await page.evaluate((y) => { const m = document.querySelector('#main'); m.scrollTop = y === 'end' ? m.scrollHeight : y; }, to);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  };
+  const reading = (page) => page.evaluate(() => {
+    const node = document.querySelector('.phone-bar');
+    const r = node.getBoundingClientRect();
+    const cs = getComputedStyle(node);
+    return { away: node.classList.contains('is-away'), top: r.top, opacity: Number(cs.opacity), vh: innerHeight, duration: cs.transitionDuration, property: cs.transitionProperty, taps: getComputedStyle(node.querySelector('.phone-search')).pointerEvents };
+  });
+  const settled = async (page, away) => {
+    await page.waitForFunction((want) => { const n = document.querySelector('.phone-bar'); return n.classList.contains('is-away') === want && Number(getComputedStyle(n).opacity) === (want ? 0 : 1); }, away);
+    return reading(page);
+  };
+
+  for (const theme of ['light', 'dark']) {
+    test(`on a phone the search capsule is a pill, like the button beside it (${theme}, Feature #426)`, async () => {
+      const page = await open(table, { theme });
+      try {
+        const shape = await page.evaluate(() => {
+          const radius = (sel) => { const n = document.querySelector(sel); return { r: parseFloat(getComputedStyle(n).borderTopLeftRadius), h: n.getBoundingClientRect().height }; };
+          return { search: radius('.phone-bar .phone-search'), add: radius('.phone-bar .phone-new') };
+        });
+        assert.ok(shape.search.r >= shape.search.h / 2, `the capsule corner is ${shape.search.r}px on a ${shape.search.h}px capsule`);
+        assert.ok(shape.add.r >= shape.add.h / 2, `the New corner is ${shape.add.r}px`);
+      } finally { await page.close(); }
+    });
+  }
+
+  for (const [label, hash] of [['a table', table], ['a record page', longRecord]]) {
+    test(`on a phone the bottom bar slides away on a scroll down ${label} and returns on a scroll up and at the end (Feature #426)`, async () => {
+      const page = await open(hash);
+      try {
+        await page.waitForSelector('.phone-bar .phone-search');
+        await page.waitForFunction(() => { const m = document.querySelector('#main'); return m.scrollHeight - m.clientHeight > 900; });
+        const shown = await reading(page);
+        assert.equal(shown.away, false, 'the bar shows at the top');
+        await scrollMain(page, 20);
+        await scrollMain(page, 36);
+        assert.equal((await reading(page)).away, false, 'the first 40px keep the bar');
+        await scrollMain(page, 300);
+        const gone = await settled(page, true);
+        assert.ok(gone.away, 'a scroll down sends the bar away');
+        assert.equal(gone.opacity, 0, 'it fades out');
+        assert.ok(gone.top >= gone.vh, `it sits below the screen (top ${gone.top} of ${gone.vh})`);
+        assert.equal(gone.taps, 'none', 'a hidden bar takes no taps');
+        assert.match(gone.property, /transform/);
+        assert.match(gone.property, /opacity/);
+        assert.equal(gone.duration.split(',')[0].trim(), '0.22s');
+        await scrollMain(page, 296);
+        assert.ok((await reading(page)).away, 'a 4px jitter up leaves it away');
+        await scrollMain(page, 240);
+        const back = await settled(page, false);
+        assert.equal(back.away, false, 'a scroll up brings it back');
+        assert.equal(back.opacity, 1);
+        assert.equal(Math.round(back.top), Math.round(shown.top), 'it is back in its place');
+        await scrollMain(page, 244);
+        assert.equal((await reading(page)).away, false, 'a 4px jitter down leaves it shown');
+        await scrollMain(page, 500);
+        assert.ok((await reading(page)).away, 'a second scroll down sends it away again');
+        await scrollMain(page, 'end');
+        assert.equal((await settled(page, false)).away, false, 'the end of the page shows the bar');
+      } finally { await page.close(); }
+    });
+  }
+
+  test('on a phone the bottom bar stays while the keyboard has focus in it and returns when a dialog closes (Feature #426)', async () => {
+    const page = await open(table);
+    try {
+      await page.waitForSelector('.phone-bar .phone-search');
+      await scrollMain(page, 20);
+      await page.keyboard.press('Tab');
+      await page.focus('.phone-bar .phone-search');
+      assert.ok(await page.locator('.phone-bar .phone-search').first().evaluate((n) => n.matches(':focus-visible')), 'the capsule has keyboard focus');
+      await scrollMain(page, 300);
+      assert.equal((await reading(page)).away, false, 'a focused bar stays');
+      await page.evaluate(() => document.activeElement.blur());
+      await scrollMain(page, 420);
+      assert.ok((await reading(page)).away, 'without focus it goes');
+      await page.keyboard.press('Tab');
+      await page.focus('.phone-bar .phone-search');
+      assert.equal((await reading(page)).away, false, 'focus brings a hidden bar back');
+      await page.evaluate(() => document.activeElement.blur());
+      await scrollMain(page, 560);
+      assert.ok((await reading(page)).away);
+      await page.keyboard.press('?');
+      await page.waitForSelector('#modal .key-sheet');
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#modal', { state: 'detached' });
+      assert.equal((await settled(page, false)).away, false, 'closing the dialog shows the bar');
+    } finally { await page.close(); }
+  });
+
+  test('on a phone under reduced motion the bottom bar hides and shows with no slide (Feature #426)', async () => {
+    const page = await open(table);
+    try {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.waitForSelector('.phone-bar .phone-search');
+      await scrollMain(page, 20);
+      await scrollMain(page, 300);
+      const gone = await reading(page);
+      assert.ok(gone.away);
+      assert.equal(gone.opacity, 0, 'it is gone at once');
+      assert.ok(gone.duration.split(',').every((d) => d.trim() === '0s'), `no transition runs (${gone.duration})`);
+      await scrollMain(page, 200);
+      const back = await reading(page);
+      assert.equal(back.away, false);
+      assert.equal(back.opacity, 1, 'it is back at once');
     } finally { await page.close(); }
   });
 
