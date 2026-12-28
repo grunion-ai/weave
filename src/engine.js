@@ -11248,8 +11248,10 @@ export class Weave {
   #stampRun(row, failure, at = nowISO(), waiting = null, note = null) {
     const health = this.#wfField('Health');
     const reasonF = this.#wfField('Health Reason');
+    const lastF = this.#wfField('Last Run');
+    const stored = row.values[lastF.id];
     this.#stamp(row, () => {
-      row.values[this.#wfField('Last Run').id] = at;
+      if (!(stored && Date.parse(stored) > Date.parse(at))) row.values[lastF.id] = at;
       this.#setOption(row, health, failure ? 'Failed' : waiting ? 'Warning' : 'Healthy');
       row.values[reasonF.id] = failure ?? waiting ?? note ?? null;
     });

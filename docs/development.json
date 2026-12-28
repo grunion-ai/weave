@@ -1,6 +1,6 @@
 {
- "version": "0.4.272",
- "generatedAt": "2026-12-28T01:08:29.727Z",
+ "version": "0.4.273",
+ "generatedAt": "2026-12-28T05:51:52.929Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -13146,7 +13146,7 @@
   },
   {
    "name": "Error: test/shell-breakpoints-browser.test.mjs flakes on main",
-   "status": "Fixed",
+   "status": "Open",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -14897,7 +14897,7 @@
   },
   {
    "name": "Looks broken: renders switch-view|desktop over its budget on main",
-   "status": "Fixed",
+   "status": "Open",
    "severity": "Low",
    "symptom": [
     "Looks broken"
@@ -15146,7 +15146,7 @@
   },
   {
    "name": "Issue #2070: details held until a fix ships",
-   "status": "Open",
+   "status": "Fixed",
    "held": true
   },
   {
@@ -15413,7 +15413,7 @@
   },
   {
    "name": "Wrong data: a refused look-up counts as file not stored, so the automatic retry stores a second copy",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -15549,7 +15549,7 @@
   },
   {
    "name": "Wrong data: weave_query drops an unknown sort key, so {field, direction: \"desc\"} sorts ascending",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -15557,7 +15557,7 @@
   },
   {
    "name": "Wrong data: weave_link on a to-one relation keeps the last target and reports success",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -15748,7 +15748,7 @@
   },
   {
    "name": "Wrong data: weave_create_automation and weave_automations update take enabled \"false\" as On",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -15764,7 +15764,7 @@
   },
   {
    "name": "Error: weave_build drops a workflow field's options with no reason, then blames the record",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Error"
@@ -15815,7 +15815,7 @@
   },
   {
    "name": "Wrong data: replaying an old failed delivery of a scheduled rule moves Last Run backwards, and the next tick runs the day's slot again",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -15870,6 +15870,50 @@
    "symptom": [
     "Error"
    ]
+  },
+  {
+   "name": "Decision: a workflow run whose email failed reads \"succeeded\" over REST, MCP and the command line",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Error: a saved view that filters on a field with a dot in its name cannot be read",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Wrong data: the command line drops --flag=value without a word",
+   "status": "Fixed",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "A notice at the foot of the window covers the selection bar when rows are ticked",
+   "status": "Open",
+   "severity": "Low"
+  },
+  {
+   "name": "Dragging a field in a docked record can move the wrong table column on screen while empty columns are folded",
+   "status": "Open",
+   "severity": "Low"
+  },
+  {
+   "name": "Reset view switches on a new link that waits in the Fields list",
+   "status": "Open",
+   "severity": "Low"
+  },
+  {
+   "name": "A folded column that someone else fills during a search stays folded",
+   "status": "Open",
+   "severity": "Low"
   }
  ],
  "features": [
@@ -17753,19 +17797,19 @@
   },
   {
    "name": "Grid and panel details: open row, number cell, state picker, linked tables, selection bar, View beside a record",
-   "status": "Building"
+   "status": "Shipped"
   },
   {
    "name": "Moving through open records: arrow keys, folded empty links, a notice when a row leaves the view",
-   "status": "Building"
+   "status": "Shipped"
   },
   {
    "name": "Defaults for views and state fields: new links, phone names, next-state switch, folded empty columns",
-   "status": "Building"
+   "status": "Shipped"
   },
   {
    "name": "Sidebar room: tucked away beside an open record on a laptop, longer names",
-   "status": "Building"
+   "status": "Shipped"
   },
   {
    "name": "View panel: one control per setting, Layout on top, Undo on every clear",
@@ -21111,11 +21155,31 @@
   {
    "name": "v0.4.272",
    "date": "Dec 27, 2026",
+   "commit": "cbeaecb9392dd3e4b308a81dfca146a9ea3a86cd",
    "fixes": [
     "Wrong data: a bulk edit reports a record as failed when its change was kept and saved later",
     "Wrong data: PATCH /api/entities/:entity drops a name sent beside values and answers 200"
    ],
-   "description": "## v0.4.272 (2026-12-27)\n\nFixed:\n\n- [[Issue#2107]] Wrong data: a bulk edit reports a record as failed when its change was kept and saved later (GitHub PR 1693)\n- [[Issue#2163]] Wrong data: PATCH /api/entities/:entity drops a name sent beside values and answers 200 (GitHub PR 1694)\n\n- When the disk refuses a bulk edit, every record keeps its old value in memory and on disk, and the reply names the storage error with code `not-saved` (503). Before, the reply listed the record as failed while the change stayed in memory and was saved by the next write ([[Issue#2107]]).\n- `PATCH /api/entities/:entity` with `{\"name\": ..., \"values\": {...}}` renames the record, as `POST /api/tables/:db/entities` does, and a key beside `values` that names no field is refused with an error naming it. Before, every key beside `values` was dropped and the call answered 200 ([[Issue#2163]]).\n"
+   "description": "## v0.4.272 (2026-12-27)\n\nFixed:\n\n- [[Issue#2107]] Wrong data: a bulk edit reports a record as failed when its change was kept and saved later (GitHub PR 1693)\n- [[Issue#2163]] Wrong data: PATCH /api/entities/:entity drops a name sent beside values and answers 200 (GitHub PR 1694)\n\n- When the disk refuses a bulk edit, every record keeps its old value in memory and on disk, and the reply names the storage error with code `not-saved` (503). Before, the reply listed the record as failed while the change stayed in memory and was saved by the next write ([[Issue#2107]]).\n- `PATCH /api/entities/:entity` with `{\"name\": ..., \"values\": {...}}` renames the record, as `POST /api/tables/:db/entities` does, and a key beside `values` that names no field is refused with an error naming it. Before, every key beside `values` was dropped and the call answered 200 ([[Issue#2163]]).\n\n\n\nLanded on main as cbeaecb9392dd3e4b308a81dfca146a9ea3a86cd."
+  },
+  {
+   "name": "v0.4.273",
+   "date": "Dec 27, 2026",
+   "fixes": [
+    "Wrong data: replaying an old failed delivery of a scheduled rule moves Last Run backwards, and the next tick runs the day's slot again",
+    "Wrong data: the command line drops --flag=value without a word",
+    "Wrong data: a refused look-up counts as file not stored, so the automatic retry stores a second copy",
+    "Wrong data: weave_query drops an unknown sort key, so {field, direction: \"desc\"} sorts ascending",
+    "Wrong data: weave_link on a to-one relation keeps the last target and reports success",
+    "Wrong data: weave_create_automation and weave_automations update take enabled \"false\" as On",
+    "Error: weave_build drops a workflow field's options with no reason, then blames the record"
+   ],
+   "ships": [
+    "Moving through open records: arrow keys, folded empty links, a notice when a row leaves the view",
+    "Defaults for views and state fields: new links, phone names, next-state switch, folded empty columns",
+    "Sidebar room: tucked away beside an open record on a laptop, longer names"
+   ],
+   "description": "## v0.4.273 (2026-12-27)\n\nFixed:\n\n- [[Issue#2157]] Wrong data: replaying an old failed delivery of a scheduled rule moves Last Run backwards, and the next tick runs the day's slot again (GitHub PR 1709)\n- [[Issue#2167]] Wrong data: the command line drops --flag=value without a word (GitHub PR 1710)\n- [[Issue#2106]] Wrong data: a refused look-up counts as file not stored, so the automatic retry stores a second copy (GitHub PR 1711)\n\n- Creating or updating a workflow with an `enabled` that is not `true` or `false`, such as the text `\"false\"`, is refused with the value named, over MCP, REST and the command line. Before, the reply was a success and the workflow stayed On ([[Issue#2149]]).\n- Every key a `weave_build` reply lists under `ignored` now carries a reason saying what that part of the spec takes. A workflow field sent with `options` is told it takes `states: [{name, category, default}]` ([[Issue#2151]]).\n- The command line reads `--flag=value` the same as `--flag value`, for every command and flag; a value that holds `=` stays whole. Before, `--enabled=false` was read as a flag named `enabled=false`, and the command answered success with the setting ignored ([[Issue#2167]]).\n- A link made from another table no longer adds a column to every saved view of the table it points at. The new field waits in that table's Fields list, switched off, with a **New link** tag that goes once any view shows it, and the reply to `weave_add_relation` names the field and the views that hide it. Until then it is off the record's page as well, which shows the fields of the view that opens with the table. Existing views stay as they are, and both sides still show when a table links to itself or when one build makes both tables ([[Feature#413]]).\n- On a phone every record name in a list starts at the same left edge. The state chip moved from in front of the name to the start of the chip line below it. A view that saved its own lead field keeps it ([[Feature#413]]).\n- The next-state button is now a setting of the state field: **Next-state button** in the field's settings, or `nextStateButton` in its config. It is off until someone turns it on, so the button at the foot of a phone's record page goes away until then. Turned on, the record panel and the record page also show the state and the button at the top on a desktop. It never offers a canceled state, and it goes away once a record is done or canceled, while the state stays ([[Feature#413]]).\n- In the view that opens with a table, columns that hold nothing in any record fold behind one header at the end, such as **6 empty**. Press it to bring them back in place. The choice stays in your browser and changes nothing for anyone else. `weave_query` takes `emptyFields`, a list of fields, and answers which of them are empty in every matching record ([[Feature#413]]).\n- Linking two targets on a relation that holds one record is refused, over MCP, REST, the command line and bulk edits. Before, the last target was kept and the reply was a success. A link with no target now changes nothing; it used to clear such a relation ([[Issue#2124]]).\n- **Links with nothing linked share one row on a record** ([[Feature#412]]): each empty link used to take a full section of its own at the end of the record. They now fold into one row, such as **8 empty links**, that lists their names. **Add post** opens that link's section where it belongs, with **+ New** and **+ Link existing**. **Fold empty fields** in the eye menu covers links too.\n- **The arrow keys move the open record** ([[Feature#412]]): with a record open beside the table, ↑ and ↓ open the record the cursor lands on, and a held key loads only the one it stops on. The panel's top row says where the record stands in the view, such as **3 of 89**, with a button on each side to step to the previous or the next one.\n- **A record that leaves the view says so** ([[Feature#412]]): change a record so that it no longer matches the view's filters or search and its row stays in place, dimmed, until you open another record. A notice such as **#413 moved to Review and left this view** offers **Undo**, which puts the old value back. On a board the card goes at once, with the same notice.\n- **The phone bottom bar hides while you read** ([[Feature#426]]): on a phone the bar with Search slides below the screen when you scroll down a record or a table, and comes back when you scroll up, reach the end of the page or close a sheet.\n- **A round search capsule and New button on a phone** ([[Feature#426]]): the search capsule is a full pill and the New button beside it a circle. Both had square corners in Safari.\n- **Pictures in the Files card show as thumbnails on a phone** ([[Feature#425]]): the files of a record draw as one row of thumbnails with the file name under each. Scroll the row sideways to see the rest. A file that is not a picture sits in the same row as a tile with a file icon.\n- **A swipe moves between pictures in the file viewer on a phone** ([[Feature#425]]): swipe sideways on a picture to open the previous or next file. A count such as 2 of 6 shows under the file name.\n- Replaying an older Failed Deliveries record of a scheduled rule no longer moves the rule's `Last Run` back to that older run. Before, the next tick ran the day's slot again and sent its webhooks a second time ([[Issue#2157]]).\n- **Sidebar that steps aside for a record** ([[Feature#414]]). In a window from 1200 to 1440 px wide, the sidebar tucks away while a record is open beside the table, so the columns after the name stay in view. It comes back when the record closes. The button and the left edge that bring back a hidden sidebar work as before. Show it by hand and it stays while you step from record to record. A sidebar you keep hidden stays hidden.\n- **Room for your name in the sidebar** ([[Feature#414]]). The account row shows your name on one line and your role under it in small text, so the name reads in full in a 200 px sidebar. In a sidebar narrower than 264 px, **Update** stands where the role is, so it does not cut the name.\n- A sort item with a key other than `field` and `dir`, such as `direction` or `order`, is refused with `dir` named, in a query, a saved view, a table's own sort and a relation's subtable. Before, the key was dropped and the rows came back ascending ([[Issue#2123]]).\n- An upload the server stored but answered `502` or `503`, whose look-up of the row was refused too, is no longer sent a second time on the next automatic try. weave reads the row again before it sends, so the record keeps one copy of the file ([[Issue#2106]]).\n"
   }
  ]
 }

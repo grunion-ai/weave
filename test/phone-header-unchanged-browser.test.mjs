@@ -76,12 +76,11 @@ const WANT = {
   tableMenu: ['Add icon… 44', 'Add description… 44', 'Move to space… 44', 'Duplicate 44', 'Open trash 44', 'New share page… 44', 'Forms… 44', 'Copy create link 44', 'CSV 44', 'Move to trash 44'],
   sheet: ['table-view-btn 44', 'table-share-btn 44', 'table-density-btn 44', 'eye-btn 44', 'table-filter-btn 44', 'table-group-btn 44', 'table-sort-btn 44'],
   record: {
-    row: 44,
-    controls: ['nav-menu 44x44 icon 20 border fill', 'crumb-copy 28x28 icon 16', 'Close — back to the table 44x44 icon 16 border fill'],
-    gaps: [], edge: 0, scroll: 0,
-    bar: { row: 44, controls: ['table-share-btn 44x44 icon 16 border fill', 'dots-btn 44x44 icon 16 border fill'], gaps: [12], edge: 8, scroll: 0 },
+    row: 60,
+    controls: ['nav-menu 44x44 icon 20 border fill', 'Copy link to record 1 44x44 icon null', 'table-share-btn 44x44 icon 16 border fill', 'dots-btn 44x44 icon 16 border fill'],
+    gaps: [12], edge: 24, scroll: 0,
   },
-  recordMenu: ['Activity 44', 'Show / hide fields 44', 'Collapse beside the table 44', 'Duplicate 44', 'Report a problem 44', 'Export 44', 'Move to trash 44'],
+  recordMenu: ['Sales 44', 'Activity 44', 'Show / hide fields 44', 'Collapse beside the table 44', 'Close 44', 'Duplicate 44', 'Report a problem 44', 'Export 44', 'Move to trash 44'],
   recordEye: ['table-control-head', 'This view', 'field-visibility-actions', 'table-field-legend', 'table-field-list', 'hr', 'fields-add', 'Reference panels'],
   dock: {
     row: 44,
@@ -119,9 +118,11 @@ if (s) {
   });
 
   test('a phone record page keeps its header controls, their sizes and its menu rows', async () => {
-    const page = await open(s.record, '#main .view-header .record-kind');
+    const page = await open(s.record, '#main .view-header .record-back');
     try {
-      assert.deepEqual(await rows(page, '#main'), WANT.record);
+      const { gaps: [slot, ...gaps], ...line } = await header(page, '#main', '.head-bar');
+      assert.ok(slot >= 8, `the title's slot between the record number and Share keeps the row's 8 px gap at least: ${slot}`);
+      assert.deepEqual({ ...line, gaps }, WANT.record);
       assert.deepEqual(await menuRows(page, '#main'), WANT.recordMenu);
       await page.click('#main .view-header .head-bar .dots-btn');
       await page.locator('.chip-pop.wv-menu .wv-menu-label', { hasText: 'Show / hide fields' }).click();

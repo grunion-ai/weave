@@ -284,3 +284,30 @@ for (const kind of Object.keys(EDITOR_SURFACE)) {
     }
   });
 }
+
+if (s) test('a stored upload answered 502 whose first look-up is also refused ends with one file and one PUT (Issue #2106)', async () => {
+  const t = await lostRow('refused look-up');
+  try {
+    let refused = 0;
+    await t.page.route(`**/api/entities/${t.row.id}`, (route) => {
+      if (route.request().method() !== 'GET' || !t.net.sent || refused) return route.continue();
+      refused += 1;
+      return route.fulfill(html(502));
+    });
+    await t.page.route('**/api/uploads', async (route) => {
+      if (route.request().method() !== 'PUT') return route.continue();
+      t.net.sent += 1;
+      if (t.net.sent > 1) return route.continue();
+      await route.fetch();
+      return route.fulfill(html(502));
+    });
+    await t.pick('dup.txt');
+    await t.settled();
+    assert.equal(refused, 1, 'the first look-up was refused');
+    assert.equal(t.net.sent, 1, 'the file went out once');
+    assert.deepEqual(t.stored(), ['dup.txt']);
+    assert.equal(await t.failed.count(), 0);
+  } finally {
+    await t.context.close().catch(() => {});
+  }
+});
