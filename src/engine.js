@@ -2397,10 +2397,13 @@ export class Weave {
     const engines = [...new Set([this, this.#reg])];
     for (const w of engines) w.#saveHold++;
     try { return fn(); } finally {
-      for (const w of engines) {
-        if (--w.#saveHold || !w.#saveOwed) continue;
-        w.#saveOwed = false;
-        w.save();
+      const owed = engines.filter((w) => !--w.#saveHold && w.#saveOwed);
+      for (const w of owed) w.#saveOwed = false;
+      while (owed.length) {
+        try { owed.shift().save(); } catch (err) {
+          for (const w of owed) if (w.store.path && !w.store.batching) w.#rolledBack(err, w.store.reload());
+          throw err;
+        }
       }
     }
   }
@@ -2451,11 +2454,15 @@ export class Weave {
     this.#buildProven = null;
   }
 
+  #reloads = 0;
+
   #rolledBack(err, loaded) {
     this.#freedBlobs.clear();
     if (this.#detachedStorage) return err;
     this.#adoptRolledBack(loaded);
+    if (loaded) this.#reloads++;
     this.#forgetPending();
+    this.#undoPending.length = 0;
     return notSaved(err);
   }
 
@@ -3680,9 +3687,11 @@ export class Weave {
     const state = structuredClone(this.state);
     const dirty = new Set(this.#dirty);
     const dirtyAll = this.#dirtyAll;
+    const reloads = this.#reloads;
     try {
       return this.store.batch(fn);
     } catch (err) {
+      if (this.#reloads !== reloads) throw err;
       this.#freedBlobs.clear();
       this.#adoptRolledBack(state);
       this.#dirty = dirty;
@@ -4525,25 +4534,27 @@ export class Weave {
 
   updateWorkspace({ name = null, description = null, linkPreview = null } = {}) {
     if (name != null && name !== this.state.meta.name) refuseOnDocs(this, 'renamed');
-    if (description != null) this.state.meta.description = String(description);
-    if (linkPreview != null) {
-      if ([true, 'true', 'on'].includes(linkPreview)) this.state.meta.linkPreview = true;
-      else delete this.state.meta.linkPreview;
-    }
-    if (name != null && name !== this.state.meta.name) {
-      const slug = workspaceSlug(name);
-      const refused = hostSlugRefusal(slug);
-      if (refused) throw new WeaveError(refused.message, refused.code);
-      const was = String(this.state.meta.name ?? '').toLowerCase();
-      const aliases = [...(this.state.meta.aliases ?? []), ...(was ? [was] : [])].filter((a, i, all) => a !== slug && all.indexOf(a) === i);
-      if (aliases.length) this.state.meta.aliases = aliases;
-      else delete this.state.meta.aliases;
-      this.state.meta.name = slug;
-      this.state.meta.title = String(name).trim();
-      if (this.state.meta.title === slug) delete this.state.meta.title;
-    }
-    this.#audit('workspace-updated', { name: this.state.meta.name });
-    this.save();
+    this.store.batch(() => {
+      if (description != null) this.state.meta.description = String(description);
+      if (linkPreview != null) {
+        if ([true, 'true', 'on'].includes(linkPreview)) this.state.meta.linkPreview = true;
+        else delete this.state.meta.linkPreview;
+      }
+      if (name != null && name !== this.state.meta.name) {
+        const slug = workspaceSlug(name);
+        const refused = hostSlugRefusal(slug);
+        if (refused) throw new WeaveError(refused.message, refused.code);
+        const was = String(this.state.meta.name ?? '').toLowerCase();
+        const aliases = [...(this.state.meta.aliases ?? []), ...(was ? [was] : [])].filter((a, i, all) => a !== slug && all.indexOf(a) === i);
+        if (aliases.length) this.state.meta.aliases = aliases;
+        else delete this.state.meta.aliases;
+        this.state.meta.name = slug;
+        this.state.meta.title = String(name).trim();
+        if (this.state.meta.title === slug) delete this.state.meta.title;
+      }
+      this.#audit('workspace-updated', { name: this.state.meta.name });
+      this.save();
+    });
     this.#syncWorkspaceRow();
     return this.getWorkspace();
   }
@@ -8826,11 +8837,16 @@ export class Weave {
     const meta = this.#interceptUpdate(e, db, valuesByName);
     if (meta) return meta;
     if (db.system === 'forms') valuesByName = normalizeFormValues(this, db, valuesByName, e);
-    const before = this.#undoBefore(e, db, Object.keys(valuesByName));
-    this.#applyValues(e, db, valuesByName, { depth });
-    if (this.#undoChanged(e, before)) this.#recordUndo('update', e, { before });
-    this.save();
-    return e;
+    const write = () => {
+      const before = this.#undoBefore(e, db, Object.keys(valuesByName));
+      this.#applyValues(e, db, valuesByName, { depth });
+      if (this.#undoChanged(e, before)) this.#recordUndo('update', e, { before });
+      this.save();
+      return e;
+    };
+    if (!Object.keys(valuesByName).some((k) => this.findField(db, k)?.type === 'document')) return write();
+    this.#checkValues(e, db, valuesByName, { depth });
+    return this.store.batch(write);
   }
 
   #requiredWaived = false;
@@ -10510,17 +10526,19 @@ export class Weave {
     const after = compute(before, text);
     if (before === after) return e;
     if (this.#holdsRequired() && !this.#restoring) this.#keepRequired(e, db, f, after);
-    const prior = { at: e.updatedAt, by: e.modifiedBy };
-    e.docs[f.id] = after;
-    e.updatedAt = nowISO();
-    e.modifiedBy = this.actor;
-    const r = this.#restoring;
-    this.#logActivity(e, kind, r ? { ...docChange(f.name, before, after), restoredFrom: r.seq, restoredAt: r.at, restoredBy: r.actor ?? null }
-      : docChange(f.name, before, after));
-    this.#recordUndo('update', e, { before: { values: {}, docs: { [f.id]: before } } });
-    this.#recordDocRevision(e, f, before, after, { prior });
-    this.save();
-    return e;
+    return this.store.batch(() => {
+      const prior = { at: e.updatedAt, by: e.modifiedBy };
+      e.docs[f.id] = after;
+      e.updatedAt = nowISO();
+      e.modifiedBy = this.actor;
+      const r = this.#restoring;
+      this.#logActivity(e, kind, r ? { ...docChange(f.name, before, after), restoredFrom: r.seq, restoredAt: r.at, restoredBy: r.actor ?? null }
+        : docChange(f.name, before, after));
+      this.#recordUndo('update', e, { before: { values: {}, docs: { [f.id]: before } } });
+      this.#recordDocRevision(e, f, before, after, { prior });
+      this.save();
+      return e;
+    });
   }
 
   #docRevisionFresh = false;
