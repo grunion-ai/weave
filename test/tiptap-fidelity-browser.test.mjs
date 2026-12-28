@@ -26,8 +26,32 @@ const EDITED = [
   ['a table', '| one | b |\n| --- | ---: |\n| x<br>y | `p\\|q` |\n| | c_d_e |\n', '| oneX | b |\n| --- | ---: |\n| x<br>y | `p\\|q` |\n| | c_d_e |\n'],
   ['a table cell whose code holds bare pipes', '| one | b |\n| --- | --- |\n| Table | `| a | b |` |\n', '| oneX | b |\n| --- | --- |\n| Table | `\\| a \\| b \\|` |\n'],
   ['a fence that holds a fence', '````md\none\n```js\nx\n```\n````\n', '````md\noneX\n```js\nx\n```\n````\n'],
+  ['a fence set one space deep in a list item', '- one\n\n   ```ts file=a.ts\n   let kept = 1;\n   ```\n- two\n', '- oneX\n  ```ts file=a.ts\n  let kept = 1;\n  ```\n- two\n'],
+  ['a fence set one space deep in a quote', '> one\n>\n>  ```\n>  kept\n>  ```\n', '> oneX\n>\n> ```\n> kept\n> ```\n'],
+  ['a linked image', 'one [![a dot](/dot.png)](https://example.com/a) two\n', 'oneX [![a dot](/dot.png)](https://example.com/a) two\n'],
+  ['a linked image in bold beside a word', 'one **[![a](/a.png) b](https://example.com/a)**\n', 'oneX [**![a](/a.png) b**](https://example.com/a)\n'],
+  ['link titles that hold quotes and a link target that holds spaces', 'one [a](https://e.co "t \\"q\\" z") [b](<https://e.co/a b>) [c](https://e.co/a_(b))\n', 'oneX [a](https://e.co "t \\"q\\" z") [b](<https://e.co/a b>) [c](https://e.co/a_(b))\n'],
+  ['lines that would open a heading, a list or a rule', 'one\n\\# not\n\\- not\n1\\. not\n\\+ not\n\\---\n', 'oneX\n\\# not\n\\- not\n1\\. not\n\\+ not\n\\---\n'],
+  ['a paragraph that starts like a numbered item', '1986\\. one\n', '1986\\. oneX\n'],
+  ['a link definition', '[one]: https://example.com/a_b "T"\n\nSee.\n', '[oneX]: https://example.com/a_b "T"\n\nSee.\n'],
+  ['Windows line ends', 'one\r\n\r\n- a_b\r\n- c\r\n\r\nEnd.\r\n', 'oneX\r\n\r\n- a_b\r\n- c\r\n\r\nEnd.\r\n'],
+  ['line ends of both kinds', 'one\n\n- a_b\r\n- c\r\n\r\nEnd.', 'oneX\n\n- a_b\r\n- c\r\n\r\nEnd.\n'],
   ['a list item that opens with code', '- one\n- ```js\n  x\n  ```\n', '- oneX\n- ```js\n  x\n  ```\n'],
 ];
+
+const TAIL = '\n\nTail one here.\n\nMiddle para.\n\n- a\n- b\n\nEnd of it.\n';
+const AROUND = {
+  'a table whose header has more cells than its delimiter row': `Intro\n\n| a | b | c |\n|---|---|\n| 1 | 2 | 3 |${TAIL}`,
+  'a table whose header has fewer cells than its delimiter row': `| a | b |\n|---|---|---|\n| 1 | 2 | 3 |${TAIL}`,
+  'an uneven table right under a sentence': `Text line\n| a | b | c |\n|---|---|\n| 1 | 2 | 3 |${TAIL}`,
+  'a sentence that runs into a table header': `See: | a | b |\n|---|---|\n| \`1|x\` | 2 |${TAIL}`,
+  'an uneven table without outer pipes': `a | b | c\n---|---\n1 | 2${TAIL}`,
+  'an indented uneven table': `x\n\n  | a | b | c |\n  |---|---|${TAIL}`,
+  'two uneven tables': `| a | b | c |\n|---|---|\n\nx\n\n| d | e | f |\n|---|---|${TAIL}`,
+  'a link definition written twice': `See [s].\n\n[s]: https://example.com/1\n\n[s]: https://example.com/2${TAIL}`,
+  'link definitions that differ in case': `See [s].\n\n[s]: https://example.com/1\n[S]: https://example.com/2${TAIL}`,
+  'a footnote written twice': `Text[^1].\n\n[^1]: a\n\n[^1]: b${TAIL}`,
+};
 
 const PAGES = [
   ...FORMATTING_SAMPLES.map((s) => s.doc),
@@ -87,6 +111,96 @@ for (const engine of ['chromium', 'webkit']) {
         await window.__weaveFlushDocSaves();
       });
       assert.equal(stored(), `${doc.trimEnd()}\n\nlast\n`);
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: a key typed in one block leaves the blocks around an odd one byte for byte`, async () => {
+    for (const [name, doc] of Object.entries(AROUND)) {
+      const { page, stored } = await open(doc);
+      try {
+        await page.evaluate(() => {
+          const { tiptap } = [...window.__weaveEditors][0];
+          let at = 0;
+          tiptap.state.doc.descendants((n, pos) => { if (!at && n.isText && n.text.includes('Tail one')) at = pos + 'Tail one'.length; });
+          tiptap.commands.focus(at);
+        });
+        await page.waitForFunction(() => document.activeElement?.classList.contains('ProseMirror'));
+        await page.keyboard.type('X');
+        await page.evaluate(() => window.__weaveFlushDocSaves());
+        assert.equal(stored(), doc.replace('Tail one', 'Tail oneX'), name);
+      } finally { await page.close(); }
+    }
+  });
+
+  test(`${engine}: a table row with more cells than its header keeps the extra text`, async () => {
+    const doc = 'one\n\n| a | b |\n|---|---|\n| 1 | 2 | extra 4 |\n\n| a | b |\n|---|---|\n| 1 | 2 |a\n\nEnd.\n';
+    const { page } = await open('hello\n');
+    try {
+      const [shown, got] = await page.evaluate((md) => {
+        const editor = [...window.__weaveEditors][0];
+        editor.setValue(md);
+        editor.tiptap.view.dispatch(editor.tiptap.state.tr.insertText('X', 1));
+        return [editor.tiptap.view.dom.textContent, editor.getValue()];
+      }, doc);
+      assert.match(shown, /extra 4[^]*2 \|a/);
+      assert.equal(got, `X${doc}`);
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: a document the reader cannot place keeps all of its text`, async () => {
+    const { page } = await open('hello\n');
+    try {
+      const got = await page.evaluate(() => {
+        const editor = [...window.__weaveEditors][0];
+        const { instance } = editor.tiptap.markdown;
+        const { lexer } = instance;
+        const doc = 'First one.\n\nSecond.\n\nThird.\n';
+        const edit = (tokensOf) => {
+          instance.lexer = tokensOf;
+          editor.setValue(doc);
+          instance.lexer = lexer;
+          editor.tiptap.view.dispatch(editor.tiptap.state.tr.insertText('X', 1));
+          return editor.getValue();
+        };
+        return [
+          edit((text) => lexer(text).filter((t) => !t.raw.startsWith('Second'))),
+          edit((text) => lexer(text).map((t) => (t.raw.startsWith('Second') ? { ...t, raw: 'Sec\nond.' } : t))),
+          edit((text) => lexer(text).slice(0, 2)),
+        ];
+      });
+      for (const text of got) assert.equal(text, 'XFirst one.\n\nSecond.\n\nThird.\n');
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: a key in a long list or table reads the rest of it once`, async () => {
+    const { page } = await open('hello\n');
+    try {
+      const read = await page.evaluate(() => {
+        const editor = [...window.__weaveEditors][0];
+        const { instance } = editor.tiptap.markdown;
+        const { lexer } = instance;
+        const rows = (f) => Array.from({ length: 200 }, (_, i) => f(i)).join('\n');
+        const docs = [
+          `${rows((i) => `- one snake_case_${i} \\_lit\\_ a < b &lt;b&gt; https://e.co/a_${i}`)}\n`,
+          `${rows((i) => `${i + 1}. one \\*lit\\* foo_bar [x${i}](https://e.co/${i})`)}\n`,
+          `| one | b |\n| --- | --- |\n${rows((i) => `| r_${i} \\_z\\_ &lt;b&gt; | https://e.co/a_${i} |`)}\n`,
+        ];
+        return docs.map((doc) => {
+          editor.setValue(doc);
+          const type = () => {
+            let at = 0;
+            editor.tiptap.state.doc.descendants((n, pos) => { if (!at && n.isText && n.text.includes('one')) at = pos + 3; });
+            editor.tiptap.view.dispatch(editor.tiptap.state.tr.insertText('X', at));
+          };
+          type();
+          let chars = 0;
+          instance.lexer = (text) => { chars += text.length; return lexer(text); };
+          type();
+          instance.lexer = lexer;
+          return chars / doc.length;
+        });
+      });
+      for (const times of read) assert.ok(times < 3, `read ${times.toFixed(1)} times over`);
     } finally { await page.close(); }
   });
 
