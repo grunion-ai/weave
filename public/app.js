@@ -12088,6 +12088,7 @@ const addressDocks = () => (/\?e=/.test(WeaveResume.follow(location)) ? {} : nul
 let dockDue = addressDocks();
 let navHidden = false;
 let navBeside = dockDue && WeavePrefs.read(NAV_BESIDE_KEY, WeavePrefs.tab()) ? 'kept' : null;
+if (!dockDue) WeavePrefs.drop(NAV_BESIDE_KEY, WeavePrefs.tab());
 let navPeekDwell, navPeekLeave;
 function closeNavPeek() {
   clearTimeout(navPeekDwell);
@@ -12101,13 +12102,13 @@ let slid = null;
 const slidUnder = (e) => !!slid && Math.hypot(e.clientX - slid.x, e.clientY - slid.y) <= TAP_SLOP;
 addEventListener('pointerdown', (e) => { pointer = { x: e.clientX, y: e.clientY }; }, true);
 for (const type of ['mousedown', 'click', 'dblclick']) addEventListener(type, (e) => {
-  if (!slidUnder(e) || e.target.closest?.('#sidebar, #ws-rail')) return;
+  if (!slidUnder(e) || e.target.closest?.('#sidebar')) return;
   if (e.detail < 2 && (canHover.matches || e.timeStamp - slid.at > SLIDE_MS)) { slid = null; return; }
   slid.at = e.timeStamp;
   e.preventDefault();
   e.stopImmediatePropagation();
 }, true);
-const navStandIn = (n) => (!dockCoversScreen.matches && $('#sidebar')?.contains(n) && !reachableStop(n) ? $('#main .nav-menu') : null);
+const navStandIn = (n) => (!dockCoversScreen.matches && $('#sidebar')?.contains(n) && !reachableStop(n) ? [...document.querySelectorAll('#main .nav-menu, #dock .nav-menu')].find(reachableStop) ?? null : null);
 function showNavCollapsed(collapsed) {
   const app = $('#app');
   const at = document.activeElement;
