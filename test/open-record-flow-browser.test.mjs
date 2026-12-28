@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, eventually, hold, styleOf, phoneBrowser, phonePage } from './lib/browser.mjs';
+import { launch, eventually, styleOf, phoneBrowser, phonePage } from './lib/browser.mjs';
+import { hold } from './lib/hold.mjs';
 
 const STATES = [
   { name: 'Open', category: 'not-started', default: true },
