@@ -177,11 +177,12 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         class: 'crumb-item crumb-k-table record-back', href: `#/table/${entity.dbId}`, 'aria-label': `Back to ${db.name}`,
         onclick: (e) => { e.preventDefault(); closeToTable(entity); },
       }, iconEl('lucide:chevron-left', 'wv-icon crumb-ic'), el('span', { class: 'crumb-nm' }, db.name))),
-    el('button', {
-      type: 'button', class: 'record-where',
-      'aria-label': `Copy link to ${termOfTable(entity.dbId).singular}${entity.publicId != null ? ` ${entity.publicId}` : ''}`,
-      onclick: () => copyText(`${location.origin}/e/${id}`, 'Permalink copied'),
-    }, entity.publicId != null ? el('span', { class: 'record-pid' }, `#${entity.publicId}`) : null, rowTitle),
+    el('span', { class: 'record-where' },
+      entity.publicId != null ? el('button', {
+        type: 'button', class: 'record-copy', 'aria-label': `Copy link to ${termOfTable(entity.dbId).singular} ${entity.publicId}`,
+        onclick: () => copyText(`${location.origin}/e/${id}`, 'Permalink copied'),
+      }, el('span', { class: 'record-pid' }, `#${entity.publicId}`)) : null,
+      rowTitle),
   ] : [];
   mount.append(
     kindContext(stickViewHeader(el('div', { class: 'view-header' },
@@ -236,7 +237,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
       bar.classList.toggle('record-bar-scrolled', under);
       bar.classList.toggle('record-bar-titled', under && !last.isIntersecting);
       rowTitle.textContent = nameInput.value;
-    }, { root: mount.closest('#main'), rootMargin: '-60px 0px 0px 0px', threshold: [0, 1] }).observe(mount.querySelector(':scope > .view-header > .entity-head'));
+    }, { root: mount.closest('#main'), rootMargin: `-${getComputedStyle(bar).getPropertyValue('--wv-record-row-h').trim()} 0px 0px 0px`, threshold: [0, 1] }).observe(mount.querySelector(':scope > .view-header > .entity-head'));
   }
 
   const grid = el('div', { class: 'entity-grid', dataset: { eid: id } });

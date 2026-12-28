@@ -2786,23 +2786,25 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
   .head-bar:not(:has(> .table-tools-btn)) > .crumb-actions > .table-share-btn { margin-right: 4px; }
 }
 @media (max-width: 719px) and (prefers-reduced-motion: reduce) { .head-bar.tools-open > .crumb-actions { animation: none; } }
+.record-bar { --wv-record-row-h: 60px; }
 .record-bar > :is(.record-lead, .record-where) { display: none; }
 @media (max-width: 719px) {
   #app #main > .view-header:has(> .record-bar > .record-lead):not(:has(> .entity-cover)) { display: contents; }
   #app #main > .view-header:has(> .record-bar > .record-lead):not(:has(> .entity-cover)) > .crumb-row, #app #main > .view-header:has(> .record-bar > .record-lead):not(:has(> .entity-cover)) .record-kind { display: none; }
-  #app #main > .view-header:has(> .record-bar > .record-lead):not(:has(> .entity-cover)) > .record-bar { position: sticky; top: calc(-1 * var(--wv-pane-pad, 0px)); z-index: var(--wv-z-pane-head); box-sizing: border-box; height: 60px; min-height: 0; gap: 8px;
-    margin: calc(-1 * var(--wv-pane-pad, 0px)) calc(-1 * var(--wv-pane-pad-x, 0px)) 0; padding: 12px var(--wv-pane-pad-x, 0px) 4px;
+  #app #main > .view-header:has(> .record-bar > .record-lead):not(:has(> .entity-cover)) > .record-bar { position: sticky; top: calc(-1 * var(--wv-pane-pad, 0px)); z-index: var(--wv-z-pane-head); box-sizing: border-box; height: var(--wv-record-row-h); min-height: 0; gap: var(--wv-space-8);
+    margin: calc(-1 * var(--wv-pane-pad, 0px)) calc(-1 * var(--wv-pane-pad-x, 0px)) 0; padding: var(--wv-space-12) var(--wv-pane-pad-x, 0px) var(--wv-space-4);
     background: var(--tblr-bg-surface); border-bottom: 1px solid transparent; }
   html.view-header-loose #app #main > .view-header:has(> .record-bar > .record-lead):not(:has(> .entity-cover)) > .record-bar { position: static; }
   #app #main > .view-header:has(> .record-bar > .record-lead):not(:has(> .entity-cover)) > .record-bar.record-bar-scrolled { border-bottom-color: var(--tblr-border-color); }
   #app #main > .view-header:has(> .record-bar > .record-lead):not(:has(> .entity-cover)) .record-lead { display: flex; flex: 0 1 auto; flex-wrap: nowrap; align-items: center; min-width: 0; min-height: 0; margin: 0; }
-  #app #main > .view-header:has(> .record-bar > .record-lead):not(:has(> .entity-cover)) .record-where { display: flex; flex: 1 1 0; align-items: center; gap: 8px; --wv-btn-h: var(--wv-btn-touch-h); min-width: var(--wv-btn-h); height: var(--wv-btn-h); padding: 0; overflow: hidden; border: 0; background: none;
-    color: var(--tblr-secondary); font: inherit; font-size: var(--fs-body); text-align: left; }
-  #app #main > .view-header:has(> .record-bar > .record-lead):not(:has(> .entity-cover)) .record-where > .record-pid { flex: none; }
+  #app #main > .view-header:has(> .record-bar > .record-lead):not(:has(> .entity-cover)) .record-back { min-width: var(--wv-btn-touch-h); justify-content: center; }
+  #app #main > .view-header:has(> .record-bar > .record-lead):not(:has(> .entity-cover)) .record-where { display: flex; flex: 1 1 0; align-items: center; gap: var(--wv-space-8); min-width: var(--wv-btn-touch-h); overflow: hidden; color: var(--tblr-secondary); font-size: var(--fs-body); }
+  #app #main > .view-header:has(> .record-bar > .record-lead):not(:has(> .entity-cover)) .record-copy { --wv-btn-h: var(--wv-btn-touch-h); flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: var(--wv-btn-h); height: var(--wv-btn-h); padding: 0;
+    border: 0; background: none; color: inherit; font: inherit; }
   #app #main > .view-header:has(> .record-bar > .record-lead):not(:has(> .entity-cover)) .record-where-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--tblr-body-color); opacity: 0; }
   #app #main > .view-header:has(> .record-bar > .record-lead):not(:has(> .entity-cover)) .record-bar-titled .record-where-title { opacity: 1; }
   #app #main > .view-header:has(> .record-bar > .record-lead):not(:has(> .entity-cover)) > .record-bar > .crumb-actions { flex: none; align-self: center; margin-left: auto; }
-  #app #main > .view-header:has(> .record-bar > .record-lead):not(:has(> .entity-cover)) > .entity-head { margin: 4px 0 16px; }
+  #app #main > .view-header:has(> .record-bar > .record-lead):not(:has(> .entity-cover)) > .entity-head { margin: var(--wv-space-4) 0 var(--wv-space-16); }
 }
 @media (max-width: 719px) and (prefers-reduced-motion: no-preference) {
   .record-bar:has(> .record-lead) { transition: border-color .15s; }

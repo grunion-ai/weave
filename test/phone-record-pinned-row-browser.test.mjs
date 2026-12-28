@@ -25,10 +25,13 @@ const read = (page) => page.evaluate(() => {
     line: getComputedStyle(bar).borderBottomColor,
     ground: getComputedStyle(bar).backgroundColor,
     surface: getComputedStyle(main).backgroundColor,
-    order: ['.nav-menu', '.record-back', '.record-where', '.table-share-btn', '.dots-btn'].map((sel) => box(q(sel))),
+    order: ['.nav-menu', '.record-back', '.record-copy', '.table-share-btn', '.dots-btn'].map((sel) => box(q(sel))),
     back: q('.record-back')?.innerText.trim(),
-    where: q('.record-where')?.getAttribute('aria-label'),
-    pid: q('.record-where > .record-pid')?.innerText.trim(),
+    where: q('.record-copy')?.getAttribute('aria-label'),
+    pid: q('.record-copy > .record-pid')?.innerText.trim(),
+    titleIn: title?.closest('button, a')?.className ?? null,
+    hit: q('.record-back') ? (({ width, height }) => ({ width: parseFloat(width), height: parseFloat(height) }))(getComputedStyle(q('.record-back'), '::after')) : null,
+    rowToken: getComputedStyle(bar).getPropertyValue('--wv-record-row-h').trim(),
     title: { text: title?.textContent, opacity: title ? getComputedStyle(title).opacity : null, cut: title ? title.scrollWidth > title.clientWidth : null, box: box(title) },
     gone: ['.view-header > .crumb-row', '.view-header .page-close', '.view-header .crumb-copy', '.view-header .record-kind'].filter((sel) => shown(main.querySelector(sel))),
     heading: box(main.querySelector('textarea.name-edit')),
@@ -45,7 +48,7 @@ const scrollMain = async (page, y) => {
 if (s) {
   const { base, browser, table, space, id, full, peek } = s;
   const phone = await phoneBrowser();
-  const sized = (o = {}) => browser.newPage({ viewport: { width: 393, height: 760 }, ...o });
+  const sized = (o = {}) => browser.newPage({ viewport: { width: 393, height: 760 }, isMobile: true, hasTouch: true, ...o });
   const engines = [['chromium 393x760', sized]];
   if (phone) engines.push(['webkit iPhone 15', () => phonePage(phone)]);
   const open = async (make, hash = full, ready = '#main textarea.name-edit') => {
@@ -73,6 +76,9 @@ if (s) {
         for (let i = 1; i < top.order.length; i++) assert.ok(top.order[i].left >= top.order[i - 1].right - 0.5, `control ${i} follows control ${i - 1}: ${JSON.stringify(top.order)}`);
         for (const b of top.order) assert.ok(b.top >= top.bar.top && b.bottom <= top.bar.bottom + 0.5, `a control stays inside the row: ${JSON.stringify(b)}`);
         for (const i of [0, 2, 3, 4]) assert.ok(top.order[i].height >= 44 && top.order[i].width >= 44, `control ${i} is a 44 px target: ${JSON.stringify(top.order[i])}`);
+        assert.ok(top.hit.height >= 44 && top.hit.width >= 44, `the back chip takes a 44 px touch: ${JSON.stringify(top.hit)}`);
+        assert.equal(top.titleIn, null, 'the title in the row is no button or link');
+        assert.equal(top.rowToken, '60px', 'the row height is one token, read by the style and the script');
         assert.equal(top.back, 'Tasks');
         assert.equal(top.pid, '#1');
         assert.equal(top.where, 'Copy link to task 1');
@@ -105,10 +111,21 @@ if (s) {
   test('a tap on the #id copies the permalink and says so (Feature #424)', async () => {
     const page = await open(sized);
     try {
-      await page.click('#main .record-bar .record-where');
+      await page.click('#main .record-bar .record-copy');
       await page.waitForFunction(() => window.__copied.length === 1);
       assert.deepEqual(await page.evaluate(() => window.__copied), [`${base}/e/${id}`]);
       await page.waitForFunction(() => [...document.querySelectorAll('.wv-toast')].some((n) => n.textContent.includes('Permalink copied')));
+    } finally { await page.close(); }
+  });
+
+  test('a tap on the title in the row copies nothing (Feature #424)', async () => {
+    const page = await open(sized);
+    try {
+      await scrollMain(page, 760);
+      await eventually(() => page.evaluate(() => getComputedStyle(document.querySelector('#main .record-where-title')).opacity), '1');
+      await page.click('#main .record-bar .record-where-title');
+      await page.waitForTimeout(300);
+      assert.deepEqual(await page.evaluate(() => window.__copied), []);
     } finally { await page.close(); }
   });
 
@@ -173,7 +190,7 @@ if (s) {
     const page = await open(sized, peek, '#dock:not([hidden]) textarea.name-edit');
     try {
       const m = await page.evaluate(() => ({
-        slim: document.querySelectorAll('#dock :is(.record-lead, .record-where)').length,
+        slim: document.querySelectorAll('#dock :is(.record-lead, .record-where, .record-copy)').length,
         crumbs: !!document.querySelector('#dock .view-header > .crumb-row')?.getClientRects().length,
         sticky: getComputedStyle(document.querySelector('#dock .view-header')).position,
       }));

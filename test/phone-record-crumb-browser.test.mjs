@@ -68,7 +68,7 @@ if (s) {
             back: bar.querySelector('.record-back').innerText.trim(),
             crumbs: shown(document.querySelector('#main .view-header > .crumb-row')),
             ids: [...document.querySelectorAll('#main .view-header .record-pid')].filter(shown).map((n) => n.innerText.trim()),
-            cut: [...bar.querySelectorAll('.record-back, .record-back *, .record-where > .record-pid')].filter((n) => shown(n) && n.scrollWidth > n.clientWidth + 1).map((n) => n.className),
+            cut: [...bar.querySelectorAll('.record-back, .record-back *, .record-copy > .record-pid')].filter((n) => shown(n) && n.scrollWidth > n.clientWidth + 1).map((n) => n.className),
           };
         });
         assert.equal(c.back, 'Deal');
