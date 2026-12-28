@@ -326,7 +326,7 @@ if (s) {
       assert.equal(got.tops, 1, 'the tiles do not sit on one row');
       assert.equal(got.wraps, 'nowrap');
       assert.ok(got.scrolls && got.overflowX === 'auto', 'the row does not scroll sideways');
-      assert.match(got.snap, /^x /, 'the row does not snap');
+      assert.match(got.snap, /^x\b/, 'the row does not snap');
       assert.equal(got.row.left, got.pane.left, 'the row stops short of the left edge of the page');
       assert.equal(got.row.right, got.pane.right, 'the row stops short of the right edge of the page');
       assert.ok(got.first > got.row.left, 'the first thumbnail sits on the page edge');
