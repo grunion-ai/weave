@@ -525,7 +525,7 @@ weave emails people about workflows only where a rule asks for it. The `email` p
 | `failed` | the step that failed and the reason, once for each run that fails, even when you replay its delivery and it fails again |
 | `turned-off` | who switched the workflow Off. Switched back On before the email leaves, it is not sent |
 
-A rule with `every-run` needs no action, so a reminder is a schedule, a filter and an `email`. It touches no record.
+A rule with `every-run` needs no action, so a reminder is a schedule, a filter and an `email`. It touches no record. A `listener-changed` rule, or a `webhook-inbound` rule without `record`, needs an action even so: with none it reaches no record, so its email would never go out, and saving it is refused.
 
 The email opens with the workflow's Name and a line such as `5 tasks matched`, or what happened, such as `Status moves to Done`. Each record follows with one detail: the first date the `where` filter names, or without one the first date field of the table, or else its status. Runs of one workflow in the same minute share an email, so editing 40 records at once sends one. Everyone in `to` who can open the workflow's table gets their own copy. weave checks that as each email leaves, so a person who lost access gets none, and the run says so: `Olive cannot open the table this workflow runs on`. A record in another table that they cannot open is counted in the email and not named.
 

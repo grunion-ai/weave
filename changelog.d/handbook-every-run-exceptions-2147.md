@@ -1,0 +1,1 @@
+- The Automations guide now says a `listener-changed` rule, or a `webhook-inbound` rule without `record`, needs an action even when it emails every run, where it said every such rule needs none and the save was refused (Issue #2147).
