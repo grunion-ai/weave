@@ -237,7 +237,7 @@ async function runJobs(key, jobs) {
       const ids = await job.before;
       return ids && st.ctl.found?.(file, new Set([...ids, ...st.landed]));
     };
-    const stored = (ms) => Promise.race([lookUp().catch(() => LOOKUP_REFUSED), new Promise((r) => { if (ms) setTimeout(r, ms, null); })]);
+    const stored = () => Promise.race([lookUp().catch(() => LOOKUP_REFUSED), new Promise((r) => { setTimeout(r, uploadCore.LOOKUP_MS, null); })]);
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const repaint = () => { for (const t of document.querySelectorAll(`[data-upload-job="${job.id}"]`)) if (!t.classList.contains('is-failed')) paintUploadTile(t, job); };
     const progress = (p) => {
@@ -246,7 +246,7 @@ async function runJobs(key, jobs) {
       repaint();
     };
     try {
-      let data = job.unsure ? await stored(uploadCore.LOOKUP_MS) : null;
+      let data = job.unsure ? await stored() : null;
       if (data === LOOKUP_REFUSED) data = null;
       const waits = data ? [] : [...uploadWaits(), null];
       for (let k = 0; k < waits.length; k++) {
@@ -271,7 +271,7 @@ async function runJobs(key, jobs) {
     } catch (err) {
       const lost = uploadCore.maybeStored(err);
       job.unsure ||= lost;
-      const kept = lost ? await stored(err.kind === 'offline' ? uploadCore.LOOKUP_MS : null) : null;
+      const kept = lost ? await stored() : null;
       if (kept && kept !== LOOKUP_REFUSED) await land(kept); else fail(err);
     }
     paintUploads(key);
@@ -4219,10 +4219,21 @@ async function streamUpload(path, { entity, field = null, file, preview: wantsPr
   const refusal = fileTooBig(file);
   if (refusal) throw new Error(refusal);
   const preview = wantsPreview ? await WeavePreview.make(file) : null;
-  const grant = await api('POST', '/uploads', {
+  const body = {
     entity, field, name: file.name, mime: file.type || 'application/octet-stream', size: file.size,
     ...(preview ? { preview: { contentBase64: await fileBase64(preview) } } : {}),
-  });
+  };
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), UPLOAD_STALL_MS);
+  let grant;
+  try {
+    grant = await api('POST', '/uploads', body, { signal: deadline.signal });
+  } catch (err) {
+    if (deadline.signal.aborted) throw Object.assign(new Error('timeout'), { kind: 'timeout' });
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
   return sendUpload(path, file, onProgress, grant);
 }
 

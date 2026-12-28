@@ -187,6 +187,7 @@ const fileBlobIds = (f) => (f.preview?.id ? [f.id, f.preview.id] : [f.id]);
 export const PREVIEW_MAX_BYTES = 256 * 1024;
 export const FILE_MAX_BYTES = 10 * 1024 * 1024;
 export const SCHEDULE_ROW_BUDGET = 200;
+const HTTP_URL = /^(https?):\/\/([^/?#]*)/i;
 export const mbText = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
 export const workspaceFileMaxBytes = (env = process.env) => {
   const mb = Number(env.WEAVE_WORKSPACE_FILE_MAX_MB);
@@ -10044,12 +10045,9 @@ export class Weave {
     if (typeof d.scale === 'number') return d.scale;
     const index = this.#derived();
     const key = this.#derivedKey(db, f.id);
-    if (!index.scales.has(key)) {
-      const vals = this.#seenLiveRows(db).map((r) => this.#resolve(r, db, f, 0)).filter((v) => typeof v === 'number' && Number.isFinite(v));
-      index.scales.set(key, vals.length ? aggregateValues('max', vals) : null);
-      index.cached.add(db.id);
-    }
-    return index.scales.get(key);
+    if (index.scales.has(key)) return index.scales.get(key);
+    const vals = this.#seenLiveRows(db).map((r) => this.#resolve(r, db, f, 0)).filter((v) => typeof v === 'number' && Number.isFinite(v));
+    return this.#remember(index.scales, key, vals.length ? aggregateValues('max', vals) : null);
   }
 
   #ratingOf(db, f) {
@@ -10856,10 +10854,11 @@ export class Weave {
       }
       if (a?.type === 'add-comment') return { type: 'add-comment', text: String(a.text ?? ''), ...(a.author && a.author !== 'automation' ? { author: a.author } : {}) };
       if (a?.type === 'webhook') {
-        if (!/^https?:\/\//.test(a.url ?? '')) throw new WeaveError('Webhook action needs an http(s) url', 'invalid');
-        if (a.signWith == null || a.signWith === '') return { type: 'webhook', url: a.url };
+        const url = typeof a.url === 'string' ? a.url.trim() : '';
+        if (!HTTP_URL.test(url)) throw new WeaveError('Webhook action needs an http(s) url', 'invalid');
+        if (a.signWith == null || a.signWith === '') return { type: 'webhook', url };
         if (typeof a.signWith !== 'string') throw new WeaveError('A webhook action\'s signWith names a credential held in the keystore, as a string: its value never enters the Script', 'invalid');
-        return { type: 'webhook', url: a.url, signWith: a.signWith };
+        return { type: 'webhook', url, signWith: a.signWith };
       }
       if (a?.type === 'upsert-row') return this.#compileUpsert(a);
       if (a?.type === 'http-request') return this.#compileHttpRequest(db, a);
@@ -10981,7 +10980,7 @@ export class Weave {
     const method = String(a.method ?? 'POST').toUpperCase();
     if (!INTEGRATION_METHODS.includes(method)) throw new WeaveError(`The http-request method '${a.method}' is not one of ${INTEGRATION_METHODS.join(', ')}`, 'invalid');
     const url = typeof a.url === 'string' ? a.url.trim() : '';
-    const origin = /^(https?):\/\/([^/?#]*)/i.exec(url);
+    const origin = HTTP_URL.exec(url);
     if (!origin) throw new WeaveError('The http-request action needs an http(s) url', 'invalid');
     if (origin[2].includes('{{')) throw new WeaveError('The scheme and host of an http-request url are written out, so weave can check them when the rule is saved: templates go in the path, the query, the headers or the body', 'invalid');
     try { new URL(blankTemplates(url)); } catch { throw new WeaveError(`'${url}' is not a URL`, 'invalid'); }
@@ -12691,7 +12690,10 @@ export class Weave {
       if (seen === undefined && lastRun == null) continue;
       const since = new Date(Math.max(lastRun ? Date.parse(lastRun) : 0, seen ?? 0));
       if (this.#stillRunning(row.id)) continue;
-      if (!dueBetween(parseCron(rule.trigger.cron), rule.trigger.zone, since, now)) continue;
+      if (!dueBetween(parseCron(rule.trigger.cron), rule.trigger.zone, since, now)) {
+        this.#scheduleSince.set(row.id, now.getTime());
+        continue;
+      }
       const db = this.state.tables[rule.dbId];
       const rows = this.#orFailed(rule, () => this.#dueRows(rule, db, now), now.toISOString());
       if (rows) this.#fireRule(rule, db, rows, { type: 'schedule' }, 0, now.toISOString());

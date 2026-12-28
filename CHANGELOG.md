@@ -2,6 +2,33 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.276 (2026-12-28)
+
+- The Automations guide now says a `listener-changed` rule, or a `webhook-inbound` rule without `record`, needs an action even when it emails every run, where it said every such rule needs none and the save was refused (Issue #2147).
+- The Automations guide now says a run over 200 records goes through them in batches and reads `waiting` until the last batch lands, and that a second run sent meanwhile is refused with 409, where it named only an outside request as a cause of `waiting` (Issue #2146).
+- A webhook step now takes an http(s) address whatever the case of its scheme and with spaces around it, as the http-request step does, where `HTTPS://` left the rule Setup incomplete (Issue #2141).
+
+## v0.4.275 (2026-12-28)
+
+- A picture that the Crepe editor's image block cannot upload now shows a toast naming the file and why it was not saved, where it used to show nothing (Issue #2109).
+- The bar, ring and heat scale cache now holds at most 32 entries like the other read caches, and the read-model doc describes it as it is, where a field read from many time zones used to add an entry per zone with no limit (Issue #2121).
+- The Tiptap change that keeps a stored document unchanged on open is back on main. It had been reverted because its two new quiet error catches pushed the app over the silent-catch limit; both now share one checked node reader (Issue #2178).
+- Opening a document in the Tiptap editor and leaving it writes nothing. A document with extra blank lines, a `[X]` task box, Windows line ends or a link definition used to be rewritten from top to bottom as soon as the editor lost focus. An edit now rewrites only the block you typed in, and that block keeps its images, inline HTML, math, references, code spans, nested lists and plain `snake_case`, `<` and `>` as they were stored (Issue #1881).
+- Tiptap reads lists nested under numbered items at the depth Vditor shows, and opening many documents in one session no longer slows it down (Issue #1881).
+- An edit in Tiptap no longer cuts text from other blocks when a document holds a table whose header and delimiter rows differ in length, or the same link definition twice. A code block set one space deeper than its list item, the link around an image, table cells past the last header column, and a table dragged into a table cell keep their text too (Issue #1881).
+- Typing in a list or table of hundreds of rows in Tiptap reads the changed row, where each key used to read the whole block up to 90 times (Issue #1881).
+
+## v0.4.274 (2026-12-28)
+
+- **A wide table in a document shows that it scrolls** ([[Feature#430]]): a table wider than its column used to end mid-word with nothing to say there was more. Its edge now fades on the side that has more to see: the right at first, both sides as you scroll, the left at the end. A table that fits looks as it did, and the fade steps aside while you edit the document and when you print. The fade needs Safari 26, Chrome 120 or a newer browser.
+- **A long run of spaces no longer stalls the server** ([[Issue#2158]]): text with a long run of spaces or tabs followed by any other character used to render in time that grew with the square of the run, so 80,000 spaces held every page, save and API call for about five seconds. Hard breaks and trailing spaces are now found in one pass, and the same text renders in about ten milliseconds. Output is unchanged.
+- **PDF export no longer stalls on unclosed brackets** ([[Issue#2101]]): a document full of `[` or `![` characters with no closing bracket used to hold the server for seconds while its PDF printed, about three seconds for 40,000 of them. Links, images and references are now read in one pass, so the same export takes a few milliseconds and prints the same text.
+- **One pinned row on the phone record page** ([[Feature#424]]): a record page on a phone keeps a single 60 px row at the top with the navigation button, a back chip to the table, the record number, Share and the menu. The title scrolls with the page and shows in the row once it is out of view.
+- **Record number as the copy-link button on a phone** ([[Feature#424]]): a tap on the record number copies the permalink. The small copy-link button leaves the phone header.
+- **Space and Close in the record menu on a phone** ([[Feature#424]]): the record menu opens the space and closes the record, since the space crumb and the Close button leave the phone header. The back chip closes the record to its table.
+- **Weekly and monthly schedules no longer slow every minute** ([[Issue#2137]]): each one-minute schedule check used to look at every minute since a rule was armed or last ran, up to a week, so 20 weekly rules six days in held the server for about 290 ms once a minute. A check that finds nothing due now marks the minute it looked at, and the next check looks at one minute; the same check takes under a millisecond. Catch-up after the server sleeps and slots that come due during a running workflow still fire once.
+- **An upload to a server that stops answering now fails and lets the batch carry on** ([[Issue#2105]]): when the server took the file and then stopped answering, the check for whether the file had landed waited forever, so the tile sat on "Uploading 0%" with no Retry and later files in the batch never went out. Each such check now gives up after 5 seconds, and the request that opens an upload gives up after 30 seconds. The tile then reads "Timed out" or "Still restarting" with a Retry, and the next file is sent.
+
 ## v0.4.273 (2026-12-27)
 
 - Creating or updating a workflow with an `enabled` that is not `true` or `false`, such as the text `"false"`, is refused with the value named, over MCP, REST and the command line. Before, the reply was a success and the workflow stayed On ([[Issue#2149]]).

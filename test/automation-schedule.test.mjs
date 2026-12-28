@@ -411,3 +411,28 @@ test('an hourly rule whose 09:00 delivery lands by retry at 10:03 runs the 10:00
     assert.equal(hook.seen.length, 8, 'seven attempts for the 09:00 slot, one for the 10:00 slot');
   } finally { await hook.close(); }
 });
+
+test('a tick with nothing due looks at one minute per weekly rule, however long ago the rule was armed (Issue #2137)', () => {
+  const { w, t } = demo();
+  let clock = T('2027-04-05T17:00:30Z');
+  w.now = () => clock;
+  for (let i = 0; i < 20; i++) w.createAutomation(t.id, { ...nudge, name: `Weekly ${i}`, trigger: { ...nudge.trigger, cron: '0 9 * * 1' } });
+  assert.equal(w.runSchedules(), 0, 'the first tick opens the window after the Monday slot');
+  clock = T('2027-04-11T17:00:30Z');
+  assert.equal(w.runSchedules(), 0, 'six days on, nothing is due yet');
+  const formatToParts = Intl.DateTimeFormat.prototype.formatToParts;
+  let calls = 0;
+  Intl.DateTimeFormat.prototype.formatToParts = function (...args) {
+    calls++;
+    return formatToParts.apply(this, args);
+  };
+  clock = T('2027-04-11T17:01:30Z');
+  try {
+    assert.equal(w.runSchedules(), 0);
+  } finally {
+    Intl.DateTimeFormat.prototype.formatToParts = formatToParts;
+  }
+  assert.ok(calls <= 20, `the tick read the zoned clock ${calls} times`);
+  clock = T('2027-04-12T16:00:10Z');
+  assert.equal(w.runSchedules(), 20, 'the next Monday slot still fires every rule');
+});
