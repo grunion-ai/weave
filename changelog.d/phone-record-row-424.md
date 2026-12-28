@@ -1,0 +1,3 @@
+- **One pinned row on the phone record page** (Feature #424, Issue #1406, Feature #377): a record page on a phone keeps a single 60 px row at the top with the navigation button, a back chip to the table, the record number, Share and the menu. The title scrolls with the page and shows in the row once it is out of view.
+- **Record number as the copy-link button on a phone** (Feature #424): a tap on the record number copies the permalink. The small copy-link button leaves the phone header.
+- **Space and Close in the record menu on a phone** (Feature #424): the record menu opens the space and closes the record, since the space crumb and the Close button leave the phone header. The back chip closes the record to its table.

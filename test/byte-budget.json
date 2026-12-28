@@ -345,8 +345,8 @@
       "br": 10176
     },
     "/entity-view.js": {
-      "gzip": 9975,
-      "br": 8995
+      "gzip": 10525,
+      "br": 9464
     },
     "/onboarding.js": {
       "gzip": 1584,
@@ -391,7 +391,7 @@
     "/update.js": "One update button in the account row (Feature #408)",
     "/selection-core.js": "The bar for ticked rows takes a named state command and its own message (Feature #411)",
     "/workflow-form-core.js": "The workflow page says who an email skipped and why: the sentence, its reasons and the list of names",
-    "/entity-view.js": "Links with nothing linked fold into one row on a record (Feature #412)"
+    "/entity-view.js": "Links with nothing linked fold into one row on a record (Feature #412). Feature #424: the record page builds its one pinned phone row (navigation button, back chip, the #id as the copy-link button, the title that fades in) and hands the space and Close to the record menu: served gzip 10,024 past its 9,975 budget, br 9,013 past its 8,995. Budget set 5% above"
   },
   "boot": {
     "gzip": 357084,

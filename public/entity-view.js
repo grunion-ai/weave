@@ -161,6 +161,28 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     }, iconEl('✕')),
   ] : [];
   Object.assign(shed, { activity: activityBtn, eye, share: shareBtn, pose: poseControls.find((b) => b.classList.contains('pose-btn')) });
+  const home = inPeek ? null : state.schema.find((x) => x.spaceId === db?.spaceId);
+  Object.assign(shed, {
+    close: poseControls.find((b) => b.classList.contains('page-close')),
+    space: home ? {
+      label: home.space, href: `#/space/${home.spaceId}`, className: 'crumb-fold-row',
+      nodes: crumbInner({ kind: 'space', icon: home.icon, label: home.space }),
+    } : null,
+  });
+  const rowTitle = el('span', { class: 'record-where-title' }, entity.name ?? '');
+  const pinnedRow = !inPeek && db ? [
+    el('span', { class: 'crumb crumb-row record-lead' },
+      navMenuButton(),
+      el('a', {
+        class: 'crumb-item crumb-k-table record-back', href: `#/table/${entity.dbId}`, 'aria-label': `Back to ${db.name}`,
+        onclick: (e) => { e.preventDefault(); closeToTable(entity); },
+      }, iconEl('lucide:chevron-left', 'wv-icon crumb-ic'), el('span', { class: 'crumb-nm' }, db.name))),
+    el('button', {
+      type: 'button', class: 'record-where',
+      'aria-label': `Copy link to ${termOfTable(entity.dbId).singular}${entity.publicId != null ? ` ${entity.publicId}` : ''}`,
+      onclick: () => copyText(`${location.origin}/e/${id}`, 'Permalink copied'),
+    }, entity.publicId != null ? el('span', { class: 'record-pid' }, `#${entity.publicId}`) : null, rowTitle),
+  ] : [];
   mount.append(
     kindContext(stickViewHeader(el('div', { class: 'view-header' },
       el('div', { class: 'crumb crumb-row crumb-row-fit' },
@@ -173,6 +195,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         }),
         poseControls.length ? el('span', { class: 'crumb-pane wv-toolbar' }, ...poseControls) : null, saveMarkFor(inPeek)),
       fitHeadBar(el('div', { class: 'wv-toolbar record-bar head-bar' },
+        ...pinnedRow,
         inPeek ? null : el('span', { class: 'record-kind', title: db?.name ?? entity.db ?? '' },
           iconEl(db?.icon, 'wv-icon record-kind-ic') ?? iconEl('lucide:table', 'wv-icon record-kind-ic'),
           entity.publicId != null ? el('span', { class: 'record-pid' }, `#${entity.publicId}`) : null),
@@ -194,6 +217,19 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
       e.preventDefault();
       collapseToSplit(entity);
     });
+  }
+  if (pinnedRow.length) {
+    const bar = mount.querySelector(':scope > .view-header > .record-bar');
+    watchViewHeader(bar);
+    nameInput.addEventListener('input', () => { rowTitle.textContent = nameInput.value; });
+    repaint(() => { rowTitle.textContent = entity.name ?? ''; });
+    new IntersectionObserver((seen) => {
+      const last = seen.at(-1);
+      const under = last.boundingClientRect.top < (last.rootBounds?.top ?? 0);
+      bar.classList.toggle('record-bar-scrolled', under);
+      bar.classList.toggle('record-bar-titled', under && !last.isIntersecting);
+      rowTitle.textContent = nameInput.value;
+    }, { root: mount.closest('#main'), rootMargin: '-60px 0px 0px 0px', threshold: [0, 1] }).observe(mount.querySelector(':scope > .view-header > .entity-head'));
   }
 
   const grid = el('div', { class: 'entity-grid', dataset: { eid: id } });

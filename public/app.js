@@ -1033,7 +1033,7 @@ saves.onSaved((written, job) => {
   $('#main > :is(.table-wrap, .board-wrap)')?.wvSaved?.(written, job.field).catch((err) => toast(err.message, true));
 });
 const dockHoldsSaveMark = () => (dockCoversScreen.matches || $('#app').classList.contains('table-yield')) && !!$('#dock:not([hidden])');
-const saveMarkHome = () => (dockHoldsSaveMark() && $('#dock .view-header .crumb-row')) || $('#main .view-header .crumb-row');
+const saveMarkHome = () => (dockHoldsSaveMark() && $('#dock .view-header .crumb-row')) || [...document.querySelectorAll('#main .view-header .crumb-row')].find((row) => row.getClientRects().length) || $('#main .view-header .crumb-row');
 const saveMark = WeaveSaveQueue.saveGlyph(saves, { icon: iconEl, place: saveMarkHome });
 const saveMarkFor = (inDock) => (inDock === dockHoldsSaveMark() ? saveMark : null);
 const touchOnly = matchMedia('(hover: none) and (pointer: coarse)');
@@ -1375,7 +1375,8 @@ function publishKeyboardInset() {
 }
 function publishHeaderOn(holder, box, pane) {
   if (!holder || !box) return;
-  const h = box.getBoundingClientRect().height;
+  const row = getComputedStyle(box).display === 'contents' ? box.querySelector(':scope > .record-bar') : null;
+  const h = (row ?? box).getBoundingClientRect().height;
   const keyboard = keyboardInset();
   const writing = keyboard > 0 && dockCoversScreen.matches;
   const banner = !!box.querySelector(':scope > .entity-cover');
@@ -1519,6 +1520,8 @@ function shedRows(shed, inPeek, from) {
   const gone = (btn) => !!btn?.isConnected && !btn.getClientRects().length;
   const row = (btn, label, icon) => (gone(btn) ? { label, icon, run: () => btn.click() } : null);
   return {
+    space: gone(shed?.close) ? shed.space : null,
+    close: row(shed?.close, 'Close', 'lucide:x'),
     activity: row(shed?.activity, 'Activity', 'lucide:history'),
     eye: gone(shed?.eye) ? { label: 'Show / hide fields', icon: 'lucide:eye', run: () => shed.eye.wvOpenFromMenu(from) } : null,
     share: row(shed?.share, 'Share (Beta)', 'lucide:upload'),
