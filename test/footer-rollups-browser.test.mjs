@@ -15,7 +15,7 @@ const s = await launch('grid footer reads space rollups', (weave) => {
   }
   wide = weave.createTable({ space: 'Agent', name: 'Wide' });
   for (let i = 0; i < 12; i++) weave.addField(wide, { name: `A long column name ${i}`, type: 'number' });
-  for (let i = 0; i < 40; i++) weave.createEntity('Wide', { name: `w${i}`, values: { 'A long column name 0': i } });
+  for (let i = 0; i < 40; i++) weave.createEntity('Wide', { name: `w${i}`, values: i ? { 'A long column name 0': i } : Object.fromEntries(Array.from({ length: 12 }, (_, c) => [`A long column name ${c}`, i])) });
   spacesT = Object.values(weave.state.tables).find((t) => t.system === 'spaces');
   weave.addField(spacesT.id, { name: 'Wide · sum', type: 'rollup', config: { via: 'Agent/Wide', targetField: 'A long column name 0', aggregate: 'sum' } });
   weave.addField(spacesT.id, { name: 'Sessions · Cost · sum', type: 'rollup', config: { via: 'Agent/Sessions', targetField: 'Cost', aggregate: 'sum' } });

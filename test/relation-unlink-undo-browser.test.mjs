@@ -10,6 +10,7 @@ const s = await launch('relation unlink undo', (weave) => {
   weave.addField(projects, { name: 'Budget', type: 'number', config: { format: 'currency', currency: 'USD' } });
   tasks = weave.createTable({ space: 'Product', name: 'Task' });
   projectField = weave.addRelation(tasks, { name: 'Project', targetDb: projects, cardinality: 'many-to-one', inverseName: 'Tasks' }).field;
+  weave.tableView(`${projects.id}/Standard`, { show: ['Tasks'] });
   project = weave.createEntity(projects, { name: 'Atlas rebuild', values: { Budget: 48000 } });
   task = weave.createEntity(tasks, { name: 'Draft the schema' });
   weave.link(task.id, 'Project', [project.id]);

@@ -6,6 +6,15 @@ function checkRow(label, on, flip, style = 'margin:4px 0 0') {
     el('span', { class: 'form-check-label' }, label));
 }
 
+function nextStateSwitch(state) {
+  const row = paneSwitch({
+    label: 'Next-state button', hint: 'Shows a button that moves a record to its next state.',
+    on: fieldDialogCore.nextStateOn(state), data: { nextState: '' }, onChange: (on) => { state.nextStateButton = on; },
+  });
+  row.classList.add('next-state-switch', 'full');
+  return row;
+}
+
 function dsection(label, ...kids) {
   return el('div', { class: 'dlg-sec full' }, el('div', { class: 'dlg-lbl' }, label), ...kids);
 }
@@ -1017,6 +1026,7 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
     if (requirable()) {
       kids.push(checkRow('Required', required, (on) => { required = on; }, 'margin:12px 0 0'));
     }
+    if (!state.computed && state.type === 'workflow') kids.push(nextStateSwitch(state));
     cfgWrap.replaceChildren(...kids);
   }
 
@@ -1044,9 +1054,11 @@ function fieldDialog(db, existing, after, { pickTables = null } = {}) {
     const extra = { ...(description ? { description } : {}), ...(mark ? { required: true } : {}) };
     if (!isEdit && def.type === 'relation') {
       const made = await api('POST', `/tables/${db.id}/relations`, { name, ...def.config });
+      holdColumns([made?.field?.id, made?.inverse?.id]);
       if (Object.keys(extra).length && made?.field?.id) await api('PATCH', `/tables/${db.id}/fields/${encodeURIComponent(made.field.id)}`, { config: extra });
     } else if (!isEdit) {
-      await api('POST', `/tables/${db.id}/fields`, { name, type: def.type, config: { ...def.config, ...extra } });
+      const made = await api('POST', `/tables/${db.id}/fields`, { name, type: def.type, config: { ...def.config, ...extra } });
+      holdColumns([made?.id]);
     } else {
       const patch = {};
       if (name && name !== existing.name) patch.name = name;
