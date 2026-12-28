@@ -424,6 +424,25 @@ if (s) {
     }
   });
 
+  test('a double-click on Show sidebar never lands on the workspace rail that comes back under it (Feature #414)', async () => {
+    const page = await openTable(1280);
+    try {
+      await dockRow(page, 0);
+      const b = await page.locator(HAND).boundingBox();
+      await page.evaluate(() => { window.railPresses = 0; document.querySelector('#ws-rail').addEventListener('click', (e) => { window.railPresses++; e.preventDefault(); }); });
+      const at = { x: b.x + 3, y: b.y + 3 };
+      await press(page, at, 1);
+      await settle(page);
+      assert.equal(await tray(page), true, 'one press shows the sidebar');
+      assert.ok(await under(page, at, '#ws-rail'), 'the rail lies where the button was');
+      await press(page, at, 2);
+      assert.equal(await page.evaluate(() => window.railPresses), 0, 'the second press went nowhere');
+      await page.mouse.move(700, 500);
+      await press(page, await middle(page, '#ws-rail #rail-weave'), 1);
+      assert.equal(await page.evaluate(() => window.railPresses), 1, 'a press made afterwards still works');
+    } finally { await page.close(); }
+  });
+
   test('a double tap on a large touch screen opens the record and nothing under it (Feature #414)', async () => {
     const page = await browser.newPage({ viewport: { width: 1366, height: 900 }, hasTouch: true, isMobile: true });
     try {
