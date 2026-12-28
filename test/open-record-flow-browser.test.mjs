@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launch, eventually, styleOf, phoneBrowser, phonePage } from './lib/browser.mjs';
+import { hold } from './lib/hold.mjs';
 
 const STATES = [
   { name: 'Open', category: 'not-started', default: true },
@@ -346,10 +347,12 @@ if (s) {
     await pick(page, '#dock', 'State', 'Review');
     await page.waitForSelector(`${row(ids[4])}.row-left`);
     let free;
-    const held = new Promise((done) => { free = done; });
+    const held = new Promise((go) => { free = go; });
     await page.route('**/api/entities/*', async (route) => { if (route.request().method() === 'DELETE') await held; await route.continue(); });
+    await page.click('#wv-toasts .wv-toast-close');
+    await page.waitForFunction(() => !document.querySelector('#wv-toasts .wv-toast'));
     for (const id of ids.slice(0, 2)) await page.locator(`${row(id)} .sel-box`).check();
-    await page.click('.sel-puck .sel-act[aria-label="Move to trash"]');
+    await hold(page.locator('.sel-puck .sel-act.danger'));
     assert.deepEqual(await eventually(() => rows(page), [ids[2], ids[3], `${ids[4]} left`, ids[5]]), [ids[2], ids[3], `${ids[4]} left`, ids[5]]);
     await dockRow(page, ids[3]);
     assert.deepEqual(await eventually(() => rows(page), [ids[2], ids[3], ids[5]]), [ids[2], ids[3], ids[5]]);
