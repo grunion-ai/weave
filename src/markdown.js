@@ -147,7 +147,7 @@ function lastValue(fn) {
   };
 }
 
-function forwardSearch(find) {
+export function forwardSearch(find) {
   let from = Infinity;
   let at = -1;
   return (f) => {
