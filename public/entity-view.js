@@ -42,10 +42,6 @@ function attachFocus(node) {
   };
 }
 
-function shortFoldLabel(row, fold, sync = fold.sync) {
-  (fold.sync = () => { sync(); row.dataset.short = `${parseInt(row.textContent, 10)} empty`; })();
-}
-
 async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPeek = false, onClose = null, editors = null, crumbs = null, dockControls = null, later = null, openLinks = new Set() }) {
   const id = entity.id;
   const db = allTables().find((d) => d.id === entity.dbId);
@@ -501,7 +497,6 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   }
 
   const foldsEmpty = foldEmptyFields(values, shown, entity, { db, holds });
-  shortFoldLabel(values.querySelector(':scope > .fieldrow-fold'), foldsEmpty);
   repaint(foldsEmpty.sync);
   emptyFieldsSync = foldsEmpty.sync;
 

@@ -3108,7 +3108,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
 .entity-fields .entity-values .fieldrow[data-ftype="relation"] .ms-box > .btn.tiny { min-height: max(26px, var(--wv-hit)); }
 @media (max-width: 719px) {
   .entity-fields .entity-values .fieldrow { grid-template-columns: 100px minmax(0, 1fr) 16px; gap: 0 8px; align-items: center;
-    min-height: 44px; padding: 4px 0; margin: 0; border-radius: 0; box-shadow: inset 0 -1px 0 var(--tblr-border-color); }
+    min-height: max(32px, var(--wv-hit)); padding: 4px 0; margin: 0; border-radius: 0; box-shadow: inset 0 -1px 0 var(--tblr-border-color); }
   .entity-fields .entity-values .fieldrow > :is(input.inline-edit, select.inline-edit, .text-dressed, .date-cell) { margin-left: -8px; }
   .entity-fields .entity-values .fieldrow > input.inline-edit:focus,
   .entity-fields .entity-values .fieldrow > select.inline-edit:focus { width: min(100%, 360px); margin: 0 0 0 -8px; --wv-edit-pad: 8px 8px; }
@@ -3181,7 +3181,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
   .entity-body > .entity-fields:not(.link-fold) { position: relative; margin-bottom: var(--wv-space-8); }
   .entity-fields .entity-values > .fieldrow-fold { position: absolute; top: 0; right: var(--wv-space-32); width: auto; height: max(var(--wv-btn-md-h), var(--wv-hit)); margin: 0; gap: var(--wv-space-4); }
   .entity-fields .entity-values > .fieldrow-fold > .fieldrow-fold-label { display: none; }
-  .entity-fields .entity-values > .fieldrow-fold::after { content: attr(data-short); }
+  .entity-fields .entity-values > .fieldrow-fold::after { content: attr(data-count) " empty"; }
   .entity-fields .entity-values > .fieldrow-fold > .fieldrow-fold-chev { order: 1; }
   .entity-body > .entity-files-card { margin-bottom: var(--wv-space-4); }
   .entity-body > .doc-section .vditor-reset > :first-child { margin-top: var(--wv-space-4); }

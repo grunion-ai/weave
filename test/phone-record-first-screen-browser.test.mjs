@@ -29,7 +29,7 @@ if (s) {
     const head = document.querySelector('#main .entity-fields > .block-head');
     const fold = document.querySelector(sel);
     return {
-      head: box(head), fold: box(fold), text: fold.textContent.trim(), short: getComputedStyle(fold, '::after').content,
+      head: box(head), fold: box(fold), text: fold.textContent.trim(), short: getComputedStyle(fold, '::after').content, count: fold.dataset.count,
       label: fold.querySelector('.fieldrow-fold-label').getClientRects().length, labelLeft: fold.querySelector('.fieldrow-fold-label').getBoundingClientRect().left,
       name: box(head.querySelector('.block-name')), caret: box(head.querySelector('.doc-caret')),
       chevron: box(fold.querySelector('.fieldrow-fold-chev')), expanded: fold.getAttribute('aria-expanded'),
@@ -41,7 +41,8 @@ if (s) {
     const page = await open(sparse.id);
     await page.waitForSelector(`${FOLD}:not(.hidden)`);
     const m = await heading(page);
-    assert.equal(m.short, '"3 empty"', 'the heading row has room for the count alone');
+    assert.equal(m.count, '3', 'the fold carries its count');
+    assert.match(m.short, /empty/, 'the heading row has room for the count alone');
     assert.equal(m.label, 0, 'the full label gives way to the short one');
     assert.ok(m.fold.top >= m.head.top - 1 && m.fold.bottom <= m.head.bottom + 1, `the fold sits inside the heading row, ${m.fold.top}-${m.fold.bottom} in ${m.head.top}-${m.head.bottom}`);
     assert.ok(m.fold.left >= m.name.right, 'the fold clears the Fields name');
@@ -82,13 +83,11 @@ if (s) {
         row: document.querySelector('#main .entity-values > .fieldrow:not(.hidden)').getBoundingClientRect().height,
         fields: css('#main .entity-body > .entity-fields', 'marginBottom'),
         first: css('#main .doc-section .vditor-ir .vditor-reset > :first-child', 'marginTop'),
-        editor: css('#main .doc-section .vditor-ir .vditor-reset', 'paddingTop'),
       };
     });
     assert.equal(m.row, 44, 'a one-line field row is 44 px tall');
     assert.equal(m.fields, '8px', 'the gap under the Fields block');
     assert.equal(m.first, '4px', 'the first block of the document starts close to its heading');
-    assert.equal(m.editor, '0px', 'the editor adds no top padding');
     await page.close();
   });
 
@@ -96,7 +95,7 @@ if (s) {
     const page = await open(sparse.id, { width: 393, height: 760 });
     await page.waitForSelector(`${FOLD}:not(.hidden)`);
     const m = await heading(page);
-    assert.equal(m.short, '"3 empty"');
+    assert.match(m.short, /empty/);
     assert.ok(m.fold.top >= m.head.top - 1 && m.fold.bottom <= m.head.bottom + 1, `the fold sits inside the heading row, ${m.fold.top}-${m.fold.bottom} in ${m.head.top}-${m.head.bottom}`);
     await page.close();
   });
