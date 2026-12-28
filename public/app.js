@@ -4004,6 +4004,18 @@ function avatarUpload(entityId, fieldName, done) {
     return runUploads(key, [file]);
   };
 }
+function looseUpload(entityId, done) {
+  const key = `${entityId}:files`;
+  let seen = null;
+  uploadState(key).ctl = {
+    send: (file, progress) => streamUpload(`/entities/${entityId}/files`, { entity: entityId, file }, progress),
+    known: () => (seen ??= api('GET', `/entities/${entityId}`).then((e) => new Set((e.files ?? []).map((x) => x.id)), () => null)),
+    found: (file, before) => landedFile(entityId, file, before),
+    refresh: done,
+    choose: () => uploadHostsFor(key).find((n) => n.isConnected)?.querySelector('input[type=file]')?.click(),
+  };
+  return { key, upload: (files) => runUploads(key, [...files]) };
+}
 function avatarPicker(face, { cls, title, upload, onClear = null }) {
   const input = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', style: 'display:none' });
   input.addEventListener('change', () => {
@@ -4503,29 +4515,29 @@ function labeledEditorFor(f, item, db, onSaved, { compact = false, fit = false, 
   }
   return node;
 }
+const dragHasFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
 function fileDropZone(zone, take) {
   let depth = 0;
-  const carriesFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
   const off = () => { depth = 0; zone.classList.remove('is-file-drop'); };
   zone.addEventListener('dragenter', (e) => {
-    if (!carriesFiles(e)) return;
+    if (!dragHasFiles(e)) return;
     e.preventDefault();
     depth += 1;
     zone.classList.add('is-file-drop');
   });
   zone.addEventListener('dragover', (e) => {
-    if (!carriesFiles(e)) return;
+    if (!dragHasFiles(e)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
     zone.classList.add('is-file-drop');
   });
   zone.addEventListener('dragleave', (e) => {
-    if (!carriesFiles(e)) return;
+    if (!dragHasFiles(e)) return;
     depth = Math.max(0, depth - 1);
     if (!depth) off();
   });
   zone.addEventListener('drop', (e) => {
-    if (!carriesFiles(e)) return;
+    if (!dragHasFiles(e)) return;
     e.preventDefault();
     e.stopPropagation();
     off();
@@ -4533,6 +4545,18 @@ function fileDropZone(zone, take) {
     if (files.length) take(files);
   });
   return zone;
+}
+function fileDropGuard(pane) {
+  if (pane.wvFileGuard) return pane;
+  pane.wvFileGuard = true;
+  for (const type of ['dragover', 'drop']) {
+    pane.addEventListener(type, (e) => {
+      if (e.defaultPrevented || !dragHasFiles(e)) return;
+      e.preventDefault();
+      if (type === 'dragover' && e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+    });
+  }
+  return pane;
 }
 
 function optionCreator(db, f, decorate) {
