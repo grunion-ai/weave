@@ -35,6 +35,11 @@ function onDisk(path) {
   try { return names(fresh); } finally { fresh.store.close(); }
 }
 
+function onDiskDoc(path, id) {
+  const fresh = new Weave({ path });
+  try { return fresh.getDoc(id); } finally { fresh.store.close(); }
+}
+
 test('a failed create is refused as not-saved, leaves no row in memory, and a later save does not commit it (Issue #1829)', (t) => {
   const { w, path, keep } = fixture(t);
   failNextCommit(w);
@@ -183,4 +188,56 @@ test('a member write refused at the lock leaves its hub saving, with no trace of
   } finally { fresh.store.close(); }
   member.addField('Dev/Task', { name: 'Cost', type: 'number' });
   assert.equal(mirrored(hub), 1);
+});
+
+test('a document write refused at the write lock leaves memory, its history and the next save clean, in every door (Issue #2132)', async (t) => {
+  const { w, path, keep } = impatientFixture(t);
+  w.addField('Task', { name: 'Notes', type: 'document' });
+  w.addField('Task', { name: 'N', type: 'number' });
+  w.setDoc(keep.id, 'kept');
+  w.setDoc(keep.id, 'kept notes', 'Notes');
+  const { server, port } = await startServer(w, { port: 0 });
+  t.after(() => server.close());
+  const history = () => ['Description', 'Notes'].map((f) => w.listDocRevisions(keep.id, f).revisions.length);
+  const before = history();
+  const attempts = {
+    write: () => w.setDoc(keep.id, 'refused'),
+    append: () => w.appendDoc(keep.id, 'refused'),
+    update: () => w.updateEntity(keep.id, { Notes: 'refused', N: 7 }),
+    workspace: () => w.updateWorkspace({ description: 'refused' }),
+  };
+  for (const [name, attempt] of Object.entries(attempts)) {
+    const release = holdWriteLock(t, path);
+    assert.throws(attempt, (err) => err.code === 'not-saved', name);
+    release();
+  }
+  const release = holdWriteLock(t, path);
+  const res = await fetch(`http://127.0.0.1:${port}/api/entities/${keep.id}/doc`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ markdown: 'refused' }) });
+  assert.equal(res.status, 503);
+  assert.equal((await res.json()).code, 'not-saved');
+  release();
+  assert.deepEqual(history(), before);
+  w.createEntity('Task', { name: 'Later' });
+  const fresh = new Weave({ path });
+  try {
+    for (const x of [w, fresh]) {
+      assert.equal(x.getDoc(keep.id), 'kept');
+      assert.equal(x.getDoc(keep.id, 'Notes'), 'kept notes');
+      assert.equal(x.readEntity(keep.id).fields.N ?? null, null);
+      assert.notEqual(x.getWorkspace().description, 'refused');
+    }
+  } finally { fresh.store.close(); }
+  w.appendDoc(keep.id, 'and more');
+  assert.equal(onDiskDoc(path, keep.id), 'kept\n\nand more');
+});
+
+test('an update with a document that a value rule refuses keeps the record as it was, in memory and on disk (Issue #2132)', (t) => {
+  const { w, path, keep } = fixture(t);
+  w.addField('Task', { name: 'N', type: 'number' });
+  w.setDoc(keep.id, 'kept');
+  const held = w.state;
+  assert.throws(() => w.updateEntity(keep.id, { Description: 'refused', N: 'three' }), (err) => err.code === 'invalid');
+  assert.equal(w.state, held, 'a refused value reloads nothing');
+  assert.equal(w.getDoc(keep.id), 'kept');
+  assert.equal(onDiskDoc(path, keep.id), 'kept');
 });
