@@ -146,7 +146,7 @@ A signed-out visit to any page answers `302` to `/auth?next=<the page>`, and `/a
 
 ## Your account and signing out
 
-The identity panel at the foot of the sidebar shows who you are signed in as in this workspace: your initials, your account name and your role here, as a chip. It never shows an email address. A walled workspace you are signed out of shows **Sign in** there instead, and an open workspace with nobody signed in shows Open access. The dots button beside the panel opens **Your menu**, which holds both ways to sign out:
+The identity panel at the foot of the sidebar shows who you are signed in as in this workspace: your initials and your account name, with your role here under it. It never shows an email address. A walled workspace you are signed out of shows **Sign in** there instead, and an open workspace with nobody signed in shows Open access. The dots button beside the panel opens **Your menu**, which holds both ways to sign out:
 
 - **Sign out**, whose tooltip reads **Sign out of <workspace>**, ends this workspace's session only and lands on its `/auth?signed-out=1`. Every other workspace in the rail stays signed in.
 - **Sign out everywhere** ends every session this browser holds in one request, `POST /api/auth/logout?everywhere=1`, clears the held start login and the rail, and lands on the sign-in page.

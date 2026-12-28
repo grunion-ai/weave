@@ -308,6 +308,14 @@
   const DEFAULTABLE = ['text', 'number', 'rating', 'date', 'daterange', 'checkbox', 'toggle', 'url', 'email', 'select', 'multiselect'];
   const REQUIRABLE = ['text', 'number', 'rating', 'date', 'daterange', 'checkbox', 'toggle', 'url', 'email', 'select', 'multiselect', 'workflow', 'relation', 'document', 'attachments', 'avatar', 'field', 'key'];
   const REQUIRED_AFTER_CREATE = ['attachments', 'avatar', 'field'];
+  const NEXT_STATE_BUTTON = false;
+  const nextStateOn = (f) => f.nextStateButton ?? NEXT_STATE_BUTTON;
+  function nextState(f, was) {
+    const states = f.states ?? [];
+    const at = states.findIndex((s) => s.name === was);
+    if (['done', 'canceled'].includes(states[at]?.category)) return null;
+    return states.slice(at + 1).find((s) => s.category !== 'canceled') ?? null;
+  }
   const VIEW_SHAPES = ['chip', 'card'];
   const DESCRIPTION_SIZES = ['none', 'small', 'medium', 'large'];
   const blankView = (shape = 'chip') => (shape === 'card'
@@ -420,6 +428,7 @@
     } else if (t === 'workflow') {
       const di = (state.states ?? []).findIndex((s) => s.default && String(s.name ?? '').trim());
       config.states = (state.states ?? []).map((s, i) => ({ ...(s.id ? { id: s.id } : {}), name: s.name, category: s.category ?? 'in-progress', ...(s.icon ? { icon: s.icon } : {}), ...(s.hue ? { hue: s.hue } : {}), ...(i === di ? { default: true } : {}) }));
+      if (typeof state.nextStateButton === 'boolean') config.nextStateButton = state.nextStateButton;
     } else if (t === 'number') {
       Object.assign(config, numberCostume(state.number));
     } else if (t === 'date' || t === 'daterange') {
@@ -505,6 +514,7 @@
       state.states = (c.states ?? defaultStates()).map((s) => (typeof s === 'string'
         ? { name: s, category: 'in-progress', default: false }
         : { ...(s.id ? { id: s.id } : {}), name: s.name, category: s.category ?? 'in-progress', ...(s.icon ? { icon: s.icon } : {}), ...(s.hue ? { hue: s.hue } : {}), ...(s.default ? { default: true } : {}) }));
+      if (typeof c.nextStateButton === 'boolean') state.nextStateButton = c.nextStateButton;
     } else if (def.type === 'number') {
       state.number = { format: c.format ?? 'number', unit: c.unit ?? '', currency: c.currency ?? 'USD', decimals: c.decimals ?? null, separator: !!c.separator, accounting: !!c.accounting, display: c.display ?? 'text', scale: c.scale ?? 'column', color: c.color ?? 'ink' };
     } else if (def.type === 'date' || def.type === 'daterange') {
@@ -597,7 +607,10 @@
   function definitionFromFieldView(f) {
     const c = {};
     if (f.type === 'select' || f.type === 'multiselect') c.options = f.optionsFull ?? (f.options ?? []).map((n) => ({ name: n, color: '' }));
-    if (f.type === 'workflow') c.states = f.states ?? [];
+    if (f.type === 'workflow') {
+      c.states = f.states ?? [];
+      if (typeof f.nextStateButton === 'boolean') c.nextStateButton = f.nextStateButton;
+    }
     if (f.type === 'number' || f.type === 'formula') for (const k of ['format', 'unit', 'currency', 'decimals', 'separator', 'accounting', 'display', 'scale', 'style', 'color']) { if (f[k] != null && !(k === 'color' && f[k] === 'ink')) c[k] = f[k]; }
     if (f.type === 'date' || f.type === 'daterange') for (const k of ['grain', 'format', 'time', 'clock', 'zone', 'zoneName', 'pad', 'elapsed']) { if (f[k] != null) c[k] = f[k]; }
     if (f.type === 'formula') {
@@ -642,6 +655,7 @@
       patch.options = (c.options ?? []).filter((o) => o.name && o.name.trim());
     } else if (existing.type === 'workflow') {
       patch.states = (c.states ?? []).filter((s) => s.name && s.name.trim());
+      if (typeof c.nextStateButton === 'boolean') patch.nextStateButton = c.nextStateButton;
     }
     if (existing.type === 'formula' && state.expression) patch.expression = state.expression;
     if ((existing.type === 'lookup' || existing.type === 'rollup') && !existing.viaTable) {
@@ -684,7 +698,7 @@
     FIELD_TYPES, FORMULA_FUNCTIONS, FORMULA_GROUPS, formulaFunctionGroups, formulaFieldChoices, agentRecipe, formulaSuggest, formulaApply, STATE_CATEGORIES, DEFAULT_WORKFLOW_STATES, STATE_ICONS, STATE_ICON_LABELS, iconChoices, formulaFieldToken,
     ICON_CATEGORIES, ICON_INVENTORY, iconGroups, categoryOf, AGGREGATES, TYPE_MIGRATIONS, typeChoices, typeLabel, sortLabels, SYSTEM_SORT, migrateState, moveItem,
     NUMBER_FORMATS, NUMBER_DISPLAYS, SPARKLINE_STYLES, CELL_COLORS, CELL_COLOR_LABELS, RATING_PRESETS, RATING_MAX, ratingMaxValue, clampRatingDefault, ratingDefaultLabel, ratingDefaultKey, CURRENCIES, DATE_FORMATS, CLOCKS, ZONES, legalFormats, dateCostume, rangeDefault, DOCUMENT_KINDS, CARDINALITIES, MAX_DEPTH, DEFAULTABLE,
-    CREDENTIAL_KINDS, KEYSTORES, VIEW_SHAPES, DESCRIPTION_SIZES, REQUIRABLE, REQUIRED_AFTER_CREATE, blankView,
+    CREDENTIAL_KINDS, KEYSTORES, VIEW_SHAPES, DESCRIPTION_SIZES, REQUIRABLE, REQUIRED_AFTER_CREATE, blankView, NEXT_STATE_BUTTON, nextStateOn, nextState,
     ATTACHMENT_PREVIEWS, ATTACHMENT_SIZES, ATTACHMENT_FITS,
     blankState, definitionFromState, stateFromDefinition, choiceItems, setChoiceDefault,
     definitionFromFieldView, editPatchConfig, recipeResult, recipeChangeNote,

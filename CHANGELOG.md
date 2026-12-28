@@ -2,6 +2,23 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.272 (2026-12-27)
+
+- When the disk refuses a bulk edit, every record keeps its old value in memory and on disk, and the reply names the storage error with code `not-saved` (503). Before, the reply listed the record as failed while the change stayed in memory and was saved by the next write ([[Issue#2107]]).
+- `PATCH /api/entities/:entity` with `{"name": ..., "values": {...}}` renames the record, as `POST /api/tables/:db/entities` does, and a key beside `values` that names no field is refused with an error naming it. Before, every key beside `values` was dropped and the call answered 200 ([[Issue#2163]]).
+
+## v0.4.271 (2026-12-27)
+
+- A security fix. Upgrading is recommended; the details follow in a GitHub security advisory once the release is out ([[Issue#2095]]).
+- **Set state** leads the bar for ticked rows. It is named for the table's own field, so it reads **Set status** when the field is called Status. It opens the state picker above the bar and sets every ticked row at once. The message after it, and after **Set a field…**, now carries **Undo** for up to 200 rows, and the record open beside the table shows the new state too. When something newer, such as an automation's own change, keeps Undo from reaching every row, the message says how many went back ([[Feature#411]]).
+- Click anywhere in a row's number cell to open its record, at every row height. Before, only the number itself opened it ([[Feature#411]]).
+- You can see which record is open beside the table: a blue tint runs across its row and the number turns bold blue, ticked or not, in light and dark ([[Feature#411]]).
+- A state picker shows all five states without scrolling when the window has room ([[Feature#411]]).
+- A linked table on a record starts with the names, because its number column is now only as wide as its numbers ([[Feature#411]]).
+- Pressing **View** or **Share** with a record open puts the pane over the record when the window has no room for all three, so the table keeps its width ([[Feature#411]]).
+- On a record, section names, field names, document text, Files and the **+ New** links all start under the title. The drag grips still show on hover, in the space to the left ([[Feature#411]]).
+- A cut-off name in a table shows its full text once. The browser's own tooltip no longer opens on top of the preview ([[Feature#411]]).
+
 ## v0.4.270 (2026-12-27)
 
 - On a phone, file links, Remove on a file chip, + file and the links on the Files card take a 44 px target, so opening or removing a file no longer needs a precise tap on a 20 px strip ([[Issue#2115]]).

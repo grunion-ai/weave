@@ -10,6 +10,7 @@ const s = await launch('record read-only for observers', (w) => {
   w.addField(guide.id, { name: 'Summary', type: 'text' });
   w.addField(guide.id, { name: 'Status', type: 'select', config: { options: ['Draft', 'Live'] } });
   w.addField(guide.id, { name: 'Body', type: 'document' });
+  w.addRelation(guide.id, { name: 'Sources', targetDb: guide.id, cardinality: 'many-to-many', inverseName: 'Cited by' });
   quickstart = w.createEntity(guide.id, { name: 'Quickstart', values: { Summary: 'Start here', Status: 'Live' }, docs: { Body: 'Install weave.' } });
   ada = w.createAccount({ name: 'Ada', role: 'editor' }).account;
   grace = w.createAccount({ name: 'Grace', role: 'observer' }).account;
@@ -67,6 +68,15 @@ if (s) {
     assert.equal(await body.locator('.vditor-ir [contenteditable="true"]').count(), 0);
     await styleOf(body.locator('.vditor-ir .vditor-reset'), 'opacity', '1');
     assert.equal(await page.locator('.entity-body .opt-grip .wv-icon').count(), 0);
+    await ctx.close();
+  });
+
+  test('an observer reads the names of empty links and gets no way to add to them (Feature #412)', async () => {
+    const { ctx, page, writes } = await open(grace);
+    await page.click('.link-fold .fieldrow-fold');
+    assert.deepEqual(await page.$$eval('.link-fold .fieldrow', (rs) => rs.map((r) => [r.querySelector('.fieldrow-name').textContent, r.lastElementChild.textContent])), [['Sources', '—'], ['Cited by', '—']]);
+    assert.equal(await page.locator('.link-fold .fieldrow button').count(), 0);
+    assert.deepEqual(writes, []);
     await ctx.close();
   });
 

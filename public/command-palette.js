@@ -6,7 +6,7 @@ function navigateToResult(hit) {
     location.href = hit.url;
     return;
   }
-  if (hit.kind === 'entity') openEntity(hit.id);
+  if (hit.kind === 'entity') openEntity(hit.id, { elsewhere: true });
   else if (hit.kind === 'table') location.hash = `#/table/${hit.id}`;
   else if (hit.kind === 'space') location.hash = `#/space/${hit.id}`;
   else if (hit.kind === 'view') location.hash = `#/view/${hit.id}`;

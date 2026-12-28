@@ -22,7 +22,7 @@ const s = await launch('pane scroll shell', (weave) => {
   weave.setDoc(first.id, para('Ledger', 80));
   const wide = weave.createTable({ space: 'Sales', name: 'Wide' });
   for (let i = 0; i < 24; i++) weave.addField(wide, { name: `Column ${i + 1}`, type: 'text' });
-  for (let i = 0; i < 80; i++) weave.createEntity(wide, { name: `Wide row ${i + 1}` });
+  for (let i = 0; i < 80; i++) weave.createEntity(wide, { name: `Wide row ${i + 1}`, values: i ? {} : Object.fromEntries(Array.from({ length: 24 }, (_, c) => [`Column ${c + 1}`, 'x'])) });
   const short = weave.createTable({ space: 'Sales', name: 'Short' });
   weave.createEntity(short, { name: 'Only row' });
   return { big, first, wide, short };
