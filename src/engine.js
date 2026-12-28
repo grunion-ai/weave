@@ -11857,8 +11857,8 @@ export class Weave {
 
   #mailKind(email, failed, count) {
     if (!email) return null;
-    if (failed && email.on.includes('failed')) return 'failed';
-    return email.on.includes('every-run') && count ? (failed ? 'failed' : 'every-run') : null;
+    if (failed) return email.on.includes('failed') || email.on.includes('every-run') ? 'failed' : null;
+    return email.on.includes('every-run') && count ? 'every-run' : null;
   }
 
   #ruleMessage(row, job, part, base) {
