@@ -478,7 +478,7 @@ weave automation run 'Weekday nudge'
 weave automation run 'Open the account' --record 'Request#12'
 ```
 
-Running takes an Editor of the space the table is in, and an Architect for a system table. A `webhook-inbound` or `listener-changed` rule is refused, because it runs on what another tool sends. The answer is the run as the run log holds it; one that waits on an outside answer reads `waiting`, and the log shows how it ended.
+Running takes an Editor of the space the table is in, and an Architect for a system table. A `webhook-inbound` or `listener-changed` rule is refused, because it runs on what another tool sends. The answer is the run as the run log holds it; one that waits on an outside answer reads `waiting`, and the log shows how it ended. A run over 200 records goes through them in batches of 200 and reads `waiting` until the last batch lands, with no request out. A second `run` of that rule sent meanwhile is refused with 409, `still running through the records of its last run`.
 
 ## The run log
 
@@ -497,7 +497,7 @@ weave automation runs 'Weekday nudge' --limit 5
 | Key | What it holds |
 | --- | --- |
 | `by` | what started the run: `schedule`, `record`, `delivery` for a posted event, `listener` for a polled change, or `manual` for `run` |
-| `outcome` | `succeeded`, `failed`, or `waiting` while a request is out or waits to be sent again |
+| `outcome` | `succeeded`, `failed`, or `waiting` while a request is out or waits to be sent again, or while a run over 200 records still goes through them in batches of 200 |
 | `records` | the count of records the run reached and up to ten of them. The last record of a failed run is the one it stopped on. A run on a posted or polled item lists the records its `upsert-row` steps wrote |
 | `failed` | the step that stopped the run, its type and the reason. `step` is `null` when the `where` filter itself failed |
 | `email` | `pending`, `sent` or `failed` for the email about the run, or `null` when it sends none |
