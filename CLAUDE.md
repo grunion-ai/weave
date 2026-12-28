@@ -20,9 +20,7 @@ Shipped, and every Guide the change contradicts, after landing.
 - The canonical tracker is the `weave` workspace on production,
   https://weave.grunion.ai/w/weave. Row numbers and states come only from there.
 - Offline, read `docs/development.json`, the manifest the last release exported,
-  or query a read copy built from it
-  ([DEVELOPMENT.md › Canonical tracker](DEVELOPMENT.md#canonical-tracker) says
-  which servers hold one):
+  or query a [read copy](DEVELOPMENT.md#canonical-tracker) built from it:
   `node bin/weave.js --data ~/.weave/weave.db query Issue --where '[["Name","contains","<words>"]]'`.
   A match there is a lead to confirm on the canonical tracker before you cite it.
 
@@ -64,7 +62,7 @@ in the table below.
 | No build step | [CONTRIBUTING.md › The rules](CONTRIBUTING.md#the-rules) | Review |
 | Both themes, Tabler tokens, the surface table | [CONTRIBUTING.md › The rules](CONTRIBUTING.md#the-rules) | `test/surface-palette.test.mjs`, `test/theme-loop-guard.test.mjs` |
 | Breakpoints, row density, the phone list | [DESIGN.md › Responsive layout](DESIGN.md#responsive-layout) | `test/responsive-doc.test.mjs` |
-| Never commit workspace data | [CONTRIBUTING.md › The rules](CONTRIBUTING.md#the-rules) | `.gitignore` |
+| No workspace data or private names in the repo | [What leaves the tracker](DEVELOPMENT.md#what-leaves-the-tracker) | `.gitignore`, `test/private-terms.test.mjs` |
 | Copy about weave | [SOUL.md](SOUL.md) | Review |
 | The Node floor | [CONTRIBUTING.md › Setup](CONTRIBUTING.md#setup) | `engines` in `package.json` |
 | A new `src/` or `bin/` module goes on the architecture map | [DEVELOPMENT.md › Architecture map](DEVELOPMENT.md#architecture-map) | `test/architecture-map.test.mjs` |

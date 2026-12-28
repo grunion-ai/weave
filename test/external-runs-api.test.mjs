@@ -30,7 +30,7 @@ test('authenticated run API starts, updates and lists a run; dispatch is not com
     assert.equal(a.data.status, 'queued');
     const b = await f.call('POST', '/api/runs', { name: 'Review', key: 'scheduled-slot-1' });
     assert.equal(b.data.id, a.data.id);
-    const dispatched = await f.call('PATCH', `/api/runs/${a.data.id}`, { status: 'running', sessionUrl: 'https://claude.ai/code/session_test' });
+    const dispatched = await f.call('PATCH', `/api/runs/${a.data.id}`, { status: 'running', sessionUrl: 'https://agent.example.com/code/session_test' });
     assert.equal(dispatched.status, 200);
     assert.equal(dispatched.data.status, 'running');
     const done = await f.call('PATCH', `/api/runs/${a.data.id}`, { status: 'succeeded', summary: 'All checked.' });

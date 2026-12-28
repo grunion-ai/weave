@@ -29,10 +29,10 @@ async function serve({ requireAuth = true } = {}) {
     w.createSpace({ name: 'Dev' });
     w.createTable({ space: 'Dev', name: 'Task' });
     const admin = w.createAccount({ name: 'root', role: 'admin' }).token;
-    const kyle = w.createAccount({ name: 'kyle', role: 'admin' });
-    w.state.meta.accounts[kyle.account.id].credentials = [structuredClone(OLD_CREDENTIAL)];
+    const kara = w.createAccount({ name: 'kara', role: 'admin' });
+    w.state.meta.accounts[kara.account.id].credentials = [structuredClone(OLD_CREDENTIAL)];
     w.save();
-    w.redeemIdentityInvite(w.linkIdentity('kyle', { issuer: idp.issuer }).code, { issuer: idp.issuer, subject: 'user_kyle' });
+    w.redeemIdentityInvite(w.linkIdentity('kara', { issuer: idp.issuer }).code, { issuer: idp.issuer, subject: 'user_kara' });
     if (requireAuth) w.setRequireAuth(true);
     return { w, idp, admin, ...await serveOidc(w, idp, { limits: { options: 1000, failed: 1000 } }) };
   } catch (err) { idp.stop(); throw err; }
@@ -130,7 +130,7 @@ test('routes: a signed-out visit to /auth goes straight to the provider, keeping
 test('routes: a signed-in visit to /auth, and the visit right after sign-out, get the page', async () => {
   const s = await serve();
   try {
-    const { cookie } = await s.signIn({ sub: 'user_kyle', email: 'kyle@example.com', email_verified: true });
+    const { cookie } = await s.signIn({ sub: 'user_kara', email: 'kara@example.com', email_verified: true });
     const mine = await s.call('GET', '/auth', { cookie });
     assert.equal(mine.status, 200);
     assert.match(await mine.text(), /id="sessions"/);
@@ -150,9 +150,9 @@ test('cli: account invite and account remove-credential are unknown subcommands,
   try {
     const data = join(dir, 'w.db');
     const run = (args) => spawnSync(process.execPath, [BIN, '--data', data, ...args], { encoding: 'utf8', env: { ...process.env, WEAVE_UPDATE_CHECK: 'off' }, timeout: 120_000 });
-    assert.equal(run(['account', 'create', 'kyle', '--role', 'admin']).status, 0);
+    assert.equal(run(['account', 'create', 'kara', '--role', 'admin']).status, 0);
     for (const sub of ['invite', 'remove-credential']) {
-      const r = run(['account', sub, 'kyle', 'x']);
+      const r = run(['account', sub, 'kara', 'x']);
       assert.notEqual(r.status, 0, `account ${sub} still runs`);
       assert.match(r.stderr + r.stdout, new RegExp(`Unknown account subcommand '${sub}'`));
       assert.doesNotMatch((r.stderr + r.stdout).match(/Try: .*/)?.[0] ?? '', /invite|remove-credential/, 'the hint does not offer it');
@@ -167,19 +167,19 @@ test('cli: account invite and account remove-credential are unknown subcommands,
 
 test('data: an account that still carries credentials[] loads, lists, exports and imports without error', () => {
   const w = new Weave();
-  const { account } = w.createAccount({ name: 'kyle', role: 'admin' });
+  const { account } = w.createAccount({ name: 'kara', role: 'admin' });
   w.state.meta.accounts[account.id].credentials = [structuredClone(OLD_CREDENTIAL)];
   w.state.meta.invites = { deadbeef: { accountId: account.id, expiresAt: '2026-09-01T00:00:00.000Z' } };
-  const listed = w.listAccounts().find((a) => a.name === 'kyle');
+  const listed = w.listAccounts().find((a) => a.name === 'kara');
   assert.equal(listed.role, 'architect');
   assert.ok(!('credentials' in listed), 'the listing no longer shows stored passkeys');
   assert.ok(!('tokenHash' in listed));
   assert.deepEqual(w.state.meta.accounts[account.id].credentials, [OLD_CREDENTIAL], 'the stored data is left in place');
   const far = new Weave();
   far.importJSON(w.exportJSON());
-  assert.equal(far.listAccounts()[0].name, 'kyle');
-  const s = far.createSession('kyle');
-  assert.equal(far.verifySession(s.token).name, 'kyle');
+  assert.equal(far.listAccounts()[0].name, 'kara');
+  const s = far.createSession('kara');
+  assert.equal(far.verifySession(s.token).name, 'kara');
   for (const gone of ['createInvite', 'readInvite', 'consumeInvite', 'addCredential', 'removeCredential', 'credentialById', 'useCredential']) {
     assert.equal(typeof Weave.prototype[gone], 'undefined', `Weave#${gone} is still there`);
   }
@@ -188,10 +188,10 @@ test('data: an account that still carries credentials[] loads, lists, exports an
 test('routes: an account holding an old passkey signs in through the provider, and /api/auth/me carries no credentials', async () => {
   const s = await serve();
   try {
-    const { res, cookie } = await s.signIn({ sub: 'user_kyle', email: 'kyle@example.com', email_verified: true });
+    const { res, cookie } = await s.signIn({ sub: 'user_kara', email: 'kara@example.com', email_verified: true });
     assert.equal(res.status, 302);
     const me = await (await s.call('GET', '/api/auth/me', { cookie })).json();
-    assert.equal(me.account.name, 'kyle');
+    assert.equal(me.account.name, 'kara');
     assert.ok(!('credentials' in me), '/api/auth/me no longer lists passkeys');
     assert.ok(!('credentials' in me.account));
     const list = await (await s.call('GET', '/api/accounts', { token: s.admin })).json();

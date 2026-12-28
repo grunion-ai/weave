@@ -6,7 +6,7 @@ import { launch } from './lib/browser.mjs';
 const MEMBERS = 201;
 
 const s = await launch('the New user dialog lists every workspace in the registry', (weave) => {
-  weave.updateWorkspace({ name: 'net' });
+  weave.updateWorkspace({ name: 'loft' });
   weave.markOnboarded();
   for (let i = 1; i <= MEMBERS; i += 1) {
     const name = `ws-${String(i).padStart(3, '0')}`;

@@ -755,6 +755,7 @@ function mountDocEditor(host, { value, placeholder, onInput: hand, onBlur, autoF
       scheduleDecorFor(host);
     },
   });
+  editor.savedValue = () => handed ?? stored(value ?? '');
   docPulls.set(editor, pull);
   liveEditors.add(editor);
   return editor;
@@ -864,6 +865,7 @@ function wireDocMount(editor, { host, root, pull, entityId, hand, readOnly }) {
   liveEditors.add(editor);
 }
 
+const linkedAfterGone = new WeakMap();
 async function uploadDocFiles(files, entityId, getEditor, onInput, host = null) {
   if (!entityId) return 'This document has no record to attach to';
   const input = host?.querySelector(DOC_UPLOAD_INPUT);
@@ -881,9 +883,17 @@ async function uploadDocFiles(files, entityId, getEditor, onInput, host = null) 
         : mime === 'application/pdf'
           ? `\n<iframe class="wv-file" src="${url}" title="${escapeHtmlText(f.name)}"></iframe>\n`
           : `[${f.name}](${url})`;
-      getEditor().insertValue(md + '\n');
+      const ed = getEditor();
+      if (liveEditors.has(ed)) return ed.insertValue(md + '\n');
+      const before = linkedAfterGone.get(ed) ?? ed.savedValue?.() ?? '';
+      const next = `${before.trim() ? before.replace(/\n*$/, '\n\n') : ''}${md}\n`;
+      linkedAfterGone.set(ed, next);
+      onInput?.(next);
     },
-    refresh: async () => onInput?.(getEditor().getValue()),
+    refresh: async () => {
+      const ed = getEditor();
+      if (liveEditors.has(ed)) onInput?.(ed.getValue());
+    },
     choose: host ? () => host.querySelector(DOC_UPLOAD_INPUT)?.click() : null,
   };
   await runUploads(key, [...files]);
@@ -1633,6 +1643,7 @@ function mountCrepeEditor(host, { value, entityId, placeholder, onInput: hand, o
   const editor = {
     crepe,
     getValue: () => (ready ? current() : handed),
+    savedValue: () => handed,
     setValue: (md) => {
       handed = stored(md);
       if (!ready) return;
@@ -2180,6 +2191,7 @@ function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, 
   editor = {
     tiptap: tt,
     getValue: current,
+    savedValue: () => handed,
     setValue: (md) => {
       handed = md;
       units = tiptapUnits(tt.markdown, md);

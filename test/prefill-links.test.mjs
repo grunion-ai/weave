@@ -110,14 +110,14 @@ test('routes: /t/<table>/new hands the query to the app route and creates no row
   } finally { s.stop(); }
 });
 
-const KYLE = { sub: 'user_kyle' };
+const KARA = { sub: 'user_kara' };
 
 async function walled() {
   const idp = await startIdp();
   try {
     const { w, saves } = library();
-    w.createAccount({ name: 'kyle', role: 'writer' });
-    w.redeemIdentityInvite(w.linkIdentity('kyle', { issuer: idp.issuer }).code, { issuer: idp.issuer, subject: 'user_kyle' });
+    w.createAccount({ name: 'kara', role: 'writer' });
+    w.redeemIdentityInvite(w.linkIdentity('kara', { issuer: idp.issuer }).code, { issuer: idp.issuer, subject: 'user_kara' });
     w.setRequireAuth(true);
     return { w, saves, ...await serveOidc(w, idp) };
   } catch (err) { idp.stop(); throw err; }
@@ -137,7 +137,7 @@ test('routes: a signed-out prefill link keeps its whole query through sign-in an
     const start = new URL(hop.headers.get('location'), s.base);
     assert.equal(start.pathname, '/api/auth/oidc/start');
     assert.equal(start.searchParams.get('next'), want);
-    const { res, cookie } = await s.signIn(KYLE, { next: start.searchParams.get('next') });
+    const { res, cookie } = await s.signIn(KARA, { next: start.searchParams.get('next') });
     assert.equal(res.status, 302);
     assert.equal(res.headers.get('location'), want, 'the callback lands on the prefill link');
     const inside = await s.call('GET', want, { cookie });

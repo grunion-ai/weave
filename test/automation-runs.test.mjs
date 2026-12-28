@@ -13,7 +13,7 @@ const START = Date.parse('2026-12-23T16:59:30Z');
 const HOST = 'api.example.com';
 
 function demo({ path, dir = tempDir('weave-rule-runs-') } = {}) {
-  const w = new Weave({ actor: 'kyle', path, keystorePath: join(dir, 'keystore.json') });
+  const w = new Weave({ actor: 'kara', path, keystorePath: join(dir, 'keystore.json') });
   const clock = { t: START };
   w.now = () => new Date(clock.t);
   if (!w.findTable('Ops/Task')) {

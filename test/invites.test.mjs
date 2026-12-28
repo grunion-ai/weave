@@ -14,12 +14,12 @@ const BIN = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'weave.js
 const ISS = 'https://idp.test';
 
 test('engine: an invite keeps email, role, inviter and time; the code only as its hash', () => {
-  const w = new Weave({ actor: 'kyle' });
+  const w = new Weave({ actor: 'kara' });
   w.updateWorkspace({ name: 'ws' });
   const inv = w.inviteMember({ email: 'Dylan@Example.com', issuer: ISS });
   assert.match(inv.code, /^wvi_[\w-]{40,}$/);
   assert.match(inv.id, /^[0-9a-f]{64}$/);
-  assert.deepEqual([inv.email, inv.role, inv.invitedBy, inv.workspace, inv.name], ['dylan@example.com', 'editor', 'kyle', 'ws', 'dylan']);
+  assert.deepEqual([inv.email, inv.role, inv.invitedBy, inv.workspace, inv.name], ['dylan@example.com', 'editor', 'kara', 'ws', 'dylan']);
   assert.ok(!JSON.stringify(w.state).includes(inv.code), 'the code is nowhere at rest');
   const [listed] = w.listInvites();
   assert.deepEqual(Object.keys(listed).sort(), ['createdAt', 'email', 'expiresAt', 'id', 'invitedBy', 'name', 'role', 'roleLabel', 'workspace']);
@@ -35,7 +35,7 @@ test('engine: an invite keeps email, role, inviter and time; the code only as it
 });
 
 test('engine: redeeming makes the account at the invited role, de-duplicates the name, pins the subject, and spends the invite', () => {
-  const w = new Weave({ actor: 'kyle' });
+  const w = new Weave({ actor: 'kara' });
   w.createAccount({ name: 'dylan', role: 'architect' });
   const inv = w.inviteMember({ email: 'dylan@example.com', role: 'observer', issuer: ISS });
   assert.equal(w.identityInvite(inv.code).account, 'dylan-2', 'the peek names the account it will make');
@@ -126,7 +126,7 @@ async function serve() {
   try {
     const w = new Weave();
     w.updateWorkspace({ name: 'home' });
-    const architect = w.createAccount({ name: 'kyle', role: 'architect' }).token;
+    const architect = w.createAccount({ name: 'kara', role: 'architect' }).token;
     const editor = w.createAccount({ name: 'ed', role: 'editor' }).token;
     w.setRequireAuth(true);
     const other = new Weave();
@@ -158,10 +158,10 @@ test('routes: inviting is an architect verb; the list and revoke live beside it'
     assert.equal(res.status, 201);
     const inv = await res.json();
     assert.equal(inv.role, 'editor', 'Editor by default');
-    assert.equal(inv.invitedBy, 'kyle');
+    assert.equal(inv.invitedBy, 'kara');
     assert.equal(inv.url, `${s.base}/api/auth/oidc/start?invite=${inv.code}`);
     const list = await (await s.call('GET', '/api/invites', { token: s.architect })).json();
-    assert.deepEqual(list.map((i) => [i.email, i.role, i.invitedBy]), [['dylan@example.com', 'editor', 'kyle']]);
+    assert.deepEqual(list.map((i) => [i.email, i.role, i.invitedBy]), [['dylan@example.com', 'editor', 'kara']]);
     assert.ok(!('code' in list[0]), 'the list never shows a code');
     assert.equal((await s.call('DELETE', `/api/invites/${inv.id}`, { token: s.editor })).status, 403);
     assert.equal((await s.call('DELETE', `/api/invites/${inv.id}`, { token: s.architect })).status, 200);
@@ -178,8 +178,8 @@ test('routes: the invited person opens the link, signs in once, and lands with a
     assert.equal(res.headers.get('location'), '/#/home');
     const me = await (await s.call('GET', '/api/auth/me', { cookie })).json();
     assert.deepEqual([me.account.name, me.role], ['dylan', 'observer']);
-    assert.equal(me.inviter, 'kyle', 'the invited person learns who to ask');
-    assert.equal((await (await s.call('GET', '/api/auth/me', { token: s.editor })).json()).inviter, 'kyle', 'an account made before invites names an architect');
+    assert.equal(me.inviter, 'kara', 'the invited person learns who to ask');
+    assert.equal((await (await s.call('GET', '/api/auth/me', { token: s.editor })).json()).inviter, 'kara', 'an account made before invites names an architect');
     assert.equal((await s.call('GET', '/api/spaces', { cookie })).status, 200);
     assert.deepEqual(await (await s.call('GET', '/api/invites', { token: s.architect })).json(), [], 'the invite is spent');
     assert.equal((await s.call('GET', path(inv.url))).status, 410);

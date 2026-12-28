@@ -10,7 +10,7 @@ const hub = () => {
   root.createSpace({ name: 'Docs' });
   root.createTable({ space: 'Docs', name: 'Guide' });
   const member = new Weave();
-  member.updateWorkspace({ name: 'uno' });
+  member.updateWorkspace({ name: 'studio' });
   member.createSpace({ name: 'Dev' });
   member.createTable({ space: 'Dev', name: 'Task' });
   member.joinRegistry(root);
@@ -41,14 +41,14 @@ test('a Tables record created in an ordinary space makes a table there', () => {
 test('a registry record cannot be moved to another Workspace', () => {
   const root = hub();
   const guide = rowNamed(root, 'System/Tables', 'Guide');
-  const uno = rowNamed(root, 'System/Workspaces', 'uno');
-  assert.throws(() => root.updateEntity(guide.id, { Workspace: uno.id }), (err) => {
+  const studio = rowNamed(root, 'System/Workspaces', 'studio');
+  assert.throws(() => root.updateEntity(guide.id, { Workspace: studio.id }), (err) => {
     assert.equal(err.code, 'invalid');
     assert.match(err.message, /Workspace follows the structure it describes and cannot move/);
     return true;
   });
   const space = rowNamed(root, 'System/Spaces', 'Docs');
-  assert.throws(() => root.updateEntity(space.id, { Workspace: 'uno' }), /cannot move/);
+  assert.throws(() => root.updateEntity(space.id, { Workspace: 'studio' }), /cannot move/);
 });
 
 test('a registry record cannot have its Workspace cleared', () => {

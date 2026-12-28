@@ -143,7 +143,7 @@ test('dockCrumbs: the earlier rows of the path, then space, table and the docked
 test('docTitle: <row or table> · <workspace>, the workspace alone, Weave with neither', () => {
   const { docTitle } = globalThis.weaveBreadcrumbs;
   assert.equal(docTitle('Issue', 'weave'), 'Issue · weave');
-  assert.equal(docTitle('Acme Working Capital', 'uno'), 'Acme Working Capital · uno');
+  assert.equal(docTitle('Acme Working Capital', 'studio'), 'Acme Working Capital · studio');
   assert.equal(docTitle(null, 'weave'), 'weave');
   assert.equal(docTitle('weave', 'weave'), 'weave');
   assert.equal(docTitle('  ', 'weave'), 'weave');

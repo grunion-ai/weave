@@ -27,7 +27,7 @@ test('fresh .db workspace: persistence roundtrip, file is real SQLite', () => {
   const dir = tmp();
   const dbPath = join(dir, 'ws.db');
   const w = seed(new Weave({ path: dbPath }));
-  w.addComment(w.findEntity('Task', '#1').id, { author: 'kyle', text: 'note' });
+  w.addComment(w.findEntity('Task', '#1').id, { author: 'kara', text: 'note' });
 
   assert.ok(existsSync(dbPath));
   const magic = readFileSync(dbPath).subarray(0, 16).toString('utf8');

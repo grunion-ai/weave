@@ -27,8 +27,8 @@ test('everything else is plain text, on purpose', () => {
   for (const [what, text] of [
     ['prose', 'Just some prose about the meeting notes we took'],
     ['a short line', 'Nothing here but words'],
-    ['a list of names', 'Kyle\nSajit\nRoshan\nMyriam'],
-    ['a file path', '/Users/kyle/Documents/weave/public/app.js'],
+    ['a list of names', 'Kara\nTomas\nReyes\nNoor'],
+    ['a file path', '/Users/kara/Projects/weave/public/app.js'],
     ['too little to judge', 'ok'],
     ['nothing at all', ''],
   ]) {

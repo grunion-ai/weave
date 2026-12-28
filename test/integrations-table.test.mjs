@@ -13,7 +13,7 @@ const OTHER = 'pasted-integration-value-two-abcd';
 
 function fresh() {
   const keystorePath = join(tempDir('weave-int-'), 'keystore.json');
-  const w = new Weave({ actor: 'kyle', keystorePath });
+  const w = new Weave({ actor: 'kara', keystorePath });
   return { w, keystorePath, t: w.getTable('System/Integrations') };
 }
 
@@ -27,10 +27,10 @@ function intercept(answer) {
   return { calls, restore: () => { globalThis.fetch = real; } };
 }
 
-const fiberyUser = (name = 'Kyle Adriany', email = 'kyle@example.com') => () => new Response(JSON.stringify([{ success: true, result: [{ 'user/name': name, 'user/email': email }] }]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+const fiberyUser = (name = 'Kara Novak', email = 'kara@example.com') => () => new Response(JSON.stringify([{ success: true, result: [{ 'user/name': name, 'user/email': email }] }]), { status: 200, headers: { 'Content-Type': 'application/json' } });
 const status = (code) => () => new Response('nope', { status: code });
 
-function fibery(w, t, name = 'Fibery adriany', host = 'adriany.fibery.io') {
+function fibery(w, t, name = 'Fibery acme', host = 'acme.fibery.io') {
   return w.createEntity(t.id, { name, values: { Provider: 'Fibery', Host: host } });
 }
 
@@ -53,18 +53,18 @@ test('System/Integrations is a system table in the System space with the spec co
 
 test('a new row starts On, Setup incomplete, in its own workspace, with its Host reduced to a name', () => {
   const { w, t } = fresh();
-  const e = w.createEntity(t.id, { name: 'Fibery', values: { Provider: 'Fibery', Host: 'https://Adriany.fibery.io/' } });
+  const e = w.createEntity(t.id, { name: 'Fibery', values: { Provider: 'Fibery', Host: 'https://Acme.fibery.io/' } });
   const r = read(w, e.id);
   assert.equal(r.fields.On, true);
   assert.equal(r.fields.State, 'Setup incomplete');
-  assert.equal(r.fields.Host, 'adriany.fibery.io');
+  assert.equal(r.fields.Host, 'acme.fibery.io');
   assert.equal(r.fields.Workspace?.name, w.state.meta.name, 'the row belongs to the workspace it was made in');
   assert.equal(r.fields['Key Hint'] ?? null, null);
 });
 
 test('Host is a bare https host name; a Fibery Host ends in .fibery.io', () => {
   const { w, t } = fresh();
-  for (const bad of ['http://adriany.fibery.io', 'https://adriany.fibery.io/api', 'https://u:p@adriany.fibery.io', 'https://adriany.fibery.io:8443', '10.0.0.1', '[::1]', 'localhost', 'not a host']) {
+  for (const bad of ['http://acme.fibery.io', 'https://acme.fibery.io/api', 'https://u:p@acme.fibery.io', 'https://acme.fibery.io:8443', '10.0.0.1', '[::1]', 'localhost', 'not a host']) {
     assert.throws(() => w.createEntity(t.id, { name: bad, values: { Provider: 'Generic API key', Host: bad } }), { code: 'invalid' }, bad);
   }
   assert.throws(() => fibery(w, t, 'x', 'api.airtable.com'), /\.fibery\.io/);
@@ -93,14 +93,14 @@ test('a key tests green against Fibery: sealed, hinted, Connected, and the check
   } finally { net.restore(); }
   assert.equal(net.calls.length, 1);
   const [call] = net.calls;
-  assert.equal(call.url, 'https://adriany.fibery.io/api/commands');
+  assert.equal(call.url, 'https://acme.fibery.io/api/commands');
   assert.equal(call.init.method, 'POST');
   assert.equal(call.init.headers.Authorization, `Token ${SECRET}`);
   assert.equal(call.init.redirect, 'manual');
   assert.match(call.init.body, /\$my-id/);
   const r = read(w, e.id);
   assert.equal(r.fields.State, 'Connected');
-  assert.equal(r.fields['Connected As'], 'Kyle Adriany');
+  assert.equal(r.fields['Connected As'], 'Kara Novak');
   assert.equal(r.fields['Key Hint'], `…${SECRET.slice(-4)}`);
   assert.ok(r.fields['Last Checked']);
   assert.equal(r.raw.Credential ?? r.fields.Credential, `integration:${e.id}`);
@@ -166,7 +166,7 @@ test('an unreachable host fails with a reason that names the host, never the key
   try { await w.setIntegrationCredential(e.id, SECRET); } finally { net.restore(); }
   const r = read(w, e.id);
   assert.equal(r.fields.State, 'Failed');
-  assert.equal(r.fields['Health Reason'], 'Could not reach adriany.fibery.io (ENOTFOUND)');
+  assert.equal(r.fields['Health Reason'], 'Could not reach acme.fibery.io (ENOTFOUND)');
 });
 
 test('a host that echoes the key back never lands it in Connected As', async () => {
@@ -258,6 +258,6 @@ test('key changes land in Activity and the audit log without the key', async () 
   const audit = w.listAudit({ limit: 50 });
   const set = audit.items?.find?.((a) => a.action === 'key-set') ?? audit.find?.((a) => a.action === 'key-set');
   assert.ok(set, 'a key-set audit entry');
-  assert.equal(set.detail.integration, 'Fibery adriany');
+  assert.equal(set.detail.integration, 'Fibery acme');
   assert.equal(JSON.stringify(feed).includes(SECRET) || JSON.stringify(audit).includes(SECRET), false);
 });

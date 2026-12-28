@@ -3,19 +3,19 @@ import assert from 'node:assert/strict';
 import { Weave } from '../src/engine.js';
 import { startIdp, serveOidc, cookieOf } from './lib/idp.mjs';
 
-const KYLE = { sub: 'user_kyle', email: 'kyle@example.com', email_verified: true };
+const KARA = { sub: 'user_kara', email: 'kara@example.com', email_verified: true };
 const DAY = 24 * 3600_000;
 const hrefs = (html) => [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, '&'));
 
-function workspace(name, { issuer, kyle = true }) {
+function workspace(name, { issuer, kara = true }) {
   const w = new Weave();
   w.state.meta.name = name;
   w.createSpace({ name: 'Dev' });
   w.createTable({ space: 'Dev', name: 'Task' });
   const ops = w.createAccount({ name: 'ops', role: 'architect' }).token;
-  if (kyle) {
-    w.createAccount({ name: 'kyle', role: 'editor' });
-    w.redeemIdentityInvite(w.linkIdentity('kyle', { issuer }).code, { issuer, subject: KYLE.sub });
+  if (kara) {
+    w.createAccount({ name: 'kara', role: 'editor' });
+    w.redeemIdentityInvite(w.linkIdentity('kara', { issuer }).code, { issuer, subject: KARA.sub });
   }
   w.setRequireAuth(true);
   return { w, ops };
@@ -27,7 +27,7 @@ async function serve() {
     const home = workspace('home', { issuer: idp.issuer });
     const alpha = workspace('alpha', { issuer: idp.issuer });
     const beta = workspace('beta', { issuer: idp.issuer });
-    const gamma = workspace('gamma', { issuer: idp.issuer, kyle: false });
+    const gamma = workspace('gamma', { issuer: idp.issuer, kara: false });
     const s = await serveOidc(home.w, idp, { workspaces: { alpha: alpha.w, beta: beta.w, gamma: gamma.w } });
     return { ...s, idp, home, alpha, beta, gamma };
   } catch (err) { idp.stop(); throw err; }
@@ -52,7 +52,7 @@ function browser(s) {
     call: async (method, path, opts = {}) => take(await s.call(method, path, { ...opts, cookie: header() || undefined })),
     signIn: async (ws) => {
       const start = await s.call('GET', `/w/${ws}/api/auth/oidc/start?next=${encodeURIComponent(`/w/${ws}/`)}`);
-      const back = s.idp.approve(start.headers.get('location'), KYLE);
+      const back = s.idp.approve(start.headers.get('location'), KARA);
       return take(await s.call('GET', back.pathname + back.search, { cookie: [header(), cookieOf(start)].filter(Boolean).join('; ') }));
     },
   };
@@ -62,13 +62,13 @@ const nameOf = (w) => `wv_session_${w.state.meta.id}`;
 
 test('engine: removing an account turns its sessions into removal marks, which open nothing and expire with the session (Feature #280)', () => {
   const w = new Weave();
-  w.createAccount({ name: 'kyle', role: 'editor' });
+  w.createAccount({ name: 'kara', role: 'editor' });
   w.createAccount({ name: 'eye', role: 'observer' });
-  const k1 = w.createSession('kyle').token;
-  const k2 = w.createSession('kyle').token;
+  const k1 = w.createSession('kara').token;
+  const k2 = w.createSession('kara').token;
   const e1 = w.createSession('eye').token;
   assert.equal(w.removedSession(k1), null);
-  w.deleteAccount('kyle');
+  w.deleteAccount('kara');
   assert.equal(w.verifySession(k1), null);
   assert.equal(w.verifySession(k2), null);
   assert.ok(w.removedSession(k1)?.removedAt, 'the removal is remembered against the token');
@@ -101,8 +101,8 @@ test('routes: each workspace holds its own session; signing out of one leaves th
     assert.equal(cleared.length, 2, String(cleared));
     assert.match(cleared[0], new RegExp(`^${nameOf(s.alpha.w)}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0$`));
     assert.equal(cleared[1], 'wv_rail_id=; SameSite=Lax; Path=/; Max-Age=0', 'the rail identity goes with the session (Issue #1850)');
-    assert.equal(s.alpha.w.listSessions('kyle').length, 0, 'alpha\'s session is revoked on the server');
-    assert.equal(s.beta.w.listSessions('kyle').length, 1);
+    assert.equal(s.alpha.w.listSessions('kara').length, 0, 'alpha\'s session is revoked on the server');
+    assert.equal(s.beta.w.listSessions('kara').length, 1);
     assert.equal((await b.call('GET', '/w/alpha/api/schema')).status, 401);
     const page = await b.call('GET', '/w/alpha/');
     assert.equal(page.status, 302);
@@ -114,7 +114,7 @@ test('routes: each workspace holds its own session; signing out of one leaves th
     const everywhere = await b.call('POST', '/w/beta/api/auth/logout?everywhere=1');
     assert.equal(everywhere.status, 200);
     assert.deepEqual([...b.jar.keys()].filter((k) => k.startsWith('wv_session')), [], 'sign out everywhere clears every session this browser holds');
-    assert.equal(s.alpha.w.listSessions('kyle').length + s.beta.w.listSessions('kyle').length, 0);
+    assert.equal(s.alpha.w.listSessions('kara').length + s.beta.w.listSessions('kara').length, 0);
   } finally { s.stop(); }
 });
 
@@ -145,7 +145,7 @@ test('routes: an Architect removing an account revokes its sessions there at onc
     const b = browser(s);
     await b.signIn('alpha');
     await b.signIn('beta');
-    assert.equal((await s.call('DELETE', '/w/alpha/api/accounts/kyle', { token: s.alpha.ops })).status, 200);
+    assert.equal((await s.call('DELETE', '/w/alpha/api/accounts/kara', { token: s.alpha.ops })).status, 200);
     assert.ok(Object.values(s.alpha.w.state.meta.sessions).every((x) => !x.accountId), 'no live session is left for the removed account');
     for (let i = 0; i < 2; i++) {
       const page = await b.call('GET', '/w/alpha/');
@@ -170,7 +170,7 @@ test('routes: a plain wv_session cookie opens nothing and is cleared on the next
   const s = await serve();
   try {
     const b = browser(s);
-    const token = s.alpha.w.createSession('kyle').token;
+    const token = s.alpha.w.createSession('kara').token;
     b.jar.set('wv_session', token);
     const first = await b.call('GET', '/w/alpha/api/schema');
     assert.equal(first.status, 401, 'the plain cookie no longer authenticates');
@@ -211,8 +211,8 @@ test('routes: signing in requires an account on the requested workspace and crea
 test('routes: an architect in one workspace signs in with the role held in another', async () => {
   const s = await serve();
   try {
-    s.home.w.setAccountRole('kyle', 'architect');
-    s.alpha.w.setAccountRole('kyle', 'observer');
+    s.home.w.setAccountRole('kara', 'architect');
+    s.alpha.w.setAccountRole('kara', 'observer');
     const b = browser(s);
     await b.signIn('home');
     assert.equal((await b.call('GET', '/w/alpha/api/schema')).status, 401);
@@ -244,7 +244,7 @@ test('routes: signing out of a workspace never falls back to another workspace s
     for (const name of ['home', 'alpha', 'beta']) await b.signIn(name);
     assert.equal((await b.call('POST', '/w/alpha/api/auth/logout')).status, 200);
     assert.equal((await b.call('GET', '/api/schema')).status, 200);
-    assert.equal(s.home.w.listSessions('kyle').length, 1);
+    assert.equal(s.home.w.listSessions('kara').length, 1);
     assert.equal((await b.call('GET', '/w/alpha/api/schema')).status, 401);
     assert.equal((await b.call('GET', '/w/beta/api/schema')).status, 200);
     await b.signIn('alpha');

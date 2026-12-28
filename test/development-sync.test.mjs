@@ -51,6 +51,15 @@ test('an unmatched manifest row is created, description and all', () => {
   assert.match(issue.docs.Description, /Upstream/);
 });
 
+test('a held row is never written over the copy a read copy already holds, and makes no placeholder', () => {
+  const w = seedWeaver(new Weave());
+  const issuesT = w.listTables().find((t) => t.name === 'Issue');
+  const before = w.listEntities(issuesT.id).length;
+  const r = syncDevelopment(w, manifest({ issues: [{ name: 'Issue #7: details held until a fix ships', status: 'Open', held: true }] }));
+  assert.equal(r.created, 0);
+  assert.equal(w.listEntities(issuesT.id).length, before);
+});
+
 test('rows the manifest does not name are left alone', () => {
   const w = seedWeaver(new Weave());
   const issuesT = w.listTables().find((t) => t.name === 'Issue');
