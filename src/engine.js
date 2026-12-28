@@ -160,6 +160,11 @@ function plainDay(config, raw) {
   return writtenWall(raw);
 }
 const shownValue = (raw) => (typeof raw === 'string' ? `'${raw}'` : JSON.stringify(raw) ?? String(raw));
+const HINT_CHOICES = 20;
+function noSuchChoice(path, kind, given, names) {
+  const some = names.length > HINT_CHOICES ? `nearest of its ${names.length}: ${nearestNames(given, names, 3).join(', ')}` : names.length ? `it has ${names.join(', ')}` : 'it has none';
+  return `${path} has no ${kind} ${shownValue(given)}; ${some}`;
+}
 function notFound(message, kind, given, names) {
   const near = nearestNames(given, names);
   return new WeaveError(near.length ? `${message}; ${kind}: ${near.join(', ')}` : message, 'not-found');
@@ -9686,6 +9691,32 @@ export class Weave {
     }
   }
 
+  #readValue(path, { db, f }, op, value, hints) {
+    if (typeof value !== 'string' || value === '') return value;
+    const names = f.type === 'workflow' ? f.config.states : f.type === 'select' || f.type === 'multiselect' ? f.config.options : null;
+    if (names && DAY_OPS.has(op)) {
+      const hit = names.find((o) => o.name === value) ?? names.find((o) => o.name.toLowerCase() === value.toLowerCase());
+      if (!hit && !this.#tableHidden(db)) hints.add(noSuchChoice(path, f.type === 'workflow' ? 'state' : 'option', value, names.map((o) => o.name)));
+      return hit?.name ?? value;
+    }
+    if (['number', 'rating'].includes(f.type) && Number.isNaN(Number(value))) hints.add(`${path} holds numbers, and ${shownValue(value)} is not one`);
+    if (f.type === 'date' && f !== RECORD_STAMP && !DG.partsOf(value) && !dateWord(value)) return plainDay(f.config, this.#coerceDate(f.config, value));
+    return value;
+  }
+
+  #readWhere(db, where) {
+    const hints = new Set();
+    const read = mapWhere(where, (cond) => {
+      const [path, op, value] = cond;
+      const words = [].concat(value).some((v) => typeof v === 'string');
+      const end = words && (DAY_OPS.has(op) || ORDER_OPS.has(op)) ? this.#checkPath(db, path) : null;
+      if (!end) return cond;
+      const one = (v) => this.#readValue(path, end, op, v, hints);
+      return [path, op, Array.isArray(value) ? value.map(one) : one(value)];
+    });
+    return { where: read, hints: [...hints] };
+  }
+
   #checkWhere(db, node, depth = -1) {
     if (Array.isArray(node)) {
       if (isCondition(node)) return this.#checkCondition(db, node);
@@ -9732,8 +9763,10 @@ export class Weave {
     const only = field == null ? null : this.getField(db.id, field);
     let rows = this.#seenLiveRows(db);
     let narrowed = false;
+    let hints = [];
     if (where && (Array.isArray(where) ? where.length : true)) {
       this.#checkWhere(db, where);
+      ({ where, hints } = this.#readWhere(db, where));
       const node = this.#datedWhere(Array.isArray(where) ? { and: where } : where);
       rows = rows.filter((r) => this.#matchNode(r, db, node));
       narrowed = true;
@@ -9807,7 +9840,7 @@ export class Weave {
       const over = new Map(this.#rollupsOver(db, rows, () => null, { withWhere: true, ids: true }).map((r) => [r.fieldId, r]));
       rollups = rollups.map((r) => (over.has(r.fieldId) ? { ...r, value: over.get(r.fieldId).value, display: over.get(r.fieldId).display } : r));
     }
-    const out = { table: this.qualifiedName(db), rows: rows.length, columns, rollups };
+    const out = { table: this.qualifiedName(db), rows: rows.length, columns, rollups, ...(hints.length ? { hints } : {}) };
     if (by) {
       const byF = this.getField(db.id, by);
       const keys = dressAll(byF);
@@ -10090,8 +10123,10 @@ export class Weave {
     }
     const trashed = trashCount ? table.length - live : null;
     const filtered = where && (Array.isArray(where) ? where.length : true);
+    let hints = [];
     if (filtered) {
       const index = this.#derived();
+      ({ where, hints } = this.#readWhere(db, where));
       where = this.#datedWhere(where, now);
       const whereKey = this.#derivedKey(db, JSON.stringify(where));
       const hits = index.whereHits.get(whereKey);
@@ -10147,7 +10182,7 @@ export class Weave {
       for (const path of select) out[path] = this.#pathValue(e, db, path);
       return out;
     });
-    return { total, ...(liveTotal != null ? { liveTotal } : {}), ...(nextOffset != null ? { nextOffset } : {}), items, ...(chips ? { chips } : {}), ...(trashCount ? { trashCount: trashed } : {}), ...(countAll ? { all } : {}), ...(groups ?? {}) };
+    return { total, ...(liveTotal != null ? { liveTotal } : {}), ...(nextOffset != null ? { nextOffset } : {}), items, ...(chips ? { chips } : {}), ...(trashCount ? { trashCount: trashed } : {}), ...(countAll ? { all } : {}), ...(groups ?? {}), ...(hints.length ? { hints } : {}) };
   }
 
   #groupFieldShape(f) {
