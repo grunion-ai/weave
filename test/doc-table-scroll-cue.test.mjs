@@ -29,7 +29,16 @@ test('the fade is a mask, so it paints no colour of its own and reads the same i
   assert.equal(cssRules().filter((r) => /wv-scroll-cue|--wv-cue-(start|end)\b/.test(r.body) && /data-bs-theme/.test(r.selector)).length, 0);
 });
 
-test('reduced motion keeps the cue: it follows the scroll position and never runs on a clock (Feature #430)', () => {
-  const reduced = cssRules().filter((r) => /prefers-reduced-motion/.test(r.media) && r.selector.split(',').some((s) => s.trim() === TABLE));
-  assert.equal(reduced.length, 0);
+test('the fade steps aside while the document has focus, so the caret and the selection stay whole (Feature #430)', () => {
+  const focused = cssRules().find((r) => r.selector === '.doc-editor .vditor-reset:focus-within table');
+  assert.ok(focused, 'a rule for the focused editor');
+  assert.match(focused.body, /mask-image:\s*none/);
+  assert.equal(focused.media, rule.media, 'beside the mask it turns off');
+  assert.ok(focused.line > rule.line, 'after the mask, so it wins');
+});
+
+test('a printed table carries no fade (Feature #430)', () => {
+  const printed = cssRules().find((r) => r.selector === TABLE && /@media print/.test(r.media));
+  assert.ok(printed, 'a print rule for the table');
+  assert.match(printed.body, /mask-image:\s*none/);
 });

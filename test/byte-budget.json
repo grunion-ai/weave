@@ -281,7 +281,7 @@
       "br": 2653
     },
     "/style.css": {
-      "gzip": 53814,
+      "gzip": 56631,
       "br": 43427
     },
     "/term-core.js": {
@@ -374,7 +374,7 @@
     "/space-home-core.js": "Feature #344: Kyle ruled the space home keys by table name, so the core gained rowsByTable and table labels: gzip 927 to 1,017, br 842 to 914, budget set 5% above. Feature #355: the core gained workspaceSections for the phone workspace launcher: gzip 1,068 budget to 1,179 served, br 960 to 1,065, budget set 5% above",
     "/start.js": "PR #693 (Issue #1334, Issue #1340) added the load-failure alert with Try again and the support link, and the logo that keeps the draft, on top of PR #613 sign-in door work: gzip 13,750, br 12,239. Budget set 5% above",
     "/starter-core.js": "Feature #244 added the Notes starter, the Months date and a grows note for agents on each featured starter: gzip 16,414, br 13,699. Budget set 5% above",
-    "/style.css": "Feature #409: the workflow record page is a form, its styles beside the record page's own",
+    "/style.css": "Feature #409: the workflow record page is a form, its styles beside the record page's own. Feature #430 added the scroll cue on wide document tables: gzip 53,934 served over the 53,814 budget. Budget set 5% above",
     "/term-core.js": "PR #520 (Issue #1262) added inverseName, the inverse relation name the engine and the field dialog share: served gzip 1,427 over the 1,362 budget, br 1,215 over 1,147. Budget set 5% above",
     "/upload-core.js": "Issue #1413 (upload error causes) added the restarting, storage-full and request-id failures, the retry waits and the generic-call strings: gzip 1,551 to 1,864, br 1,349 to 1,634 served. Budget set 5% above. Issue #1879 (near-full warning) added nearFull: 1,982 gzip and 1,740 br served, budget set 5% above. Issue #1417 (server error with no request id) added the upload tile, its message and the read and write strings for a 5xx that carries no id: 2,089 gzip and 1,829 br served, budget set 5% above",
     "/view-pane-core.js": "Feature #348 (PR #542) added crumbs, crumbText, breakdownField and breakdown for group headers: served gzip 2,950 over 2,727, br 2,677 over 2,469. Budget set 5% above",
@@ -396,7 +396,7 @@
   },
   "boot": {
     "gzip": 359000,
-    "br": 296077,
-    "why": "Feature #424: the pinned phone row on the record page, merged with the Files card thumbnails and the phone bar that hides while reading, took the eager sum to 357,307 gzip past its 357,084 budget; budget set at 359,000. br unchanged"
+    "br": 297000,
+    "why": "Feature #430: the scroll cue on wide document tables in the stylesheet took the eager sum to 296,150 br past its 296,077 budget; budget set at 297,000. gzip unchanged"
   }
 }
