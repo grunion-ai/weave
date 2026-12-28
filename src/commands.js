@@ -1297,7 +1297,7 @@ export const COMMANDS = [
     writes: 'entity', minRole: 'editor', annotations: EDIT,
     tool: {
       name: 'weave_link',
-      description: 'Link entities through a relation field (bidirectional; inverse side updates automatically).',
+      description: 'Link entities through a relation field (bidirectional; inverse side updates automatically). A to-one field takes one target, which replaces the current one.',
       inputSchema: { type: 'object', properties: { entity: { type: 'string' }, field: { type: 'string' }, targets: { type: 'array', items: { type: 'string' } } }, required: ['entity', 'field', 'targets'] },
     },
     toolResult: withoutAffected,
