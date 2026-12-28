@@ -60,14 +60,15 @@ export function createBilling({ secretKey, plan, since = 0, trialDays = TRIAL_DA
       headers: { Authorization: `Bearer ${secretKey}`, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
     });
-    const json = await res.json().catch(() => null);
+    const answer = await res.json().then((json) => ({ json }), () => null);
+    const json = answer?.json ?? null;
     if (!res.ok) {
       const error = new Error(`Clerk answered ${res.status} at ${method} ${path.split('?')[0]}${json?.errors?.[0]?.code ? `: ${json.errors[0].code}` : ''}`);
       error.status = res.status;
       error.code = json?.errors?.[0]?.code ?? null;
       throw error;
     }
-    if (json == null && method !== 'DELETE') throw new Error(`Clerk answered ${res.status} at ${method} ${path.split('?')[0]} and stopped halfway`);
+    if (!answer && method === 'GET') throw new Error(`Clerk answered ${res.status} at ${method} ${path.split('?')[0]} and stopped halfway`);
     return json;
   }
 

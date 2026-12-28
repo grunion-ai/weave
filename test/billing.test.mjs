@@ -51,6 +51,22 @@ test('an answer from Clerk that stops halfway reads as no answer, never as no su
   assert.deepEqual([standing.plan, standing.seated('kara')], ['paid', true], 'and the cut answer is not kept');
 });
 
+test('a membership write whose answer is cut does not stop the ones after it, and a whole null is no subscription (Issue #1952)', async () => {
+  const { f, calls } = clerkFake({
+    'GET /organizations/org_1/billing/subscription': [200, null],
+    'GET /organizations/org_1/memberships': [200, { data: [{ public_user_data: { user_id: 'user_old' }, role: 'org:member' }] }],
+  });
+  const billing = billingFromEnv(env, { now: () => NOW, fetch: async (url, init = {}) => {
+    const answer = await f(url, init);
+    return (init.method ?? 'GET') === 'GET' ? answer : new Response('{"id":', { status: 200 });
+  } });
+  const accounts = [human('ana', 'editor', 'user_ana'), human('ben', 'editor', 'user_ben')];
+  assert.deepEqual(await billing.syncMembers({ orgId: 'org_1', accounts }), { refused: [] });
+  assert.deepEqual(calls.filter((c) => c.method !== 'GET').map((c) => [c.method, c.body?.user_id ?? c.path.split('/').at(-1)]), [['POST', 'user_ana'], ['POST', 'user_ben'], ['DELETE', 'user_old']]);
+  const seat = { workspace: { ...fresh, slug: 'acme', createdAt: '2026-10-16T01:00:00Z', billing: { orgId: 'org_1' } }, accounts };
+  assert.equal((await billing.standing(seat)).plan, null);
+});
+
 test('billingFromEnv refuses a WEAVE_BILLING_SINCE that is not a date', () => {
   assert.throws(() => billingFromEnv({ ...env, WEAVE_BILLING_SINCE: 'soon' }), /WEAVE_BILLING_SINCE/);
 });
