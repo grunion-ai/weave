@@ -53,6 +53,7 @@ const EDITED = [
   ['a line break at the end of a source line', 'Type: one<br>\nDefault: none\n', 'Type: oneX<br>\nDefault: none\n'],
   ['emphasis inside emphasis', '*Note: one *object* is new.*\n', '*Note: oneX object is new.*\n'],
   ['a rule and an HTML block inside a list item', '- one\n\n  ***\n\n  z\n  <div>k</div>\n\n  - deep\n- two\n', '- oneX\n  ***\n\n  z\n  <div>k</div>\n\n  - deep\n- two\n'],
+  ['a task that wraps over two lines', '- [ ] one\n  more\n- [x] z\n', '- [ ] oneX\n  more\n- [x] z\n'],
   ['a list item that opens with code', '- one\n- ```js\n  x\n  ```\n', '- oneX\n- ```js\n  x\n  ```\n'],
 ];
 

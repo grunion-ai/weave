@@ -2096,12 +2096,12 @@ function tiptapPlainer(text, same, [pattern, plain, most = 60]) {
 
 function tiptapWrapped(list) {
   return (list.content ?? []).map((item, i) => {
-    const pad = ' '.repeat(list.type === 'orderedList' ? `${(list.attrs?.start ?? 1) + i}. `.length : 2);
+    const pad = ' '.repeat(list.type === 'orderedList' ? `${(list.attrs?.start ?? 1) + i}. `.length : list.type === 'taskList' ? 0 : 2);
     const [lead, ...rest] = item.content;
     return {
       ...item,
       content: [
-        { ...lead, content: lead.content?.map((n) => (n.type === 'text' ? { ...n, text: n.text.replace(/\n/g, `\n${pad}`) } : n)) },
+        { ...lead, content: lead.content?.map((n) => (n.type === 'text' ? { ...n, text: n.text.replace(/\n {0,}/g, `\n${pad}`) } : n)) },
         ...rest.map((n, k) => (n.type === 'horizontalRule' ? { type: 'rawHtml', attrs: { html: '***' } }
           : n.type === 'rawHtml' && rest[k + 1] ? { type: 'rawHtml', attrs: { html: `${n.attrs.html}\n` } } : n)),
       ],
@@ -2290,7 +2290,13 @@ function tiptapShape(doc) {
     if (!n.isBlock || (!n.isTextblock && !n.isLeaf) || (n.isTextblock && !n.content.size)) return;
     const $at = doc.resolve(at);
     const path = Array.from({ length: $at.depth }, (_, d) => $at.node(d + 1).type.name);
-    out.push(`${path.join('>')}>${n.type.name}${n.attrs.level ?? ''}:${n.textContent.trim()}`);
+    const targets = [];
+    n.descendants((c) => {
+      const href = c.marks.find((m) => m.type.name === 'link')?.attrs.href;
+      if (href) targets.push(`${c.text ?? ''}=${href}`);
+      if (c.attrs.src) targets.push(c.attrs.src);
+    });
+    out.push(`${path.join('>')}>${n.type.name}${n.attrs.level ?? ''}:${n.textContent.trim()} ${targets.join(' ')}`);
   });
   return out.join('\n');
 }
@@ -2299,7 +2305,7 @@ function tiptapPasteMarkdown(tt, view, e, { textOf, saved }) {
   const text = e.clipboardData?.getData('text/plain').replace(/\r\n?/g, '\n');
   const { state } = view;
   const { $from, $to } = state.selection;
-  if (!text?.trim().includes('\n') || e.clipboardData.getData('text/html') || $from.parent.type.name !== 'paragraph') return false;
+  if (!text?.trim().includes('\n') || e.clipboardData.getData('text/html') || ($from.depth && $from.parent.type.name !== 'paragraph')) return false;
   for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.spec.tableRole) return false;
   if (text.split(/\n[ \t]*\n/).some((part) => part.length > 2e4 && !/^\s*(?:[-*+|>]|\d+[.)]|`{3}|~{3})/.test(part))) return false;
   const { schema } = state;
@@ -2309,7 +2315,7 @@ function tiptapPasteMarkdown(tt, view, e, { textOf, saved }) {
   const tail = text.match(/[ \t]+$/)?.[0];
   if (tail && nodes.at(-1).type === 'paragraph') nodes.push({ ...nodes.pop(), content: [...units.at(-1).nodes.at(-1).content, { type: 'text', text: tail }] });
   const doc = schema.nodeFromJSON({ type: 'doc', content: nodes });
-  const open = (node) => (node.type.name === 'paragraph' ? 1 : 0);
+  const open = (node) => ($from.depth && node.type.name === 'paragraph' ? 1 : 0);
   const ownLine = text.endsWith('\n') && $to.parentOffset < $to.parent.content.size;
   const tr = state.tr.replaceSelection(doc.slice(open(doc.firstChild), doc.content.size - (ownLine ? 0 : open(doc.lastChild))));
   if (tiptapWeight(tr.doc) < tiptapWeight(state.tr.deleteSelection().doc) + tiptapWeight(doc)) return false;
@@ -2324,7 +2330,8 @@ function tiptapPasteMarkdown(tt, view, e, { textOf, saved }) {
   const again = schema.nodeFromJSON({ type: 'doc', content: tiptapFit(schema, tiptapUnits(tt.markdown, kept), kept).flatMap((u) => u.nodes) });
   if (tiptapShape(again) !== tiptapShape(tr.doc)) return false;
   view.dispatch(tr);
-  tt.commands.focus();
+  const { selection } = view.state;
+  tt.commands.focus(selection.$to.parent.isTextblock ? selection.to : null);
   return true;
 }
 

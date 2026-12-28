@@ -207,14 +207,43 @@ for (const engine of ['chromium', 'webkit']) {
         ['|alpha\n', 'one\ntwo\n'],
         ['|alpha\n', 'one\ntwo '],
         ['one |two\n', '[p2]: https://example.com/s\n[site](https://example.com/t) z'],
+        ['Intro\n\n|\n\nOld [b][1] link.\n\n[1]: https://old.example/\n', 'New [a][1] link.\n\n[1]: https://new.example/\n'],
+        ['x|\n', '- [ ] a\n  note\n- [x] c\n'],
         ['x|\n', '# T\n\n- a_b\n- [ ] c\n\n| c | d |\n|---|---|\n| 1 | 2 |\n'],
       ]);
       assert.deepEqual(got.map(([, same]) => same), got.map(() => true), JSON.stringify(got));
       const saved = got.map(([text]) => text);
       assert.equal(saved[2], '- item p1\n  ***\n\n  p2\n');
+      assert.match(saved[10], /\[b\]\[1\] link\.\n\n\[1\]: https:\/\/old\.example/);
+      assert.equal(saved[11], 'x\n\n- [ ] a\n  note\n- [x] c\n');
       assert.equal(saved[7], 'one\ntwo\n\nalpha\n');
       assert.equal(saved[8], 'one\ntwo alpha\n');
-      assert.equal(saved[10], 'x\n\n# T\n\n- a_b\n\n- [ ] c\n\n| c | d |\n|---|---|\n| 1 | 2 |\n');
+      assert.equal(saved[12], 'x\n\n# T\n\n- a_b\n\n- [ ] c\n\n| c | d |\n|---|---|\n| 1 | 2 |\n');
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: a paste over the whole document replaces it, undo brings it back, and a long one leaves the caret in sight (Issue #1881)`, async () => {
+    const { page } = await open('Paste over all', '# Old\n\ntext\n');
+    const paste = (text) => page.evaluate((t) => {
+      const data = new DataTransfer();
+      data.setData('text/plain', t);
+      document.querySelector('.wv-tiptap .ProseMirror').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    }, text);
+    const value = () => page.evaluate(() => [...window.__weaveEditors][0].getValue());
+    try {
+      await page.click('.wv-tiptap .ProseMirror');
+      await page.evaluate(() => [...window.__weaveEditors][0].tiptap.commands.selectAll());
+      await paste('# New\n\n- a\n- b\n');
+      assert.equal(await value(), '# New\n\n- a\n- b\n');
+      await page.evaluate(() => [...window.__weaveEditors][0].tiptap.commands.undo());
+      assert.equal(await value(), '# Old\n\ntext\n');
+      await page.evaluate(() => [...window.__weaveEditors][0].tiptap.commands.focus('end'));
+      await paste(`\n${Array.from({ length: 80 }, (_, i) => `line ${i}`).join('\n\n')}`);
+      await page.waitForFunction(() => {
+        const { view } = [...window.__weaveEditors][0].tiptap;
+        const { top, bottom } = view.coordsAtPos(view.state.selection.to);
+        return top >= 0 && bottom <= window.innerHeight;
+      }, null, { timeout: 5000 });
     } finally { await page.close(); }
   });
 
