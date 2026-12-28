@@ -26,3 +26,12 @@ test('The run log names the batches as a cause of a waiting outcome', () => {
   assert.match(row, new RegExp(`${SCHEDULE_ROW_BUDGET} records`));
   assert.match(row, /batch/);
 });
+
+test('Email from a workflow names the triggers whose every-run email still needs an action', () => {
+  const text = section('Email from a workflow');
+  const para = text.split('\n\n').find((p) => p.includes('`every-run` needs no action'));
+  assert.ok(para, 'the Email section no longer says an every-run rule needs no action');
+  assert.match(para, /`listener-changed`/);
+  assert.match(para, /`webhook-inbound`[^.]*without `record`/);
+  assert.match(para, /needs an action/);
+});
