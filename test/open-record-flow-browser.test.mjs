@@ -326,6 +326,37 @@ if (s) {
     await done(page);
   });
 
+  test('Undo on the notice leaves a state somebody else set since (Feature #412)', async () => {
+    const { ids, hash } = make(4);
+    const page = await open(hash);
+    await dockRow(page, ids[1]);
+    await pick(page, '#dock', 'State', 'Review');
+    await says(page, '#2 moved to Review and left this view');
+    weave.setState(ids[1], 'State', 'Done');
+    await undo(page);
+    await says(page, '#2 moved to Review and left this view', 'Changed since, so nothing was undone');
+    assert.equal(stateOf(ids[1]), 'Done');
+    await done(page);
+  });
+
+  test('rows trashed above a dimmed row leave its place right, so opening another record drops only the dimmed one (Feature #412)', async () => {
+    const { ids, hash } = make(6);
+    const page = await open(hash);
+    await dockRow(page, ids[4]);
+    await pick(page, '#dock', 'State', 'Review');
+    await page.waitForSelector(`${row(ids[4])}.row-left`);
+    let free;
+    const held = new Promise((done) => { free = done; });
+    await page.route('**/api/entities/*', async (route) => { if (route.request().method() === 'DELETE') await held; await route.continue(); });
+    for (const id of ids.slice(0, 2)) await page.locator(`${row(id)} .sel-box`).check();
+    await page.click('.sel-puck .sel-act[aria-label="Move to trash"]');
+    assert.deepEqual(await eventually(() => rows(page), [ids[2], ids[3], `${ids[4]} left`, ids[5]]), [ids[2], ids[3], `${ids[4]} left`, ids[5]]);
+    await dockRow(page, ids[3]);
+    assert.deepEqual(await eventually(() => rows(page), [ids[2], ids[3], ids[5]]), [ids[2], ids[3], ids[5]]);
+    free();
+    await done(page);
+  });
+
   test('the dimmed row goes when another record opens, and the cursor stays on the row it opened (Feature #412)', async () => {
     const { ids, hash } = make(6);
     const page = await open(hash);
