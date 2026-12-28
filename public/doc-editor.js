@@ -1921,7 +1921,7 @@ function tiptapUnits(md, source, known = {}) {
   md.links = known;
   for (let at = 0; at < text.length;) {
     const tokens = md.createLexer().lex(text.slice(at));
-    md.links = Object.fromEntries(Object.entries(tokens.links).filter(([label]) => !label.startsWith('^')));
+    md.links = { ...tokens.links };
     for (const t of tokens) {
       const raw = t.raw.trimEnd();
       if (text.slice(at, at + t.raw.length).trimEnd() !== raw) break;
@@ -1997,13 +1997,14 @@ function tiptapReader(md) {
     tokenizer: {
       def(src) {
         const token = def.call(this, src);
-        if (token && this.lexer.tokens.links[token.tag]) token.tag += `\n${src.length}`;
+        if (token?.tag.startsWith('^')) token.tag = `\n${token.tag}`;
+        while (token && this.lexer.tokens.links[token.tag]) token.tag += '\n';
         return token;
       },
       table(src) {
         const token = table.call(this, src);
-        const cells = (row) => row.replace(/\\./g, '').trim().replace(/^\||\|$/g, '').split('|').length;
-        return token && { ...token, wide: token.raw.trim().split('\n').slice(2).some((row) => cells(row) > token.header.length) };
+        const past = (row) => row.replace(/\\./g, 'x').trim().replace(/^\||\|$/g, '').split('|').slice(token.header.length);
+        return token && { ...token, wide: token.raw.trim().split('\n').slice(2).some((row) => past(row).some((cell) => cell.trim())) };
       },
     },
   });
@@ -2014,12 +2015,16 @@ function tiptapReader(md) {
     Object.assign(lexer.tokens.links, md.links);
     return lexer;
   };
-  md.parseToken = (token, blocks) => (token.type === 'table' && token.wide ? { type: 'rawHtml', attrs: { html: token.raw.trim() } } : parseToken.call(md, token, blocks));
+  md.parseToken = (token, blocks) => {
+    if (token.type === 'table' && token.wide) return { type: 'rawHtml', attrs: { html: token.raw.trim() } };
+    if (token.type === 'def') return { type: 'paragraph', content: [{ type: 'text', text: token.raw.trim(), marks: [{ type: 'rawInline' }] }] };
+    return parseToken.call(md, token, blocks);
+  };
   md.registerTokenizer({ ...md.extensions.find((e) => e.name === 'table').config.markdownTokenizer, start: () => -1 });
   md.parseHTMLToken = tiptapHtmlToken;
   md.applyMarkToContent = (type, content, attrs) => {
     if (type === 'link' && !content.length) return [{ type: 'text', text: `[](${tiptapTarget(attrs.href, attrs.title)})`, marks: [{ type: 'rawInline' }] }];
-    return content.map((n) => (/^(text|image)$/.test(n.type)
+    return content.map((n) => (n.marks?.some((m) => m.type === type) ? n : /^(text|image)$/.test(n.type)
       ? { ...n, marks: [...n.marks ?? [], attrs ? { type, attrs } : { type }] }
       : n.content ? { ...n, content: md.applyMarkToContent(type, n.content, attrs) } : n));
   };
@@ -2101,7 +2106,7 @@ const TIPTAP_LINE_START = /(^|\n)( *)(?:(?=(?:[-+]|#{1,6})(?:\s|$)|=+ *(?:\n|$)|
 const tiptapBreaks = (heading) => (node, i, all) => {
   if (node.type !== 'hardBreak') return node;
   const next = all[i + 1];
-  const plain = !heading && i && all[i - 1].type !== 'hardBreak' && next && next.type !== 'hardBreak' && !(next.type === 'text' && /^\s*(?:[-+*>#=|~`:<]|\d+[.)])/.test(next.text));
+  const plain = !heading && i && all[i - 1].type !== 'hardBreak' && next && next.type !== 'hardBreak' && !(next.type === 'text' && /^(?:\n|\s*(?:[-+*>#=|~`:<]|\d+[.)]))/.test(next.text));
   return plain ? node : { type: 'text', text: '<br>', marks: [{ type: 'rawInline' }] };
 };
 const tiptapLineStarts = (node, i) => (node.type === 'text' && !node.marks?.length
