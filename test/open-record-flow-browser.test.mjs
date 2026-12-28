@@ -349,6 +349,8 @@ if (s) {
     let free;
     const held = new Promise((go) => { free = go; });
     await page.route('**/api/entities/*', async (route) => { if (route.request().method() === 'DELETE') await held; await route.continue(); });
+    await page.click('#wv-toasts .wv-toast-close');
+    await page.waitForFunction(() => !document.querySelector('#wv-toasts .wv-toast'));
     for (const id of ids.slice(0, 2)) await page.locator(`${row(id)} .sel-box`).check();
     await hold(page.locator('.sel-puck .sel-act.danger'));
     assert.deepEqual(await eventually(() => rows(page), [ids[2], ids[3], `${ids[4]} left`, ids[5]]), [ids[2], ids[3], `${ids[4]} left`, ids[5]]);
