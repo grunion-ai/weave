@@ -1,1 +1,0 @@
-- The Automations guide now says a run over 200 records goes through them in batches and reads `waiting` until the last batch lands, and that a second run sent meanwhile is refused with 409, where it named only an outside request as a cause of `waiting` (Issue #2146).
