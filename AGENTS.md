@@ -216,9 +216,10 @@ the web UI can do; no configuration needs a browser or a human.
 **Writes answer compact.** Over MCP, the create, update, link, unlink, state,
 delete, restore, move and duplicate writes answer with `{id, publicId, name}`.
 A field write adds its `type` and stored `config`, and `weave_add_relation`
-answers `{field, inverse}` in the same shape. Pass `verbose: true` to any of
-them for the whole record or table, or read it back with `weave_get_entity` or
-`weave_schema`. Tool text is one-line JSON. REST and the CLI still return the
+answers `{field, inverse}` in the same shape, with a line in `hints` when the
+inverse is hidden in the target table's saved views. Pass `verbose: true` to any
+of them for the whole record or table, or read it back with `weave_get_entity`
+or `weave_schema`. Tool text is one-line JSON. REST and the CLI still return the
 full object (Issue #596).
 
 **Errors carry one code on every door.** A refused call names the same `code`
