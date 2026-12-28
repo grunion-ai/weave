@@ -2,6 +2,12 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.276 (2026-12-28)
+
+- The Automations guide now says a `listener-changed` rule, or a `webhook-inbound` rule without `record`, needs an action even when it emails every run, where it said every such rule needs none and the save was refused (Issue #2147).
+- The Automations guide now says a run over 200 records goes through them in batches and reads `waiting` until the last batch lands, and that a second run sent meanwhile is refused with 409, where it named only an outside request as a cause of `waiting` (Issue #2146).
+- A webhook step now takes an http(s) address whatever the case of its scheme and with spaces around it, as the http-request step does, where `HTTPS://` left the rule Setup incomplete (Issue #2141).
+
 ## v0.4.275 (2026-12-28)
 
 - A picture that the Crepe editor's image block cannot upload now shows a toast naming the file and why it was not saved, where it used to show nothing (Issue #2109).

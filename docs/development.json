@@ -1,6 +1,6 @@
 {
- "version": "0.4.275",
- "generatedAt": "2026-12-28T13:31:09.015Z",
+ "version": "0.4.276",
+ "generatedAt": "2026-12-28T16:37:38.973Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -15684,7 +15684,7 @@
   },
   {
    "name": "Wrong data: webhook step refuses HTTPS:// that the http-request step accepts",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -15724,7 +15724,7 @@
   },
   {
    "name": "Wrong data: Handbook says a run reads waiting only for an outside request, but a schedule run over 200 records also reads waiting",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -15732,7 +15732,7 @@
   },
   {
    "name": "Wrong data: Handbook says a rule that emails every run needs no action, but webhook-inbound without record and listener-changed refuse it",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -21253,12 +21253,23 @@
   {
    "name": "v0.4.275",
    "date": "Dec 28, 2026",
+   "commit": "c1797126",
    "fixes": [
     "Error: test/fetch-failures-browser.test.mjs fails on main",
     "Error: a failed picture upload in the Crepe image block shows the person nothing",
     "Wrong data: read-model.md says the scales cache holds one number per displayed field, but it holds one per field, time zone, day and hidden-space set"
    ],
-   "description": "## v0.4.275 (2026-12-28)\n\nFixed:\n\n- [[Issue#2178]] Error: test/fetch-failures-browser.test.mjs fails on main (GitHub PR 1722)\n- [[Issue#2109]] Error: a failed picture upload in the Crepe image block shows the person nothing (GitHub PR 1723)\n- [[Issue#2121]] Wrong data: read-model.md says the scales cache holds one number per displayed field, but it holds one per field, time zone, day and hidden-space set (GitHub PR 1724)\n\nChangelog:\n\n- A picture that the Crepe editor's image block cannot upload now shows a toast naming the file and why it was not saved, where it used to show nothing (Issue #2109).\n- The bar, ring and heat scale cache now holds at most 32 entries like the other read caches, and the read-model doc describes it as it is, where a field read from many time zones used to add an entry per zone with no limit (Issue #2121).\n- The Tiptap change that keeps a stored document unchanged on open is back on main. It had been reverted because its two new quiet error catches pushed the app over the silent-catch limit; both now share one checked node reader (Issue #2178).\n- Opening a document in the Tiptap editor and leaving it writes nothing. A document with extra blank lines, a `[X]` task box, Windows line ends or a link definition used to be rewritten from top to bottom as soon as the editor lost focus. An edit now rewrites only the block you typed in, and that block keeps its images, inline HTML, math, references, code spans, nested lists and plain `snake_case`, `<` and `>` as they were stored (Issue #1881).\n- Tiptap reads lists nested under numbered items at the depth Vditor shows, and opening many documents in one session no longer slows it down (Issue #1881).\n- An edit in Tiptap no longer cuts text from other blocks when a document holds a table whose header and delimiter rows differ in length, or the same link definition twice. A code block set one space deeper than its list item, the link around an image, table cells past the last header column, and a table dragged into a table cell keep their text too (Issue #1881).\n- Typing in a list or table of hundreds of rows in Tiptap reads the changed row, where each key used to read the whole block up to 90 times (Issue #1881).\n"
+   "description": "## v0.4.275 (2026-12-28)\n\nFixed:\n\n- [[Issue#2178]] Error: test/fetch-failures-browser.test.mjs fails on main (GitHub PR 1722)\n- [[Issue#2109]] Error: a failed picture upload in the Crepe image block shows the person nothing (GitHub PR 1723)\n- [[Issue#2121]] Wrong data: read-model.md says the scales cache holds one number per displayed field, but it holds one per field, time zone, day and hidden-space set (GitHub PR 1724)\n\nChangelog:\n\n- A picture that the Crepe editor's image block cannot upload now shows a toast naming the file and why it was not saved, where it used to show nothing (Issue #2109).\n- The bar, ring and heat scale cache now holds at most 32 entries like the other read caches, and the read-model doc describes it as it is, where a field read from many time zones used to add an entry per zone with no limit (Issue #2121).\n- The Tiptap change that keeps a stored document unchanged on open is back on main. It had been reverted because its two new quiet error catches pushed the app over the silent-catch limit; both now share one checked node reader (Issue #2178).\n- Opening a document in the Tiptap editor and leaving it writes nothing. A document with extra blank lines, a `[X]` task box, Windows line ends or a link definition used to be rewritten from top to bottom as soon as the editor lost focus. An edit now rewrites only the block you typed in, and that block keeps its images, inline HTML, math, references, code spans, nested lists and plain `snake_case`, `<` and `>` as they were stored (Issue #1881).\n- Tiptap reads lists nested under numbered items at the depth Vditor shows, and opening many documents in one session no longer slows it down (Issue #1881).\n- An edit in Tiptap no longer cuts text from other blocks when a document holds a table whose header and delimiter rows differ in length, or the same link definition twice. A code block set one space deeper than its list item, the link around an image, table cells past the last header column, and a table dragged into a table cell keep their text too (Issue #1881).\n- Typing in a list or table of hundreds of rows in Tiptap reads the changed row, where each key used to read the whole block up to 90 times (Issue #1881).\n\n\n\nLanded on main as c1797126615495b7f006753c98a60e8c21475fcd."
+  },
+  {
+   "name": "v0.4.276",
+   "date": "Dec 28, 2026",
+   "fixes": [
+    "Wrong data: Handbook says a run reads waiting only for an outside request, but a schedule run over 200 records also reads waiting",
+    "Wrong data: webhook step refuses HTTPS:// that the http-request step accepts",
+    "Wrong data: Handbook says a rule that emails every run needs no action, but webhook-inbound without record and listener-changed refuse it"
+   ],
+   "description": "## v0.4.276 (2026-12-28)\n\nFixed:\n\n- [[Issue#2146]] Wrong data: Handbook says a run reads waiting only for an outside request, but a schedule run over 200 records also reads waiting (GitHub PR 1726)\n- [[Issue#2141]] Wrong data: webhook step refuses HTTPS:// that the http-request step accepts (GitHub PR 1727)\n- [[Issue#2147]] Wrong data: Handbook says a rule that emails every run needs no action, but webhook-inbound without record and listener-changed refuse it (GitHub PR 1728)\n\nChangelog:\n\n- The Automations guide now says a run over 200 records goes through them in batches and reads `waiting` until the last batch lands, and that a second run sent meanwhile is refused with 409, where it named only an outside request as a cause of `waiting` (Issue #2146).\n- A webhook step now takes an http(s) address whatever the case of its scheme and with spaces around it, as the http-request step does, where `HTTPS://` left the rule Setup incomplete (Issue #2141).\n- The Automations guide now says a `listener-changed` rule, or a `webhook-inbound` rule without `record`, needs an action even when it emails every run, where it said every such rule needs none and the save was refused (Issue #2147).\n"
   }
  ]
 }
