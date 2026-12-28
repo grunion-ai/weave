@@ -4087,7 +4087,7 @@ export class Weave {
     };
     const extra = (path, obj, keys) => {
       const left = Object.keys(obj).filter((k) => !keys.includes(k));
-      if (left.length) ignored.push({ path, keys: left });
+      if (left.length) ignored.push({ path, keys: left, reason: `takes ${keys.join(', ')}` });
     };
     const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
     const cosmetic = (path, holder, key, check) => {
@@ -4202,7 +4202,7 @@ export class Weave {
         }
         if (type === 'relation') {
           const { to, cardinality, inverseName, required, ...rest } = config;
-          if (Object.keys(rest).length) ignored.push({ path: at, keys: Object.keys(rest) });
+          if (Object.keys(rest).length) ignored.push({ path: at, keys: Object.keys(rest), reason: 'type relation takes to, cardinality, inverseName, required' });
           const where = Array.isArray(to) ? { targetDbs: to.map(target) } : { targetDb: to == null ? undefined : target(to) };
           const made = step(at, () => this.addRelation(tb.db.id, { name, ...where, cardinality, inverseName, required }));
           if (!made) { tb.failed.add(name); continue; }
@@ -4215,9 +4215,10 @@ export class Weave {
         if (!field) { tb.failed.add(name); continue; }
         created.fields += 1;
         if (p >= 2) computedMade.push({ tb, name: field.name });
-        const takes = new Set([...(FIELD_TYPE_VOCABULARY.find((v) => v.type === type)?.config ?? []), 'width', 'description', 'default', 'relation']);
+        const vocab = FIELD_TYPE_VOCABULARY.find((v) => v.type === type)?.config ?? [];
+        const takes = new Set([...vocab, 'width', 'description', 'default', 'relation']);
         const dropped = Object.keys(config).filter((k) => !(k in field.config) && !takes.has(k));
-        if (dropped.length) ignored.push({ path: at, keys: dropped });
+        if (dropped.length) ignored.push({ path: at, keys: dropped, reason: `type ${type} takes ${type === 'workflow' ? 'states: [{name, category, default}]' : [...vocab, 'description'].join(', ')}` });
       }
     }
 
