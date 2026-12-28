@@ -1,0 +1,1 @@
+- The `weave_set_state` description now says it moves an entity along a workflow field, the type `weave_build` takes, where it said multistate field, a type weave refuses (Issue #2153).

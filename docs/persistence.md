@@ -43,7 +43,9 @@ Each save runs in `store.batch`, one `BEGIN IMMEDIATE` transaction: queued
 undo entries, file storage rows, document revisions and the state write
 commit together. If any of them throws, the transaction rolls back, the store
 reloads the file, and the engine adopts what was loaded, so memory never
-holds a change the file lost.
+holds a change the file lost. A write lock another process holds past the
+busy timeout ends the same way: the save answers `not-saved` and the change
+leaves memory (Issue #2132).
 
 ## Another process may have written
 

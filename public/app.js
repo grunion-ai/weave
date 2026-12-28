@@ -10651,6 +10651,7 @@ function addFieldDialog(db) {
 }
 
 
+const PHONE_ROW_CHIPS = ['workflow', 'select', 'multiselect'];
 async function relatedGrid(entity, f, onSaved) {
   const target = allTables().find((d) => d.id === f.targetDbId)
     ?? allTables().find((d) => d.qualified === f.targetDb);
@@ -10691,6 +10692,21 @@ async function relatedGrid(entity, f, onSaved) {
         },
       }, iconEl('lucide:x', 'wv-icon wv-icon-xs'));
 
+  const named = nameFieldOf(target)?.name;
+  const rowCfg = phoneRowCore.defaults(cols.map((c) => ({ name: c.name, type: c.type, role: c.name === named ? 'name' : null })), cols.map((c) => c.name));
+  const rowFields = [rowCfg.lead, ...rowCfg.chips].map((n) => cols.find((c) => c.name === n)).filter(Boolean);
+  const rowValues = (c, item) => [item.fields?.[c.name]].flat().filter((v) => fieldValueCell(v) !== '');
+  const rowChip = (c, v) => phoneLeadEl(c.type === 'multiselect' ? { ...c, type: 'select' } : c, { fields: { [c.name]: v } }).firstElementChild;
+  const phoneRowParts = (item) => {
+    const text = rowFields.find((c) => c.type === 'text' && rowValues(c, item).length);
+    return [
+      el('span', { class: 'list-name' }, item.name ?? ''),
+      el('span', { class: 'phone-chips' },
+        ...rowFields.filter((c) => PHONE_ROW_CHIPS.includes(c.type)).flatMap((c) => rowValues(c, item).map((v) => rowChip(c, v)))),
+      text ? el('span', { class: 'phone-text' }, fieldValueCell(item.fields[text.name])) : null,
+    ];
+  };
+
   const view = pickTableView(target);
   const body = el('tbody', {},
     ...(view.layout === 'board' ? [] : rows).map((item) => el('tr', {
@@ -10704,13 +10720,14 @@ async function relatedGrid(entity, f, onSaved) {
       },
     },
       el('td', { class: 'pid-cell' },
-        el('a', { class: 'open-link', href: `#/entity/${item.id}`, title: `Open ${target.term.singular}` }, `#${item.publicId} ↗`)),
+        el('a', { class: 'open-link', href: `#/entity/${item.id}`, title: `Open ${target.term.singular}` }, `#${item.publicId}`, el('span', { class: 'open-arrow' }, ' ↗')),
+        ...phoneRowParts(item)),
       ...cols.map((c) => el('td', {
         dataset: { ftype: c.type },
         class: (isNumCell(c, item) ? 'num' : '')
           + (PICKER_FIELD_TYPES.includes(c.type) ? ' cell-pick' : READONLY_FIELD_TYPES.includes(c.type) ? ' cell-computed' : ''),
       }, labeledEditorFor(c, item, target, onSaved, { compact: true }))),
-      el('td', {}, unlinkButton(item)))),
+      el('td', { class: 'unlink-cell' }, unlinkButton(item)))),
     el('tr', { class: 'add-entity-row' },
       el('td', { colspan: String(colCount) },
         el('button', {
