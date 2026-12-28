@@ -5309,6 +5309,7 @@ function filterStrip(db, onChange, { filters = tableFilters(db), save = null, ex
   strip.flushPending = flush;
   strip.busy = () => dirty || inflight > 0;
   strip.current = () => active;
+  strip.put = (next) => { for (const k of Object.keys(active)) delete active[k]; Object.assign(active, structuredClone(next)); paint(); return active; };
   const scroll = el('div', { class: 'filter-scroll' });
   for (const f of wfFields) {
     const row = el('div', { class: 'filter-group', role: 'group', 'aria-label': f.name },
@@ -6039,16 +6040,19 @@ function paneSwitch({ label, hint = null, on, data = {}, onChange }) {
   return wrap;
 }
 async function paneWrite(db, patch) {
-  if (!hasView(db)) { toast(BLANK_READ_ONLY, true); return; }
+  if (!hasView(db)) { toast(BLANK_READ_ONLY, true); return false; }
   const release = gridHold();
+  let saved = false;
   try {
     await filterWrites;
     await eyeWrites;
     const res = await api('PATCH', `/tables/${db.id}/views/${encodeURIComponent(db.view.id)}`, patch);
+    saved = true;
     viewPane.note = res?.notes?.length ? res.notes.join(' ') : null;
     await loadSchema();
     await keepScroll(() => showDatabase(db.id, db.view.id));
   } catch (err) { toast(err.message, true); } finally { release(); }
+  return saved;
 }
 function levelsBlock(db, kind, save) {
   const isSort = kind === 'sort';
@@ -6322,12 +6326,18 @@ function paneDefault(db, key) {
 }
 async function paneClear(db, patch, done) {
   if (!hasView(db)) { toast(BLANK_READ_ONLY, true); return; }
-  await viewPane.strip?.flushPending?.();
+  const flushed = viewPane.strip?.flushPending?.();
+  const strip = patch.filters && viewPane.strip?.wvKey === `${db.id}|${db.view.id}` && viewPane.strip.put ? viewPane.strip : null;
+  const next = strip ? { ...patch, filters: strip.put({}) } : patch;
+  await flushed;
   const live = allTables().find((t) => t.id === db.id)?.views?.find((v) => v.id === db.view.id) ?? db.view;
   const blank = systemDefault(db);
   const before = Object.fromEntries(Object.keys(patch).map((k) => [k, structuredClone(live[k] ?? (k === 'rollups' ? null : blank[k] ?? null))]));
   if (patch.widths) before.widths = { ...live.widths };
-  await paneWrite(db, patch);
+  if (!await paneWrite(db, next)) {
+    if (strip && !strip.busy()) strip.put(before.filters);
+    return;
+  }
   toast(done, false, { label: 'Undo', run: async () => {
     try { await api('PATCH', `/tables/${db.id}/views/${encodeURIComponent(db.view.id)}`, before); } catch (err) { toast(err.message, true); return; }
     await loadSchema();
@@ -6459,7 +6469,7 @@ function renderViewPane(pane, db, { force = false } = {}) {
     if (!hasView(db)) return toast(BLANK_READ_ONLY, true);
     stopTableSearchTimer();
     tableSearch = { ...tableSearch, text: '', focus: false, only: null };
-    await paneClear(db, systemDefault(db, db.view), `Reset ${db.view.name}`);
+    await paneClear(db, { ...systemDefault(db, db.view), ...paneDefault(db, 'fields') }, `Reset ${db.view.name}`);
   };
   const foot = el('div', { class: 'vp-foot' },
     el('button', { class: 'btn btn-sm view-reset', type: 'button', dataset: { vpKey: 'reset' },
