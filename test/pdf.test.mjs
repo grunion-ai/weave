@@ -60,9 +60,9 @@ test('stripInline removes markdown syntax', () => {
 function fastestMs(run) {
   let best = Infinity;
   for (let k = 0; k < 3; k++) {
-    const t = performance.now();
+    const started = performance.now();
     run();
-    best = Math.min(best, performance.now() - t);
+    best = Math.min(best, performance.now() - started);
   }
   return best;
 }
