@@ -1,6 +1,6 @@
 # Agent access
 
-An agent works in weave through the MCP server. `weave mcp --data <file.db>` serves it over stdio. A running `weave serve` answers the same protocol at `POST /api/mcp`, and at `/mcp` on a host with a sign-in provider. Both doors list {{CORE_TOOLS.size}} tools by default, out of {{TOOLS.length}}. `weave mcp --tools all` or `WEAVE_MCP_TOOLS=all` lists all {{TOOLS.length}}. A token lists only the tools its role may call: an Observer reads and comments, an Editor also writes records, and an Architect also changes the schema and accounts.
+An agent works in weave through the MCP server. `weave mcp --data <file.db>` serves it over stdio. A running `weave serve` answers the same protocol at `POST /api/mcp`, and at `/mcp` on a host with a sign-in provider. Only a running `weave serve` runs the minute tick. `weave mcp` over stdio saves a rule as `Ready`, but the file's schedules, polled sources and delivery retries wait until a `weave serve` runs on it. Both doors list {{CORE_TOOLS.size}} tools by default, out of {{TOOLS.length}}. `weave mcp --tools all` or `WEAVE_MCP_TOOLS=all` lists all {{TOOLS.length}}. A token lists only the tools its role may call: an Observer reads and comments, an Editor also writes records, and an Architect also changes the schema and accounts.
 
 The server sends a primer as `initialize.instructions`. This guide follows its order: read the outline, build in one call, read records, then reach every other tool by name.
 

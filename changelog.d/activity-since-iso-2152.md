@@ -1,0 +1,1 @@
+- `weave_activity`, `GET /api/activity` and `weave activity` now read `since` as an ISO 8601 date or timestamp, UTC when it names no zone, and refuse anything else by name, where 'yesterday' answered 0 events and '12/26/2026' answered all of them (Issue #2152).
