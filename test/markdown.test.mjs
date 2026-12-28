@@ -289,6 +289,27 @@ test('angle-bracket autolinks render exactly as they did before the bounded scan
   assert.deepEqual(edge.map((e) => renderMarkdown(e)), ["<p><a href=\"https://e.com/a?b=1&amp;c=2\" target=\"_blank\" rel=\"noopener\">https://e.com/a?b=1&amp;c=2</a> <a href=\"mailto:a@b.co\">mailto:a@b.co</a> <a href=\"mailto:a@b.co\">a@b.co</a> <a href=\"mailto:a.b+c@d.e.f\">a.b+c@d.e.f</a></p>\n","<p>&lt;a@b&gt; &lt;a@.b&gt; &lt;a@b.&gt; &lt;@b.c&gt; &lt;a@<a href=\"mailto:b@c.d\">b@c.d</a>&gt; &lt;<a href=\"mailto:a@b.c\">a@b.c</a> d&gt; <a b@c.d> &lt;<a href=\"https://e.com\" target=\"_blank\" rel=\"noopener\">https://e.com</a> <x></p>\n","<p>&lt;<a href=\"mailto:a@b.co\">a@b.co</a>&gt; &lt;<a href=\"mailto:a@b.c\">a@b.c</a><d> &lt;javascript:alert(1)&gt; &lt;ftp://x.y/z&gt; &lt;1a:b&gt; <b>bold</b></p>\n"]);
 });
 
+for (const [shape, text] of [
+  ['spaces then a letter', (n) => 'a' + ' '.repeat(n) + 'x'],
+  ['tabs then a letter', (n) => 'a' + '\t'.repeat(n) + 'x'],
+  ['spaces then a line break', (n) => 'a' + ' '.repeat(n) + '\nb'],
+]) {
+  test(`a long run of ${shape} renders in time linear in its length (Issue #2158)`, () => {
+    const small = fastestMs(() => renderMarkdown(text(5000)));
+    const large = fastestMs(() => renderMarkdown(text(20000)));
+    assert.ok(large <= small * 8 + 10, `four times the text took ${(large / small).toFixed(1)} times as long (${small.toFixed(1)} ms then ${large.toFixed(1)} ms)`);
+  });
+}
+
+test('hard breaks and trailing spaces render exactly as they did before the linear scan (Issue #2158)', () => {
+  const edge = [
+    'a  \nb', 'a \nb', 'a\\\nb', 'a\\\\\nb', 'a   \\\nb', 'a\t\t\nb', 'a \t \nb',
+    'a  \n  \nb', 'a  \nb  \nc\\\nd \ne', 'trailing   ', 'trailing\t \t', 'tab\t  \nx',
+    '**a**  \n*b*\\\n`c`  ', '- item  \n  next\\\n  last  ',
+  ];
+  assert.deepEqual(edge.map((e) => renderMarkdown(e)), ["<p>a<br>\nb</p>\n","<p>a \nb</p>\n","<p>a<br>\nb</p>\n","<p>a\\<br>\nb</p>\n","<p>a   <br>\nb</p>\n","<p>a\t\t\nb</p>\n","<p>a \t \nb</p>\n","<p>a</p>\n<p>b</p>\n","<p>a<br>\nb<br>\nc<br>\nd \ne</p>\n","<p>trailing</p>\n","<p>trailing</p>\n","<p>tab\t<br>\nx</p>\n","<p><strong>a</strong><br>\n<em>b</em><br>\n<code>c</code></p>\n","<ul><li>item<br>\nnext<br>\nlast</li></ul>\n"]);
+});
+
 test('links, images and mentions render exactly as they did before the linear scan (Issue #1997)', () => {
   const edge = [
     '![](x.png) and ![alt](y.png "t") and ![a](z.png \'q\')',

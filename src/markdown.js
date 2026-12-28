@@ -199,10 +199,30 @@ function angleAutolink(src, i) {
   return body.slice(at + 2, -1).includes('.') ? body : null;
 }
 
+function markHardBreaks(text) {
+  let end = text.length;
+  while (end > 0 && (text[end - 1] === ' ' || text[end - 1] === '\t')) end--;
+  let out = '';
+  let from = 0;
+  for (let nl = text.indexOf('\n'); nl >= 0 && nl < end; nl = text.indexOf('\n', nl + 1)) {
+    let k = nl;
+    if (text[nl - 1] === '\\') k = nl - 1;
+    else {
+      while (k > from && text[k - 1] === ' ') k--;
+      if (nl - k < 2) k = nl;
+    }
+    if (k < nl) {
+      out += text.slice(from, k) + '\u0000';
+      from = nl;
+    }
+  }
+  return out + text.slice(from, end);
+}
+
 function renderInline(text, resolveMention, rawHtml = true) {
   let out = '';
   let i = 0;
-  const src = String(text).replace(/[ \t]*$/, '').replace(/(?: {2,}|\\)\n/g, '\u0000\n');
+  const src = markHardBreaks(String(text));
   const scan = inlineScanner(src);
   while (i < src.length) {
     if (src[i] === '\\' && ASCII_PUNCT.test(src[i + 1] ?? '')) {
