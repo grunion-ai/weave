@@ -1,0 +1,1 @@
+- The Automations guide now says to run one `weave serve` per data directory, because a second one on the same files can send a scheduled webhook twice (Issue #2119).

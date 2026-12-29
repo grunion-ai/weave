@@ -49,7 +49,11 @@ leaves memory (Issue #2132).
 
 ## Another process may have written
 
-The CLI, `weave mcp` and a second server can all open the same `.db`.
+The CLI and `weave mcp` can open the same `.db` while a server runs. A
+second server on one data directory is not supported: each server runs its own
+schedule tick, and neither sees a run the other has in flight, so both can
+fire the same rule (Issue #2119).
+
 `changedExternally()` compares SQLite's `PRAGMA data_version` with the value
 seen last. `maybeRefresh()` asks it and, when the file moved, reloads. A
 trigger on `entities` appends every changed record id to the `changes`

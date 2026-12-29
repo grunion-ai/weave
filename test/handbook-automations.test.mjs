@@ -35,3 +35,16 @@ test('Email from a workflow names the triggers whose every-run email still needs
   assert.match(para, /`webhook-inbound`[^.]*without `record`/);
   assert.match(para, /needs an action/);
 });
+
+test('On a schedule says one server runs per data directory, and why (Issue #2119)', () => {
+  const text = section('On a schedule');
+  const said = text.split(/(?<=\.)\s/).find((l) => /one `weave serve` per data directory/.test(l));
+  assert.ok(said, 'the schedule section names no one-server limit');
+  assert.match(said, /second/);
+  assert.match(said, /twice/);
+  const named = [...text.matchAll(/\*\*(Deploy: [^*]+)\*\*/g)].map((m) => m[1]);
+  assert.equal(named.length, 1, 'the limit names the deploy guide');
+  const deploy = readFileSync(new URL('../src/handbook/guides/deploy-fly-io-render-a-vps-docker.md', import.meta.url), 'utf8');
+  assert.equal(deploy.split('\n')[0], `# ${named[0]}`);
+  assert.match(deploy, /exactly one running copy per data directory/);
+});
