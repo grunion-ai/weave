@@ -148,7 +148,7 @@ test('two processes saving at once number every entry once (Issue #2189)', { tim
   `);
   const go = String(Date.now() + 1500);
   const run = (name) => new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [script, path, t, name, go], { stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn(process.execPath, [script, path, t, name, go], { stdio: ['ignore', 'ignore', 'pipe'], timeout: 60000 });
     let err = '';
     child.stderr.on('data', (d) => { err += d; });
     child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(err || `exit ${code}`))));
