@@ -471,13 +471,6 @@ export class Store {
       .map((r) => ({ ...r, detail: JSON.parse(r.detail ?? '{}') }));
   }
 
-  seqDrift() {
-    const after = this.#counted;
-    const held = this.#db.prepare("SELECT json_extract(json, '$.meta.activitySeq') AS seq FROM weave_meta WHERE id = 1").get()?.seq ?? 0;
-    this.#counted = Math.max(after, held);
-    return { after, by: this.#counted - after };
-  }
-
   get batching() {
     return this.#batch;
   }
@@ -573,6 +566,13 @@ export class Store {
     const changed = v !== this.#dataVersion;
     this.#dataVersion = v;
     return changed;
+  }
+
+  seqDrift() {
+    const after = this.#counted;
+    const held = this.#db.prepare("SELECT json_extract(json, '$.meta.activitySeq') AS seq FROM weave_meta WHERE id = 1").get()?.seq ?? 0;
+    this.#counted = Math.max(after, held);
+    return { after, by: this.#counted - after };
   }
 
   maxPublicId(dbId) {
