@@ -1,6 +1,6 @@
 {
- "version": "0.4.277",
- "generatedAt": "2026-12-28T20:13:26.085Z",
+ "version": "0.4.278",
+ "generatedAt": "2026-12-29T00:11:34.470Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -15429,7 +15429,7 @@
   },
   {
    "name": "Error: a failed cover upload after Add a Photo field shows a bare 502, and trying again is refused",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -15461,7 +15461,7 @@
   },
   {
    "name": "Error: a file dropped on the Files card opens in a new browser tab and is not attached",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -16012,9 +16012,41 @@
    ]
   },
   {
-   "name": "Issue #2184: details held until a fix ships",
+   "name": "Error: production rolled back the promotion of 9cd6a993d5",
+   "status": "Open",
+   "severity": "High",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Issue #2185: details held until a fix ships",
    "status": "Open",
    "held": true
+  },
+  {
+   "name": "Slow: deleting a table whose records all link to one record holds the database for 6 s at 20,000 records",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Slow"
+   ]
+  },
+  {
+   "name": "Wrong data: CSV import takes Feb 29, 2027 as March 1, and 5/12/2026 as May 12 in a day-first field",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Looks broken: a record with no loose file has nowhere to drop one and no + file button",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Looks broken"
+   ]
   }
  ],
  "features": [
@@ -21320,12 +21352,22 @@
   {
    "name": "v0.4.277",
    "date": "Dec 28, 2026",
+   "commit": "bb58d30cb52d9c2ab4bb1a9013e7d8d9eecee8d7",
    "fixes": [
     "Wrong data: schedules never fire when only `weave mcp` is running, and the docs do not say so",
     "Wrong data: weave_activity since takes any string and compares it as text, so 'yesterday' answers 0 and '12/26/2026' answers everything",
     "Wrong data: weave_set_state description says multistate field, a type weave refuses"
    ],
-   "description": "## v0.4.277 (2026-12-28)\n\nFixed:\n\n- [[Issue#2120]] Wrong data: schedules never fire when only `weave mcp` is running, and the docs do not say so (GitHub PR 1730)\n- [[Issue#2152]] Wrong data: weave_activity since takes any string and compares it as text, so 'yesterday' answers 0 and '12/26/2026' answers everything (GitHub PR 1732)\n- [[Issue#2153]] Wrong data: weave_set_state description says multistate field, a type weave refuses (GitHub PR 1739)\n\nChangelog:\n\n- `weave_activity`, `GET /api/activity` and `weave activity` now read `since` as an ISO 8601 date or timestamp, UTC when it names no zone, and refuse anything else by name, where 'yesterday' answered 0 events and '12/26/2026' answered all of them (Issue #2152).\n- The Automations, Connect an agent and Agent access guides now say that only a running `weave serve` runs the minute tick, so a rule saved over `weave mcp` alone reads Ready while its schedules, polled sources and delivery retries wait for `weave serve` (Issue #2120).\n- **Linked records read as rows on a phone** ([[Feature#428]]): a record's linked table, such as the reports on a task, used to be the desktop grid inside a card, which cut each name short and pushed the other fields off the right edge. On a phone each linked record is now a row like the ones in a table's list: its number, its name on up to two lines, its state and select fields as chips, and the first text field that has a value. The row follows the fields the eye button shows. Tap a row to open the record. The x at the right end of a row unlinks it, with **Undo** as before. **+ New** and **+ Link existing** stay under the rows.\n- A save refused because another process holds the database lock, such as a large import from the command line beside the server, answers `not-saved` (503) with \"try again\", and the record keeps its old value. Before, the reply was an internal error while the change stayed on the page and was saved by the next write ([[Issue#2132]]).\n- A query or stats filter that names a state or option the field does not have, or text on a number field, answers `hints` naming what the field holds, so zero rows are not read as fact. States and options match without case, as writes do, and a date such as `12/31/2026` compares as the date a write would store ([[Issue#2122]]).\n- The `weave_set_state` description now says it moves an entity along a workflow field, the type `weave_build` takes, where it said multistate field, a type weave refuses (Issue #2153).\n"
+   "description": "## v0.4.277 (2026-12-28)\n\nFixed:\n\n- [[Issue#2120]] Wrong data: schedules never fire when only `weave mcp` is running, and the docs do not say so (GitHub PR 1730)\n- [[Issue#2152]] Wrong data: weave_activity since takes any string and compares it as text, so 'yesterday' answers 0 and '12/26/2026' answers everything (GitHub PR 1732)\n- [[Issue#2153]] Wrong data: weave_set_state description says multistate field, a type weave refuses (GitHub PR 1739)\n\nChangelog:\n\n- `weave_activity`, `GET /api/activity` and `weave activity` now read `since` as an ISO 8601 date or timestamp, UTC when it names no zone, and refuse anything else by name, where 'yesterday' answered 0 events and '12/26/2026' answered all of them (Issue #2152).\n- The Automations, Connect an agent and Agent access guides now say that only a running `weave serve` runs the minute tick, so a rule saved over `weave mcp` alone reads Ready while its schedules, polled sources and delivery retries wait for `weave serve` (Issue #2120).\n- **Linked records read as rows on a phone** ([[Feature#428]]): a record's linked table, such as the reports on a task, used to be the desktop grid inside a card, which cut each name short and pushed the other fields off the right edge. On a phone each linked record is now a row like the ones in a table's list: its number, its name on up to two lines, its state and select fields as chips, and the first text field that has a value. The row follows the fields the eye button shows. Tap a row to open the record. The x at the right end of a row unlinks it, with **Undo** as before. **+ New** and **+ Link existing** stay under the rows.\n- A save refused because another process holds the database lock, such as a large import from the command line beside the server, answers `not-saved` (503) with \"try again\", and the record keeps its old value. Before, the reply was an internal error while the change stayed on the page and was saved by the next write ([[Issue#2132]]).\n- A query or stats filter that names a state or option the field does not have, or text on a number field, answers `hints` naming what the field holds, so zero rows are not read as fact. States and options match without case, as writes do, and a date such as `12/31/2026` compares as the date a write would store ([[Issue#2122]]).\n- The `weave_set_state` description now says it moves an entity along a workflow field, the type `weave_build` takes, where it said multistate field, a type weave refuses (Issue #2153).\n\n\n\nLanded on main as bb58d30cb52d9c2ab4bb1a9013e7d8d9eecee8d7."
+  },
+  {
+   "name": "v0.4.278",
+   "date": "Dec 28, 2026",
+   "fixes": [
+    "Error: a failed cover upload after Add a Photo field shows a bare 502, and trying again is refused",
+    "Error: a file dropped on the Files card opens in a new browser tab and is not attached"
+   ],
+   "description": "## v0.4.278 (2026-12-28)\n\nFixed:\n\n- [[Issue#2108]] Error: a failed cover upload after Add a Photo field shows a bare 502, and trying again is refused (GitHub PR 1741)\n- [[Issue#2112]] Error: a file dropped on the Files card opens in a new browser tab and is not attached (GitHub PR 1742)\n\n\n- A cover upload that fails right after Add a Photo field now shows the shared upload message naming the file and a Retry that works, and a second drop finds the new field instead of asking for it again (Issue #2108).\n- The Files card on a record takes dropped files and carries its own **+ file** button on a desktop, and a file let go anywhere else on the record does nothing instead of opening in a browser tab (Issue #2112).\n"
   }
  ]
 }
