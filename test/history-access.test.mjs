@@ -505,3 +505,133 @@ test('weave_activity since takes an ISO 8601 timestamp and refuses anything else
   assert.equal(w.activityFeed({ since: ahead }).total, w.activityFeed({ since: utc }).total);
   assert.ok(w.activityFeed({ since: utc }).total > 0);
 });
+
+function countAuditReads(w, fn) {
+  const { listAudit } = w.store;
+  const seen = { full: 0, newer: 0 };
+  w.store.listAudit = function (opts = {}) {
+    if (opts.limit < 0) seen[opts.after ? 'newer' : 'full']++;
+    return listAudit.call(this, opts);
+  };
+  try { fn(); } finally { delete w.store.listAudit; }
+  return seen;
+}
+
+test('history index: a read after an edit reads the new audit entries only (Issue #2136)', () => {
+  const { w, task, note } = build();
+  w.addRelation(task.id, { name: 'Notes', targetDb: note.id, cardinality: 'many-to-many', inverseName: 'Tasks' });
+  const row = w.createEntity(task.id, { Name: 'Call', Notes: [w.createEntity(note.id, { Name: 'Agenda' }).id] });
+  w.addField(task.id, { name: 'Size', type: 'number' });
+  const obs = w.listAccounts().find((a) => a.name === 'obs');
+  const read = () => w.asAccount(obs, () => w.readEntity(row.id));
+  for (let i = 0; i < 5000; i++) w.store.audit({ at: '2026-12-01T00:00:00.000Z', actor: 'local', action: 'field-updated', detail: { table: 'Ops/Task', tableId: task.id, name: 'Size', spaces: [task.spaceId] } });
+  read();
+  const edits = {
+    'field edit': () => w.updateField(task.id, 'Size', { name: 'Length' }),
+    'view edit': () => w.tableView('Ops/Task/Long calls', { fields: ['Name'] }),
+    'automation edit': () => w.createAutomation(task.id, { name: 'Greeting', ...GREET }),
+    'table edit': () => w.createTable({ space: 'Ops', name: 'Visit' }),
+  };
+  for (const [label, edit] of Object.entries(edits)) {
+    edit();
+    assert.deepEqual(countAuditReads(w, read), { full: 0, newer: 1 }, label);
+    assert.deepEqual(countAuditReads(w, read), { full: 0, newer: 0 }, `${label}, read again`);
+  }
+  w.store.setAuditDetail(1, {});
+  assert.deepEqual(countAuditReads(w, read), { full: 1, newer: 0 }, 'an edit to an old entry reads the log again');
+});
+
+test('history index: the held index equals a fresh one after every step (Issue #2136)', () => {
+  const path = join(tempDir('weave-history-fold-'), 'ws.db');
+  const w = new Weave({ path });
+  w.updateWorkspace({ name: 'ws' });
+  const other = new Weave({ path });
+  const at = '2026-01-01T00:00:00.000Z';
+  const legacy = (x, action, detail) => x.store.audit({ at, actor: 'local', action, detail });
+  let backup;
+  const steps = {
+    'spaces and tables': (x) => {
+      for (const name of ['Sales', 'Ops', 'Lab']) x.createSpace({ name });
+      x.createTable({ space: 'Sales', name: 'Ledger' });
+      x.createTable({ space: 'Ops', name: 'Task' });
+      x.createTable({ space: 'Lab', name: 'Sample' });
+      for (const [name, role] of [['arc', 'architect'], ['olive', 'editor'], ['obs', 'observer'], ['sam', 'editor']]) x.createAccount({ name, role });
+    },
+    'link added': (x) => x.addRelation('Ops/Task', { name: 'Bills', targetDb: x.getTable('Sales/Ledger').id, cardinality: 'many-to-many', inverseName: 'Tasks' }),
+    'records linked': (x) => {
+      const bill = x.createEntity('Sales/Ledger', { Name: 'Acme first' });
+      x.createEntity('Ops/Task', { Name: 'Call', Bills: [bill.id] });
+      x.updateEntity(bill.id, { Name: 'Acme second' });
+    },
+    'entries written before spaces were kept': (x) => {
+      legacy(x, 'relation-added', { table: 'Old/Gone', name: 'Bills', target: 'Sales/Ledger' });
+      legacy(x, 'field-added', { table: 'Old/Gone', name: 'Weight' });
+      legacy(x, 'table-created', { name: 'Gone', space: 'Old' });
+      legacy(x, 'automation-updated', { table: 'Later', name: 'Late greeting' });
+      legacy(x, 'automation-updated', { automation: 'Late greeting', name: 'Later greeting' });
+    },
+    'a later table takes an old name': (x) => x.createTable({ space: 'Lab', name: 'Gone' }),
+    'another later table': (x) => x.createTable({ space: 'Ops', name: 'Later' }),
+    'space made private': (x) => x.updateSpace('Sales', { access: 'private' }),
+    'member added': (x) => x.setSpaceMember('Sales', 'sam'),
+    'field renamed': (x) => x.updateField('Ops/Task', 'Bills', { name: 'Invoices' }),
+    'field renamed back': (x) => x.updateField('Ops/Task', 'Invoices', { name: 'Bills' }),
+    'view added': (x) => x.tableView('Ops/Task/Open calls', { fields: ['Name'] }),
+    'automation added': (x) => x.createAutomation('Ops/Task', { name: 'Greeting', ...GREET }),
+    'automation renamed': (x) => x.updateAutomation('Greeting', { name: 'Welcome' }),
+    'table moved': (x) => x.moveTable('Lab/Sample', 'Sales'),
+    'table renamed': (x) => x.updateTable('Sales/Sample', { name: 'Probe' }),
+    'field added': (x) => x.addField('Ops/Task', { name: 'Size', type: 'text' }),
+    'field converted': (x) => x.updateField('Ops/Task', 'Size', { type: 'number' }),
+    'undo': (x) => x.undo(),
+    'field trashed': (x) => x.deleteField('Ops/Task', 'Bills'),
+    'field purged': (x) => x.deleteField('Ops/Task', 'Size', { hard: true }),
+    'exported': (x) => { backup = x.exportJSON(); },
+    'space purged': (x) => x.deleteSpace('Sales', { hard: true }),
+    'space made again': (x) => x.createSpace({ name: 'Sales' }),
+    'its table made again': (x) => x.createTable({ space: 'Sales', name: 'Ledger' }),
+    'write taken back': (x) => assert.throws(() => x.store.batch(() => {
+      x.createSpace({ name: 'Ghost' });
+      x.historyIndex();
+      throw new Error('stop');
+    })),
+    'the same entry numbers again': (x) => x.createSpace({ name: 'Real' }),
+    'imported': (x) => x.importJSON(backup),
+    'purged after the import': (x) => x.deleteSpace('Lab', { hard: true }),
+    'old entry edited': (x) => {
+      const r = x.store.listAudit({ limit: -1, actions: ['space-deleted'] }).at(-1);
+      x.store.setAuditDetail(r.seq, { ...r.detail, name: 'Renamed later' });
+      other.store.auditEdits++;
+      w.store.auditEdits++;
+    },
+  };
+  const seen = (x) => Object.fromEntries(x.listAccounts().map((a) => [a.name, x.asAccount(a, () => ({
+    audit: x.listAudit({ limit: -1 }),
+    feed: x.activityFeed({ limit: 500 }).items,
+  }))]));
+  const sorted = ({ homes, ...rest }) => ({ ...rest, homes: Object.fromEntries(Object.entries(homes).map(([kind, names]) => [kind, new Map([...names].map(([name, ids]) => [name, ids.toSorted()]))])) });
+  const compare = (label) => {
+    const fresh = new Weave({ path });
+    for (const [who, x] of Object.entries({ writer: w, other })) {
+      x.maybeRefresh();
+      const index = x.historyIndex();
+      const held = seen(x);
+      x.store.auditEdits++;
+      assert.deepEqual(index, x.historyIndex(), `${label}: ${who} index against its own rebuild`);
+      assert.deepEqual(sorted(index), sorted(fresh.historyIndex()), `${label}: ${who} index against a fresh engine`);
+      assert.deepEqual(held, seen(x), `${label}: ${who} reads against its own rebuild`);
+      assert.deepEqual(held, seen(fresh), `${label}: ${who} reads against a fresh engine`);
+    }
+  };
+  const once = ['spaces and tables', 'exported', 'a later table takes an old name', 'another later table', 'table moved', 'table renamed'];
+  for (const turn of [0, 1]) {
+    let i = turn;
+    for (const [label, step] of Object.entries(steps)) {
+      if (turn && once.includes(label)) continue;
+      const x = i++ % 2 ? other : w;
+      x.maybeRefresh();
+      step(x);
+      compare(`${turn}: ${label}`);
+    }
+  }
+});
