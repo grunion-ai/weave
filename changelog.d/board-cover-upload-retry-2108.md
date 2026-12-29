@@ -1,1 +1,0 @@
-- A cover upload that fails right after Add a Photo field now shows the shared upload message naming the file and a Retry that works, and a second drop finds the new field instead of asking for it again (Issue #2108).
