@@ -1161,9 +1161,9 @@ export const COMMANDS = [
       description: 'Import entities from CSV text. The header row maps to field names; multiselect and to-many relation cells use "; " separators. Unknown, computed and Public Id/Created At/Updated At headers are skipped; ignored names the first two.',
       inputSchema: { type: 'object', properties: { db: { type: 'string' }, csv: { type: 'string' } }, required: ['db', 'csv'] },
     },
-    cli: { command: 'csv', sub: 'import', positional: ['db'], flags: ['file'], args: (a, flags, { stdin, file }) => ({ db: a.db, csv: a.file ? file(a.file) : stdin() }) },
+    cli: { command: 'csv', sub: 'import', positional: ['db'], flags: ['file'], args: (a, flags, { stdin, file }) => ({ db: a.db, csv: a.file ? file(a.file) : stdin(), batched: true }) },
     http: { method: 'POST', path: '/api/tables/:db/import.csv', args: (a) => ({ db: a.db, csv: a.csv ?? '' }) },
-    run: (w, a) => w.importCSV(a.db, a.csv),
+    run: (w, a) => w.importCSV(a.db, a.csv, { batched: a.batched === true }),
   },
   {
     name: 'activity',

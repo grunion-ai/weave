@@ -231,6 +231,18 @@ Once a record is chosen, a bar sits at the bottom centre of the window saying ho
 
 Set state, Set a field, Link to, Move to table and Roll up are each one write (`POST /api/bulk`, `weave bulk`, `weave_bulk`), reported per record. The message after a set carries **Undo**, which puts the records it changed back at once, and says how many went back when a newer change, such as an automation's, stands in the way; past 200 records there is no Undo, because weave keeps the last 200 steps. If part of it fails, the bar says what did **not** land rather than reporting a success it cannot vouch for, and each record keeps its own undo step. A `set` also reports `changed` — the records whose value actually moved, which is how deep the undo stack it left goes, and what the grid's fill and paste count before offering to step one back.
 
+## A large CSV file
+
+`weave csv import` adds the rows of a CSV file to a table, and the app stays usable while it runs. The command saves up to 500 rows at a time and leaves a short gap after each batch, so an edit made in the app meanwhile waits a moment and is saved.
+
+```bash
+weave csv import Order --file orders.csv
+```
+
+A row weave refuses is skipped, and the answer lists it under `errors` with its line in the file. If the import itself stops halfway, for example because the disk is full, the records saved so far stay in the table. The error gives their number and the file line to go on from. Import the header and the lines from there on; importing the whole file again would add the first records twice. If you stop the command yourself, the newest `csv-imported` entry in `weave audit` holds the number of records that landed.
+
+An import through the REST API or MCP saves all its rows together at the end. If it stops halfway, nothing from the file is saved.
+
 ## Column order, width, and what is on screen at all
 
 | Control | Where | What it does |

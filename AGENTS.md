@@ -568,6 +568,11 @@ registry gives each tool its commands, grouped here by the
 | Accounts and secrets | `weave account list`, `weave account create`, `weave account set`, `weave account delete`, `weave workspace require-auth`, `weave account sessions`, `weave account revoke-session`, `weave account link`, `weave account unlink`, `weave invite`, `weave invite list`, `weave invite revoke`, `weave key list`, `weave key set`, `weave key reveal`, `weave key share`, `weave key unshare`, `weave key delete`, `weave key migrate` |
 <!-- cli-map:end -->
 
+`weave csv import` commits up to 500 rows at a time, so a server on the same
+file keeps answering. An import that stops halfway keeps the rows it saved, and
+its error gives their number and the file line to go on from. `weave_import_csv`
+and the REST route save every row in one transaction (Issue #2134).
+
 `bin/weave.js` runs the forms itself: `weave_forms` is `weave form`,
 `weave form get`, `weave form config`, `weave form create` and
 `weave form update`, and `weave_form_submit` is

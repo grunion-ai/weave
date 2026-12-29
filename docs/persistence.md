@@ -9,7 +9,8 @@ the last table is still in the file it names, with the value stated.
 
 Each workspace is one SQLite file, `<name>.db`, in the data directory. The
 store opens it in WAL mode with `synchronous = FULL` and a 5 second busy
-timeout. On open, `Store.load` reads every row into `weave.state`, and from
+timeout, which a server lowers to 1 second (`waitForLock`) because its one
+thread serves nobody while it waits (Issue #2134). On open, `Store.load` reads every row into `weave.state`, and from
 then on every read is a scan of that object in JavaScript, never a SQLite
 query, which makes the `.db` a write-behind copy of `weave.state`.
 
@@ -63,6 +64,16 @@ migrate and system-table pass inside `store.batch` and reloads when
 one new file build one set of system tables between them (Issue #1624). The
 switch to WAL mode retries while another connection holds the fresh file,
 because SQLite does not run the busy handler for it.
+
+`weave csv import` commits in batches (`CSV_BATCH`): a batch ends after 500
+rows or 250 ms, and the command then waits 100 ms so that a server waiting for
+the lock gets it. SQLite's busy handler sleeps up to 100 ms between two tries,
+so a shorter wait lets the import take the lock back first. Each batch
+refreshes under the write lock before it writes its first row. When a batch
+fails, the batches before it stay, and the error names the number of records
+that landed and the file line to go on from. The one `csv-imported` audit entry
+is updated in each batch. An import over REST or MCP stays one transaction
+(Issue #2134).
 
 The HTTP handler in `src/routes.js` calls `maybeRefresh()` once per request,
 after it picks the workspace, and the MCP server calls it before each tool.
@@ -150,6 +161,9 @@ table from that statement.
 | `#attaching` | `src/engine.js` | |
 | `maybeRefresh` | `src/engine.js` | |
 | `changedExternally` | `src/store.js` | |
+| `waitForLock` | `src/store.js` | |
+| `SERVER_LOCK_WAIT_MS` | `src/server.js` | 1000 |
+| `CSV_BATCH` | `src/engine.js` | |
 | `PRAGMA data_version` | `src/store.js` | |
 | `JOURNAL_CAP` | `src/store.js` | 1000 |
 | `UNDO_CAP` | `src/store.js` | 200 |
