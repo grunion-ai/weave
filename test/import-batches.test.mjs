@@ -136,7 +136,7 @@ test('a second process waiting for the write lock gets it between two batches, e
     };
     process.stdout.write('up');
     turn();
-  `, path], { stdio: ['pipe', 'pipe', 'inherit'] });
+  `, path], { stdio: ['pipe', 'pipe', 'inherit'], timeout: 60_000 });
   let said = '';
   waiter.stdout.on('data', (d) => { said += d; });
   await once(waiter.stdout, 'data');
@@ -239,7 +239,7 @@ test('weave csv import commits in batches and a stop halfway exits 52 with the c
   const file = join(dirname(path), 'rows.csv');
   const run = (text) => {
     writeFileSync(file, text);
-    return spawnSync(process.execPath, ['--no-warnings', BIN, 'csv', 'import', 'Entry', '--file', file, '--data', path], { encoding: 'utf8' });
+    return spawnSync(process.execPath, ['--no-warnings', BIN, 'csv', 'import', 'Entry', '--file', file, '--data', path], { encoding: 'utf8', timeout: 60_000 });
   };
   assert.deepEqual(JSON.parse(run(csv(3)).stdout), { created: 3, errors: [] });
   refuseRow(path, 1000);
