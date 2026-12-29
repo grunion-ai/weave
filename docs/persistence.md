@@ -57,6 +57,14 @@ journal, so the reload reads only the records changed since this process last
 looked. The journal keeps the last `JOURNAL_CAP` rows; if this process fell
 further behind than that, the reload reads the whole file.
 
+An activity entry takes its number from memory, before the save holds the
+write lock. When a batch gets the lock, `seqDrift()` compares the counter in
+the file with the one this process read or wrote last. If another process
+moved it, `#raiseSeqs` adds the difference to every number the file does not
+have yet, so a later save always has the higher number (Issue #2189). Those
+numbers are on the changed records and on objects passed to `#copiesSeq`. Code
+that keeps a second copy of a number until the save has to pass it there.
+
 Opening a workspace takes the write lock first: the constructor runs its
 migrate and system-table pass inside `store.batch` and reloads when
 `changedExternally()` reports a commit since load, so two processes opening
@@ -156,6 +164,9 @@ table from that statement.
 | `DOC_REVISION_CAP` | `src/store.js` | 200 |
 | `writeFileDurable` | `src/store.js` | |
 | `siblingNames` | `src/store.js` | |
+| `seqDrift` | `src/store.js` | |
+| `#raiseSeqs` | `src/engine.js` | |
+| `#copiesSeq` | `src/engine.js` | |
 | `VACUUM INTO` | `src/backup.js` | |
 | `'weave-backup/1'` | `src/backup.js` | |
 | `.endsWith('.tmp')` | `src/backup.js` | |

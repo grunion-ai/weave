@@ -179,6 +179,8 @@ function isWorkspaceShape(data) {
   return data && typeof data === 'object' && data.meta && (data.tables != null || data.databases != null);
 }
 
+const seqOf = (state) => state.meta?.activitySeq ?? 0;
+
 const sameRow = (a, b) => a?.seq === b?.seq && a?.id === b?.id;
 
 const WAL_SWITCH_MS = 5000;
@@ -199,6 +201,7 @@ export class Store {
   #cache = null;
   #seen = null;
   #batch = false;
+  #counted = 0;
 
   constructor(path = null) {
     this.legacyJsonPath = null;
@@ -321,6 +324,7 @@ export class Store {
       else next.entities[id] = JSON.parse(json);
     }
     this.#cache = cache;
+    this.#counted = seqOf(next);
     this.#seen = top;
     return next;
   }
@@ -331,6 +335,7 @@ export class Store {
     const metaRow = db.prepare('SELECT json FROM weave_meta WHERE id = 1').get();
     if (!metaRow) {
       this.#cache = { meta: null, spaces: new Map(), tables: new Map(), automations: new Map() };
+      this.#counted = 0;
       return null;
     }
     const state = { ...JSON.parse(metaRow.json), spaces: {}, tables: {}, entities: {}, automations: {} };
@@ -345,6 +350,7 @@ export class Store {
       state.entities[row.id] = JSON.parse(row.json);
     }
     this.#cache = cache;
+    this.#counted = seqOf(state);
     return state;
   }
 
@@ -465,6 +471,13 @@ export class Store {
       .map((r) => ({ ...r, detail: JSON.parse(r.detail ?? '{}') }));
   }
 
+  seqDrift() {
+    const after = this.#counted;
+    const held = this.#db.prepare("SELECT json_extract(json, '$.meta.activitySeq') AS seq FROM weave_meta WHERE id = 1").get()?.seq ?? 0;
+    this.#counted = Math.max(after, held);
+    return { after, by: this.#counted - after };
+  }
+
   get batching() {
     return this.#batch;
   }
@@ -476,6 +489,7 @@ export class Store {
     try {
       this.#db.exec('BEGIN IMMEDIATE');
       this.#batch = true;
+      this.onBegin?.();
       result = fn();
       this.#db.exec('COMMIT');
     } catch (err) {
@@ -503,6 +517,7 @@ export class Store {
       if (metaJson !== this.#cache.meta) {
         db.prepare('INSERT INTO weave_meta (id, json) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json').run(metaJson);
         this.#cache.meta = metaJson;
+        this.#counted = seqOf(state);
       }
       for (const [key, collection] of [['spaces', spaces], ['tables', tables], ['automations', automations]]) {
         const cache = this.#cache[key];
