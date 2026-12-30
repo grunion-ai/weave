@@ -159,6 +159,9 @@ test('resume: a sign-in with no workspaces still gets the start page and its emp
     const nobody = await s.signInAtStart('user_nobody');
     const page = await s.apex('GET', '/start', { cookie: nobody.cookie });
     assert.equal(page.status, 200);
+    const html = String(page.body ?? page.text);
+    assert.match(html, /<meta property="og:image" content="http:\/\/weave\.test\/brand\/weave-share-1\.png">/, 'a pasted start link shows the weave picture');
+    assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
     assert.deepEqual((await s.apex('GET', '/api/start', { cookie: nobody.cookie })).json().rows, []);
   } finally { s.stop(); }
 });

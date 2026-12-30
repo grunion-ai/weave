@@ -1,0 +1,1 @@
+- A pasted workspace, space, table or record link now shows the Weave picture, 1200 by 630, in place of the small square mark. The start and sign-in pages show it too. A workspace with its own PNG or JPEG logo keeps that logo and the small card. (Feature #431)

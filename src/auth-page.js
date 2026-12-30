@@ -167,13 +167,13 @@ ${signInHref ? `    <p class="sub" style="margin-top:14px"><a href="${esc(signIn
 </body></html>`;
 }
 
-export function renderAuthPage({ mount = '', workspace = 'weave', provider = null, analyticsKey = null, signInPath = null, signUpHref = null } = {}) {
+export function renderAuthPage({ head = '', mount = '', workspace = 'weave', provider = null, analyticsKey = null, signInPath = null, signUpHref = null } = {}) {
   return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<title>Sign in — ${esc(workspace)}</title>
+<title>Sign in — ${esc(workspace)}</title>${head && `\n${head}`}
 <style>${CSS}</style>
 </head><body data-mount="${esc(mount)}">
 <main>
