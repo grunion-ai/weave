@@ -271,7 +271,7 @@ export function loaderRopeHtml({ c1 = PALETTE.blue, sw = 3.5 } = {}) {
       strand("rope-a", svg(p.maskA, p.a)) + `</span>`;
   };
   return `<style>\n${loaderRopeCss({ sw })}</style>` +
-    mark("mark-light", PALETTE.ink, "rl") + mark("mark-dark", PALETTE.sky, "rd");
+    mark("mark-light", PALETTE.ink, "rl") + mark("mark-dark", PALETTE.blue, "rd");
 }
 
 export const LOADER_STATUS_TEXT = "Loading the page";
@@ -279,7 +279,7 @@ export const LOADER_STATUS_TEXT = "Loading the page";
 export function loaderBootHtml({ c1 = PALETTE.blue, sw = 3.5 } = {}) {
   const mark = (cls, c2, id) => `<span class="${cls}">${loaderStill({ c1, c2, sw, id })}</span>`;
   return `<span class="loader-mark" aria-hidden="true">` +
-    mark("mark-light", PALETTE.ink, "bl") + mark("mark-dark", PALETTE.sky, "bd") + `</span>` +
+    mark("mark-light", PALETTE.ink, "bl") + mark("mark-dark", PALETTE.blue, "bd") + `</span>` +
     `<span class="loader-status visually-hidden">${LOADER_STATUS_TEXT}</span>`;
 }
 

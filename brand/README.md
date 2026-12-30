@@ -131,7 +131,7 @@ pitch, the smoothness, the edge-to-edge fill and both palettes.
 
 | File in `assets/marketing/` | Use |
 | --- | --- |
-| `weave-radiate-half-letter-dark.{svg,pdf,png}` | Slate canvas `#0f1115`, sky rings, blue + sky strands |
+| `weave-radiate-half-letter-dark.{svg,pdf,png}` | Slate canvas `#0f1115`, sky rings, both strands blue |
 | `weave-radiate-half-letter-light.{svg,pdf,png}` | White, blue rings, blue + ink strands |
 
 The SVG and PDF are vector. The PNG is 2550 x 1650, 300 dpi at print size.

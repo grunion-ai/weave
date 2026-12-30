@@ -522,10 +522,10 @@ const inlineMark = (cls, id, c2) => {
 };
 
 const MARK = inlineMark('wv-mark wv-mark-light', 'mL', PALETTE.ink)
-  + inlineMark('wv-mark wv-mark-dark', 'mD', PALETTE.sky);
+  + inlineMark('wv-mark wv-mark-dark', 'mD', PALETTE.blue);
 
 const BIG_MARK = inlineMark('wv-mark-light', 'gL', PALETTE.ink)
-  + inlineMark('wv-mark-dark', 'gD', PALETTE.sky);
+  + inlineMark('wv-mark-dark', 'gD', PALETTE.blue);
 
 const GATE_HTML = (mount) => `
 <div class="wv-gate" id="gate">

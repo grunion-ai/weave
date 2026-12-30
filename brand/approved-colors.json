@@ -63,18 +63,8 @@
   "waiting": [
     { "id": "blue-sky", "name": "Blue and sky, on dark", "lead": "#2563eb", "second": "#60a5fa",
       "files": [
-        "brand/assets/marketing/weave-radiate-half-letter-dark.png",
-        "brand/assets/marketing/weave-radiate-half-letter-dark.svg",
         "docs/social-preview.png",
-        "docs/ui-catalog/index.html",
-        "public/404.html",
-        "public/brand/weave-loader-rope.html",
-        "public/brand/weave-radiate-dark.svg",
-        "public/index.html",
-        "public/start.html",
-        "public/status.html",
-        "src/auth-page.js",
-        "src/mark.js"
+        "docs/ui-catalog/index.html"
       ]
     }
   ],

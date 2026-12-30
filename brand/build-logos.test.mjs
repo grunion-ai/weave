@@ -277,7 +277,7 @@ test("the shipped loaders are the weave-on pair, matching the marks' strands", (
 test("the boot mark is both themes of the mark at rest, nothing newly drawn (Issue #391)", () => {
   const boot = loaderBootHtml();
   assert.ok(boot.includes(`<span class="mark-light">${loaderStill({ c1: PALETTE.blue, c2: PALETTE.ink, id: "bl" })}</span>`));
-  assert.ok(boot.includes(`<span class="mark-dark">${loaderStill({ c1: PALETTE.blue, c2: PALETTE.sky, id: "bd" })}</span>`));
+  assert.ok(boot.includes(`<span class="mark-dark">${loaderStill({ c1: PALETTE.blue, c2: PALETTE.blue, id: "bd" })}</span>`));
   assert.ok(!boot.includes("<style>"), "the boot mark carries no CSS: index.html pays for every byte");
   assert.ok(boot.length < 4000, `the boot mark must stay small, it is ${boot.length} bytes`);
 });

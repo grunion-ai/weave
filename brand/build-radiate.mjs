@@ -9,7 +9,7 @@ export const SIZES = { "half-letter": { width: 816, height: 528 }, "4k": { width
 export const RADIATE = { ...SIZES["half-letter"], scale: 10, pitch: 16, weight: 3.8, clear: 39 };
 
 export const THEMES = {
-  dark: { bg: "#0f1115", line: PALETTE.sky, opacity: 0.5, c1: PALETTE.blue, c2: PALETTE.sky },
+  dark: { bg: "#0f1115", line: PALETTE.sky, opacity: 0.5, c1: PALETTE.blue, c2: PALETTE.blue },
   light: { bg: PALETTE.white, line: PALETTE.blue, opacity: 0.4, c1: PALETTE.blue, c2: PALETTE.ink },
 };
 
