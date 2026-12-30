@@ -1,1 +1,0 @@
-- One list of approved logo colors: `brand/approved-colors.json` names the strand colors the mark may be drawn in, and `test/logo-colors.test.mjs` finds every mark in code, SVG and PNG and fails on any other pair. The app icon is blue and ink on a white tile, and the dark lockups, badges, posters and Handbook banners draw both strands blue (Issue #2112).
