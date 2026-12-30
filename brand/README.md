@@ -15,7 +15,7 @@ width 3.5 on a 48-unit grid. The under-strand is cut with SVG masks
 
 | # | Decision | Choice |
 | --- | --- | --- |
-| 1 | App icon tile | **A** — blue `#2563eb` squircle, cream `#e0dcd4` + ice `#bcd3ff` strands |
+| 1 | App icon tile | White squircle, blue `#2563eb` + ink `#0c1b33` strands. Changed 2026-12-29; it was a blue tile with cream + ice strands |
 | 2 | Favicon | **B** — mono blue, strands thickened to 4.5 (optical correction); framed at `8 8 32 32` so the mark fills the tab icon instead of 60% of it |
 | 3 | Lockup | **A** inline: mark at 1.6x (18.4 units tall, about 1.75 times the word height) beside the wordmark, the word centred on the mark's centre line, 0.6 word heights apart. **C** stacked: mark 75% of the word's width, half a word height above it, both centred. Kyle, 2026-10-22; replaces the 2026-08-16 inline lockup with the mark at x-height |
 | 4 | Wordmark | **B** — "weave" lowercase, Outfit 600, −0.02em tracking |
@@ -28,18 +28,17 @@ width 3.5 on a 48-unit grid. The under-strand is cut with SVG masks
 | Role | Hex |
 | --- | --- |
 | Brand blue (lead strand) | `#2563eb` |
-| Sky (dark-mode second strand) | `#60a5fa` |
+| Sky (links and accents on dark, never a strand) | `#60a5fa` |
 | Ink (light-mode second strand) | `#0c1b33` |
-| Cream (dark-surface mono / app-icon lead) | `#e0dcd4` |
-| Ice (app-icon second strand) | `#bcd3ff` |
+| Cream (the word on dark surfaces) | `#e0dcd4` |
+| Ice (lines and small type on brand blue, never a strand) | `#bcd3ff` |
 
 ## Surfaces (2026-10-12)
 
 Canvas and panel colours for every weave surface: the app, the applet, the
 auth page, mockups, decks and any future design. Cool slate replaced the Kami
 paper-and-navy set on 2026-10-12 (Kyle's pick, option A of three). The strands
-above never change with the surface: light pairs blue + ink, dark pairs blue +
-sky, on any of these backgrounds.
+follow the surface: blue + ink on light, both strands blue on dark.
 
 | Surface | Light | Dark |
 | --- | --- | --- |
@@ -66,7 +65,7 @@ straight into `public/brand/`; the rest go to `assets/`. No file lives in both.
 
 | File | Use |
 | --- | --- |
-| `weave-mark-dark.svg` | Default mark on dark surfaces (blue + sky); the 404 page |
+| `weave-mark-dark.svg` | Default mark on dark surfaces (both strands blue); the 404 page |
 | `weave-mark-light.svg` | Mark on light surfaces (blue + ink); the 404 page |
 | `weave-favicon.svg` | Favicon (mono, 4.5 strands, tight `FAVICON_VIEWBOX` frame) |
 | `weave-loader-rope.html` | The app's loader (Issue #390): both themes' rope at rest inside compositor windows, with its CSS |
@@ -82,7 +81,7 @@ straight into `public/brand/`; the rest go to `assets/`. No file lives in both.
 | `weave-mark-white.svg` | On blue-filled contexts (buttons, banners) |
 | `weave-app-icon.svg` | 512 squircle app icon |
 | `weave-loader-dark.svg` / `-light.svg` | Animated loader (decision 7), same strand pairs as the marks |
-| `weave-lockup-dark.svg` / `-light.svg` | Inline lockup (decision 3A): blue + sky with a cream word on dark, blue + ink with an ink word on light |
+| `weave-lockup-dark.svg` / `-light.svg` | Inline lockup (decision 3A): both strands blue with a cream word on dark, blue + ink with an ink word on light |
 | `weave-lockup-stacked-dark.svg` / `-light.svg` | Stacked lockup (decision 3C), same pairs |
 | `weave-lockup-email-light.svg` / `-dark.svg` | The invite emails' lockup (Feature #216): ink second strand on light, `#3b82f6` lead on dark, as approved 2026-10-03. `render-png.mjs` draws them to `public/brand/email-lockup-{light,dark}.png` at 393x72, three times the 131x24 the email shows (`LOCKUP_SIZES`), which weave serves to mail clients (Gmail strips SVG) |
 
@@ -142,6 +141,15 @@ The same generator writes the setup page stage art at 3840 x 2160 into
 half-page scale, so it is 320 px wide on the 4K canvas and the rings run out to
 every edge. `public/start.html` draws it at its own scale and shrinks it only
 when the stage is too narrow to hold the mark at 55% of its width.
+
+## Approved colors
+
+[`approved-colors.json`](approved-colors.json) is the one list of strand colors
+the mark may be drawn in: blue + ink on white and light surfaces, and both
+strands blue. `test/logo-colors.test.mjs` finds every mark in the repo, in code,
+SVG and PNG, and fails on a pair outside the list. The list also names the files
+still to be decided and the files on their way out, so neither group can grow.
+A new version joins the list only after the owner of the brand approves it.
 
 ## Usage rules
 

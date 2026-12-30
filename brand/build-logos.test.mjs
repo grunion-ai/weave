@@ -264,7 +264,7 @@ test("the shipped loaders are the weave-on pair, matching the marks' strands", (
   for (const f of ["weave-loader-dark.svg", "weave-loader-light.svg"]) assert.ok(files.includes(f), `missing ${f}`);
   const dark = VARIANTS.find(v => v.file === "weave-loader-dark.svg").svg;
   const light = VARIANTS.find(v => v.file === "weave-loader-light.svg").svg;
-  assert.ok(dark.includes("#60a5fa"), "dark pairs blue + sky, like weave-mark-dark");
+  assert.ok(!dark.includes("#60a5fa"), "dark draws both strands blue, like weave-mark-dark");
   assert.ok(light.includes("#0c1b33"), "light pairs blue + ink, like weave-mark-light (decision 5B)");
   for (const svg of [dark, light]) {
     assert.ok(svg.includes('stroke-dashoffset'), "weave-on, not one of the morph variants");
@@ -334,7 +334,7 @@ test("lockups outline the wordmark, so they draw the same with or without Outfit
   }
 });
 
-test("light lockups pair blue with ink, dark lockups pair blue with sky (decision 5B)", () => {
+test("light lockups pair blue with ink, dark lockups draw both strands blue (decision 5B)", () => {
   for (const file of ["weave-lockup-light.svg", "weave-lockup-stacked-light.svg"]) {
     const svg = VARIANTS.find(v => v.file === file).svg;
     assert.ok(svg.includes('stroke="#0c1b33"') && !svg.includes('stroke="#60a5fa"'), `${file} strands`);
@@ -342,7 +342,7 @@ test("light lockups pair blue with ink, dark lockups pair blue with sky (decisio
   }
   for (const file of ["weave-lockup-dark.svg", "weave-lockup-stacked-dark.svg"]) {
     const svg = VARIANTS.find(v => v.file === file).svg;
-    assert.ok(svg.includes('stroke="#60a5fa"') && svg.includes('fill="#e0dcd4"'), `${file} strands and word`);
+    assert.ok(!svg.includes('stroke="#60a5fa"') && svg.includes('fill="#e0dcd4"'), `${file} strands and word`);
   }
 });
 

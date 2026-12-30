@@ -124,8 +124,7 @@ ${f.items.map(asset).join('\n')}
 <div class="sec-head"><h2>Palette</h2><p>Strand pairs by ground, and the surfaces behind them. The badge ring reads <b>${esc(badgeWords.top)}</b> over <b>${esc(badgeWords.bottom)}</b>.</p></div>
 <div class="pairs">
 <div class="pair" style="background:${C.panelL};color:${C.ink}">${mark(C.blue, C.ink)}<p>Blue with ink on light</p><code>${C.blue} · ${C.ink}</code></div>
-<div class="pair" style="background:${C.canvasD};color:${C.cream}">${mark(C.blue, C.sky)}<p>Blue with sky on dark</p><code>${C.blue} · ${C.sky}</code></div>
-<div class="pair" style="background:${C.blue};color:${C.cream}">${mark(C.cream, C.ice)}<p>Cream with ice on brand blue</p><code>${C.cream} · ${C.ice}</code></div>
+<div class="pair" style="background:${C.canvasD};color:${C.cream}">${mark(C.blue, C.blue)}<p>Both strands blue on dark</p><code>${C.blue}</code></div>
 </div>
 <div class="swatches">
 ${[[C.blue, 'Brand blue'], [C.sky, 'Sky'], [C.ink, 'Ink'], [C.cream, 'Cream'], [C.ice, 'Ice'], [C.canvasL, 'Canvas, light'], [C.panelL, 'Panel, light'], [C.sunkL, 'Sunk, light'], [C.divL, 'Divider, light'], [C.canvasD, 'Canvas, dark'], [C.panelD, 'Panel, dark'], [C.sunkD, 'Sunk, dark'], [C.divD, 'Divider, dark']].map(([h, n]) => swatch(h, n)).join('\n')}

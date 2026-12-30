@@ -1,0 +1,88 @@
+{
+  "about": "The colors the weave mark may be drawn in. test/logo-colors.test.mjs finds every mark in the repo and fails on a pair of strands that is not here. Add a version to approved only after the owner of the brand approves it. noRuling: versions still to be decided. waiting: versions on their way out. dimmed: an approved mark seen through an open dialog. The last three name their files, so none can spread.",
+  "approved": [
+    { "id": "blue-ink", "name": "Blue and ink", "lead": "#2563eb", "second": "#0c1b33",
+      "ground": "white and light surfaces"
+    },
+    { "id": "all-blue", "name": "All blue", "lead": "#2563eb", "second": "#2563eb",
+      "ground": "favicon, one-color print, dark surfaces"
+    }
+  ],
+  "noRuling": [
+    { "id": "all-white", "name": "All white, on brand blue", "lead": "#ffffff", "second": "#ffffff",
+      "files": [
+        "brand/assets/weave-mark-white.svg",
+        "brand/kit/png/badge-ink.png",
+        "brand/kit/png/badge-small-ink.png",
+        "brand/kit/png/pattern-dots-vignette.png",
+        "brand/kit/png/pattern-rope-blue.png",
+        "brand/kit/png/poster-contour-blue.png",
+        "brand/kit/png/poster-og.png",
+        "brand/kit/png/poster-square.png",
+        "brand/kit/svg/badge-ink.svg",
+        "brand/kit/svg/badge-small-ink.svg",
+        "brand/kit/svg/pattern-contour-blue.svg",
+        "brand/kit/svg/pattern-dots-vignette.svg",
+        "brand/kit/svg/pattern-rope-blue.svg",
+        "brand/kit/svg/poster-contour-blue.svg",
+        "brand/kit/svg/poster-og.svg",
+        "brand/kit/svg/poster-square.svg",
+        "src/handbook/banners/banner-blue.svg"
+      ]
+    },
+    { "id": "all-cream", "name": "All cream, on dark", "lead": "#e0dcd4", "second": "#e0dcd4",
+      "files": [
+        "brand/assets/weave-mark-mono-cream.svg"
+      ]
+    },
+    { "id": "email-dark", "name": "Email lockup on dark", "lead": "#3b82f6", "second": "#60a5fa",
+      "files": [
+        "brand/assets/weave-lockup-email-dark.svg",
+        "public/brand/email-lockup-dark.png"
+      ]
+    },
+    { "id": "cut-out-svg", "name": "Mark cut out of a one-color badge, vector", "lead": "#000000", "second": "#000000",
+      "files": [
+        "brand/kit/svg/badge-mono-blue.svg",
+        "brand/kit/svg/badge-mono-cream.svg",
+        "brand/kit/svg/badge-mono-ink.svg",
+        "brand/kit/svg/badge-mono-white.svg",
+        "brand/kit/svg/badge-watermark.svg"
+      ]
+    },
+    { "id": "cut-out-png", "name": "Mark cut out of a one-color badge, picture", "lead": "transparent", "second": "transparent",
+      "files": [
+        "brand/kit/png/badge-mono-blue.png",
+        "brand/kit/png/badge-mono-cream.png",
+        "brand/kit/png/badge-mono-ink.png",
+        "brand/kit/png/badge-mono-white.png",
+        "brand/kit/png/badge-watermark.png"
+      ]
+    }
+  ],
+  "waiting": [
+    { "id": "blue-sky", "name": "Blue and sky, on dark", "lead": "#2563eb", "second": "#60a5fa",
+      "files": [
+        "brand/assets/marketing/weave-radiate-half-letter-dark.png",
+        "brand/assets/marketing/weave-radiate-half-letter-dark.svg",
+        "docs/social-preview.png",
+        "docs/ui-catalog/index.html",
+        "public/404.html",
+        "public/brand/weave-loader-rope.html",
+        "public/brand/weave-radiate-dark.svg",
+        "public/index.html",
+        "public/start.html",
+        "public/status.html",
+        "src/auth-page.js",
+        "src/mark.js"
+      ]
+    }
+  ],
+  "dimmed": [
+    { "id": "blue-ink-dimmed", "name": "Blue and ink behind an open dialog", "lead": "#1a3e87", "second": "#0d1827",
+      "files": [
+        "docs/screenshots/search.png"
+      ]
+    }
+  ]
+}

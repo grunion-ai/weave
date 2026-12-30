@@ -37,7 +37,7 @@ A sawtooth seal drawn after Peters Design Company, with the weave mark at the ce
 ## Rules
 
 - Never redraw, recolor, outline or rotate the mark. Every asset embeds the canonical mark file.
-- Strand pairs stay as in [`../README.md`](../README.md): blue with ink on light, blue with sky on dark, cream with ice on brand blue.
+- Strand pairs stay as in [`../README.md`](../README.md): blue with ink on light, both strands blue on dark. [`../approved-colors.json`](../approved-colors.json) lists them.
 - Use each badge treatment on the ground named in `manifest.json`. A badge on the wrong ground loses its ring.
 - The L lockups outline their wordmark, so they print as they are. Ring type and the other wordmarks are live Outfit 600 text. The PNGs are rendered with Outfit loaded. Before print, outline the text in the SVG.
 - Backgrounds come from the Surfaces table in [`../README.md`](../README.md).
