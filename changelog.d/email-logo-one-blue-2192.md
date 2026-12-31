@@ -1,0 +1,1 @@
+- The logo in invite, trial, automation, run and sign-in emails is one blue when the email is read in dark mode. It was two lighter blues (Issue #2192).
