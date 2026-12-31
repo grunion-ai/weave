@@ -407,8 +407,9 @@ async function main() {
       ? `${r.shared} of ${r.files} files now share a stored copy, which freed ${mb(r.bytes)}`
       : `Dry run: ${r.shared} of ${r.files} files would share a stored copy, freeing ${mb(r.bytes)}`];
     for (const g of r.groups) if (g.shared) lines.push(`  ${g.workspaces.join(' + ')}: ${g.shared} of ${g.files} files, ${mb(g.bytes)}`);
+    if (r.leftovers) lines.push(`  ${r.leftovers} temporary name${r.leftovers === 1 ? '' : 's'} from a stopped run ${r.applied ? (r.leftovers === 1 ? 'was' : 'were') : 'would be'} removed`);
     if (r.failed) lines.push(`  ${r.failed} file${r.failed === 1 ? '' : 's'} could not be read or shared and kept ${r.failed === 1 ? 'its' : 'their'} own copy; run it again to retry`);
-    if (!r.applied && r.shared) lines.push('  Nothing was changed. Add --apply to do it.');
+    if (!r.applied && (r.shared || r.leftovers)) lines.push('  Nothing was changed. Add --apply to do it.');
     return out(lines.join('\n'));
   }
   const looksLikeArchive = (a) => typeof a === 'string' && (/^(s3|https?|weave):\/\//.test(a) || /\.tar(\.enc)?$/.test(a) || (a.includes('/') && existsSync(a)));

@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { linkFileDurable } from '../src/store.js';
 import { tempDir } from './lib/temp.mjs';
 import { withServer } from './lib/fixtures.mjs';
 import { Weave } from '../src/engine.js';
@@ -156,6 +157,94 @@ test('a file deleted while the pass runs does not come back', () => {
   } });
   assert.equal(existsSync(s.path(revived)), false, 'the pass put a deleted file back');
   for (const f of files.filter((x) => x.id !== revived)) assert.ok(one.w.readFile(f.id).bytes.equals(A));
+});
+
+test('a workspace deleted while the pass runs keeps its files, and the others are still tidied', () => {
+  const s = stand();
+  const one = s.open('one');
+  const two = s.open('two');
+  const kept = [one.add(A), one.add(A)];
+  const others = [two.add(B), two.add(B)];
+  let revived = null;
+  compactFiles({ dataDir: s.dir, apply: true, onShare: ({ id }) => {
+    if (kept.some((f) => f.id === id)) {
+      one.w.store.close();
+      mkdirSync(join(s.dir, 'trash'));
+      renameSync(join(s.dir, 'one.db'), join(s.dir, 'trash', 'one.db'));
+      return;
+    }
+    revived = id;
+    two.w.deleteFile(Object.values(two.w.state.entities).find((e) => e.files?.some((f) => f.id === id)).id, id);
+    writeFileSync(s.path(id), B);
+  } });
+  for (const f of kept) assert.ok(readFileSync(s.path(f.id)).equals(A), 'a deleted workspace lost a file it can be brought back with');
+  assert.equal(existsSync(s.path(revived)), false, 'the clean-up was skipped');
+  assert.ok(two.w.readFile(others.find((f) => f.id !== revived).id).bytes.equals(B));
+});
+
+test('files an import has landed but not yet saved on their records survive the clean-up', () => {
+  const s = stand();
+  const one = s.open('one');
+  const files = [one.add(A), one.add(A), one.add(A)];
+  const dump = JSON.parse(JSON.stringify(one.w.exportJSON()));
+  let shares = 0;
+  compactFiles({ dataDir: s.dir, apply: true, onShare: () => {
+    if (++shares < 2) return;
+    for (const e of Object.values(one.w.state.entities).filter((x) => x.files?.length)) one.w.deleteEntity(e.id, { hard: true });
+    assert.deepEqual(readdirSync(join(s.dir, 'files')), []);
+    const save = one.w.store.save;
+    one.w.store.save = function (state, ...rest) {
+      if (!state.fileBlobs) throw new Error('not saved yet');
+      return save.call(this, state, ...rest);
+    };
+    assert.throws(() => one.w.importJSON(dump), /not saved yet/);
+    one.w.store.save = save;
+  } });
+  assert.equal(shares, 2);
+  for (const f of files) assert.ok(existsSync(s.path(f.id)) && readFileSync(s.path(f.id)).equals(A), 'the pass removed a file an import had just landed');
+});
+
+test('names a killed run left behind are counted, then removed, and an upload in flight is not', () => {
+  const s = stand();
+  const one = s.open('one');
+  const a = one.add(A);
+  const gone = one.add(B);
+  const holder = Object.values(one.w.state.entities).find((e) => e.files?.some((f) => f.id === gone.id)).id;
+  const left = (id) => `${s.path(id)}.${randomUUID()}.link.tmp`;
+  linkSync(s.path(a.id), left(a.id));
+  linkSync(s.path(gone.id), left(randomUUID()));
+  one.w.deleteFile(holder, gone.id);
+  const flying = `${s.path(randomUUID())}.${randomUUID()}.tmp`;
+  writeFileSync(flying, B);
+  const before = readdirSync(join(s.dir, 'files')).length;
+  const dry = compactFiles({ dataDir: s.dir });
+  assert.deepEqual([dry.leftovers, dry.shared, dry.bytes], [2, 0, B.length], 'only the second leftover is the last name of its bytes');
+  assert.equal(readdirSync(join(s.dir, 'files')).length, before);
+  const cli = (...args) => execFileSync(process.execPath, ['--no-warnings', CLI, 'compact-files', '--data', s.dir, ...args], { encoding: 'utf8', timeout: 60_000 });
+  assert.match(cli(), /2 temporary names from a stopped run would be removed/);
+  assert.match(cli('--apply'), /2 temporary names from a stopped run were removed/);
+  assert.deepEqual(readdirSync(join(s.dir, 'files')).sort(), [a.id, flying.split('/').at(-1)].sort());
+  assert.equal(compactFiles({ dataDir: s.dir, apply: true }).leftovers, 0);
+  assert.ok(one.w.readFile(a.id).bytes.equals(A));
+});
+
+test('freed bytes count a stored copy once, when its last name moves', () => {
+  const s = stand();
+  const one = s.open('one');
+  const [a, b, c, d, e, f] = [A, A, A, A, A, A].map((bytes) => one.add(bytes));
+  linkFileDurable(s.path(a.id), s.path(b.id));
+  linkFileDurable(s.path(a.id), s.path(c.id));
+  linkFileDurable(s.path(a.id), s.path(f.id));
+  linkFileDurable(s.path(d.id), s.path(e.id));
+  linkSync(s.path(d.id), join(s.dir, 'files', 'held-elsewhere'));
+  const onDisk = () => [...new Map(readdirSync(join(s.dir, 'files')).map((n) => [s.inode(n), statSync(s.path(n)).size])).values()].reduce((x, y) => x + y, 0);
+  const count = () => { const r = compactFiles({ dataDir: s.dir }); return [r.shared, r.bytes]; };
+  assert.deepEqual(count(), [2, 0], 'another name still holds those bytes');
+  rmSync(join(s.dir, 'files', 'held-elsewhere'));
+  assert.deepEqual(count(), [2, A.length]);
+  const before = onDisk();
+  const r = compactFiles({ dataDir: s.dir, apply: true });
+  assert.equal(before - onDisk(), r.bytes);
 });
 
 test('a file the pass cannot link keeps its own copy and is counted', { skip: process.getuid?.() === 0 }, () => {

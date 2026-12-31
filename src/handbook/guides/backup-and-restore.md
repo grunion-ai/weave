@@ -88,7 +88,7 @@ node bin/weave.js compact-files --data /var/lib/weave
 node bin/weave.js compact-files --data /var/lib/weave --apply
 ```
 
-It compares files byte by byte, needs no extra disk space, and runs beside a serving weave. Stop it at any point and run it again to finish. Each record keeps its own file, name and permissions, and deleting one leaves the others working. The bytes go when no record uses them.
+It compares files byte by byte and runs beside a serving weave. It copies no file, so it needs almost no free space: one new name in the folder at a time. A completely full disk can refuse even that. The file then keeps its own copy, the output counts it, and the command exits 1; free a little space and run it again. Stop the pass at any point and run it again to finish. It also removes the temporary names a stopped run left behind. Each record keeps its own file, name and permissions, and deleting one leaves the others working. The bytes go when no record uses them.
 
 Workspaces do not share with each other. If the same people run two of them, `--together studio,archive` lets those two share. Keep it to workspaces you own: a file another workspace has just read can open a little faster, so sharing could hint that someone else holds it.
 

@@ -255,6 +255,7 @@ export function inspect(path) {
   } finally { db.close(); }
 }
 
+const LEFTOVER = /^[^.]+\.[0-9a-f-]{36}\.link\.tmp$/;
 const blobRefs = (dataDir, name) => new Set(inspect(join(dataDir, `${name}.db`)).refs.map((r) => r.id));
 
 export function compactFiles({ dataDir, apply = false, together = [], onShare = () => {} }) {
@@ -276,7 +277,13 @@ export function compactFiles({ dataDir, apply = false, together = [], onShare = 
     uses.set(st.ino, st.nlink);
   }
 
-  const result = { applied: apply, files: 0, shared: 0, bytes: 0, failed: 0, groups: [] };
+  const result = { applied: apply, files: 0, shared: 0, bytes: 0, failed: 0, leftovers: 0, groups: [] };
+  for (const { id, path, ino, size } of [...stored.values()].filter((f) => LEFTOVER.test(f.id))) {
+    try { if (apply) rmSync(path, { force: true }); } catch { result.failed += 1; continue; }
+    result.leftovers += 1;
+    uses.set(ino, uses.get(ino) - 1);
+    if (!uses.get(ino)) result.bytes += size;
+  }
   const linked = [];
   for (const workspaces of groups) {
     const files = [...new Set(workspaces.flatMap((n) => [...refs.get(n)]))].map((id) => stored.get(id)).filter(Boolean);
@@ -309,7 +316,9 @@ export function compactFiles({ dataDir, apply = false, together = [], onShare = 
   }
 
   if (linked.length) {
-    const now = new Set(names.flatMap((n) => [...blobRefs(dataDir, n)]));
+    const now = new Set(names.flatMap((n) => {
+      try { return [...blobRefs(dataDir, n)]; } catch { return [...refs.get(n)]; }
+    }));
     for (const id of linked) if (!now.has(id) && !namedIn(dataDir, id)) rmSync(join(filesDir, id), { force: true });
   }
   return result;
