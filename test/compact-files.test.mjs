@@ -9,7 +9,7 @@ import { linkFileDurable } from '../src/store.js';
 import { tempDir } from './lib/temp.mjs';
 import { withServer } from './lib/fixtures.mjs';
 import { Weave } from '../src/engine.js';
-import { backup, compactFiles, restore } from '../src/backup.js';
+import { backup, compactFiles, inspect, restore } from '../src/backup.js';
 
 const CLI = fileURLToPath(new URL('../bin/weave.js', import.meta.url));
 const A = Buffer.from('alpha '.repeat(2000));
@@ -180,6 +180,54 @@ test('a workspace deleted while the pass runs keeps its files, and the others ar
   for (const f of kept) assert.ok(readFileSync(s.path(f.id)).equals(A), 'a deleted workspace lost a file it can be brought back with');
   assert.equal(existsSync(s.path(revived)), false, 'the clean-up was skipped');
   assert.ok(two.w.readFile(others.find((f) => f.id !== revived).id).bytes.equals(B));
+});
+
+for (const [how, replace] of Object.entries({
+  'a new workspace takes the name of a deleted one': (s, one) => {
+    one.w.store.close();
+    mkdirSync(join(s.dir, 'trash'));
+    renameSync(join(s.dir, 'one.db'), join(s.dir, 'trash', 'one.db'));
+    s.open('one').w.store.close();
+    return join(s.dir, 'trash', 'one.db');
+  },
+  'a renamed workspace leaves its name to a new one': (s, one) => {
+    one.w.store.close();
+    renameSync(join(s.dir, 'one.db'), join(s.dir, 'renamed.db'));
+    s.open('one').w.store.close();
+    return join(s.dir, 'renamed.db');
+  },
+  'a restore replaces the workspace': (s, one, archive) => {
+    one.w.store.close();
+    copyFileSync(join(s.dir, 'one.db'), join(s.dir, 'set-aside'));
+    execFileSync(process.execPath, ['--no-warnings', CLI, 'restore', archive, '--force', '--data', s.dir], { timeout: 60_000, env: { ...process.env, WEAVE_KEYSTORE: join(s.dir, 'none', 'keystore.json') } });
+    return join(s.dir, 'set-aside');
+  },
+  'an import of another workspace replaces the records': (s, one) => {
+    const other = new Weave({ path: join(tempDir('weave-compact-other-'), 'x.db') });
+    copyFileSync(join(s.dir, 'one.db'), join(s.dir, 'set-aside'));
+    one.w.importJSON(JSON.parse(JSON.stringify(other.exportJSON())));
+    return join(s.dir, 'set-aside');
+  },
+  'an import of its own older export replaces the records': (s, one, archive, dump) => {
+    copyFileSync(join(s.dir, 'one.db'), join(s.dir, 'set-aside'));
+    one.w.importJSON(dump);
+    return join(s.dir, 'set-aside');
+  },
+})) test(`the pass keeps every file it had: ${how}`, async () => {
+  const s = stand();
+  const one = s.open('one');
+  const out = tempDir('weave-compact-out-');
+  const archive = join(out, 'empty.tar');
+  await backup({ dataDir: s.dir, out: archive, env: { WEAVE_KEYSTORE: join(out, 'keystore.json') } });
+  const dump = JSON.parse(JSON.stringify(one.w.exportJSON()));
+  const files = [one.add(A), one.add(A), one.add(A)];
+  let shares = 0;
+  let old = null;
+  compactFiles({ dataDir: s.dir, apply: true, onShare: () => { if (++shares === 2) old = replace(s, one, archive, dump); } });
+  assert.equal(shares, 2);
+  assert.ok(existsSync(old));
+  assert.deepEqual(inspect(join(s.dir, 'one.db')).refs, [], 'the workspace was not replaced');
+  for (const f of files) assert.ok(existsSync(s.path(f.id)) && readFileSync(s.path(f.id)).equals(A), 'a file the old workspace names is gone');
 });
 
 test('files an import has landed but not yet saved on their records survive the clean-up', () => {

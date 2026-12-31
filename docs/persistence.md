@@ -133,8 +133,11 @@ rest. A deletion can land between the comparison and the rename, which would
 put the deleted name back; the pass reads every workspace again at the end and
 removes a name it wrote that nothing mentions any more. Two cases keep a name:
 
-- A workspace that has gone or cannot be read by then keeps every file it had,
-  because its `.db` in `trash/` can still be brought back.
+- A workspace that has gone, cannot be read or is no longer the same one by then
+  keeps every file it had, because its old `.db` can still be brought back. The
+  same one means the same database file, the same workspace id and no import
+  since the pass began (`workspaceMark`), so a new workspace under an old name, a
+  restore and an import all count as a change.
 - An import lands its files before it saves the records that hold them.
   `namedIn` finds those ids in `weave_meta`, where an earlier save of the same
   import wrote them. An import that stops doing that save needs another way to
@@ -202,6 +205,7 @@ table from that statement.
 | `linkFileDurable` | `src/store.js` | |
 | `namedIn` | `src/store.js` | |
 | `compactFiles` | `src/backup.js` | |
+| `workspaceMark` | `src/backup.js` | |
 | `sameBytes` | `src/store.js` | |
 | `#shareBlob` | `src/engine.js` | |
 | `VACUUM INTO` | `src/backup.js` | |

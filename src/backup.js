@@ -258,12 +258,26 @@ export function inspect(path) {
 const LEFTOVER = /^[^.]+\.[0-9a-f-]{36}\.link\.tmp$/;
 const blobRefs = (dataDir, name) => new Set(inspect(join(dataDir, `${name}.db`)).refs.map((r) => r.id));
 
+function workspaceMark(dataDir, name) {
+  const path = join(dataDir, `${name}.db`);
+  let db;
+  try {
+    const { ino } = statSync(path);
+    db = new DatabaseSync(path, { readOnly: true });
+    db.exec('PRAGMA busy_timeout = 5000');
+    const { id } = db.prepare("SELECT json_extract(json, '$.meta.id') AS id FROM weave_meta").get();
+    const { at } = db.prepare("SELECT MAX(seq) AS at FROM audit_log WHERE action = 'workspace-imported'").get();
+    return JSON.stringify([ino, id, at]);
+  } catch { return null; } finally { db?.close(); }
+}
+
 export function compactFiles({ dataDir, apply = false, together = [], onShare = () => {} }) {
   dataDir = resolve(dataDir);
   const names = classify(readdirSync(dataDir, { withFileTypes: true })).databases.map((n) => n.slice(0, -3));
   const unknown = together.find((n) => !names.includes(n));
   if (unknown) throw new WeaveError(`No workspace '${unknown}' in ${dataDir}`, 'not-found');
   if (together.length && new Set(together).size < 2) throw new WeaveError('together takes two or more workspaces', 'invalid');
+  const marks = new Map(names.map((n) => [n, workspaceMark(dataDir, n)]));
   const refs = new Map(names.map((n) => [n, blobRefs(dataDir, n)]));
   const groups = [...(together.length ? [names.filter((n) => together.includes(n))] : []), ...names.filter((n) => !together.includes(n)).map((n) => [n])];
 
@@ -317,7 +331,10 @@ export function compactFiles({ dataDir, apply = false, together = [], onShare = 
 
   if (linked.length) {
     const now = new Set(names.flatMap((n) => {
-      try { return [...blobRefs(dataDir, n)]; } catch { return [...refs.get(n)]; }
+      let held = null;
+      try { held = blobRefs(dataDir, n); } catch {}
+      const mark = workspaceMark(dataDir, n);
+      return held && mark && mark === marks.get(n) ? [...held] : [...held ?? [], ...refs.get(n)];
     }));
     for (const id of linked) if (!now.has(id) && !namedIn(dataDir, id)) rmSync(join(filesDir, id), { force: true });
   }
