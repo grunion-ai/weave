@@ -1,0 +1,1 @@
+- **One stored copy of identical files**: attaching a file whose bytes are already stored in the workspace takes no more disk space. This covers every way in: the app, the REST API, MCP, the command line and imports. Each record keeps its own file, name and permissions, and deleting one leaves the others working.

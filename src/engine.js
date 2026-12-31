@@ -23,7 +23,7 @@ import { uuid, slug } from './ids.js';
 import { stripEmptyEmbeds } from './markdown.js';
 import { sharedGlobal } from './public-globals.js';
 import { workspaceName, workspaceSlug, nameFromFile, hostSlugRefusal } from './workspace-name.js';
-import { Store, WeaveError, writeFileDurable, streamToFileDurable } from './store.js';
+import { Store, WeaveError, writeFileDurable, linkFileDurable, sameBytes, streamToFileDurable } from './store.js';
 import { notSaved } from './errors.js';
 import { FILL_TYPES, EXPLAINED_OPTIONS_MAX, fillRuleValue, resolveFill, fillProblems, fillMessage, describeFill } from './field-hints.js';
 import { parseCron, dueBetween, nextDue, nextEvery, diffItems, retryAfterMs, pollPrune, POLL_SLOWEST_DEFAULT, POLL_SLOWEST_MAX } from './schedule.js';
@@ -13414,16 +13414,50 @@ export class Weave {
     rmSync(this.#stagePath(id), { force: true });
   }
 
-  #adoptBlob(id) {
-    const blob = this.#blobPath(id);
-    mkdirSync(dirname(blob), { recursive: true });
-    renameSync(this.#stagePath(id), blob);
+  *#seenBlobs() {
+    const hidden = this.#hiddenSpaces();
+    for (const e of Object.values(this.state.entities)) {
+      if (!e.files?.length || this.#rowHidden(e, hidden)) continue;
+      for (const f of e.files) {
+        yield f;
+        if (f.preview) yield f.preview;
+      }
+    }
   }
 
-  #writeBlob(id, buf) {
+  #shareBlob(id, source, size, twins = this.#seenBlobs()) {
+    if (!size) return false;
+    const compared = new Set();
+    for (const twin of twins) {
+      if (twin.size !== size || twin.id === id) continue;
+      try {
+        const from = this.#blobPath(twin.id);
+        const { ino } = statSync(from);
+        if (compared.has(ino)) continue;
+        compared.add(ino);
+        if (!sameBytes(from, source)) continue;
+        linkFileDurable(from, this.#blobPath(id));
+        return true;
+      } catch {}
+    }
+    return false;
+  }
+
+  #adoptBlob(id) {
+    const staged = this.#stagePath(id);
+    if (this.#shareBlob(id, staged, statSync(staged).size)) {
+      rmSync(staged, { force: true });
+      return;
+    }
+    const blob = this.#blobPath(id);
+    mkdirSync(dirname(blob), { recursive: true });
+    renameSync(staged, blob);
+  }
+
+  #writeBlob(id, buf, twins) {
     const p = this.#blobPath(id);
     if (p) {
-      writeFileDurable(p, buf);
+      if (!this.#shareBlob(id, buf, buf.length, twins)) writeFileDurable(p, buf);
       return;
     }
     this.state.fileBlobs = this.state.fileBlobs ?? {};
@@ -13990,7 +14024,11 @@ export class Weave {
   #landBlobs() {
     const blobs = this.state.fileBlobs;
     if (!blobs || !this.store.path) return false;
-    for (const [id, b64] of Object.entries(blobs)) this.#writeBlob(id, Buffer.from(b64, 'base64'));
+    const bySize = Map.groupBy(this.#seenBlobs(), (f) => f.size);
+    for (const [id, b64] of Object.entries(blobs)) {
+      const bytes = Buffer.from(b64, 'base64');
+      this.#writeBlob(id, bytes, bySize.get(bytes.length) ?? []);
+    }
     delete this.state.fileBlobs;
     return true;
   }
