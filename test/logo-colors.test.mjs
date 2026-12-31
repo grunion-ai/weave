@@ -2,14 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { filesUnder, judge, marksIn, marksInFile, marksInText } from '../brand/logo-colors.mjs';
+import { UNREADABLE, filesUnder, judge, marksIn, marksInFile, marksInText } from '../brand/logo-colors.mjs';
 import { weaveSvg } from '../brand/build-logos.mjs';
 import { H3, markPair } from '../src/mark.js';
 import { renderAuthPage } from '../src/auth-page.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const LIST = JSON.parse(readFileSync(new URL('../brand/approved-colors.json', import.meta.url), 'utf8'));
-const FILES = filesUnder(ROOT, ['brand', 'public', 'src', 'docs', 'plugins', 'README.md'], ['vendor', 'docs/architecture']);
+const SCAN = [ROOT, ['brand', 'public', 'src', 'docs', 'plugins', 'README.md'], ['vendor', 'docs/architecture']];
+const FILES = filesUnder(...SCAN);
 const RENDERED = { 'src/mark.js': markPair('t'), 'src/auth-page.js': renderAuthPage({ workspace: 'acme' }) };
 const pairs = (file, marks) => [...new Map(marks.map(({ lead, second, ground }) => [`${lead} + ${second} on ${ground}`, { file, lead, second, ground }])).values()];
 const found = [
@@ -24,9 +25,38 @@ test('every weave mark in the repo is drawn in approved colors', () => {
 });
 
 test('an exception leaves the list once its file is clean, so the lists only shrink', () => {
-  const stale = [...LIST.approved.filter((v) => v.files), ...LIST.noRuling, ...LIST.waiting, ...LIST.dimmed].flatMap((v) => v.files
+  const stale = [...LIST.noRuling, ...LIST.waiting, ...LIST.dimmed].flatMap((v) => v.files
     .filter((file) => !found.some((m) => m.file === file && m.lead === v.lead && m.second === v.second)).map((file) => `${v.id}: ${file}`));
   assert.deepEqual(stale, []);
+});
+
+test('a file of a kind the check cannot read is named in the list after someone has looked at it', () => {
+  assert.deepEqual(filesUnder(...SCAN, UNREADABLE), [...LIST.cannotRead].sort(), 'look at the logo in a new file, then name it under cannotRead in brand/approved-colors.json');
+  for (const kind of ['.webp', '.jpg', '.jpeg', '.gif', '.pdf', '.ico', '.mp4']) assert.ok(UNREADABLE.has(kind), kind);
+});
+
+test('the list of dark files names every dark file whose ground the check cannot read', () => {
+  const unread = (file) => found.some((m) => m.file === file && (!m.ground || m.ground === 'transparent'));
+  assert.deepEqual(FILES.filter((file) => /[-_]dark[-_.]/.test(file) && unread(file) && !LIST.dark.includes(file)), [], 'name these under dark in brand/approved-colors.json');
+  assert.deepEqual(LIST.dark.filter((file) => !unread(file)), [], 'these no longer need the list');
+});
+
+test('blue and ink planted in the dark mark of a file or a page is caught', () => {
+  const ink = weaveSvg({ c1: '#2563eb', c2: '#0c1b33' });
+  assert.equal(judge(LIST, 'public/brand/weave-mark-dark.svg', marksInText(ink)[0]), 'not approved');
+  assert.equal(judge(LIST, 'public/brand/weave-mark-light.svg', marksInText(ink)[0]), 'approved');
+  const both = (tag, mark) => `<${tag} class="mark-light">${mark}</${tag}><${tag} class="wv-mark mark-dark">${mark}</${tag}>${mark}`;
+  for (const text of [both('span', ink), JSON.stringify(both('span', ink)), both('svg', ink.replace(/^<svg[^>]*>|<\/svg>$/g, ''))]) {
+    const seen = marksInText(text);
+    assert.deepEqual(seen.map((m) => m.ground), ['light', 'dark', undefined]);
+    assert.deepEqual(seen.map((m) => judge(LIST, 'any.html', m)).slice(0, 2), ['approved', 'not approved']);
+  }
+  for (const page of ['public/index.html', 'public/start.html', 'public/404.html', 'public/brand/weave-loader-rope.html']) {
+    const text = readFileSync(ROOT + page, 'utf8'), at = text.indexOf('mark-dark', text.indexOf('<svg'));
+    const planted = text.slice(0, at) + text.slice(at).replace(/#60a5fa|#2563eb/g, (c, i, rest) => (/M ?12[ ,]+28/.test(rest.slice(rest.lastIndexOf('<', i), i)) ? '#0c1b33' : c));
+    assert.ok(marksInText(planted).some((m) => m.second === '#0c1b33' && m.ground === 'dark'), page);
+    assert.ok(!marksInText(text).some((m) => m.second === '#0c1b33' && m.ground === 'dark'), page);
+  }
 });
 
 test('the animated loaders carry no strand color outside the list', () => {
@@ -105,11 +135,9 @@ test('the ground is the last filled shape of the whole drawing, never a mask', (
 test('a ground the check cannot read counts as light, unless the list names the file as dark', () => {
   const [bare] = marksInText(weaveSvg({ c1: '#2563eb', c2: '#ffffff' }));
   assert.equal(bare.ground, undefined);
-  const named = { ...LIST, approved: LIST.approved.map((v) => ({ ...v, files: ['public/brand/night.svg'] })) };
   for (const ground of [undefined, 'transparent']) {
-    assert.equal(judge(LIST, 'public/brand/night.svg', { ...bare, ground }), 'not approved');
-    assert.equal(judge(named, 'public/brand/night.svg', { ...bare, ground }), 'approved');
-    assert.equal(judge(named, 'public/brand/day.svg', { ...bare, ground }), 'not approved');
+    assert.equal(judge(LIST, 'public/brand/weave-mark-dark.svg', { ...bare, ground }), 'approved');
+    assert.equal(judge(LIST, 'public/brand/weave-mark-light.svg', { ...bare, ground }), 'not approved');
   }
-  assert.equal(judge(named, 'public/brand/night.svg', { ...bare, ground: '#ffffff' }), 'not approved');
+  assert.equal(judge(LIST, 'public/brand/weave-mark-dark.svg', { ...bare, ground: '#ffffff' }), 'not approved');
 });

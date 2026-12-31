@@ -6,6 +6,7 @@ const near = (...n) => n.join('[ ,]+');
 const LEAD = new RegExp(`M ?${near(12, 20)} ?C ?${near(16, 20, 16, 28, 20, 28)}`, 'g');
 const SECOND = new RegExp(`M ?${near(12, 28)} ?C ?${near(16, 28, 16, 20, 20, 20)}`, 'g');
 const TEXT = new Set(['.svg', '.html', '.htm', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.css', '.json', '.md', '.mdx', '.astro', '.txt']);
+export const UNREADABLE = new Set(['.webp', '.jpg', '.jpeg', '.gif', '.avif', '.heic', '.bmp', '.tif', '.tiff', '.ico', '.icns', '.pdf', '.eps', '.ai', '.mp4', '.mov', '.webm']);
 const DATA_URI = /data:image\/(svg\+xml|png)(;[a-z0-9=;-]*)?,([A-Za-z0-9+/=%._~!$&'()*:@-]{40,})/g;
 
 const hex = (value, vars) => {
@@ -18,6 +19,13 @@ const hex = (value, vars) => {
   return name ? (vars(name) ?? [v]) : [];
 };
 
+const themeAt = (text, at) => {
+  const mark = [...text.slice(0, at).matchAll(/<([a-z]+)\b[^>]*?class=\\?["'][^"'>]*\bmark-(dark|light)\b/g)].at(-1);
+  if (!mark) return undefined;
+  const within = text.slice(mark.index, at), count = (re) => [...within.matchAll(re)].length;
+  return count(new RegExp(`<${mark[1]}\\b`, 'g')) > count(new RegExp(`<\\\\?/${mark[1]}\\b`, 'g')) ? mark[2] : undefined;
+};
+
 const groundAt = (text, at, tags, vars) => {
   let start = -1, closed = 0;
   for (const tag of tags) {
@@ -26,11 +34,11 @@ const groundAt = (text, at, tags, vars) => {
     else if (closed) closed--;
     else start = tag.at;
   }
-  if (start < 0) return undefined;
+  if (start < 0) return themeAt(text, at);
   const before = text.slice(start, at).replace(/<(mask|clipPath|defs)\b[\s\S]*?<\\?\/\1>/g, '');
   const fills = [...before.matchAll(/<(?:rect|circle)\b[^>]*?[\s"';]fill\s*[:=]\s*\\?["']?([^"'\\;>]+)/g)].map((m) => m[1].trim()).filter((f) => f !== 'none');
   const read = fills.length ? hex(fills.at(-1), vars) : [];
-  return read.length === 1 ? read[0] : undefined;
+  return read.length === 1 ? read[0] : themeAt(text, at);
 };
 
 const strands = (text, pattern, vars) => {
@@ -45,12 +53,15 @@ const strands = (text, pattern, vars) => {
 
 export function strandPairs(text, vars = () => null) {
   const lead = strands(text, LEAD, vars), second = strands(text, SECOND, vars);
-  const closest = (list, at) => list.reduce((a, b) => (Math.abs(b.at - at) < Math.abs(a.at - at) ? b : a), list[0]);
+  const closest = (all, { at, ground }) => {
+    const same = all.filter((s) => s.ground === ground), list = same.length ? same : all;
+    return list.reduce((a, b) => (Math.abs(b.at - at) < Math.abs(a.at - at) ? b : a), list[0]);
+  };
   const pairs = new Map();
   const join2 = (a, b) => { for (const x of a.colors) for (const y of b.colors) pairs.set(`${x} ${y} ${a.ground}`, { lead: x, second: y, ground: a.ground }); };
   if (lead.length && second.length) {
-    for (const a of lead) join2(a, closest(second, a.at));
-    for (const b of second) join2(closest(lead, b.at), b);
+    for (const a of lead) join2(a, closest(second, a));
+    for (const b of second) join2(closest(lead, b), b);
   }
   return [...pairs.values()];
 }
@@ -151,19 +162,20 @@ export function marksInFile(file) {
   return marksInText(text, vars);
 }
 
-export function filesUnder(root, starts, skip = []) {
+export function filesUnder(root, starts, skip = [], kinds = new Set([...TEXT, '.png'])) {
   const out = [], drop = new Set(['node_modules', '.git', ...skip]);
   const walk = (p) => {
     const rel = relative(root, p).split(sep).join('/');
     if (drop.has(rel) || drop.has(rel.split('/').at(-1))) return;
     if (statSync(p).isDirectory()) for (const f of readdirSync(p)) walk(join(p, f));
-    else if (extname(p).toLowerCase() === '.png' || TEXT.has(extname(p).toLowerCase())) out.push(rel);
+    else if (kinds.has(extname(p).toLowerCase())) out.push(rel);
   };
   for (const s of starts) if (existsSync(join(root, s))) walk(join(root, s));
   return out.sort();
 }
 
 const surface = (ground) => {
+  if (ground === 'dark' || ground === 'light') return ground;
   if (!/^#[0-9a-f]{6}$/.test(ground ?? '')) return null;
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(ground.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.1 ? 'dark' : 'light';
@@ -171,7 +183,7 @@ const surface = (ground) => {
 
 export function judge(list, file, { lead, second, ground }) {
   const same = (v) => v.lead === lead && v.second === second;
-  const fits = (v) => v.on.includes(surface(ground) ?? (v.files?.includes(file) ? 'dark' : 'light'));
+  const fits = (v) => v.on.includes(surface(ground) ?? (list.dark.includes(file) ? 'dark' : 'light'));
   if (list.approved.some((v) => same(v) && fits(v))) return 'approved';
   return ['noRuling', 'waiting', 'dimmed'].find((group) => (list[group] ?? []).some((v) => same(v) && v.files.includes(file))) ?? 'not approved';
 }

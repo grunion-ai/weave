@@ -155,8 +155,11 @@ the mark may be drawn in, with the surfaces each version may sit on:
 
 `test/logo-colors.test.mjs` finds every mark in the repo, in code, SVG and PNG,
 reads the color behind it, and fails on a pair outside the list or on the wrong
-surface. A ground it cannot read, such as a transparent file, counts as light. A
-transparent file made for dark surfaces is named under `files` on its version.
+surface. A mark inside an element with the class `mark-dark` counts as dark. Any
+other ground it cannot read counts as light, so a transparent file made for dark
+surfaces is named under `dark` in the list. The check cannot open GIF, JPG, WebP,
+PDF, ICO or video files: look at the logo in a new one, then name it under
+`cannotRead`.
 The list also names the files still to be decided and the files on their way
 out, so neither group can grow. A new version joins the list only after the
 owner of the brand approves it.
