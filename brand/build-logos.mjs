@@ -370,7 +370,7 @@ export const VARIANTS = [
   { file: "weave-lockup-stacked-dark.svg",  svg: lockupSvg(PALETTE.cream, { layout: "stacked" }) },
   { file: "weave-lockup-stacked-light.svg", svg: lockupSvg(PALETTE.ink, { c2: PALETTE.ink, layout: "stacked" }) },
   { file: "weave-lockup-email-light.svg", svg: lockupSvg(PALETTE.ink, { c2: PALETTE.ink }) },
-  { file: "weave-lockup-email-dark.svg",  svg: lockupSvg("#eef2f8", { c1: "#3b82f6", c2: PALETTE.sky }) },
+  { file: "weave-lockup-email-dark.svg",  svg: lockupSvg("#eef2f8") },
 ];
 
 export function build(assetsDir, servedDir = assetsDir, shellFile = "") {

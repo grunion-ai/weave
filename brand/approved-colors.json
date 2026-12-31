@@ -54,12 +54,6 @@
     }
   ],
   "waiting": [
-    { "id": "email-dark", "name": "Email lockup on dark", "lead": "#3b82f6", "second": "#60a5fa",
-      "files": [
-        "brand/assets/weave-lockup-email-dark.svg",
-        "public/brand/email-lockup-dark.png"
-      ]
-    },
     { "id": "blue-sky", "name": "Blue and sky, on dark", "lead": "#2563eb", "second": "#60a5fa",
       "files": [
         "docs/social-preview.png",

@@ -1,1 +1,1 @@
-- The weave mark is one blue on dark screens: the rail, sign-in, start, 404, status and loading marks, the phone applet and the setup art draw both strands in brand blue. The second strand was sky (Issue #2192).
+- The weave mark is one blue on dark screens: the rail, sign-in, start, 404, status and loading marks, the phone applet and the setup art draw both strands in brand blue. The second strand was sky. The logo in invite, trial and automation emails read in dark mode is the same one blue; it was two lighter blues (Issue #2192).

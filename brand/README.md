@@ -83,7 +83,7 @@ straight into `public/brand/`; the rest go to `assets/`. No file lives in both.
 | `weave-loader-dark.svg` / `-light.svg` | Animated loader (decision 7), same strand pairs as the marks |
 | `weave-lockup-dark.svg` / `-light.svg` | Inline lockup (decision 3A): both strands blue with a cream word on dark, blue + ink with an ink word on light |
 | `weave-lockup-stacked-dark.svg` / `-light.svg` | Stacked lockup (decision 3C), same pairs |
-| `weave-lockup-email-light.svg` / `-dark.svg` | The invite emails' lockup (Feature #216): ink second strand on light, `#3b82f6` lead on dark, as approved 2026-10-03. `render-png.mjs` draws them to `public/brand/email-lockup-{light,dark}.png` at 393x72, three times the 131x24 the email shows (`LOCKUP_SIZES`), which weave serves to mail clients (Gmail strips SVG) |
+| `weave-lockup-email-light.svg` / `-dark.svg` | The invite emails' lockup (Feature #216): blue + ink on light, both strands blue with a pale word (`#eef2f8`) on dark. `render-png.mjs` draws them to `public/brand/email-lockup-{light,dark}.png` at 393x72, three times the 131x24 the email shows (`LOCKUP_SIZES`), which weave serves to mail clients (Gmail strips SVG) |
 
 `assets/png/`: rasters rendered via headless Chromium: favicon 16/48, app icon
 512/180, mark 256, inline and stacked lockup 512 wide, plus

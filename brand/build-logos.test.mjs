@@ -97,11 +97,12 @@ test("variant manifest covers the decided asset set with unique filenames", () =
   assert.ok(!files.includes("weave-mark-mono-cream.svg"), "all cream is not an approved version");
 });
 
-test("email lockups carry the invite emails' approved palettes (Feature #216)", () => {
+test("email lockups draw the approved strands: blue and ink on light, all blue on dark (Issue #2192)", () => {
   const light = VARIANTS.find(v => v.file === "weave-lockup-email-light.svg").svg;
   const dark = VARIANTS.find(v => v.file === "weave-lockup-email-dark.svg").svg;
   assert.ok(light.includes('stroke="#2563eb"') && light.includes('stroke="#0c1b33"') && light.includes('fill="#0c1b33" transform'));
-  assert.ok(dark.includes('stroke="#3b82f6"') && dark.includes('stroke="#60a5fa"') && dark.includes('fill="#eef2f8" transform'));
+  assert.deepEqual([...new Set([...dark.matchAll(/stroke="(#[0-9a-f]{6})"/g)].map(m => m[1]).filter(c => c !== "#000000"))], ["#2563eb"]);
+  assert.ok(dark.includes('fill="#eef2f8" transform'));
 });
 
 test("favicon variant is thickened mono blue (decision 2B)", () => {
