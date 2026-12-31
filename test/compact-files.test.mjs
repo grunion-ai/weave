@@ -176,7 +176,7 @@ test('a running server serves every file through the pass, and backup and restor
   const files = [A, A, B, B].map((bytes) => one.add(bytes));
   await withServer(one.w, async ({ base }) => {
     const get = async (f) => Buffer.from(await (await fetch(`${base}/api/files/${f.id}`)).arrayBuffer());
-    execFileSync(process.execPath, ['--no-warnings', CLI, 'compact-files', '--apply', '--data', s.dir]);
+    execFileSync(process.execPath, ['--no-warnings', CLI, 'compact-files', '--apply', '--data', s.dir], { timeout: 60_000 });
     assert.equal(s.inodes(), 2);
     for (const [i, f] of files.entries()) assert.ok((await get(f)).equals([A, A, B, B][i]));
   });
@@ -197,7 +197,7 @@ test('the command prints counts, acts only with --apply and never names a file',
   const one = s.open('one');
   s.open('two').add(A);
   for (const bytes of [A, A]) one.add(bytes, { name: 'private name.pdf' });
-  const run = (...args) => spawnSync(process.execPath, ['--no-warnings', CLI, 'compact-files', '--data', s.dir, ...args], { encoding: 'utf8' });
+  const run = (...args) => spawnSync(process.execPath, ['--no-warnings', CLI, 'compact-files', '--data', s.dir, ...args], { encoding: 'utf8', timeout: 60_000 });
   const dry = run();
   assert.equal(dry.status, 0, dry.stderr);
   assert.match(dry.stdout, /Dry run: 1 of 3 files would share a stored copy, freeing 0\.0 MB/);
