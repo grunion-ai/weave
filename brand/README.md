@@ -134,7 +134,9 @@ pitch, the smoothness, the edge-to-edge fill and both palettes.
 | `weave-radiate-half-letter-dark.{svg,pdf,png}` | Slate canvas `#0f1115`, sky rings, both strands blue |
 | `weave-radiate-half-letter-light.{svg,pdf,png}` | White, blue rings, blue + ink strands |
 
-The SVG and PDF are vector. The PNG is 2550 x 1650, 300 dpi at print size.
+The SVG and PDF are vector. The SVG cuts the gaps between strands with masks; the
+PDF paints them in the background color, because Preview and other Apple PDF
+viewers ignore masks and would close the gaps. The PNG is 2550 x 1650, 300 dpi at print size.
 
 The same generator writes the setup page stage art at 3840 x 2160 into
 `public/brand/weave-radiate-{light,dark}.svg` (Issue #990). The mark keeps the

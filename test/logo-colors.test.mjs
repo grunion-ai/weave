@@ -6,12 +6,19 @@ import { UNREADABLE, filesUnder, judge, marksIn, marksInFile, marksInText } from
 import { weaveSvg } from '../brand/build-logos.mjs';
 import { H3, markPair } from '../src/mark.js';
 import { renderAuthPage } from '../src/auth-page.js';
+import { handleApplet } from '../src/applet.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const LIST = JSON.parse(readFileSync(new URL('../brand/approved-colors.json', import.meta.url), 'utf8'));
 const SCAN = [ROOT, ['brand', 'public', 'src', 'docs', 'plugins', 'README.md'], ['vendor', 'docs/architecture']];
 const FILES = filesUnder(...SCAN);
-const RENDERED = { 'src/mark.js': markPair('t'), 'src/auth-page.js': renderAuthPage({ workspace: 'acme' }) };
+const appletPage = () => {
+  const before = process.env.WEAVE_APPLET_PASSCODE;
+  process.env.WEAVE_APPLET_PASSCODE = 'planted';
+  try { return handleApplet({ weave: {}, rx: { method: 'GET', header: () => null }, path: '/t', mount: '', out: (status, body) => body }); }
+  finally { if (before === undefined) delete process.env.WEAVE_APPLET_PASSCODE; else process.env.WEAVE_APPLET_PASSCODE = before; }
+};
+const RENDERED = { 'src/mark.js': markPair('t'), 'src/auth-page.js': renderAuthPage({ workspace: 'acme' }), 'src/applet.js': appletPage() };
 const pairs = (file, marks) => [...new Map(marks.map(({ lead, second, ground }) => [`${lead} + ${second} on ${ground}`, { file, lead, second, ground }])).values()];
 const found = [
   ...FILES.flatMap((file) => pairs(file, marksInFile(ROOT + file))),
@@ -57,6 +64,12 @@ test('blue and ink planted in the dark mark of a file or a page is caught', () =
     assert.ok(marksInText(planted).some((m) => m.second === '#0c1b33' && m.ground === 'dark'), page);
     assert.ok(!marksInText(text).some((m) => m.second === '#0c1b33' && m.ground === 'dark'), page);
   }
+});
+
+test('the applet page draws its marks where the check can see them, light and dark, on the keypad and in the header', () => {
+  const html = RENDERED['src/applet.js'];
+  assert.equal(html.match(/class="wv-mark[^"]*-(light|dark)"/g).length, 4);
+  assert.deepEqual(pairs('src/applet.js', marksInText(html)).map((m) => [m.ground, m.second]), [['light', '#0c1b33'], ['dark', '#2563eb']]);
 });
 
 test('the animated loaders carry no strand color outside the list', () => {
