@@ -18,22 +18,41 @@ const hex = (value, vars) => {
   return name ? (vars(name) ?? [v]) : [];
 };
 
-const strands = (text, pattern, vars) => [...text.matchAll(pattern)].flatMap((m) => {
-  const tag = text.slice(text.lastIndexOf('<', m.index), text.indexOf('>', m.index) + 1);
-  const stroke = tag.match(/stroke\s*[=:]\s*\\?["']?([^"'\\;>\s]+)/)?.[1];
-  return stroke && /mask=/.test(tag) ? [{ at: m.index, colors: hex(stroke, vars) }] : [];
-});
+const groundAt = (text, at, tags, vars) => {
+  let start = -1, closed = 0;
+  for (const tag of tags) {
+    if (tag.at > at) continue;
+    if (tag.end) closed++;
+    else if (closed) closed--;
+    else start = tag.at;
+  }
+  if (start < 0) return undefined;
+  const before = text.slice(start, at).replace(/<(mask|clipPath|defs)\b[\s\S]*?<\\?\/\1>/g, '');
+  const fills = [...before.matchAll(/<(?:rect|circle)\b[^>]*?[\s"';]fill\s*[:=]\s*\\?["']?([^"'\\;>]+)/g)].map((m) => m[1].trim()).filter((f) => f !== 'none');
+  const read = fills.length ? hex(fills.at(-1), vars) : [];
+  return read.length === 1 ? read[0] : undefined;
+};
+
+const strands = (text, pattern, vars) => {
+  const found = [...text.matchAll(pattern)].flatMap((m) => {
+    const tag = text.slice(text.lastIndexOf('<', m.index), text.indexOf('>', m.index) + 1);
+    const stroke = tag.match(/stroke\s*[=:]\s*\\?["']?([^"'\\;>\s]+)/)?.[1];
+    return stroke && /mask=/.test(tag) ? [{ at: m.index, colors: hex(stroke, vars) }] : [];
+  });
+  const tags = found.length ? [...text.matchAll(/<(\\?\/)?svg\b/g)].map((m) => ({ at: m.index, end: Boolean(m[1]) })).reverse() : [];
+  return found.map((s) => ({ ...s, ground: groundAt(text, s.at, tags, vars) }));
+};
 
 export function strandPairs(text, vars = () => null) {
   const lead = strands(text, LEAD, vars), second = strands(text, SECOND, vars);
   const closest = (list, at) => list.reduce((a, b) => (Math.abs(b.at - at) < Math.abs(a.at - at) ? b : a), list[0]);
-  const pairs = new Set();
-  const join2 = (a, b) => { for (const x of a.colors) for (const y of b.colors) pairs.add(`${x} ${y}`); };
+  const pairs = new Map();
+  const join2 = (a, b) => { for (const x of a.colors) for (const y of b.colors) pairs.set(`${x} ${y} ${a.ground}`, { lead: x, second: y, ground: a.ground }); };
   if (lead.length && second.length) {
     for (const a of lead) join2(a, closest(second, a.at));
     for (const b of second) join2(closest(lead, b.at), b);
   }
-  return [...pairs].map((p) => { const [l, s] = p.split(' '); return { lead: l, second: s }; });
+  return [...pairs.values()];
 }
 
 export function decodePng(buf) {
@@ -144,8 +163,15 @@ export function filesUnder(root, starts, skip = []) {
   return out.sort();
 }
 
-export function judge(list, file, { lead, second }) {
+const surface = (ground) => {
+  if (!/^#[0-9a-f]{6}$/.test(ground ?? '')) return null;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(ground.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.1 ? 'dark' : 'light';
+};
+
+export function judge(list, file, { lead, second, ground }) {
   const same = (v) => v.lead === lead && v.second === second;
-  if (list.approved.some(same)) return 'approved';
+  const fits = (v) => v.on.includes(surface(ground) ?? (v.files?.includes(file) ? 'dark' : 'light'));
+  if (list.approved.some((v) => same(v) && fits(v))) return 'approved';
   return ['noRuling', 'waiting', 'dimmed'].find((group) => (list[group] ?? []).some((v) => same(v) && v.files.includes(file))) ?? 'not approved';
 }

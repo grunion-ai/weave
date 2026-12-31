@@ -11,20 +11,20 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const LIST = JSON.parse(readFileSync(new URL('../brand/approved-colors.json', import.meta.url), 'utf8'));
 const FILES = filesUnder(ROOT, ['brand', 'public', 'src', 'docs', 'plugins', 'README.md'], ['vendor', 'docs/architecture']);
 const RENDERED = { 'src/mark.js': markPair('t'), 'src/auth-page.js': renderAuthPage({ workspace: 'acme' }) };
-const pairs = (file, marks) => [...new Map(marks.map(({ lead, second }) => [`${lead} + ${second}`, { file, lead, second }])).values()];
+const pairs = (file, marks) => [...new Map(marks.map(({ lead, second, ground }) => [`${lead} + ${second} on ${ground}`, { file, lead, second, ground }])).values()];
 const found = [
   ...FILES.flatMap((file) => pairs(file, marksInFile(ROOT + file))),
   ...Object.entries(RENDERED).flatMap(([file, html]) => pairs(file, marksInText(html))),
 ];
 
 test('every weave mark in the repo is drawn in approved colors', () => {
-  const wrong = found.filter((m) => judge(LIST, m.file, m) === 'not approved').map((m) => `${m.file}: ${m.lead} + ${m.second}`);
+  const wrong = found.filter((m) => judge(LIST, m.file, m) === 'not approved').map((m) => `${m.file}: ${m.lead} + ${m.second} on ${m.ground ?? 'a ground the check cannot read'}`);
   assert.deepEqual(wrong, [], 'these marks use strand colors that brand/approved-colors.json does not allow');
   assert.ok(found.filter((m) => judge(LIST, m.file, m) === 'approved').length > 40, 'the scan reads the brand files');
 });
 
 test('an exception leaves the list once its file is clean, so the lists only shrink', () => {
-  const stale = [...LIST.noRuling, ...LIST.waiting, ...LIST.dimmed].flatMap((v) => v.files
+  const stale = [...LIST.approved.filter((v) => v.files), ...LIST.noRuling, ...LIST.waiting, ...LIST.dimmed].flatMap((v) => v.files
     .filter((file) => !found.some((m) => m.file === file && m.lead === v.lead && m.second === v.second)).map((file) => `${v.id}: ${file}`));
   assert.deepEqual(stale, []);
 });
@@ -64,21 +64,52 @@ function drawn(lead, second, ground, unit = 4) {
 }
 
 const readings = (lead, second, ground) => {
-  const svg = weaveSvg({ c1: lead, c2: second });
+  const svg = weaveSvg({ c1: lead, c2: second }).replace('>', `><rect width="48" height="48" fill="${ground}"/>`);
   return [marksInText(svg), marksInText(`<img src="data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}">`), marksIn(drawn(lead, second, ground))];
 };
 
 test('a planted logo in the wrong colors is caught in an SVG, in embedded data and in pixels', () => {
   for (const [lead, second, ground] of [['#2563eb', '#60a5fa', '#0f1115'], ['#e0dcd4', '#bcd3ff', '#2563eb'], ['#d946ef', '#0c1b33', '#ffffff']]) {
     for (const marks of readings(lead, second, ground)) {
-      assert.deepEqual(marks.map((m) => [m.lead, m.second]), [[lead, second]]);
+      assert.deepEqual(marks.map((m) => [m.lead, m.second, m.ground]), [[lead, second, ground]]);
       assert.equal(judge(LIST, 'public/brand/planted.svg', marks[0]), 'not approved');
     }
   }
 });
 
-test('the approved versions pass the same reading', () => {
-  for (const { lead, second } of LIST.approved) {
-    for (const marks of readings(lead, second, '#ffffff')) assert.deepEqual(marks.map((m) => judge(LIST, 'any.svg', m)), ['approved']);
+const GROUNDS = { light: ['#ffffff', '#eceff3'], dark: ['#0f1115', '#181b21', '#0c1b33'] };
+const verdicts = (lead, second, ground) => readings(lead, second, ground).map((marks) => marks.map((m) => judge(LIST, 'any.svg', m)).join());
+
+test('an approved version passes on its own surfaces and fails on the other one', () => {
+  for (const { id, lead, second, on } of LIST.approved) for (const [surface, grounds] of Object.entries(GROUNDS)) for (const ground of grounds) {
+    if (second === ground) continue;
+    const expected = on.includes(surface) ? 'approved' : 'not approved';
+    assert.deepEqual(verdicts(lead, second, ground), [expected, expected, expected], `${id} on ${ground}`);
   }
+});
+
+test('on dark, all blue and blue and white pass and every other pair fails', () => {
+  assert.deepEqual(LIST.approved.filter((v) => v.on.includes('dark')).map((v) => [v.lead, v.second]), [['#2563eb', '#2563eb'], ['#2563eb', '#ffffff']]);
+  for (const [lead, second] of [['#e0dcd4', '#e0dcd4'], ['#ffffff', '#ffffff'], ['#2563eb', '#e0dcd4'], ['#2563eb', '#bcd3ff'], ['#2563eb', '#60a5fa'], ['#3b82f6', '#60a5fa'], ['#2563eb', '#eef2f8'], ['#ffffff', '#2563eb'], ['#2563eb', '#0c1b33']]) {
+    assert.deepEqual(verdicts(lead, second, '#0f1115'), ['not approved', 'not approved', 'not approved'], `${lead} + ${second}`);
+  }
+});
+
+test('the ground is the last filled shape of the whole drawing, never a mask', () => {
+  const inner = weaveSvg({ c1: '#2563eb', c2: '#ffffff' });
+  const badge = `<svg viewBox="0 0 90 90"><rect width="90" height="90" fill="#ffffff"/><svg><circle r="4" fill="#eceff3"/></svg><circle r="40" style="fill:#0c1b33"/>${inner}</svg>`;
+  for (const text of [badge, JSON.stringify(badge), JSON.stringify(badge).replaceAll('</', '<\\/')]) assert.deepEqual(marksInText(text).map((m) => m.ground), ['#0c1b33']);
+  assert.equal(marksInText(`<svg><rect width="9" height="9" fill="#0c1b33"/></svg>${inner}`)[0].ground, undefined);
+});
+
+test('a ground the check cannot read counts as light, unless the list names the file as dark', () => {
+  const [bare] = marksInText(weaveSvg({ c1: '#2563eb', c2: '#ffffff' }));
+  assert.equal(bare.ground, undefined);
+  const named = { ...LIST, approved: LIST.approved.map((v) => ({ ...v, files: ['public/brand/night.svg'] })) };
+  for (const ground of [undefined, 'transparent']) {
+    assert.equal(judge(LIST, 'public/brand/night.svg', { ...bare, ground }), 'not approved');
+    assert.equal(judge(named, 'public/brand/night.svg', { ...bare, ground }), 'approved');
+    assert.equal(judge(named, 'public/brand/day.svg', { ...bare, ground }), 'not approved');
+  }
+  assert.equal(judge(named, 'public/brand/night.svg', { ...bare, ground: '#ffffff' }), 'not approved');
 });

@@ -38,7 +38,8 @@ width 3.5 on a 48-unit grid. The under-strand is cut with SVG masks
 Canvas and panel colours for every weave surface: the app, the applet, the
 auth page, mockups, decks and any future design. Cool slate replaced the Kami
 paper-and-navy set on 2026-10-12 (Kyle's pick, option A of three). The strands
-follow the surface: blue + ink on light, both strands blue on dark.
+follow the surface: blue + ink on light, both strands blue on dark. Blue + white
+is approved on dark too, and no file uses it yet.
 
 | Surface | Light | Dark |
 | --- | --- | --- |
@@ -77,7 +78,6 @@ straight into `public/brand/`; the rest go to `assets/`. No file lives in both.
 | File | Use |
 | --- | --- |
 | `weave-mark-mono-blue.svg` | Canonical one-color mark (print, PDF, stamps) |
-| `weave-mark-mono-cream.svg` | One-color on dark surfaces / photography |
 | `weave-mark-white.svg` | On blue-filled contexts (buttons, banners) |
 | `weave-app-icon.svg` | 512 squircle app icon |
 | `weave-loader-dark.svg` / `-light.svg` | Animated loader (decision 7), same strand pairs as the marks |
@@ -145,11 +145,21 @@ when the stage is too narrow to hold the mark at 55% of its width.
 ## Approved colors
 
 [`approved-colors.json`](approved-colors.json) is the one list of strand colors
-the mark may be drawn in: blue + ink on white and light surfaces, and both
-strands blue. `test/logo-colors.test.mjs` finds every mark in the repo, in code,
-SVG and PNG, and fails on a pair outside the list. The list also names the files
-still to be decided and the files on their way out, so neither group can grow.
-A new version joins the list only after the owner of the brand approves it.
+the mark may be drawn in, with the surfaces each version may sit on:
+
+| Version | Strands | Light surfaces | Dark surfaces |
+| --- | --- | --- | --- |
+| Blue and ink | `#2563eb` + `#0c1b33` | yes | no |
+| All blue | `#2563eb` + `#2563eb` | yes | yes |
+| Blue and white | `#2563eb` + `#ffffff` | no | yes |
+
+`test/logo-colors.test.mjs` finds every mark in the repo, in code, SVG and PNG,
+reads the color behind it, and fails on a pair outside the list or on the wrong
+surface. A ground it cannot read, such as a transparent file, counts as light. A
+transparent file made for dark surfaces is named under `files` on its version.
+The list also names the files still to be decided and the files on their way
+out, so neither group can grow. A new version joins the list only after the
+owner of the brand approves it.
 
 ## Usage rules
 

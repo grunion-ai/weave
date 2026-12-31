@@ -68,7 +68,7 @@ function woven(base, { amp, half, w, a, b, gap, closed = false, gapScale = 0.5 }
   return out;
 }
 
-const MARKS = Object.fromEntries(['weave-mark-light', 'weave-mark-dark', 'weave-mark-white', 'weave-mark-mono-cream', 'weave-mark-mono-blue'].map((n) => [n, readFileSync(n === 'weave-mark-light' || n === 'weave-mark-dark' ? join(HERE, '..', '..', 'public', 'brand', n + '.svg') : join(HERE, '..', 'assets', n + '.svg'), 'utf8')]));
+const MARKS = Object.fromEntries(['weave-mark-light', 'weave-mark-dark', 'weave-mark-white', 'weave-mark-mono-blue'].map((n) => [n, readFileSync(n === 'weave-mark-light' || n === 'weave-mark-dark' ? join(HERE, '..', '..', 'public', 'brand', n + '.svg') : join(HERE, '..', 'assets', n + '.svg'), 'utf8')]));
 let markSeq = 0;
 const embed = (src) => {
   const id = `m${++markSeq}`;
