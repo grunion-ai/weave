@@ -1,4 +1,4 @@
-import { RUN_COLUMNS, RUN_FIELD_KEYS, RUN_STATUSES, RUN_TERMINAL, RUN_MAIL_WINDOW_MS, RUN_MAIL_ATTEMPTS, RULE_RUNS_KEPT, RULE_RUN_SAMPLE, RULE_RUN_BY, LOST_RUN, DROPPED_RUN, TRY_SAMPLE, EMAIL_EVENTS, EMAIL_ROWS, RUN_MAIL_LACKS, RULE_MAIL_LACKS, runInput, runPatch, runOut } from './runs.js';
+import { RUN_COLUMNS, RUN_FIELD_KEYS, RUN_STATUSES, RUN_TERMINAL, RUN_MAIL_WINDOW_MS, RUN_MAIL_ATTEMPTS, RULE_RUNS_KEPT, RULE_RUN_SAMPLE, RULE_RUN_BY, LOST_RUN, LOST_ANSWER, DROPPED_RUN, TRY_SAMPLE, EMAIL_EVENTS, EMAIL_ROWS, RUN_MAIL_LACKS, RULE_MAIL_LACKS, runInput, runPatch, runOut } from './runs.js';
 import { runEmail, ruleEmail, ruleSubject, art } from './mail.js';
 import '../public/chip-core.js';
 import '../public/date-grain.js';
@@ -12363,8 +12363,38 @@ export class Weave {
 
   #chunkedRules = new Set();
 
+  #keepPlace(run, r, i, request = null) {
+    if (run.event.type !== 'schedule' || run.rule.actions.some((a) => a.type === 'start-run')) return;
+    if (request && (this.state.meta.deliveries ?? []).some((d) => d.request.delivery === request.delivery)) return;
+    const { ran, ...kept } = this.#runSnapshot(run, r, i, request);
+    (this.state.meta.openRuns ??= {})[run.id] = { ...kept, ran: ran.map((x, k) => (k < r ? { id: x.id, steps: {}, outs: [] } : x)) };
+    this.save();
+  }
+
+  #dropPlace(run) {
+    const places = this.state.meta.openRuns;
+    if (!places?.[run.id]) return;
+    delete places[run.id];
+    if (!Object.keys(places).length) delete this.state.meta.openRuns;
+  }
+
+  #resumeRuns() {
+    for (const place of Object.values(this.state.meta.openRuns ?? {})) {
+      if (this.#openRuns.has(place.id)) continue;
+      const run = this.#reviveRun(place);
+      if (!run) { this.#dropPlace(place); continue; }
+      const { r, i, request } = place;
+      if (request) this.#deliveryFailed(run, r, i, request, new DeliveryError(`${request.method} ${new URL(request.url).host}: ${LOST_ANSWER}`, { network: true }));
+      else {
+        this.#chunkedRules.add(run.rule.row.id);
+        this.#stepRun(run, r, i);
+      }
+    }
+  }
+
   #yieldRun(run, r) {
     run.waited = true;
+    this.#keepPlace(run, r, 0);
     this.#chunkedRules.add(run.rule.row.id);
     this.#openRuns.add(run.id);
     this.#logRun(run, 'waiting');
@@ -12380,6 +12410,7 @@ export class Weave {
     this.#openRuns.add(run.id);
     this.#logRun(run, 'waiting', i);
     this.#inFlight.set(request.delivery, run.rule.row.id);
+    this.#keepPlace(run, r, i, request);
     const job = this.#send(request).then(
       (answer) => {
         this.#dropDelivery(request.delivery);
@@ -12415,6 +12446,7 @@ export class Weave {
     const note = rule.trigger?.type === 'listener-changed' ? this.#pollWords(rule.row.id) : rule.trigger?.type === 'webhook-inbound' ? this.#hookWords(rule.row.id) : null;
     this.#chunkedRules.delete(rule.row.id);
     this.#openRuns.delete(run.id);
+    this.#dropPlace(run);
     this.#logRun(run, failure == null ? 'succeeded' : 'failed', ran.at(-1)?.outs.length ?? 0, failure);
     reg.#stampRun(own(reg.state.entities, rule.row.id) ?? rule.row, failure, run.at, waiting, note);
     if (run.waited) this.save();
@@ -12606,6 +12638,7 @@ export class Weave {
       return;
     }
     this.#openRuns.delete(run.id);
+    this.#dropPlace(run);
     const next = new Date(now.getTime() + retryDelayMs(attempts.length));
     const reason = waitingReason(err.message, attempts.length, cap, next);
     (this.state.meta.deliveries ??= []).push({ ...this.#runSnapshot(run, r, i, { ...request, attempts }), next: next.toISOString(), reason });
@@ -12721,7 +12754,7 @@ export class Weave {
     const rule = reg.#allRules().find((x) => x.owner === this && x.row.id === d.workflow);
     const db = own(this.state.tables, d.dbId);
     const action = rule?.actions?.[d.i];
-    if (!rule || rule.problem || rule.row.deletedAt || !db || (action?.type !== 'webhook' && action?.type !== 'http-request')) return null;
+    if (!rule || rule.problem || rule.row.deletedAt || !db || (d.request && action?.type !== 'webhook' && action?.type !== 'http-request')) return null;
     const live = (id) => own(this.state.entities, id);
     const rows = d.rows.map((id, k) => (typeof id === 'object' ? itemRow(id.key, id.item) : live(id) ?? (k <= d.r ? { id } : null))).filter(Boolean);
     const ran = d.ran.map((x) => x && { e: x.item !== undefined ? itemRow(x.key, x.item) : live(x.id) ?? { id: x.id }, steps: x.steps, outs: x.outs });
@@ -12754,6 +12787,7 @@ export class Weave {
   runSchedules({ now = this.now() } = {}) {
     if (!this.#ticked) {
       this.#ticked = true;
+      unrestricted(() => this.#resumeRuns());
       this.#closeLostRuns();
     }
     this.runDeliveries({ now });
@@ -12954,6 +12988,7 @@ export class Weave {
     } else if (action.type === 'add-comment') {
       const comment = { id: uuid(), author: action.author ?? this.actor, text: this.#template(action.text, e, db, steps, event.trigger, zone), createdAt: nowISO() };
       e.comments.push(comment);
+      this.#mark(e);
       this.#recordUndo('comment-add', e, { commentId: comment.id });
       return { id: comment.id, text: comment.text };
     } else if (action.type === 'upsert-row') {

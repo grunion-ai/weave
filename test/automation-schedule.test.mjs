@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { Weave, SCHEDULE_ROW_BUDGET } from '../src/engine.js';
 import { dispatchTool } from '../src/mcp.js';
 import { parseCron, cronMatches, zonedParts, dueBetween, nextDue, armSchedules } from '../src/schedule.js';
 import { startServer } from '../src/server.js';
 import { receiver, reply } from './lib/receiver.mjs';
+import { tempDir } from './lib/temp.mjs';
 
 const read = (w, id) => w.readEntity(id);
 const lastRun = (w, id) => w.state.entities[id].values[w.getField('System/Workflows', 'Last Run').id];
@@ -410,6 +412,100 @@ test('an hourly rule whose 09:00 delivery lands by retry at 10:03 runs the 10:00
     assert.deepEqual(started, ['16:00', '17:04']);
     assert.equal(hook.seen.length, 8, 'seven attempts for the 09:00 slot, one for the 10:00 slot');
   } finally { await hook.close(); }
+});
+
+const stopped = (path, clock) => {
+  const w = new Weave({ path });
+  w.now = () => new Date(clock.t);
+  return w;
+};
+
+test('a scheduled run the server stopped in the middle of goes on after the restart: done records stay done, the open request is sent again, the rest get their turn (Issue #2159)', async () => {
+  process.env.WEAVE_WEBHOOK_ALLOW_PRIVATE = '1';
+  const names = (hook) => hook.seen.map((s) => JSON.parse(s.body).n).join(' ');
+  for (const ranBefore of [true, false]) {
+    const dir = tempDir('weave-cut-off-');
+    const plan = [];
+    const hook = await receiver((req, res) => { if (plan.shift() !== 'hang') reply(res); });
+    const clock = { t: Date.parse('2027-03-10T08:59:30Z') };
+    const opened = [];
+    try {
+      const w = stopped(join(dir, 'ops.db'), clock);
+      opened.push(w);
+      w.webhookTimeoutMs = 60_000;
+      w.createSpace({ name: 'Ops' });
+      const t = w.createTable({ space: 'Ops', name: 'Task' });
+      const auto = w.createAutomation(t.id, {
+        name: 'Tell', trigger: { type: 'schedule', cron: '0 9 * * *' },
+        actions: [{ type: 'add-comment', text: 'before' }, { type: 'http-request', url: `${hook.base}/hook`, body: { n: '{{Name}}' } }, { type: 'add-comment', text: 'after' }],
+      });
+      w.runSchedules();
+      if (ranBefore) {
+        clock.t += 60_000;
+        assert.equal(w.runSchedules(), 1);
+        clock.t += 24 * 60 * 60_000 - 60_000;
+        w.runSchedules();
+      }
+      const rows = ['r1', 'r2', 'r3'].map((Name) => w.createEntity(t.id, { Name }));
+      plan.push('answer', 'hang');
+      clock.t += 60_000;
+      const slot = w.now().toISOString();
+      assert.equal(w.runSchedules(), 1);
+      await until(() => hook.seen.length === 2);
+      assert.equal(names(hook), 'r1 r2');
+
+      const again = stopped(join(dir, 'ops.db'), clock);
+      opened.push(again);
+      clock.t += 60_000;
+      assert.equal(again.runSchedules(), 0, 'the slot is not started a second time');
+      assert.equal(again.automationRuns(auto.id)[0].outcome, 'waiting');
+      assert.match(read(again, auto.id).fields['Health Reason'], /weave stopped before the answer came; attempt 1 of 8 failed, next try/);
+      for (let i = 0; i < 3; i++) {
+        clock.t += 60_000;
+        assert.equal(again.runSchedules(), 0);
+        await again.automationsSettled();
+      }
+      assert.equal(names(hook), 'r1 r2 r2 r3', 'only the request without an answer is sent twice');
+      const [run] = again.automationRuns(auto.id);
+      assert.deepEqual([run.at, run.outcome, run.records.count], [slot, 'succeeded', 3]);
+      assert.equal(again.automationRuns(auto.id).length, ranBefore ? 2 : 1);
+      assert.equal(lastRun(again, auto.id), slot);
+      for (const e of rows) assert.deepEqual(read(again, e.id).comments.map((c) => c.text), ['before', 'after']);
+      assert.deepEqual([again.state.meta.openRuns, again.state.meta.deliveries], [undefined, undefined]);
+    } finally {
+      for (const w of opened) w.store.close();
+      await hook.close();
+    }
+  }
+});
+
+test('a scheduled run over many records that the server stopped between two batches goes on with the next batch (Issue #2159)', async () => {
+  const path = join(tempDir('weave-cut-batch-'), 'ops.db');
+  const clock = { t: Date.parse('2027-03-10T08:59:30Z') };
+  const w = stopped(path, clock);
+  w.createSpace({ name: 'Ops' });
+  const t = w.createTable({ space: 'Ops', name: 'Task' });
+  const total = SCHEDULE_ROW_BUDGET * 2 + 3;
+  for (let i = 0; i < total; i++) w.createEntity(t.id, { Name: `T${i}` });
+  const auto = w.createAutomation(t.id, { name: 'Sweep', trigger: { type: 'schedule', cron: '0 9 * * *' }, actions: [{ type: 'add-comment', text: 'swept' }] });
+  w.runSchedules();
+  clock.t += 60_000;
+  assert.equal(w.runSchedules(), 1);
+  const again = stopped(path, clock);
+  try {
+    const done = () => again.listEntities(t.id).map((e) => e.comments.length);
+    assert.equal(done().filter((n) => n === 1).length, SCHEDULE_ROW_BUDGET, 'the first batch is on disk');
+    clock.t += 60_000;
+    assert.equal(again.runSchedules(), 0);
+    await again.automationsSettled();
+    assert.deepEqual([...new Set(done())], [1], 'every record once');
+    const [run, ...rest] = again.automationRuns(auto.id);
+    assert.deepEqual([run.outcome, run.records.count, rest.length], ['succeeded', total, 0]);
+  } finally {
+    again.store.close();
+    w.store.close();
+    await w.automationsSettled().catch(() => {});
+  }
 });
 
 test('a tick with nothing due looks at one minute per weekly rule, however long ago the rule was armed (Issue #2137)', () => {

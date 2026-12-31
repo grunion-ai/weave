@@ -1,0 +1,1 @@
+- A scheduled workflow that a server restart cut off goes on where it stopped. It used to start over and send some records twice, or never reach the rest. Only the request that was out at that moment is sent again, with the same delivery id ([[Issue#2159]]).
