@@ -9,7 +9,8 @@ import { tempDir } from './lib/temp.mjs';
 import { withServer } from './lib/fixtures.mjs';
 import { Weave } from '../src/engine.js';
 import { dispatchTool } from '../src/mcp.js';
-import { linkFileDurable, sameBytes } from '../src/store.js';
+import { backup, restore } from '../src/backup.js';
+import { linkFileDurable, sameBytes, writeFileDurable } from '../src/store.js';
 
 const CLI = fileURLToPath(new URL('../bin/weave.js', import.meta.url));
 const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), Buffer.alloc(3000, 7)]);
@@ -167,6 +168,34 @@ test('a stored copy that is missing or damaged is never shared', () => {
   const c = s.upload('three');
   assert.notEqual(s.inode(c.id), s.inode(b.id));
   assert.ok(s.w.readFile(c.id).bytes.equals(TEXT));
+});
+
+test('new bytes under one name never reach the other names of a shared copy', async () => {
+  const other = Buffer.from(TEXT).reverse();
+  const s = stand();
+  const a = s.upload('one');
+  const b = s.upload('two');
+  assert.equal(s.inode(a.id), s.inode(b.id));
+  const dump = JSON.parse(JSON.stringify(s.w.exportJSON()));
+  dump.fileBlobs[a.id] = other.toString('base64');
+  s.w.importJSON(dump);
+  assert.ok(s.w.readFile(a.id).bytes.equals(other));
+  assert.ok(s.w.readFile(b.id).bytes.equals(TEXT), 'an import wrote into the shared copy');
+
+  const out = tempDir('weave-copies-out-');
+  const env = { WEAVE_KEYSTORE: join(out, 'keystore.json') };
+  await backup({ dataDir: s.dir, out: join(out, 'all.tar'), env });
+  s.w.store.close();
+  linkFileDurable(s.blob(b.id), s.blob(a.id));
+  linkFileDurable(s.blob(b.id), join(s.dir, 'files', 'third'));
+  await restore({ source: join(out, 'all.tar'), dataDir: s.dir, env, force: true });
+  assert.ok(readFileSync(s.blob(a.id)).equals(other));
+  assert.ok(readFileSync(join(s.dir, 'files', 'third')).equals(TEXT), 'a restore wrote into the shared copy');
+
+  writeFileDurable(join(s.dir, 'files', 'fourth'), TEXT);
+  linkFileDurable(join(s.dir, 'files', 'fourth'), join(s.dir, 'files', 'fifth'));
+  writeFileDurable(join(s.dir, 'files', 'fourth'), other);
+  assert.ok(readFileSync(join(s.dir, 'files', 'fifth')).equals(TEXT), 'writeFileDurable wrote in place');
 });
 
 test('two workspaces in one folder never share a stored copy', () => {

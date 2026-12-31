@@ -43,11 +43,11 @@ export async function streamToFileDurable(source, path, max) {
 
 const REAL_FS = { mkdirSync, writeFileSync, linkSync, renameSync, rmSync, openSync, fsyncSync, closeSync };
 
-function landDurable(path, stage, io) {
+function landDurable(path, stage, io, kind = '') {
   const fs = { ...REAL_FS, ...io.fs };
   const platform = io.platform ?? process.platform;
   fs.mkdirSync(dirname(path), { recursive: true });
-  const temporary = `${path}.${uuid()}.tmp`;
+  const temporary = `${path}.${uuid()}${kind}.tmp`;
   try {
     stage(fs, temporary);
     fs.renameSync(temporary, path);
@@ -69,7 +69,7 @@ export function writeFileDurable(path, bytes, options = {}, io = {}) {
 }
 
 export function linkFileDurable(from, path, io = {}) {
-  landDurable(path, (fs, temporary) => fs.linkSync(from, temporary), io);
+  landDurable(path, (fs, temporary) => fs.linkSync(from, temporary), io, '.link');
 }
 
 const COMPARE_CHUNK = 64 * 1024;

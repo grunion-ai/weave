@@ -112,8 +112,14 @@ follow:
   uploading account can read in its own workspace, so the time an upload takes
   says nothing about a private space or another workspace.
 - Sizes and the workspace file limit count every file in full, shared or not.
-- A file system without hard links gets a full copy per file, as before. So
-  does a restore, which lands every file from the archive on its own.
+- A file system that refuses the link gets a full copy per file, as before.
+- A restore lands every file from the archive in full, and so does any copy tool
+  that does not keep hard links (`cp -R`, `rsync` without `-H`, a download).
+  The new folder needs room for the sum of all file sizes, which is more than
+  `du` shows for the old one.
+
+A link is made as `<path>.<uuid>.link.tmp` and renamed into place. A process
+killed between the two leaves that name behind.
 
 Before it deletes a file, the engine checks `siblingNames(id)`: if any other
 `.db` in the folder mentions the id, or a sibling cannot be read, the file
