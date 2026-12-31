@@ -2,7 +2,7 @@
   --tblr-font-sans-serif: -apple-system, BlinkMacSystemFont, "San Francisco", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 :root {
-  --fs-meta: 11px; --fs-secondary: 12px; --fs-grid: 13px; --fs-body: 14px; --fs-doc: 16px; --fs-h2: 18px; --fs-h1: 20px; --fs-title: 24px;
+  --fs-meta: 11px; --fs-secondary: 12px; --fs-grid: 13px; --fs-body: 14px; --fs-doc: 16px; --fs-h2: 18px; --fs-h1: 20px; --fs-title: 24px; --wv-measure: 68ch;
   --wv-grid-font: var(--wv-chip-font);
   --wv-grid-line: 20px;
   --wv-press: scale .1s ease-out, filter .1s ease-out;
@@ -1405,6 +1405,7 @@ button.wv-act-subject { border: 0; background: none; padding: 0; text-align: lef
 .doc-section-head > .doc-dl { margin-left: auto; }
 .doc-editor { border: 0; }
 .doc-editor { position: relative; }
+.doc-editor :is(.vditor-reset, .ProseMirror) > :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote):not(:has(img:not(.emoji, .ProseMirror-separator), iframe)) { max-width: var(--wv-measure); box-sizing: border-box; }
 .doc-editor .vditor-toolbar { display: none; position: absolute; z-index: var(--wv-z-spill); width: max-content;
   max-width: 100%; background: var(--tblr-bg-surface); border: 1px solid var(--tblr-border-color);
   border-radius: var(--wv-radius-surface); box-shadow: var(--tblr-box-shadow); padding: 2px 4px !important; }
@@ -3250,7 +3251,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
 .view-description-toggle .view-title { field-sizing: content; }
 .view-title-row > .desc-info { flex-shrink: 0; width: var(--wv-hit); height: var(--wv-hit); padding: 0; margin: calc((24px - var(--wv-hit)) / 2) calc((24px - var(--wv-hit)) / 2) calc((24px - var(--wv-hit)) / 2) -8px; }
 .view-title-row > .desc-info .wv-icon, .view-title-row > .desc-info svg { width: 14px; height: 14px; }
-.view-description-toggle .view-desc { max-width: 68ch; padding-bottom: 8px; }
+.view-description-toggle .view-desc { max-width: var(--wv-measure); padding-bottom: 8px; }
 @media (pointer: coarse) { .fieldrow-note { grid-column: 1 / -1; } }
 @media (max-width: 719px) {
   .view-title-row > .icon-btn:has(> .icon-ghost) { display: none; }

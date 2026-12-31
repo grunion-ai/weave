@@ -1,0 +1,1 @@
+- **Reading width for documents** (Feature #433): paragraphs, headings, lists and quotes in a record's document stop at 68 characters' width, on the full page and in the docked panel. Tables, pictures, code, diagrams and embedded files keep the full width.
