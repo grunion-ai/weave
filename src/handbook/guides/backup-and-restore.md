@@ -96,6 +96,8 @@ A backup still carries every file in full, so its size does not change. The disk
 
 ## Restore
 
+**Check the free space first.** A workspace stores identical attached files once, and the archive carries each of them in full. A restored folder can therefore be larger than the one it came from: it needs room for everything `tar -tvf` lists. A copy made with `cp -R`, or with `rsync` without `-H`, grows the same way.
+
 ```bash
 node bin/weave.js restore weave-backup-all-2026-09-12T04-00-00Z.tar.enc --data /var/lib/weave-restored
 node bin/weave.js restore s3://weave-backups/nightly/weave-backup-all-2026-09-12T04-00-00Z.tar.enc --data /var/lib/weave-restored
