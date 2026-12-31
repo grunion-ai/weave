@@ -623,6 +623,29 @@ const hookOut = (t) => Object.fromEntries(Object.keys(HOOK_PARTS).filter((k) => 
 const triggerOut = (t) => (t.type === 'schedule' ? scheduleOut(t) : t.type === 'listener-changed' ? listenerOut(t) : t.type === 'webhook-inbound' ? hookOut(t) : whereOut(t));
 const LISTENER_ACTIONS = ['upsert-row', 'http-request', 'start-run', 'update-run'];
 const HOOK_RECORD_ACTIONS = ['set-field', 'add-comment'];
+const SPEC_KEYS = ['table', 'trigger', 'actions', 'email', 'name'];
+const TRIGGER_KEYS = {
+  'entity-created': ['where'], 'field-updated': ['field', 'where'], 'state-changed': ['field', 'toState', 'where'], schedule: ['cron', 'zone', 'where'],
+  'listener-changed': ['integration', 'url', 'method', 'headers', 'items', 'key', 'cursor', 'maxInterval'], 'webhook-inbound': Object.keys(HOOK_PARTS),
+};
+const RUN_PATCH = ['status', 'summary', 'error', 'sessionUrl'];
+const ACTION_KEYS = {
+  'set-field': ['field', 'value'], 'append-doc': ['field', 'text'], 'add-comment': ['text', 'author'], webhook: ['url', 'signWith'],
+  'upsert-row': ['table', 'key', 'fields'], 'http-request': ['method', 'url', 'integration', 'signWith', 'headers', 'body', 'response'],
+  'start-run': ['name', 'recipient', 'timeoutMinutes'], 'update-run': ['run', ...RUN_PATCH],
+};
+function refuseUnknown(part, what, keys) {
+  const odd = Object.keys(part).find((k) => k !== 'type' && part[k] !== undefined && !keys.includes(k));
+  if (odd) throw new WeaveError(`'${odd}' is not a part of ${what}, which takes ${allOf(keys)}`, 'invalid');
+}
+function refuseIdle(a) {
+  if ((a.type === 'add-comment' || a.type === 'append-doc') && !String(a.text ?? '').trim()) throw new WeaveError(`The ${a.type} action needs its text`, 'invalid');
+  if (a.type === 'update-run' && !RUN_PATCH.some((k) => a[k] !== undefined)) throw new WeaveError('The update-run action changes nothing: give it a status, summary, error or sessionUrl', 'invalid');
+  if (a.type !== 'webhook') return;
+  const [, , host] = HTTP_URL.exec(String(a.url ?? '').trim()) ?? [];
+  if (host === '') throw new WeaveError(`Webhook action needs an http(s) url with a host, not '${a.url}'`, 'invalid');
+  if (String(a.url).includes('{{')) throw new WeaveError('A webhook posts to one written-out url and fills no placeholder in it: use http-request for a url with placeholders', 'invalid');
+}
 const ACTION_TEXT_MAX = 200;
 const boundedText = (v) => (typeof v === 'string' && v.length > ACTION_TEXT_MAX ? `${v.slice(0, ACTION_TEXT_MAX)}…` : v);
 const workflowScript = (spec) => `${JSON.stringify(spec, null, 2)}\n`;
@@ -7503,7 +7526,10 @@ export class Weave {
       if (!spec) continue;
       const script = r.reg.#wfField('Script');
       r.script = workflowScript(spec);
-      r.reg.#stamp(r.row, () => { r.row.docs[script.id] = r.script; });
+      r.reg.#stamp(r.row, () => {
+        r.row.docs[script.id] = r.script;
+        if (r.row.rule) r.row.rule = { ...r.row.rule, text: r.script, trigger: r.next.trigger, actions: r.next.actions };
+      });
       r.reg.#wfRules = null;
       if (r.reg !== this) r.reg.save();
     }
@@ -10882,7 +10908,7 @@ export class Weave {
     try { return fn(); } finally { reg.actor = was; }
   }
 
-  #compileSpec(spec, { held = [], byAddress = !this.#belowArchitect() } = {}) {
+  #compileSpec(spec, { held = [], byAddress = !this.#belowArchitect(), strict = true } = {}) {
     if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw new WeaveError('The Script is not a rule: write {"table", "trigger", "actions"} as JSON', 'invalid');
     if (spec.table == null || spec.table === '') throw new WeaveError('The Script names no table', 'invalid');
     const db = this.getTable(spec.table);
@@ -10892,6 +10918,10 @@ export class Weave {
       throw new WeaveError(`Invalid automation trigger`, 'invalid');
     }
     const filter = this.#ruleWhere(db, trigger);
+    if (strict) {
+      refuseUnknown(spec, 'a workflow', SPEC_KEYS);
+      refuseUnknown(trigger, `the ${trigger.type} trigger`, TRIGGER_KEYS[trigger.type]);
+    }
     const t = { type: trigger.type };
     if (trigger.type === 'schedule') {
       if (trigger.cron == null || trigger.cron === '') throw new WeaveError('A schedule trigger needs a cron expression: minute hour day month weekday, as in "0 9 * * 1-5"', 'invalid');
@@ -10915,19 +10945,23 @@ export class Weave {
     Object.assign(t, filter);
     if (!Array.isArray(actions ?? [])) throw new WeaveError('The Script\'s actions are a list', 'invalid');
     const acts = (actions ?? []).map((a) => {
+      if (strict && Object.hasOwn(ACTION_KEYS, a?.type ?? '')) {
+        refuseUnknown(a, `the ${a.type} action`, ACTION_KEYS[a.type]);
+        refuseIdle(a);
+      }
       if (a?.type === 'start-run') {
         const input = runInput({ name: a.name ?? 'Run', ...(a.recipient != null ? { recipient: templated(a.recipient) ? 'template@example.com' : a.recipient } : {}), ...(a.timeoutMinutes != null ? { timeoutMinutes: a.timeoutMinutes } : {}) });
         return { type: a.type, name: a.name ?? 'Run', ...(a.recipient != null ? { recipient: a.recipient } : {}), timeoutMinutes: input.timeoutMinutes };
       }
       if (a?.type === 'update-run') {
         if (typeof a.run !== 'string' || !a.run) throw new WeaveError('update-run needs a run id or a step placeholder', 'invalid');
-        const patch = Object.fromEntries(['status', 'summary', 'error', 'sessionUrl'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]]));
+        const patch = Object.fromEntries(RUN_PATCH.filter((k) => a[k] !== undefined).map((k) => [k, a[k]]));
         runPatch(Object.fromEntries(Object.entries(patch).filter(([, v]) => !templated(v))));
         return { type: a.type, run: a.run, ...patch };
       }
       if (a?.type === 'set-field') {
         const f = this.getField(db.id, a.field);
-        if (!templated(a.value)) this.#checkFits(f, a.value);
+        if (!templated(a.value) || (strict && COMPUTED_TYPES.includes(f.type))) this.#checkFits(f, a.value);
         return { type: 'set-field', fieldId: f.id, value: a.value };
       }
       if (a?.type === 'append-doc') {
@@ -10954,11 +10988,11 @@ export class Weave {
       if (t.type === 'listener-changed' || (t.type === 'webhook-inbound' && !t.record)) throw new WeaveError(`A ${t.type} rule with no action reaches no record, so its email on every run would never go out: add an action`, 'invalid');
     }
     if (t.type === 'listener-changed' && acts.some((a) => !LISTENER_ACTIONS.includes(a.type) || a.response)) {
-      throw new WeaveError('A listener-changed rule runs on items from the source, not on a record: its actions are upsert-row or http-request, with no response map', 'invalid');
+      throw new WeaveError('A listener-changed rule runs on items from the source, not on a record: its actions are upsert-row, http-request with no response map, start-run or update-run', 'invalid');
     }
     if (t.type === 'webhook-inbound') {
       const odd = acts.find((a) => !LISTENER_ACTIONS.includes(a.type) && !(t.record && HOOK_RECORD_ACTIONS.includes(a.type)));
-      if (odd) throw new WeaveError(HOOK_RECORD_ACTIONS.includes(odd.type) ? `A webhook-inbound rule runs on the body it is sent: ${odd.type} needs a trigger that names the record by a path, as record` : `A webhook-inbound rule runs upsert-row and http-request, or set-field and add-comment on the record it names: not ${odd.type}`, 'invalid');
+      if (odd) throw new WeaveError(HOOK_RECORD_ACTIONS.includes(odd.type) ? `A webhook-inbound rule runs on the body it is sent: ${odd.type} needs a trigger that names the record by a path, as record` : `A webhook-inbound rule runs ${allOf(LISTENER_ACTIONS)}, plus ${allOf(HOOK_RECORD_ACTIONS)} on the record it names: not ${odd.type}`, 'invalid');
       if (acts.some((a) => a.response)) throw new WeaveError('A webhook-inbound rule\'s http-request takes no response map: its answer has no record to write to', 'invalid');
     }
     return { dbId: db.id, trigger: t, actions: acts, ...(email ? { email } : {}) };
@@ -11195,7 +11229,7 @@ export class Weave {
       try { spec = JSON.parse(src); } catch (err) { throw new WeaveError(`The Script is not JSON: ${err.message}`, 'invalid'); }
       let w = owner;
       if (spec?.table != null && !owner.findTable(spec.table)) w = this.#engines().find((x) => x.findTable(spec.table)) ?? owner;
-      const compiled = w.#compileSpec(spec, { held: row.rule?.email?.to, byAddress });
+      const compiled = w.#compileSpec(spec, { held: row.rule?.email?.to, byAddress, strict: row.rule?.text !== text });
       const heard = compiled.trigger.type === 'listener-changed' ? w.state.meta.listeners?.[row.id] : null;
       const problem = heard?.problem && heard.sig === JSON.stringify(compiled.trigger) ? heard.problem : null;
       return { row, owner: w, ...compiled, problem };
@@ -11258,7 +11292,10 @@ export class Weave {
     const rewrite = (spec) => {
       const next = spec && workflowScript(spec);
       if (!next || next === text) return;
-      this.#stamp(row, () => { row.docs[script.id] = next; });
+      this.#stamp(row, () => {
+        row.docs[script.id] = next;
+        if (row.rule) row.rule = { ...row.rule, text: next };
+      });
       rule = this.#workflowRule(row, undefined, byAddress);
       text = next;
     };
@@ -12121,7 +12158,7 @@ export class Weave {
   #halfRule(spec) {
     const half = { dbId: null, trigger: null };
     try { half.dbId = this.getTable(spec.table).id; } catch { return half; }
-    try { half.trigger = this.#compileSpec({ table: half.dbId, trigger: spec.trigger, actions: [{ type: 'start-run' }] }).trigger; } catch {}
+    try { half.trigger = this.#compileSpec({ table: half.dbId, trigger: spec.trigger, actions: [{ type: 'start-run' }] }, { strict: false }).trigger; } catch {}
     return half;
   }
 
