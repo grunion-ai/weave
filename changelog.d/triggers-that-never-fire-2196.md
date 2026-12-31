@@ -1,0 +1,1 @@
+- Saving a workflow whose trigger could never fire is refused with the reason: a status move on a field that is not a status, a field change on a status, relation, document or computed field, or no field at all. It used to save as `Ready` and never run ([[Issue#2196]], [[Issue#2126]]).

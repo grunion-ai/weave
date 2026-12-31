@@ -161,6 +161,30 @@ test('an unfinished rule is refused with its reason and nothing is saved, unless
   assert.deepEqual(w.readAutomation(auto.id).actions, stamp.actions);
 });
 
+test('a trigger that could never fire is refused with the reason, and every field weave reports a change on is watched (Issues #2196, #2126)', () => {
+  const { w, t, bill } = demo();
+  w.addField(t.id, { name: 'Points', type: 'number' });
+  w.addField(t.id, { name: 'Twice', type: 'formula', config: { expression: '[Points] * 2' } });
+  w.addRelation(t.id, { name: 'Bill', targetDb: bill.id, cardinality: 'many-to-one' });
+  const make = (trigger) => w.createAutomation(t.id, { trigger, actions: [{ type: 'add-comment', text: 'saw it' }] });
+  const refused = (trigger, words) => assert.throws(() => make(trigger), (e) => e.code === 'invalid' && words.test(e.message), `${JSON.stringify(trigger)} wants ${words}`);
+  refused({ type: 'state-changed', toState: 'Done' }, /^A state-changed trigger needs field: the status it watches$/);
+  refused({ type: 'field-updated' }, /^A field-updated trigger needs field: the field it watches$/);
+  refused({ type: 'state-changed', field: 'Notes' }, /'Notes' is a text field: use field-updated/);
+  refused({ type: 'field-updated', field: 'Status' }, /'Status' is a status, which moves: use state-changed/);
+  for (const field of ['Twice', 'Bill', 'Description']) refused({ type: 'field-updated', field }, new RegExp(`cannot watch '${field}'`));
+  assert.deepEqual(w.listAutomations(), []);
+  assert.throws(() => dispatchTool(w, 'weave_create_automation', { db: 'Ops/Request', trigger: { type: 'state-changed' }, actions: [{ type: 'add-comment', text: 'x' }] }), /needs field/);
+
+  const e = w.createEntity(t.id, { Name: 'Watched' });
+  for (const [field, value] of [['Points', 3], ['Resolved', true], ['Notes', 'n'], ['Name', 'Seen']]) {
+    const auto = make({ type: 'field-updated', field });
+    w.updateEntity(e.id, { [field]: value });
+    assert.equal(w.automationRuns(auto.id).length, 1, `${field} starts it`);
+    w.deleteAutomation(auto.id);
+  }
+});
+
 test('a blank workflow takes its rule and its switch in one patch (Feature #409)', () => {
   const { w, t } = demo();
   const row = blank(w);

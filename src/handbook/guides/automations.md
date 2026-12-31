@@ -62,7 +62,7 @@ Six trigger types, and a rule has one:
 | `listener-changed` | an item in a list another tool serves is new or changed |
 | `webhook-inbound` | another tool POSTs an event to the rule's own address |
 
-`field-updated` and `state-changed` take `field`; `state-changed` also takes `toState` to narrow it to one landing state.
+`field-updated` and `state-changed` need `field`; `state-changed` also takes `toState` to narrow it to one landing state. `state-changed` watches a workflow field. `field-updated` watches any other field a person fills in, except a relation or a document. A formula, a lookup or a rollup starts no rule: watch the field it reads.
 
 ```json
 { "type": "state-changed", "field": "Status", "toState": "Done" }

@@ -621,6 +621,7 @@ function compileHook(trigger) {
 }
 const hookOut = (t) => Object.fromEntries(Object.keys(HOOK_PARTS).filter((k) => t[k] != null).map((k) => [k, t[k]]));
 const triggerOut = (t) => (t.type === 'schedule' ? scheduleOut(t) : t.type === 'listener-changed' ? listenerOut(t) : t.type === 'webhook-inbound' ? hookOut(t) : whereOut(t));
+const UNWATCHED_TYPES = [...COMPUTED_TYPES, 'relation', 'document'];
 const LISTENER_ACTIONS = ['upsert-row', 'http-request', 'start-run', 'update-run'];
 const HOOK_RECORD_ACTIONS = ['set-field', 'add-comment'];
 const ACTION_TEXT_MAX = 200;
@@ -10904,9 +10905,9 @@ export class Weave {
     } else if (trigger.type === 'webhook-inbound') {
       Object.assign(t, compileHook(trigger));
     } else if (trigger.type === 'field-updated' || trigger.type === 'state-changed') {
-      const f = this.getField(db.id, trigger.field);
+      const f = this.#watchedField(db, trigger);
       t.fieldId = f.id;
-      if (trigger.type === 'state-changed' && trigger.toState) {
+      if (trigger.toState && trigger.type === 'state-changed') {
         const st = f.config.states?.find((s) => s.id === trigger.toState || s.name === trigger.toState);
         if (!st) throw new WeaveError(`Unknown state '${trigger.toState}'`, 'invalid');
         t.toStateId = st.id;
@@ -10962,6 +10963,15 @@ export class Weave {
       if (acts.some((a) => a.response)) throw new WeaveError('A webhook-inbound rule\'s http-request takes no response map: its answer has no record to write to', 'invalid');
     }
     return { dbId: db.id, trigger: t, actions: acts, ...(email ? { email } : {}) };
+  }
+
+  #watchedField(db, { type, field }) {
+    if (field == null || field === '') throw new WeaveError(`A ${type} trigger needs field: the ${type === 'state-changed' ? 'status' : 'field'} it watches`, 'invalid');
+    const f = this.getField(db.id, field);
+    if (type === 'state-changed' && f.type !== 'workflow') throw new WeaveError(`A state-changed trigger watches a status, and '${f.name}' is a ${f.type} field: use field-updated`, 'invalid');
+    if (type === 'field-updated' && f.type === 'workflow') throw new WeaveError(`'${f.name}' is a status, which moves: use state-changed`, 'invalid');
+    if (type === 'field-updated' && UNWATCHED_TYPES.includes(f.type)) throw new WeaveError(`A field-updated trigger cannot watch '${f.name}': a change to a ${f.type} field starts no workflow`, 'invalid');
+    return f;
   }
 
   #compileEmail(email, held, byAddress) {
