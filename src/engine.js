@@ -10951,7 +10951,7 @@ export class Weave {
     const email = this.#compileEmail(spec.email, held, byAddress);
     if (!acts.length) {
       if (!email?.on.includes('every-run')) throw new WeaveError('Automation needs at least one action, or an email on every run', 'invalid');
-      if (t.type === 'listener-changed' || (t.type === 'webhook-inbound' && !t.record)) throw new WeaveError(`A ${t.type} rule with no action reaches no record, so its email on every run would never go out: add an action`, 'invalid');
+      if (t.type === 'listener-changed' || (t.type === 'webhook-inbound' && !t.record)) throw new WeaveError(`A ${t.type} rule needs an action: its email says that something arrived and never what`, 'invalid');
     }
     if (t.type === 'listener-changed' && acts.some((a) => !LISTENER_ACTIONS.includes(a.type) || a.response)) {
       throw new WeaveError('A listener-changed rule runs on items from the source, not on a record: its actions are upsert-row or http-request, with no response map', 'invalid');
@@ -11987,7 +11987,8 @@ export class Weave {
     const stop = outcome === 'succeeded' ? null : { step: i < 0 ? null : i + 1, type: run.rule.actions[i]?.type ?? null, error };
     const { email } = run.rule;
     const was = row.runLog?.find((x) => x.id === run.id);
-    const kind = was?.email || outcome === 'waiting' ? null : this.#mailKind(email, failed, ids.length);
+    const reached = ids.length || run.rows.filter((e) => e.item !== undefined).length;
+    const kind = was?.email || outcome === 'waiting' ? null : this.#mailKind(email, failed, reached);
     const entry = { id: run.id, at: run.at, by: run.by, outcome, count: ids.length, sample, stop, ...(was?.email ? { email: was.email, mailError: was.mailError, unsent: was.unsent } : kind ? { email: 'pending' } : {}) };
     run.entry = entry;
     reg.#stamp(row, () => {
@@ -12142,7 +12143,8 @@ export class Weave {
   }
 
   #triedEmail({ trigger, dbId, email }, name, records, rows, failed) {
-    const kind = email?.on.includes('every-run') ? this.#mailKind(email, !!failed, rows.length) : null;
+    const fromOutside = Object.hasOwn(RULE_RUN_BY, trigger.type) && trigger.type !== 'schedule';
+    const kind = email?.on.includes('every-run') ? this.#mailKind(email, !!failed, fromOutside ? 1 : rows.length) : null;
     if (!kind) return null;
     const count = trigger.type === 'schedule' ? records.matched : rows.length;
     const { notes, ...card } = this.#mailCard({ trigger, dbId }, name, { kind, by: RULE_RUN_BY[trigger.type] ?? 'record', rows, count, stop: failed });
