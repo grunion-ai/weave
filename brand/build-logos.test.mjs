@@ -91,9 +91,10 @@ test("variant manifest covers the decided asset set with unique filenames", () =
   assert.equal(new Set(files).size, files.length);
   for (const f of [
     "weave-mark-dark.svg", "weave-mark-light.svg", "weave-mark-mono-blue.svg",
-    "weave-mark-mono-cream.svg", "weave-mark-white.svg", "weave-favicon.svg",
+    "weave-mark-white.svg", "weave-favicon.svg",
     "weave-app-icon.svg", "weave-lockup-dark.svg", "weave-lockup-light.svg",
   ]) assert.ok(files.includes(f), `missing ${f}`);
+  assert.ok(!files.includes("weave-mark-mono-cream.svg"), "all cream is not an approved version");
 });
 
 test("email lockups carry the invite emails' approved palettes (Feature #216)", () => {
