@@ -589,7 +589,7 @@ root), `GET /api/workspaces` and `PATCH /api/workspaces/:name
 {position}`, `weave workspace order` and `weave workspace move <name>
 --position N` on the hub root's file.
 
-Two operator verbs work on the whole data directory rather than one workspace
+Three operator verbs work on the whole data directory rather than one workspace
 and have no MCP tool on purpose — an agent holding a token must not be able to
 ship the keystore off the box or overwrite the store under a running server:
 `weave backup` (every `.db` via `VACUUM INTO` + `files/` + `keystore.json`
@@ -597,7 +597,8 @@ into one tar, sealed when a passphrase or key file exists, `--dest s3://…`
 uploads it with a stdlib SigV4 signer and keeps thirty) and
 `weave restore <archive>` (verifies the manifest's sha256s, unpacks beside
 `--data`, refuses a database a server holds open). `weave restore <ref>` is
-still the entity verb. The Handbook's **Backup and restore** guide is the
+still the entity verb. `weave compact-files` keeps one stored copy of identical
+files and is a dry run until `--apply`. The Handbook's **Backup and restore** guide is the
 reference; `WEAVE_BACKUP_DEST` on `weave serve` arms the nightly and
 `/api/health` carries its last result as `backup`.
 

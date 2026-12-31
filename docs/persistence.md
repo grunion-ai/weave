@@ -115,6 +115,16 @@ follow:
 - A file system without hard links gets a full copy per file, as before. So
   does a restore, which lands every file from the archive on its own.
 
+`compactFiles` (`weave compact-files`) does the same for files stored before
+that, or restored since. It writes no database, so it runs beside a live
+server. It compares two files byte by byte, links one name to the other's
+bytes under a temporary name and renames that into place, so each name leads to
+a whole file at every moment and a pass that stops halfway is finished by the
+next one. It touches only files a record names, trash included, and leaves the
+rest. A deletion can land between the comparison and the rename, which would
+put the deleted name back; the pass reads every workspace again at the end and
+removes a name it wrote that nothing mentions any more.
+
 Before it deletes a file, the engine checks `siblingNames(id)`: if any other
 `.db` in the folder mentions the id, or a sibling cannot be read, the file
 stays. A change that moves workspaces between folders has to keep this check
@@ -175,6 +185,8 @@ table from that statement.
 | `writeFileDurable` | `src/store.js` | |
 | `siblingNames` | `src/store.js` | |
 | `linkFileDurable` | `src/store.js` | |
+| `namedIn` | `src/store.js` | |
+| `compactFiles` | `src/backup.js` | |
 | `sameBytes` | `src/store.js` | |
 | `#shareBlob` | `src/engine.js` | |
 | `VACUUM INTO` | `src/backup.js` | |

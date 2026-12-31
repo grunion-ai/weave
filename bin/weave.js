@@ -90,6 +90,10 @@ Backup and restore (--data names the data dir or any file in it)
   restore <archive|s3://…|https://…> --data <dir> [--passphrase-env NAME] [--force]
   restore --from weave://host/account[/archive] --data <dir>
   workspace migrate --from weave://host/account[/archive] [--name N] [--workspace W] [--passphrase-env NAME]
+  compact-files [--apply] [--together a,b] [--json]
+                                      Keep one stored copy of identical files in each workspace.
+                                      A dry run unless --apply; safe beside a running server
+                                      (--together lets the named workspaces share with each other)
 
 Forms
   form [list] | get <form> | config <form>
@@ -391,6 +395,20 @@ async function main() {
     if (r.keys) lines.push(`  credentials: ${r.keys.names.length} key name${r.keys.names.length === 1 ? '' : 's'}, no values (the keychain holds them)`);
     lines.push(`  orphaned references: ${r.orphans.count}${r.orphans.count ? ' — ' + r.orphans.list.slice(0, 5).map((o) => `${o.workspace}: ${o.name || o.id}`).join(', ') + (r.orphans.count > 5 ? ', …' : '') : ''}`);
     if (r.uploaded) lines.push(`  uploaded ${r.uploaded}${r.pruned.length ? `; pruned ${r.pruned.length} past the newest 30` : ''}`);
+    return out(lines.join('\n'));
+  }
+  if (command === 'compact-files') {
+    const { compactFiles } = await import('../src/backup.js');
+    const together = (flagStr('together') ?? '').split(',').map((n) => n.trim()).filter(Boolean);
+    const r = compactFiles({ dataDir: dataDirOf(dataPath), apply: flags.apply === true, together });
+    if (r.failed) process.exitCode = 1;
+    if (flags.json) return out(r);
+    const lines = [r.applied
+      ? `${r.shared} of ${r.files} files now share a stored copy, which freed ${mb(r.bytes)}`
+      : `Dry run: ${r.shared} of ${r.files} files would share a stored copy, freeing ${mb(r.bytes)}`];
+    for (const g of r.groups) if (g.shared) lines.push(`  ${g.workspaces.join(' + ')}: ${g.shared} of ${g.files} files, ${mb(g.bytes)}`);
+    if (r.failed) lines.push(`  ${r.failed} file${r.failed === 1 ? '' : 's'} could not be read or shared and kept ${r.failed === 1 ? 'its' : 'their'} own copy; run it again to retry`);
+    if (!r.applied && r.shared) lines.push('  Nothing was changed. Add --apply to do it.');
     return out(lines.join('\n'));
   }
   const looksLikeArchive = (a) => typeof a === 'string' && (/^(s3|https?|weave):\/\//.test(a) || /\.tar(\.enc)?$/.test(a) || (a.includes('/') && existsSync(a)));

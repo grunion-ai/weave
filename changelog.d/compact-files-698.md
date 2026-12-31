@@ -1,0 +1,1 @@
+- **`weave compact-files`** keeps one stored copy of identical files attached before this release. It is a dry run until `--apply`, compares files byte by byte, needs no extra disk space and runs beside a serving weave. Workspaces share with each other only when `--together` names them.
