@@ -252,6 +252,28 @@ if (s) {
     await page.close();
   });
 
+  test('a typed box beside a picker is as wide as the picker, and a phone keeps both readable (Issue #2199)', async () => {
+    const step = { type: 'upsert-row', table: 'Work/Purchases', key: 'Name', fields: { Name: 'trigger.item.id' } };
+    const list = [
+      weave.createAutomation(tasks.id, { name: 'Typed value', trigger: { type: 'entity-created' }, actions: [{ type: 'set-field', field: 'Points', value: 1200 }], enabled: false }),
+      weave.createAutomation(tasks.id, { name: 'Typed source', trigger: { type: 'webhook-inbound', items: 'data' }, actions: [step], enabled: false }),
+    ];
+    const boxes = (page) => page.locator('.wf-line:has(.form-control):has(.picker-face)').evaluateAll((lines) => lines.map((n) => [...n.querySelectorAll('.form-control, .picker-face')].map((x) => Math.round(x.getBoundingClientRect().width))));
+    const phones = await phoneBrowser();
+    for (const { id } of list) {
+      const page = await open(id);
+      const [wide] = await boxes(page);
+      assert.ok(Math.abs(wide[0] - wide[1]) <= 1 && wide[1] > 150, `desktop ${wide}`);
+      await page.close();
+      const phone = await open(id, { page: await phonePage(phones) });
+      const [small] = await boxes(phone);
+      assert.ok(Math.min(...small) >= 100, `phone ${small}`);
+      assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await phone.close();
+      weave.deleteAutomation(id);
+    }
+  });
+
   test('the Script is edited as text on the page, and a broken one is refused while the rule is On (Feature #409)', async () => {
     const auto = weave.createAutomation(tasks.id, { name: 'As text', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'x' }] });
     const page = await open(auto.id);

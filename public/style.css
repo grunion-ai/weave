@@ -2349,6 +2349,8 @@ input[type="checkbox"].form-check-input:disabled { opacity: .5; cursor: default;
 .wf-step { margin-bottom: var(--wv-space-8); }
 .wf-step .vp-level-top { font-size: var(--fs-grid); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--tblr-body-color); }
 .wf-step .wf-line, .wf-step .form-control { width: 100%; }
+.wf-step .wf-line > :is(.form-control, .picker-wrap) { flex: 1 1 96px; }
+@media (max-width: 719px) { .wf-step .wf-line:has(> :nth-child(4)) { display: grid; grid-template-columns: auto minmax(0, 1fr); } }
 .wf-step .wf-hint { margin: 0; }
 .wf-step textarea { min-height: 56px; padding: var(--wv-space-8); font-size: var(--fs-grid); }
 .wf-tokens, .wf-recs { display: flex; flex-wrap: wrap; gap: var(--wv-space-4); }

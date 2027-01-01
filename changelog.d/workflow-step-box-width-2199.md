@@ -1,0 +1,1 @@
+- On the workflow page, the box you type in beside a picker, such as the value of "Set a field" or the source of "Create or update a record", is as wide as the picker. It was 18 px wide. On a phone "Match on" and "from" take a row each ([[Issue#2199]]).
