@@ -123,7 +123,21 @@ if (s) {
     await page.close();
   });
 
-
+  test('an agent\'s edit reaches the open page, and a pick made on the older version is not written over it (Feature #409)', async () => {
+    const auto = weave.createAutomation(tasks.id, { name: 'Two hands', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'One' }], enabled: false });
+    const page = await open(auto.id);
+    weave.updateAutomation(auto.id, { actions: [{ type: 'add-comment', text: 'From the agent' }] });
+    await key(page, 'more').click();
+    await key(page, 'add:State').click();
+    await key(page, 'cond:State:Open').click();
+    await page.locator('.wv-toast', { hasText: 'changed somewhere else' }).waitFor();
+    assert.equal(await eventually(() => key(page, 'text:0').inputValue(), 'From the agent'), 'From the agent');
+    assert.equal(rule(auto.id).trigger.where, undefined, 'nothing was written over the agent');
+    weave.updateAutomation(auto.id, { actions: [{ type: 'add-comment', text: 'Again' }] });
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    assert.equal(await eventually(() => key(page, 'text:0').inputValue(), 'Again'), 'Again', 'coming back to the tab reads it again');
+    await page.close();
+  });
 
   test('a rule that broke while On says it is not running and why, and runs again once mended (Issue #2202)', async () => {
     weave.addField(tasks.id, { name: 'Passing', type: 'text' });
@@ -141,22 +155,17 @@ if (s) {
     await page.close();
     weave.deleteAutomation(auto.id);
   });
-  test('an agent\'s edit reaches the open page, and a pick made on the older version is not written over it (Feature #409)', async () => {
-    const auto = weave.createAutomation(tasks.id, { name: 'Two hands', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'One' }], enabled: false });
+  test('a Script that is not JSON while On is named as the reason, before anything is edited (Issue #2202)', async () => {
+    const auto = weave.createAutomation(tasks.id, { name: 'Broken text', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'x' }] });
+    weave.updateEntity(auto.id, { Script: 'not a rule' });
+    const { enabled, problem } = rule(auto.id);
+    assert.deepEqual([enabled, !!problem], [true, true]);
     const page = await open(auto.id);
-    weave.updateAutomation(auto.id, { actions: [{ type: 'add-comment', text: 'From the agent' }] });
-    await key(page, 'more').click();
-    await key(page, 'add:State').click();
-    await key(page, 'cond:State:Open').click();
-    await page.locator('.wv-toast', { hasText: 'changed somewhere else' }).waitFor();
-    assert.equal(await eventually(() => key(page, 'text:0').inputValue(), 'From the agent'), 'From the agent');
-    assert.equal(rule(auto.id).trigger.where, undefined, 'nothing was written over the agent');
-    weave.updateAutomation(auto.id, { actions: [{ type: 'add-comment', text: 'Again' }] });
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    assert.equal(await eventually(() => key(page, 'text:0').inputValue(), 'Again'), 'Again', 'coming back to the tab reads it again');
+    const words = `On, but not running. ${problem.replace(/\.$/, '')}.`;
+    assert.equal(await eventually(() => say(page), words), words);
     await page.close();
+    weave.deleteAutomation(auto.id);
   });
-
   test('what an agent wrote beyond the form is shown in words and survives a pick (Feature #409)', async () => {
     const where = [['Points', '>', 3], ['Due', 'in', ['today']]];
     const step = { type: 'http-request', method: 'PUT', url: 'https://api.example.com/v1', headers: { 'X-Team': 'ops' }, body: { name: '{{Name}}' } };
@@ -323,17 +332,6 @@ if (s) {
     await gone.close();
   });
 
-  test('a Script that is not JSON while On is named as the reason, before anything is edited (Issue #2202)', async () => {
-    const auto = weave.createAutomation(tasks.id, { name: 'Broken text', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'x' }] });
-    weave.updateEntity(auto.id, { Script: 'not a rule' });
-    const { enabled, problem } = rule(auto.id);
-    assert.deepEqual([enabled, !!problem], [true, true]);
-    const page = await open(auto.id);
-    const words = `On, but not running. ${problem.replace(/\.$/, '')}.`;
-    assert.equal(await eventually(() => say(page), words), words);
-    await page.close();
-    weave.deleteAutomation(auto.id);
-  });
   for (const colorScheme of ['light', 'dark']) {
     test(`on a phone the page is one column with full-size targets and no sideways scroll (${colorScheme}) (Feature #409)`, async () => {
       const { id } = row(`Pocket ${colorScheme}`, 'Tasks');
