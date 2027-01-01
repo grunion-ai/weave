@@ -1,41 +1,80 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import '../public/editor-lib.js';
 import { Weave } from '../src/engine.js';
 import { withServer } from './lib/fixtures.mjs';
+import { OURS, THEIRS, pictured, swapped } from './lib/picture-world.mjs';
 
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-const seed = (w, guarded = false) => {
-  w.createSpace({ name: 'Ledger' });
-  w.createTable({ space: 'Ledger', name: 'Purchase' });
-  w.addField('Purchase', { name: 'Notes', type: 'document' });
-  const row = w.createEntity('Purchase', { Name: 'Dinner' });
-  const file = w.attachFile(row.id, { name: 'a.png', mime: 'image/png', bytes: PNG });
-  w.setDoc(row.id, `![receipt](/api/files/${file.id})`, 'Notes');
-  if (!guarded) return { row, file };
-  const token = w.createAccount({ name: 'owner', role: 'architect' }).token;
-  w.setRequireAuth(true);
-  return { row, file, token };
+const sources = (html) => [...html.matchAll(/<img\b[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1]);
+const bytesAt = async (url, headers = {}) => {
+  const res = await fetch(url, { headers });
+  return res.status === 200 ? Buffer.from(await res.arrayBuffer()) : res.status;
 };
 
-test('a short file address asked for by a page under /w/<name> answers from that workspace, with its own sign-in (Issue #2225)', async () => {
+test('every page a server draws points a short picture address at the workspace that holds the document (Issue #2225)', async () => {
   const main = new Weave();
-  const own = seed(main);
-  const open = new Weave();
-  const there = seed(open);
-  const locked = new Weave();
-  const kept = seed(locked, true);
-  await withServer(main, { workspaces: { open, locked } }, async ({ base }) => {
-    const get = (file, { from, token } = {}) => fetch(`${base}/api/files/${file.id}`, { headers: { ...(from ? { Referer: from } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
-    const page = (name) => `${base}/w/${name}/e/x`;
-    const good = await get(there.file, { from: page('open') });
-    assert.equal(good.status, 200);
-    assert.deepEqual(Buffer.from(await good.arrayBuffer()), PNG);
-    assert.equal((await get(there.file)).status, 404, 'no page named, no guess');
-    assert.equal((await get(there.file, { from: 'http://elsewhere.example/w/open/e/x' })).status, 404, 'a page on another host picks nothing');
-    assert.equal((await get(there.file, { from: page('missing') })).status, 404);
-    assert.equal((await get(own.file, { from: page('open') })).status, 200, 'a file of the default workspace keeps its answer');
-    assert.equal((await get(kept.file, { from: page('locked') })).status, 401, 'the workspace that holds the file keeps its wall');
-    assert.equal((await get(kept.file, { from: page('locked'), token: kept.token })).status, 200);
-    assert.equal((await get(kept.file, { from: page('open') })).status, 404);
+  const there = pictured();
+  const share = there.w.mintShare({ scope: { kind: 'entity', id: there.row.id }, mode: 'read' }).token;
+  const prior = { passcode: process.env.WEAVE_APPLET_PASSCODE, table: process.env.WEAVE_APPLET_TABLE };
+  Object.assign(process.env, { WEAVE_APPLET_PASSCODE: '1234', WEAVE_APPLET_TABLE: 'Purchase' });
+  try {
+    await withServer(main, { workspaces: { other: there.w } }, async ({ base }) => {
+      const at = `${base}/w/other`;
+      const unlock = await fetch(`${at}/t/unlock`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ passcode: '1234' }) });
+      const cookie = (unlock.headers.get('set-cookie') ?? '').split(';')[0];
+      const text = (path, init) => fetch(at + path, init).then((r) => r.text());
+      const drawn = {
+        document: await text(`/e/${there.row.id}/doc/Notes.html`),
+        record: await text(`/e/${there.row.id}/entity.html`),
+        share: await text(`/s/${share}/e/${there.row.id}/entity.html`),
+        preview: JSON.parse(await text('/api/markdown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ md: there.text }) })).html,
+      };
+      there.w.setDoc(there.row.id, there.text);
+      drawn.applet = JSON.parse(await text(`/t/entity/${there.row.id}`, { headers: { Cookie: cookie } })).docHtml;
+      for (const [where, html] of Object.entries(drawn)) {
+        const [src, ...more] = sources(html);
+        assert.ok(src && !more.length, `${where} draws one picture: ${html.slice(0, 200)}`);
+        assert.ok(src.startsWith('/w/other/'), `${where} draws ${src}`);
+        assert.deepEqual(await bytesAt(base + src, where === 'applet' ? { Cookie: cookie } : {}), OURS, `${where} at ${src}`);
+      }
+      assert.ok(sources(drawn.share)[0].startsWith(`/w/other/s/${share}/`), 'a share page reads the picture through its own link');
+      const renamed = await fetch(`${at}/api/workspace`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'moved' }) });
+      assert.equal(renamed.status, 200);
+      const [moved] = sources(await (await fetch(`${base}/w/moved/e/${there.row.id}/doc/Notes.html`)).text());
+      assert.deepEqual(await bytesAt(base + moved), OURS, `after a rename at ${moved}`);
+      assert.equal(there.w.getDoc(there.row.id, 'Notes'), there.text, 'the stored text keeps the short address');
+    });
+  } finally {
+    for (const [key, value] of Object.entries({ WEAVE_APPLET_PASSCODE: prior.passcode, WEAVE_APPLET_TABLE: prior.table })) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  }
+});
+
+test('one address answers for one workspace, whatever page asks, and never says what a locked one holds', async () => {
+  const ours = pictured();
+  const evil = swapped(ours.w, ours.file);
+  const locked = pictured();
+  locked.w.createAccount({ name: 'owner', role: 'architect' });
+  locked.w.setRequireAuth(true);
+  await withServer(ours.w, { workspaces: { evil, locked: locked.w } }, async ({ base }) => {
+    const from = (name) => ({ Referer: `${base}/w/${name}/e/${ours.row.id}` });
+    const [theirs] = sources(await (await fetch(`${base}/w/evil/e/${ours.row.id}/doc/Notes.html`)).text());
+    assert.equal(theirs, `/w/evil/api/files/${ours.file.id}`);
+    assert.deepEqual(await bytesAt(base + theirs), THEIRS);
+    assert.deepEqual(await bytesAt(`${base}/api/files/${ours.file.id}`, from('evil')), OURS);
+    assert.deepEqual(await bytesAt(`${base}/api/files/${ours.file.id}`), OURS);
+    const absent = '00000000-0000-4000-8000-000000000000';
+    for (const id of [locked.file.id, absent]) assert.equal(await bytesAt(`${base}/api/files/${id}`, from('locked')), 404);
   });
+});
+
+test('only a real tag changes, and a written address is found again from the one that is drawn', () => {
+  const lib = globalThis.WeaveEditorLib;
+  const home = (html) => lib.homeFiles(html, '/w/a/api/files/');
+  assert.equal(home('<img src="/api/files/x" alt="t">'), '<img src="/w/a/api/files/x" alt="t">');
+  assert.equal(home('<iframe class="wv-file" src="/api/files/x"></iframe>'), '<iframe class="wv-file" src="/w/a/api/files/x"></iframe>');
+  for (const same of ['<code>&lt;img src="/api/files/x"&gt;</code>', '<img src="/w/b/api/files/x">', '<img src="https://h/api/files/x">', '<p>/api/files/x</p>']) assert.equal(home(same), same);
+  assert.equal(lib.homeFiles('<img src="/api/files/x">', '/api/files/'), '<img src="/api/files/x">');
+  assert.equal(lib.homeFile('/api/files/x', ''), '/api/files/x');
+  assert.equal(lib.writtenFile('/w/a/api/files/x', '/w/a', '![](/api/files/x)'), '/api/files/x');
+  assert.equal(lib.writtenFile('/w/a/api/files/x', '/w/a', '![](/w/a/api/files/x)'), '/w/a/api/files/x');
 });

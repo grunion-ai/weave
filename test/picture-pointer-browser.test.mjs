@@ -1,33 +1,89 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Weave } from '../src/engine.js';
-import { launch } from './lib/browser.mjs';
+import { engineOf, eventually, launch } from './lib/browser.mjs';
+import { pictured, swapped } from './lib/picture-world.mjs';
 
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-const seed = (w) => {
-  w.createSpace({ name: 'Ledger' });
-  w.createTable({ space: 'Ledger', name: 'Purchase' });
-  w.addField('Purchase', { name: 'Notes', type: 'document' });
-  const row = w.createEntity('Purchase', { Name: 'Dinner' });
-  const file = w.attachFile(row.id, { name: 'a.png', mime: 'image/png', bytes: PNG });
-  w.setDoc(row.id, `![receipt](/api/files/${file.id})`, 'Notes');
-  return { row, file };
-};
+const SIZES = { phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 900 } };
+const there = pictured();
+const home = {};
+const s = await launch('picture pointer', (w) => {
+  Object.assign(home, pictured(w));
+  return { workspaces: { other: there.w, evil: swapped(w, home.file) } };
+});
 
-const other = new Weave();
-const there = seed(other);
-const s = await launch('picture pointer', () => ({ workspaces: { other } }));
 if (s) {
-  test('a picture written with the short address draws under /w/<name> on a phone and a desktop (Issue #2225)', async () => {
-    for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
-      const page = await s.browser.newPage({ viewport });
-      try {
-        await page.goto(`${s.base}/w/other/e/${there.row.id}`);
-        const picture = page.locator(`.vditor-ir img[src$="${there.file.id}"]`);
-        await picture.waitFor({ timeout: 20000 });
-        const drawn = await picture.evaluate((img) => img.decode().then(() => img.naturalWidth, () => 0));
-        assert.equal(drawn, 1, `${viewport.width} px`);
-      } finally { await page.close(); }
+  const other = process.env.WEAVE_BROWSER === 'webkit' ? 'chromium' : 'webkit';
+  const engines = [[process.env.WEAVE_BROWSER || 'chromium', () => s.browser], [other, () => engineOf(other)]];
+  const width = (page, selector, want) => eventually(() => page.evaluate((q) => document.querySelector(q)?.naturalWidth ?? 0, selector), want, { timeout: 30000 });
+  const inNotes = (id) => `.doc-section[data-doc-field="Notes"] img[src*="${id}"]`;
+  const stored = () => there.w.getDoc(there.row.id, 'Notes');
+  const watch = (page) => {
+    const asked = [];
+    page.on('request', (r) => { const { pathname } = new URL(r.url()); if (pathname.startsWith('/api/files/')) asked.push(pathname); });
+    return asked;
+  };
+
+  for (const [engine, open] of engines) {
+    for (const editor of ['vditor', 'tiptap', 'crepe']) {
+      test(`${engine}: ${editor} draws the picture under /w/<name> on a phone and a desktop, and an edit keeps the written address (Issue #2225)`, async () => {
+        there.w.setDoc(there.row.id, there.text, 'Notes');
+        for (const [size, viewport] of Object.entries(SIZES)) {
+          const page = await (await open()).newPage({ viewport });
+          const asked = watch(page);
+          try {
+            await page.addInitScript((kind) => localStorage.setItem('weave.editor', kind), editor);
+            await page.goto(`${s.base}/w/other/e/${there.row.id}`);
+            assert.equal(await width(page, inNotes(there.file.id), 40), 40, size);
+            assert.deepEqual(asked, [], 'nothing asks the default workspace');
+            if (size !== 'desktop') continue;
+            await page.locator('.doc-section[data-doc-field="Notes"] p', { hasText: 'End' }).last().click();
+            await page.keyboard.press('End');
+            await page.keyboard.type('X');
+            await page.evaluate(() => window.__weaveFlushDocSaves());
+            await eventually(() => /EndX/.test(stored()), true);
+            assert.ok(stored().includes(`](/api/files/${there.file.id}`), stored());
+            assert.equal(stored(), there.text.replace('End', 'EndX'));
+            await page.keyboard.press('Backspace');
+            await page.evaluate(() => window.__weaveFlushDocSaves());
+            await eventually(() => /EndX/.test(stored()), false);
+            assert.equal(stored(), there.text, 'the text is the same byte for byte');
+            assert.equal(await width(page, inNotes(there.file.id), 40), 40, 'still drawn after the edit');
+            assert.deepEqual(asked, []);
+          } finally { await page.close(); }
+        }
+      });
     }
-  });
+
+    test(`${engine}: a copied workspace with swapped bytes never changes the picture of the first`, async () => {
+      for (const order of [['/w/evil', ''], ['', '/w/evil']]) {
+        const context = await (await open()).newContext({ viewport: SIZES.desktop });
+        try {
+          for (const prefix of order) {
+            const page = await context.newPage();
+            await page.goto(`${s.base}${prefix}/e/${home.row.id}`);
+            assert.equal(await width(page, inNotes(home.file.id), prefix ? 60 : 40), prefix ? 60 : 40, `${order.join(' then ')} at ${prefix || 'the root'}`);
+          }
+        } finally { await context.close(); }
+      }
+    });
+
+    test(`${engine}: the side panel, the export page and a renamed workspace draw it too`, async () => {
+      const page = await (await open()).newPage({ viewport: SIZES.desktop });
+      const asked = watch(page);
+      const rename = (from, name) => fetch(`${s.base}/w/${from}/api/workspace`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+      try {
+        await page.goto(`${s.base}/w/other/#/table/${there.table.id}?e=${there.row.id}`);
+        assert.equal(await width(page, `#dock ${inNotes(there.file.id)}`, 40), 40, 'the side panel');
+        await page.goto(`${s.base}/w/other/e/${there.row.id}/entity.html`);
+        assert.equal(await width(page, `img[src*="${there.file.id}"]`, 40), 40, 'the export page');
+        assert.equal((await rename('other', 'moved')).status, 200);
+        await page.goto(`${s.base}/w/moved/e/${there.row.id}`);
+        assert.equal(await width(page, inNotes(there.file.id), 40), 40, 'after a rename');
+        assert.deepEqual(asked, []);
+      } finally {
+        await rename('moved', 'other');
+        await page.close();
+      }
+    });
+  }
 }
