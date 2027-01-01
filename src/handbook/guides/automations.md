@@ -39,7 +39,7 @@ Open a workflow and its page is a form. You pick in words, and weave writes the 
 - **When** names the table and what starts the rule: a record is created, a field changes, a status moves, a schedule, a post from another tool, or a list elsewhere that changes. A schedule takes days and a time, and shows its next run.
 - **Records** narrows it. Tick the values of a date, status, select, toggle or checkbox field, and the footer counts the records that match now.
 - **Then** lists the steps in order: set a field, add a comment, append to a document, create or update a record in another table, call an API, or post to a webhook. A step the trigger cannot run is greyed out with the reason.
-- **Email** picks who hears about the workflow and when: on every run, when a run fails, or when someone switches it Off. One that emails on every run needs no step, and the card shows the email as it would arrive. A new workflow starts with an email to you when it fails. When no account here has an email address, the card says so: open **Users** under System and invite a person by email, and weave keeps the address once they sign in.
+- **Email** picks who hears about the workflow and when: on every run, when a run fails, or when someone switches it Off. One that emails on every run needs no step, and the card shows the email as it would arrive. A new workflow starts with an email to you when it fails.
 
 Each pick is saved at once. While the workflow is Off, weave keeps an unfinished rule, and the line beside the switch says what is missing. While it is On, weave goes on running the last complete rule until the new one is complete.
 
@@ -517,7 +517,7 @@ weave emails people about workflows only where a rule asks for it. The `email` p
   "email": { "to": ["Ann", "sam@example.com"], "on": ["every-run", "failed"] } }
 ```
 
-`to` names people with an account in this workspace, by account name or by the address they sign in with. weave keeps the account name in the Script and follows it when the account is renamed. Any other address is refused by name. An Editor uses the account name, because only Architects see addresses.
+`to` names people with an account in this workspace, by account name or by the address they sign in with. weave keeps the account name in the Script and follows it when the account is renamed. Any other address is refused by name. An Editor uses the account name, because only Architects see addresses. An account gets its address when the person signs in. In a workspace where no account has one yet, open **Users** under System and invite a person by email.
 
 | `on` | Sends |
 | --- | --- |
