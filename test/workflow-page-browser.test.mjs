@@ -140,6 +140,18 @@ if (s) {
     weave.deleteAutomation(auto.id);
   });
 
+  test('a Script that is not JSON while On is named as the reason, before anything is edited (Issue #2202)', async () => {
+    const auto = weave.createAutomation(tasks.id, { name: 'Broken text', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'x' }] });
+    weave.updateEntity(auto.id, { Script: 'not a rule' });
+    const { enabled, problem } = rule(auto.id);
+    assert.deepEqual([enabled, !!problem], [true, true]);
+    const page = await open(auto.id);
+    const words = `On, but not running. ${problem.replace(/\.$/, '')}.`;
+    assert.equal(await eventually(() => say(page), words), words);
+    await page.close();
+    weave.deleteAutomation(auto.id);
+  });
+
   test('an agent\'s edit reaches the open page, and a pick made on the older version is not written over it (Feature #409)', async () => {
     const auto = weave.createAutomation(tasks.id, { name: 'Two hands', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'One' }], enabled: false });
     const page = await open(auto.id);
