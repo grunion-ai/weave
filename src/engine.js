@@ -11239,7 +11239,7 @@ export class Weave {
       try { spec = JSON.parse(src); } catch (err) { throw new WeaveError(`The Script is not JSON: ${err.message}`, 'invalid'); }
       let w = owner;
       if (spec?.table != null && !owner.findTable(spec.table)) w = this.#engines().find((x) => x.findTable(spec.table)) ?? owner;
-      const compiled = w.#compileSpec(spec, { held: row.rule?.email?.to, byAddress, strict: row.rule?.text !== text && !this.#migrating });
+      const compiled = w.#compileSpec(spec, { held: row.rule?.email?.to, byAddress, strict: row.rule?.text !== text });
       const heard = compiled.trigger.type === 'listener-changed' ? w.state.meta.listeners?.[row.id] : null;
       const problem = heard?.problem && heard.sig === JSON.stringify(compiled.trigger) ? heard.problem : null;
       return { row, owner: w, ...compiled, problem };
