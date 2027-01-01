@@ -4,7 +4,7 @@ import { launch, engineOf, eventually, phonePage, settled } from './lib/browser.
 import { pointer, centre } from './lib/reorder-surfaces.mjs';
 
 const EMPTY = Array.from({ length: 12 }, (_, i) => `Spare ${i + 1}`);
-let tasks, jobs, ids;
+let tasks, jobs, visits, ids, calls;
 const s = await launch('board cards with the filled fields', (weave) => {
   weave.createSpace({ name: 'Yard' });
   jobs = weave.createTable({ space: 'Yard', name: 'Job' });
@@ -36,21 +36,47 @@ const s = await launch('board cards with the filled fields', (weave) => {
   weave.tableView(`${tasks.id}/Tight`, { layout: 'board', groups: 'side', group: ['State'], density: 'compact' });
   weave.tableView(`${tasks.id}/Gallery`, { layout: 'board', groups: 'stacked', group: ['State'] });
   weave.tableView(`${tasks.id}/Picked`, { layout: 'board', groups: 'side', group: ['State'], hide: ['Cost'] });
+  weave.tableView(`${tasks.id}/Unlinked`, { layout: 'board', groups: 'side', group: ['State'], hide: ['Contact'] });
   const permits = weave.createTable({ space: 'Yard', name: 'Permit' });
   weave.addRelation(permits.id, { name: 'Task', targetDb: tasks.id, cardinality: 'many-to-one', inverseName: 'Permits' });
+  visits = weave.createTable({ space: 'Yard', name: 'Visit' });
+  const add = (name, type, config) => weave.addField(visits.id, { name, type, ...(config ? { config } : {}) });
+  add('Stage', 'select', { options: [{ name: 'Open' }] });
+  add('Ready', 'checkbox');
+  add('Live', 'toggle', { on: 'Shown', off: 'Held' });
+  add('Done', 'checkbox');
+  add('Day', 'date');
+  add('Month', 'date', { grain: ['year', 'month'] });
+  add('Starts', 'date', { time: true });
+  add('Crew', 'multiselect', { options: [{ name: 'Ana' }, { name: 'Bo' }] });
+  add('Responsibility', 'text');
+  const visit = (name, values) => weave.createEntity(visits.id, { name, values: { Stage: 'Open', Day: '2027-12-22', Month: '2027-12', Starts: '2027-12-22T22:30', Crew: ['Ana'], ...values } }).id;
+  calls = {
+    plain: visit('Plain', { Live: false, Responsibility: 'Yard' }),
+    ticked: visit('Ticked', { Ready: true, Live: true }),
+    done: visit('Done one', { Done: true }),
+  };
+  const by = (name, group, more = {}) => weave.tableView(`${visits.id}/${name}`, { layout: 'board', groups: 'side', group: [group], ...more });
+  by('Stages', 'Stage', { completedBy: 'Done', collapsed: [] });
+  by('Chips', 'Stage', { density: 'compact' });
+  by('Months', 'Day');
+  by('Days', { field: 'Day', grain: 'day' });
+  by('Whole months', 'Month');
+  by('Timed', { field: 'Starts', grain: 'day' });
+  by('Crews', 'Crew');
 });
 
 if (s) {
   const { base, browser, weave } = s;
   const FIVE = ['Due', 'Workstream', 'Tags', 'Assignee', 'Job'];
   const tile = (id) => `.wv-board .tile[data-eid="${id}"]`;
-  const viewId = (name) => weave.tableView(tasks.id).views.find((v) => v.name === name).id;
-  const open = async (name, page) => {
+  const viewId = (name, table) => weave.tableView(table.id).views.find((v) => v.name === name).id;
+  const open = async (name, page, table = tasks, first = ids.full) => {
     page ??= await browser.newPage({ viewport: { width: 1280, height: 900 } });
     page.errors = [];
     page.on('pageerror', (e) => page.errors.push(e.message));
-    await page.goto(`${base}/#/table/${tasks.id}/view/${viewId(name)}`, { waitUntil: 'networkidle' });
-    await page.waitForSelector(tile(ids.full));
+    await page.goto(`${base}/#/table/${table.id}/view/${viewId(name, table)}`, { waitUntil: 'networkidle' });
+    await page.waitForSelector(tile(first));
     await settled(page.locator('.wv-board'));
     return page;
   };
@@ -84,6 +110,68 @@ if (s) {
     try {
       assert.deepEqual(await drawn(page, ids.part), ['State', 'Due', 'Workstream', ...EMPTY, 'Tags', 'Assignee', 'Job', 'Contact']);
       assert.ok(await page.locator(`${tile(ids.part)} button:visible`, { hasText: '+ link' }).count() > 0, 'its link rows stay');
+    } finally { await page.close(); }
+  });
+
+  test('a view that hides only a link somebody took off it keeps every field it shows', async () => {
+    const page = await open('Unlinked');
+    try {
+      assert.deepEqual(await drawn(page, ids.bare), ['State', 'Due', 'Workstream', ...EMPTY, 'Tags', 'Assignee', 'Job', 'Cost']);
+    } finally { await page.close(); }
+  });
+
+  test('a default board stays a default board after somebody adds another view', async () => {
+    const mark = () => weave.describeSchema().flatMap((sp) => sp.tables).find((t) => t.id === tasks.id).fields.find((f) => f.name === 'Permits').newLink;
+    assert.equal(mark(), true);
+    weave.tableView(`${tasks.id}/Plain table`, { from: 'blank' });
+    assert.equal(mark(), undefined, 'the other view shows the link, so the table no longer calls it new');
+    const page = await open('Board');
+    try {
+      assert.deepEqual(await drawn(page, ids.full), FIVE);
+      assert.deepEqual(await drawn(page, ids.bare), []);
+    } finally { await page.close(); }
+  });
+
+  for (const [where, make] of [['desktop', async () => undefined], ['phone', phone]]) {
+    test(`${where}: a date with a time reads in full at the default column width, in Comfortable and in Compact`, async () => {
+      for (const name of ['Stages', 'Chips']) {
+        const page = await open(name, await make(), visits, calls.plain);
+        try {
+          const at = await page.locator(`${tile(calls.plain)} .tile-field[data-field="Starts"] input`).evaluate((n) => {
+            const dd = n.closest('dd').getBoundingClientRect();
+            const box = n.getBoundingClientRect();
+            return { text: n.value, over: n.scrollWidth - n.clientWidth, out: box.right - dd.right, card: dd.right - n.closest('.tile').getBoundingClientRect().right };
+          });
+          assert.match(at.text, /2027.*10:30 PM/);
+          assert.ok(at.over <= 0 && at.out <= 0.5 && at.card <= 0, `${name}: ${JSON.stringify(at)}`);
+        } finally { await page.close(); }
+      }
+    });
+  }
+
+  test('a box or toggle takes a place on the card only while it is ticked', async () => {
+    const page = await open('Stages', undefined, visits, calls.plain);
+    try {
+      assert.deepEqual(await drawn(page, calls.plain), ['Day', 'Month', 'Starts', 'Crew', 'Responsibility']);
+      assert.deepEqual(await drawn(page, calls.ticked), ['Ready', 'Live', 'Day', 'Month', 'Starts']);
+    } finally { await page.close(); }
+  });
+
+  test('the group field stays on the card where the heading does not give its value', async () => {
+    const cases = [
+      ['Months', ['Stage', 'Day', 'Month', 'Starts', 'Crew']],
+      ['Days', ['Stage', 'Month', 'Starts', 'Crew', 'Responsibility']],
+      ['Whole months', ['Stage', 'Day', 'Starts', 'Crew', 'Responsibility']],
+      ['Timed', ['Stage', 'Day', 'Month', 'Starts', 'Crew']],
+      ['Crews', ['Stage', 'Day', 'Month', 'Starts', 'Crew']],
+    ];
+    for (const [name, want] of cases) {
+      const page = await open(name, undefined, visits, calls.plain);
+      try { assert.deepEqual(await drawn(page, calls.plain), want, name); } finally { await page.close(); }
+    }
+    const page = await open('Stages', undefined, visits, calls.done);
+    try {
+      assert.deepEqual(await drawn(page, calls.done), ['Stage', 'Done', 'Day', 'Month', 'Starts'], 'Completed names no stage');
     } finally { await page.close(); }
   });
 

@@ -216,7 +216,8 @@ function sink(weave) {
   weave.createEntity(t, { name: 'A', values: { Status: 'Open', Kind: 'Short', Amount: 1, Score: 1, Tags: ['Short'], Parts: [ps[0]] } });
   weave.createEntity(t, { name: 'Pump housing', values: { Status: SINK_STATE, Kind: 'Short', Amount: 1250000, Window: { start: '2026-01-01', end: '2026-12-31' }, Live: false, Parts: [ps[1]] } });
   weave.createEntity(t, { name: 'Blank', values: { Status: 'Done' } });
-  return { table: t.id, row: full, ...views(weave, t, { hide: ['Double'] }) };
+  const filled = weave.tableView(`${t.id}/Filled`, { from: 'blank', layout: 'board', group: ['Status'] }).id;
+  return { table: t.id, row: full, filled, ...views(weave, t, { hide: ['Double'] }) };
 }
 
 const withSink = (build) => (weave) => ({ ...build(weave), sink: sink(weave) });
@@ -265,6 +266,7 @@ export const ROUTES = {
   'issue-table': { url: (c) => `${c.base}/#/table/${c.issue.id}`, ready: at(ROW) },
   'sink-table': { url: (c) => `${c.base}/#/table/${c.sink.table}`, ready: at(ROW) },
   'sink-board': { url: (c) => `${c.base}/#/table/${c.sink.table}/view/${c.sink.board}`, ready: at('.wv-board .tile') },
+  'sink-filled': { url: (c) => `${c.base}/#/table/${c.sink.table}/view/${c.sink.filled}`, ready: at('.wv-board .tile-fields.is-filled') },
   'sink-row': {
     url: (c, cell) => (cell === 'phone' ? `${c.base}/#/table/${c.sink.table}?e=${c.sink.row}` : `${c.base}/#/entity/${c.sink.row}`),
     ready: (cell) => (cell === 'phone' ? '#dock:not([hidden]) .fieldrow[data-field="Status"]' : '.entity-fields .fieldrow[data-field="Status"]'),
@@ -775,6 +777,7 @@ const SHARED_STATES = [
   { name: 'board-view', route: 'board', open: 'rest', layout: 'board', cells: BOTH },
   { name: 'sink-table', route: 'sink-table', open: 'rest', layout: 'table', cells: BOTH },
   { name: 'sink-board', route: 'sink-board', open: 'rest', layout: 'board', cells: BOTH },
+  { name: 'sink-filled', route: 'sink-filled', open: 'rest', layout: 'board', cells: DESKTOP, seeds: ['messy'] },
   { name: 'sink-row', route: 'sink-row', open: 'rest', layout: null, cells: BOTH, roots: ['#dock'], kept: { touch: [{ issue: 1165, sel: '#dock .fieldrow .wv-rate-ico' }, { issue: 1166, sel: '#dock .fieldrow input.form-check-input' }, { issue: 1168, sel: '#dock .fieldrow .url-link' }, { issue: 1168, sel: '#dock .fieldrow .url-edit' }] } },
 ];
 

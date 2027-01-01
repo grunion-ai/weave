@@ -33,6 +33,10 @@ const coverSize = (e) => {
 const TILE_FORM = 'button, input, select, textarea, [contenteditable], .picker-wrap';
 const TILE_HANDS_OFF = `${TILE_FORM}, .tile-field, .tile-pick`;
 const CARD_FIELDS = 5;
+const HEADED_PARTS = { year: 1, month: 2, day: 3 };
+const headingNamesValue = ({ f, grain }) => (f.type === 'date'
+  ? !f.time && weaveDateCore.grainOf(f).every((p) => weaveDateGrain.PARTS.indexOf(p) < (HEADED_PARTS[grain] ?? 0))
+  : f.type !== 'multiselect' && !f.many);
 const boardPicks = { dbId: null, ids: [], full: false };
 function closeCompare() {
   if (!compare) return;
@@ -109,8 +113,10 @@ function renderBoard(main, db, items, ctx) {
   if (compare?.db.id === db.id) compare.db = db;
   const levels = groups === 'side' ? s.levels.slice(0, 2) : s.levels;
   const lanes = groups === 'side' && levels.length === 2;
-  const chosen = ctx.embedded || db.fields.some((f) => db.hiddenFields?.includes(f.name) && !f.newLink && f.role !== 'name' && f.type !== 'document' && f.type !== 'view');
-  const filled = (it) => fields.filter((f) => !levels.some((l) => l.f.name === f.name) && cellHolds(db, it, f.name)).slice(0, CARD_FIELDS);
+  const chosen = ctx.embedded || db.fields.some((f) => db.hiddenFields?.includes(f.name) && (f.type !== 'relation' || v.parked?.includes(f.name)) && f.role !== 'name' && f.type !== 'document' && f.type !== 'view');
+  const headed = new Set(levels.filter(headingNamesValue).map((l) => l.f.name));
+  const holds = (it, f) => (f.type === 'checkbox' || f.type === 'toggle' ? !!it.raw?.[f.name] : cellHolds(db, it, f.name));
+  const filled = (it, completed) => fields.filter((f) => (completed || !headed.has(f.name)) && holds(it, f)).slice(0, CARD_FIELDS);
   const rows = items.map((it) => ({ id: it.id, keys: levels.map((l) => listKeys(l, it)), parent: null, done: s.completedBy ? !!it.raw?.[s.completedBy.name] : false, item: it }));
   const byPid = new Map([...(everyone ?? []), ...items].map((it) => [it.publicId, it.id]));
   const manual = sorted ? null : (v.order ?? []).map((p) => byPid.get(p)).filter(Boolean);
@@ -165,10 +171,10 @@ function renderBoard(main, db, items, ctx) {
     if (got.refuse === 'no-field') return toast(`${db.name} has no picture field for covers.`, false, { label: 'Add a Photo field', run: () => addPhotoField(it, got.file) }, { kind: 'info' });
     sendCover(db, it, got.field, got.file);
   };
-  const fieldsEl = (it, mode) => {
-    const shown = boardCore.cardFields(chosen ? fields : filled(it), mode);
+  const fieldsEl = (it, mode, completed) => {
+    const shown = boardCore.cardFields(chosen ? fields : filled(it, completed), mode);
     if (!shown.length) return null;
-    return el('dl', { class: 'tile-fields' + (mode === 'compact' ? ' is-chips' : '') + (chosen ? '' : ' is-filled') }, ...shown.map((f) => el('div', { class: 'tile-field', dataset: { field: f.name } },
+    return el('dl', { class: 'tile-fields' + (mode === 'compact' ? ' is-chips' : '') + (chosen ? '' : ' is-filled') }, ...shown.map((f) => el('div', { class: 'tile-field' + (f.type === 'date' && f.time ? ' has-time' : ''), dataset: { field: f.name } },
       el('dt', {}, f.name), el('dd', {}, labeledEditorFor(f, it, db, edited, { compact: true })))));
   };
   const tileEl = (node, path) => {
@@ -187,7 +193,7 @@ function renderBoard(main, db, items, ctx) {
             el('input', { type: 'checkbox', 'aria-label': `Pick ${label} to compare`, onchange: () => pickCard(it.id) })),
           el('span', { class: 'tile-id' }, `#${it.publicId}`),
           el('a', { class: 'tile-title', href: `#/entity/${it.id}`, draggable: 'false', tabindex: '-1' }, label)),
-        fieldsEl(it, density)));
+        fieldsEl(it, density, node.row.done)));
     card.wvPath = path;
     card.wvItem = node;
     if (masonry) masonryWatch(card);
