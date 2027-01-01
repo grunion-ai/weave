@@ -236,6 +236,10 @@ if (s) {
       const page = await open(auto.id);
       assert.match(await page.locator('.wf-run.no').textContent(), /HTTP 404/);
       assert.equal(await page.locator('.wf-run .btn').count(), 0);
+      await key(page, 'when-face').click();
+      await key(page, 'when:field-updated').click();
+      assert.match(await eventually(() => say(page).then((t) => t.slice(0, 31)), 'On with the last complete rule.'), /^On with the last complete rule\.$/);
+      assert.equal(await page.locator('.wf-run .btn').count(), 0, 'the server runs the saved rule, not the one being picked');
       weave.deleteAutomation(auto.id);
       await page.close();
     } finally { await hook.close(); }

@@ -62,7 +62,7 @@ const workflowPage = (() => {
         const body = { table: part('table'), trigger: part('trigger'), actions: S.spec.actions, ...(mails() ? { email: part('email') } : {}), base: S.rule.base, ...(S.rule.enabled ? {} : { draft: true }) };
         try {
           const rule = await api('PATCH', `/automations/${id}`, body);
-          const addressed = !!rule.hook !== !!S.rule.hook;
+          const addressed = !!rule.hook !== !!S.rule.hook || W.byHand(rule.trigger) !== W.byHand(S.rule.trigger);
           S.saved = at;
           take(rule, { keep: edits !== at });
           changed();
@@ -438,7 +438,7 @@ const workflowPage = (() => {
         const bad = s.icon === 'circle-alert';
         return el('div', { class: `wf-run ${bad ? 'no' : s.icon === 'clock' ? 'wait' : ''}`.trim() }, lucideEl(s.icon), el('span', {}, s.at),
           one ? el('a', { class: 'wf-run-what', href: `#/entity/${one.id}` }, s.what) : el('small', {}, s.what), s.more ? el('small', {}, s.more) : null,
-          !bad || locked || !W.byHand(S.spec.trigger) ? null : el('button', { type: 'button', class: 'btn btn-sm', onclick: (e) => again(r, e.currentTarget) }, 'Run again'));
+          !bad || locked || !W.byHand(S.rule.trigger) ? null : el('button', { type: 'button', class: 'btn btn-sm', onclick: (e) => again(r, e.currentTarget) }, 'Run again'));
       });
     }
     function scriptBody() {
@@ -559,7 +559,7 @@ const workflowPage = (() => {
     }
     async function again(run, btn) {
       btn.disabled = true;
-      const one = W.perRecord(S.spec.trigger) ? run.records?.sample?.[0]?.id : null;
+      const one = W.perRecord(S.rule.trigger) ? run.records?.sample?.[0]?.id : null;
       try {
         await api('POST', `/automations/${id}/run`, one ? { record: one } : {});
         await loadRuns();
