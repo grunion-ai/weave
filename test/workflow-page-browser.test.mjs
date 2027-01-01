@@ -123,7 +123,6 @@ if (s) {
     await page.close();
   });
 
-
   test('an agent\'s edit reaches the open page, and a pick made on the older version is not written over it (Feature #409)', async () => {
     const auto = weave.createAutomation(tasks.id, { name: 'Two hands', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'One' }], enabled: false });
     const page = await open(auto.id);
