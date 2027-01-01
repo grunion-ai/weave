@@ -177,6 +177,7 @@ button.wide{display:block;width:100%;min-height:44px;margin-top:10px}
 .picked p{margin:0;padding:10px 12px;font-size:13.5px}
 progress{display:block;width:100%;height:6px;margin-top:16px;accent-color:var(--accent)}
 [hidden]{display:none!important}
+.msg.wait{display:block;background:var(--ground);color:var(--body)}
 `;
 const UPLOAD_JS = `(() => {
   const $ = (id) => document.getElementById(id);
@@ -195,7 +196,7 @@ const UPLOAD_JS = `(() => {
   const used = () => finish('This link was already used', 'It takes one file. Ask for a new link to add another.');
   const saved = (placed) => finish('File saved', placed === 'link' && shown.picture ? 'You can close this page. Browsers cannot show this kind of picture, so the record links to it instead.' : 'You can close this page.');
   const state = async () => {
-    const res = await fetch(api, { headers: auth, cache: 'no-store' });
+    const res = await fetch(api, { headers: { ...auth, 'X-Weave-Upload-Attempt': attempt }, cache: 'no-store' });
     return res.ok ? res.json() : res.status === 401 || res.status === 403 || res.status === 404 ? { state: 'gone' } : Promise.reject(new Error());
   };
   const pick = () => {
@@ -206,6 +207,7 @@ const UPLOAD_JS = `(() => {
     if (next.size > shown.maxBytes) return say('bad', next.name + ' is ' + size(next.size) + '. This link takes up to ' + size(shown.maxBytes) + ', so nothing was sent.');
     if (!next.size) return say('bad', next.name + ' is empty, so nothing was sent.');
     file = next;
+    attempt = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
     if (preview) URL.revokeObjectURL(preview);
     preview = /^image\\//.test(file.type) ? URL.createObjectURL(file) : null;
     $('image').hidden = !preview;
@@ -215,22 +217,30 @@ const UPLOAD_JS = `(() => {
     $('choose').className = 'wide';
     $('choose').textContent = 'Choose another';
   };
+  const unsure = () => finish('This page cannot tell if the file was saved', 'The link ended before the server answered. Where you got the link, ask for the record to be checked before you send the file again.');
+  const pause = (ms) => new Promise((done) => { setTimeout(done, ms); addEventListener('online', done, { once: true }); });
   const failed = async (status) => {
-    const now = await state().catch(() => null);
-    if (now && now.state === 'used') return now.attempt === attempt ? saved(now.placed) : used();
-    if (status === 401 || status === 403 || status === 404 || (now && now.state === 'gone')) return gone();
+    const unknown = !status || status === 409 || (status >= 500 && status !== 507);
+    for (let wait = 1000; ; wait = Math.min(wait * 2, 10000)) {
+      const now = await state().catch(() => null);
+      if (now && now.state === 'used') return now.mine ? saved(now.placed) : used();
+      if (now && now.state === 'gone') return unknown ? unsure() : gone();
+      if (status === 401 || status === 403 || status === 404) return gone();
+      if (!unknown || (now && now.state === 'ready')) break;
+      view(null);
+      say('wait', now ? 'The file is still arriving at the server. Keep this page open.' : 'The connection dropped before the server answered, so the file may already be saved. Keep this page open: it checks again by itself.');
+      await pause(wait);
+    }
     view('ready');
     say('bad', status === 413 ? 'That file is over ' + size(shown.maxBytes) + ', so it was not saved. Choose a smaller one.'
       : status === 507 ? 'The server is out of storage, so the file was not saved.'
-      : status === 409 ? 'A file is already on its way through this link. Wait a moment, then try again.'
-      : status ? 'The server refused the file, so it was not saved. Try again, or choose another.'
-      : 'The connection dropped, so the file was not saved. Check your connection and try again.');
+      : status === 400 ? 'The file did not arrive whole, so it was not saved. Try again, or choose another.'
+      : 'The server has no file from this link yet. Press Save file again. It will not be saved twice.');
   };
   const send = () => {
     say('', '');
     view('sending');
     $('bar').removeAttribute('value');
-    attempt = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', api);
     xhr.setRequestHeader('Authorization', auth.Authorization);

@@ -153,7 +153,7 @@ const previewPageHtml = (head, authHref) => `<!doctype html><html lang="en"><hea
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const HANDOFF_TTL_MS = 60 * 1000;
 const digest = async (s) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))), (b) => b.toString(16).padStart(2, '0')).join('');
-const LIMITS = { options: 10, failed: 5, slugs: 60, paint: 6, paintAll: 600, uploads: 2 };
+const LIMITS = { options: 10, failed: 5, slugs: 60, paint: 6, paintAll: 600, uploads: 2, uploadIdle: 30_000 };
 const START_TTL_MS = 30 * 60 * 1000;
 const RECENT_CAP = 50;
 const RECENT_NAME = /^[a-z0-9_.-]+$/;
@@ -588,16 +588,52 @@ async function resolveBareLink(c, fromRequest) {
 }
 const UPLOAD_PAGE_MS = 60 * 60 * 1000;
 const UPLOAD_PAGES_OPEN = 20;
-const FILE_EXT = /\.[A-Za-z0-9]{1,10}$/;
+const FILE_EXT = /\.[A-Za-z][A-Za-z0-9]{1,9}$/;
+const KNOWN_EXT = /\.(?:jpe?g|png|gif|webp|avif|hei[cf]|pdf)$/i;
+const PAGE_REFUSALS = {
+  400: ['invalid', 'The file was empty or did not arrive whole, so nothing was saved'],
+  409: ['conflict', 'A file is already on its way through this link'],
+  413: ['too-large', 'The file is larger than this link takes, so nothing was saved'],
+  429: ['rate-limited', 'Too many tries: wait a minute, then send the file again'],
+  507: ['storage-full', 'The server is out of storage, so nothing was saved'],
+};
+function pageRefusal({ status, headers = {} }) {
+  const [code, error] = PAGE_REFUSALS[status] ?? (status < 500 ? [{ 403: 'forbidden', 404: 'not-found' }[status] ?? 'unauthorized', 'This upload link no longer works'] : ['internal', 'The server could not take the file']);
+  return { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(headers['Retry-After'] ? { 'Retry-After': headers['Retry-After'] } : {}) }, body: JSON.stringify({ error, code }) };
+}
+const fileBase = (w) => `/w/${w.state.meta.id}`;
+const savedPage = (placed) => ({ saved: true, placed: placed ?? null });
+const attemptOf = (rx) => String(rx.header('x-weave-upload-attempt') ?? '').slice(0, 64);
+async function* arriving(source, idle) {
+  const chunks = source[Symbol.asyncIterator]();
+  for (;;) {
+    let timer;
+    const stalled = new Promise((_, refuse) => { timer = setTimeout(() => refuse(new WeaveError('The file stopped arriving', 'incomplete-upload')), idle); });
+    const next = await Promise.race([chunks.next(), stalled]).finally(() => clearTimeout(timer));
+    if (next.done) return;
+    yield next.value;
+  }
+}
+async function gathered(source, max) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of source) {
+    size += chunk.length;
+    if (size > max) throw new WeaveError(`Body too large: ${max} bytes at most`, 'too-large');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
 function pickedFile(upload, rx) {
   let picked = '';
   try { picked = decodeURIComponent(rx.header('x-weave-file-name') ?? ''); } catch {}
-  const ext = picked.match(FILE_EXT)?.[0].toLowerCase() ?? upload.name.match(FILE_EXT)?.[0] ?? '';
+  const ext = picked.match(FILE_EXT)?.[0].toLowerCase() ?? '';
+  const named = upload.name.match(FILE_EXT)?.[0].toLowerCase();
   const type = String(rx.header('x-weave-file-type') ?? '');
-  return { name: upload.name.replace(FILE_EXT, '') + ext, mime: type.length <= 255 && /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type : 'application/octet-stream' };
+  return { name: !ext || named === ext ? upload.name : upload.name.replace(KNOWN_EXT, '') + ext, mime: type.length <= 255 && /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type : 'application/octet-stream' };
 }
 async function resolveUploadAndMcpDoors(c, fromRequest) {
-  const { deny, hub, mcpOrigin, notFound, oidc, out, prune, rx, spentUploads, uploads, uploadToken } = c;
+  const { deny, hub, mcpOrigin, notFound, oidc, onUploadPage, out, prune, rx, spentUploads, uploads, uploadToken } = c;
   let { oauth, upload } = c;
   const { hostOrigin, path, weave, wsPrefix } = fromRequest;
   if (uploadToken) {
@@ -608,7 +644,12 @@ async function resolveUploadAndMcpDoors(c, fromRequest) {
     if (spent?.incomplete && path === '/api/uploads' && rx.method === 'PUT') {
       return { hit: out(400, { error: 'The upload ended before all of its bytes arrived; prepare it again and send the whole file', code: 'incomplete-upload' }, { 'Cache-Control': 'no-store' }) };
     }
-    if (spent?.page && path === '/api/uploads' && rx.method === 'GET') return { hit: out(200, { state: 'used', attempt: spent.attempt, placed: spent.placed ?? null }, { 'Cache-Control': 'no-store' }) };
+    if (upload?.page || spent?.page) onUploadPage();
+    if (spent?.page && path === '/api/uploads') {
+      const mine = spent.attempt !== '' && spent.attempt === attemptOf(rx);
+      if (rx.method === 'GET') return { hit: out(200, { state: 'used', mine, placed: spent.placed ?? null }, { 'Cache-Control': 'no-store' }) };
+      if (rx.method === 'PUT' && mine) return { hit: out(201, savedPage(spent.placed), { 'Cache-Control': 'no-store' }) };
+    }
     if (!upload || upload.weave !== weave || upload.mount !== wsPrefix || upload.host !== String(rx.header('host')).toLowerCase() || path !== '/api/uploads' || !(rx.method === 'PUT' || (upload.page && rx.method === 'GET'))) return { hit: deny(401, 'Invalid or expired upload grant; prepare the upload again over MCP') };
     if (!upload.page) {
       uploads.delete(uploadToken);
@@ -1024,7 +1065,7 @@ async function formAndStatusRoutes(c, fromRequest) {
   return NEXT;
 }
 async function backupAndUploadRoutes(c, fromRequest) {
-  const { actorForRequest, authz, cloudBackups, deny, guarded, out, rx, spentUploads, upload, uploads, uploadToken } = c;
+  const { actorForRequest, authz, cloudBackups, deny, guarded, limits, out, rx, spentUploads, upload, uploads, uploadToken } = c;
   const { path, role, weave } = fromRequest;
   let m;
   if (path === '/api/backups' || (m = path.match(/^\/api\/backups\/([^/]+)$/))) {
@@ -1064,15 +1105,16 @@ async function backupAndUploadRoutes(c, fromRequest) {
     if (upload.landed) return deny(401, 'This upload page already took its file');
     if (upload.busy) return out(409, { error: 'A file is already on its way through this upload page', code: 'conflict' }, { 'Cache-Control': 'no-store' });
     upload.busy = !!upload.page;
-    const attempt = upload.page ? { expiresAt: upload.expiresAt, page: true, attempt: String(rx.header('x-weave-upload-attempt') ?? '').slice(0, 64) } : spentUploads.get(uploadToken);
+    const attempt = upload.page ? { expiresAt: upload.expiresAt, page: true, attempt: attemptOf(rx) } : spentUploads.get(uploadToken);
     const cutShort = (err) => {
       if (!(err instanceof WeaveError) || !['too-large', 'invalid'].includes(err.code)) attempt.incomplete = true;
       return err;
     };
     let streamed = null;
     try {
-      if (rx.bodyStream && weave.filesOnDisk()) streamed = await weave.streamBlob(rx.bodyStream(), upload.size).catch((err) => { throw cutShort(err); });
-      const bytes = streamed ?? await rx.readBytes(upload.size).catch((err) => { throw cutShort(err); });
+      const source = rx.bodyStream && (upload.page ? arriving(rx.bodyStream(), limits.uploadIdle) : rx.bodyStream());
+      if (source && weave.filesOnDisk()) streamed = await weave.streamBlob(source, upload.size).catch((err) => { throw cutShort(err); });
+      const bytes = streamed ?? await (source && upload.page ? gathered(source, upload.size) : rx.readBytes(upload.size)).catch((err) => { throw cutShort(err); });
       const received = streamed ? streamed.size : bytes.length;
       if (upload.page && received === 0) throw new WeaveError('That file is empty, so nothing was saved', 'invalid');
       if (!upload.page && received !== upload.size) {
@@ -1092,7 +1134,7 @@ async function backupAndUploadRoutes(c, fromRequest) {
       if (weave.getEntity(upload.entity).deletedAt) throw new WeaveError('The upload destination is deleted', 'not-found');
       weave.actor = actorForRequest;
       const file = { ...(upload.page ? pickedFile(upload, rx) : { name: upload.name, mime: upload.mime }), preview: upload.preview, ...(streamed ? { staged: streamed } : { bytes: Buffer.from(bytes) }) };
-      const landed = upload.document != null ? weave.attachAndPlace(entity.id, file, { field: upload.field, document: upload.document, base: upload.mount })
+      const landed = upload.document != null ? weave.attachAndPlace(entity.id, file, { field: upload.field, document: upload.document, base: fileBase(weave) })
         : upload.field == null ? weave.attachFile(entity.id, file) : weave.attachToField(entity.id, upload.field, file);
       attempt.landed = true;
       if (upload.page) {
@@ -1101,7 +1143,7 @@ async function backupAndUploadRoutes(c, fromRequest) {
         uploads.delete(uploadToken);
         spentUploads.set(uploadToken, attempt);
       }
-      return out(201, landed, { 'Cache-Control': 'no-store' });
+      return out(201, upload.page ? savedPage(landed.placed) : landed, { 'Cache-Control': 'no-store' });
     } finally {
       upload.busy = false;
       if (streamed) weave.dropStagedBlob(streamed.id);
@@ -1629,7 +1671,7 @@ async function mailKeyAndIntegrationRoutes(c, fromRequest) {
     const opened = msgs.some((msg) => msg?.method === 'initialize');
     const sent = String(rx.header('mcp-session-id') ?? '');
     const session = !opened && /^[\x21-\x7e]{1,128}$/.test(sent) ? sent : randomUUID();
-    const caller = { session, role, signedIn: !!requestAccount, tier: unseated ?? (role ? topRole(weave, viewer) : role), workspaceTier: unseated ?? role, workspaceOrder: () => hub.list({ workspace: weave }).filter(x => canOpen(hub.get(x.name))), moveWorkspace: (ref, position) => hub.move(ref, position, { workspace: weave, visible: canOpen }).filter(x => canOpen(hub.get(x.name))), updateWorkspace, useTemplate: useTemplateInto, seat, prepareUpload, fileBase: wsPrefix };
+    const caller = { session, role, signedIn: !!requestAccount, tier: unseated ?? (role ? topRole(weave, viewer) : role), workspaceTier: unseated ?? role, workspaceOrder: () => hub.list({ workspace: weave }).filter(x => canOpen(hub.get(x.name))), moveWorkspace: (ref, position) => hub.move(ref, position, { workspace: weave, visible: canOpen }).filter(x => canOpen(hub.get(x.name))), updateWorkspace, useTemplate: useTemplateInto, seat, prepareUpload, fileBase: fileBase(weave) };
     const zone = rx.header('x-weave-zone') || null;
     const replies = msgs.map((msg) => weave.inZone(zone, () => handleMcpMessage(weave, msg, { version, caller }))).filter(Boolean);
     if (viewers.tokenWrite) {
@@ -2024,7 +2066,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
       path = wsM[2] || '/';
     }
     if (baseDomain && oidc && hostWs && wsPrefix && weave !== hostWs && ['GET', 'HEAD'].includes(rx.method)
-      && !/^\/(?:api|mcp|\.well-known)(?:\/|$)/.test(path) && !/\.(css|js|mjs|map|woff2?|ttf|otf|svg|png|jpe?g|gif|webp|ico)$/i.test(path)) {
+      && !/^\/(?:api|mcp|upload|\.well-known)(?:\/|$)/.test(path) && !/\.(css|js|mjs|map|woff2?|ttf|otf|svg|png|jpe?g|gif|webp|ico)$/i.test(path)) {
       const q = rx.searchParams?.toString();
       return { status: 301, headers: { Location: `${scheme}//${String(weave.state.meta.name).toLowerCase()}${hostSuffix}${encodeURI(path)}${q ? `?${q}` : ''}`, 'Cache-Control': 'no-store' }, body: '' };
     }
@@ -2060,7 +2102,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
     const bare = await resolveBareLink({ baseDomain, hostSuffix, hub, oidc, rx, scheme }, { authz, docsToken, heldStart, hostOrigin, path, railedWorkspace, railLogins, sessionOn, weave, wsPrefix });
     if ('hit' in bare) return bare.hit;
     let { oauth, upload } = step3.next;
-    const step4 = await resolveUploadAndMcpDoors({ deny, hub, mcpOrigin, notFound, oauth, oidc, out, prune, rx, spentUploads, upload, uploads, uploadToken }, { hostOrigin, path, weave, wsPrefix });
+    const step4 = await resolveUploadAndMcpDoors({ deny, hub, mcpOrigin, notFound, oauth, oidc, onUploadPage: () => { viewers.uploadPage = true; }, out, prune, rx, spentUploads, upload, uploads, uploadToken }, { hostOrigin, path, weave, wsPrefix });
     if ('hit' in step4) return step4.hit;
     let { mcpDoor } = step4.next;
     ({ oauth, upload } = step4.next);
@@ -2193,7 +2235,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
       }
 
       {
-        const hit = await backupAndUploadRoutes({ actorForRequest, authz, cloudBackups, deny, guarded, out, rx, spentUploads, upload, uploads, uploadToken }, { path, role, weave });
+        const hit = await backupAndUploadRoutes({ actorForRequest, authz, cloudBackups, deny, guarded, limits, out, rx, spentUploads, upload, uploads, uploadToken }, { path, role, weave });
         if (hit !== NEXT) return hit;
       }
 
@@ -2430,6 +2472,11 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
     let res;
     try {
       res = await withViewers(viewers, () => respond(rx, jar, viewers));
+      if (viewers.uploadPage && res.status >= 400) res = pageRefusal(res);
+    } catch (err) {
+      if (!viewers.uploadPage) throw err;
+      errorBody(err);
+      res = pageRefusal({ status: statusFor(err) });
     } finally {
       viewers.releaseUpload?.();
       rx.trace = { actor: viewers.actor ?? null, workspace: viewers.workspace ?? null };

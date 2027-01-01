@@ -165,7 +165,10 @@ const FILES_TOOL = {
 const CLI_ATTACH = 'On the machine that runs weave, weave file attach <record> --path <file> takes the file.';
 const mcpUpload = (a) => {
   if (typeof a.contentBase64 !== 'string') throw new WeaveError(`Nothing was saved. Send contentBase64, or prepare:true and size for a raw upload. ${CLI_ATTACH}`, 'invalid');
-  const bytes = Buffer.from(a.contentBase64, 'base64');
+  const text = a.contentBase64.replace(/\s+/g, '');
+  if (!text && a.size !== 0) throw new WeaveError('Nothing was saved. contentBase64 is empty. Leave it out to get an upload page for the person who has the file.', 'invalid');
+  if (!/^[A-Za-z0-9+/_-]*={0,2}$/.test(text) || text.replace(/=+$/, '').length % 4 === 1) throw new WeaveError('Nothing was saved. contentBase64 is not base64. Send the bytes of the file alone, with no data: prefix, or leave it out to get an upload page for the person who has the file.', 'invalid');
+  const bytes = Buffer.from(text, 'base64');
   if (a.size != null && a.size !== bytes.length) throw new WeaveError(`Nothing was saved. contentBase64 holds ${bytes.length} bytes and size says ${a.size}, so the file was cut or mistyped.`, 'invalid');
   return { name: a.name, mime: a.mime, bytes };
 };
