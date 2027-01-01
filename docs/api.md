@@ -14,6 +14,12 @@ that `src/routes.js` still matches by hand (sign-in, share pages, documents,
 the MCP endpoint, health and a few more) are not in the registry and not in
 this table yet.
 
+`POST /api/tables/:db/query` answers `readOnly: true` on the automation run
+table for every caller, and on a table that is not a system table for an
+account, a key or a share link whose role in its space is below editor, so an
+edit-mode share link and an anonymous caller in a workspace with accounts get
+no flag although neither may add records.
+
 <!-- routes:start -->
 118 routes from the command registry in `src/commands.js`.
 

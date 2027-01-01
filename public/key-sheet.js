@@ -14,6 +14,7 @@ const KEY_SHEET_TABLE = [
 ];
 
 function keySheet() {
+  if ($('#modal.wv-keys')) return;
   const rows = (list) => el('table', { class: 'key-sheet-table' },
     el('tbody', {}, list.map((b) => el('tr', {},
       el('th', { scope: 'row' }, el('kbd', {}, b.keys)),

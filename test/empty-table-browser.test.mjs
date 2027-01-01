@@ -134,6 +134,34 @@ if (s) {
     await page.close();
   });
 
+  for (const [who, trash, stale] of [
+    ['this person', (page, id) => page.evaluate((e) => api('DELETE', `/entities/${e}`), id), []],
+    ['somebody else', (_, id) => weave.deleteEntity(id), ['first']],
+  ]) test(`the last record, trashed by ${who} while another table is open, does not come back on each visit (Feature #435)`, async () => {
+    const table = weave.createTable({ space: 'Yard', name: `Slipway ${who}` });
+    const hoist = weave.createEntity(table.id, { name: 'Old hoist' });
+    const page = await open(table.id);
+    const visit = async (id) => {
+      await page.goto(`${base}/#/table/${id}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector(id === table.id ? '#main > .empty-state' : '#main .wv-grid tbody tr.entity-row');
+    };
+    await visit(tasks.id);
+    await trash(page, hoist.id);
+    await page.evaluate(() => {
+      new MutationObserver(() => { if (document.querySelector('#main .wv-grid')?.textContent.includes('Old hoist')) globalThis.sawTrashed = true; })
+        .observe(document.body, { childList: true, subtree: true });
+    });
+    const seen = [];
+    for (const name of ['first', 'second', 'third']) {
+      await page.evaluate(() => { globalThis.sawTrashed = false; });
+      await visit(table.id);
+      if (await page.evaluate(() => globalThis.sawTrashed)) seen.push(name);
+      await visit(tasks.id);
+    }
+    assert.deepEqual(seen.filter((name) => !stale.includes(name)), [], 'visits that painted the trashed record');
+    await page.close();
+  });
+
   test('the block waits for the answer from the server (Feature #435)', async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     let release;

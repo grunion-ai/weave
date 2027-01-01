@@ -357,6 +357,7 @@ async function api(method, path, body, { signal, quiet = false, gesture = null }
     throw Object.assign(new Error(method === 'GET' ? 'Could not reach the server' : 'Could not reach the server; nothing was saved'), { code: 'offline', cause: err });
   } finally {
     if (writes) { writesOut--; dropFoldPages(); }
+    if (method === 'DELETE') firstPages.clear();
   }
   const data = await res.json().catch(() => ({}));
   noteSchemaVersion(res.headers.get('X-Weave-Schema-Version'), method === 'GET' || path.endsWith('/query'));
@@ -5655,7 +5656,7 @@ async function readAndDrawTable(db, dbId, search, cold = false, gen = navDraw, k
     group ? Promise.all(group.map((l) => { const f = db.fields.find((x) => x.name === l.field); return f?.type === 'relation' && f.targetDbId ? listTargetRows(f).catch(() => []) : null; })) : null,
     unsearched,
   ]);
-  await emptyView(result);
+  await emptyView(db, result);
   noteEmptyCols(db, bare, key);
   if (tableSearch.dbId === dbId && tableSearch.text.trim() !== search) return;
   if (!whole && result.all !== 0) rememberFirstPage(pageKey, result);
@@ -5750,7 +5751,7 @@ function gridPager(db, query, first) {
       const at = Array.from({ length: Math.ceil(limit / GW.BATCH) }, (_, k) => k * GW.BATCH);
       const got = await Promise.all(at.map((offset) => api('POST', `/tables/${db.id}/query`, { ...(offset || !emptyFields ? page : query), countAll: true, limit: Math.min(GW.BATCH, limit - offset), offset })));
       noteEmptyCols(db, got[0]);
-      await emptyView(pager.first = got[0]);
+      await emptyView(db, pager.first = got[0]);
       const kept = pager.left.splice(0);
       pages.clear();
       rows.length = 0;
@@ -9491,7 +9492,11 @@ const openTrash = (dbId) => settingsView(() => showTrash(dbId));
 const openSettings = () => settingsView(() => showSettings());
 const openDeleteWorkspace = (w, after) => settingsView(() => deleteWorkspaceDialog(w, after));
 const entityView = () => lazyScript('/entity-view.js').catch(() => { throw new Error('The record page did not load. Check the connection and try again.'); });
-const emptyView = (result) => result.all === 0 && lazyScript('/empty-state.js').catch(() => {});
+function emptyView(db, result) {
+  if (result.all !== 0) return null;
+  for (const key of firstPages.keys()) if (key.startsWith(`${db.id}|`)) firstPages.delete(key);
+  return lazyScript('/empty-state.js').catch(() => {});
+}
 const boardView = () => lazyScript('/board-view.js').catch(() => { throw new Error('The board did not load. Check the connection and try again.'); });
 function openFieldDialog(...args) {
   lazyScript('/field-dialog.js').then(() => fieldDialog(...args), () => toast('Field settings did not load. Check the connection and try again.', true));
