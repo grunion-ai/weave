@@ -18,6 +18,7 @@ file changes.
 | Empty columns fold behind one header, in the view that opens with the table | `foldableCols`, `foldedCols`, `showEmptyCols`, `emptyColsButton`, `foldEmpty` in `public/grid-window.js` (`WeaveGridWindow`), `emptyFields` on the query |
 | Only the rows near the viewport are in the DOM | `public/grid-window.js` (`WeaveGridWindow`), the `rewindow` and `paint` pair inside `renderTable` |
 | The next page is fetched as the reader scrolls | `gridPager`, `WeaveGridWindow.feedFor` |
+| A table with no records says so, under its headers | `public/empty-state.js`, `emptyView`, `addRecord` |
 | The loading state | `gridHold`, `paintGridWait`, `showGridLoader`, `hideGridLoader`, `resetGridWait` |
 
 ## Editing a cell

@@ -1146,6 +1146,9 @@ a.wv-start-template { text-decoration: none; }
 .key-sheet kbd { color: var(--tblr-body-color); }
 
 .wv-empty { color: var(--tblr-secondary); text-align: center; padding: 60px 0; }
+.empty-state { display: grid; grid-template-columns: minmax(0, 44ch); justify-content: center; gap: 8px; margin-top: 8px; padding: 48px 24px 40px; text-align: center; overflow-wrap: anywhere; }
+.empty-state > h2 { margin: 0; font-size: var(--fs-h2); line-height: 24px; }
+.empty-state > div { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
 .wv-route-error { max-width: 560px; margin: 48px auto; background: var(--tblr-bg-surface); }
 .wv-route-error-title { margin: 0 0 8px; font-size: var(--fs-doc); }
 .wv-route-error-msg { color: var(--tblr-secondary); margin: 0 0 16px; overflow-wrap: anywhere; }
@@ -2132,6 +2135,8 @@ body:has(#cmdk-back) #tray-back { z-index: var(--wv-z-tray-over-cmdk); }
   #app .view-header .head-bar > .crumb-actions > .activity-btn,
   #app .view-header .head-bar > .crumb-actions:has(> .activity-btn) > .eye-btn { display: none; }
   .head-bar > .new-record-btn { display: none; }
+  .empty-state { margin-top: 24px; padding: calc(2 * var(--wv-space-48)) 12px 0; }
+  .empty-state .btn { --wv-btn-h: var(--wv-btn-touch-h); --wv-btn-px: var(--wv-btn-touch-px); --wv-btn-fs: var(--wv-btn-touch-fs); --wv-btn-r: var(--wv-btn-touch-r); corner-shape: round; }
 }
 #app .crumb-row-fit > .crumb-path > .crumb-slot:has(> :is(.crumb-k-ws, .crumb-k-space, .crumb-k-table)) { flex: none; min-width: auto; }
 .crumb-path > .crumb-slot.crumb-lead > .crumb-sep { display: none; }
