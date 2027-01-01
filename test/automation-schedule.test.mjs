@@ -508,6 +508,70 @@ test('a scheduled run over many records that the server stopped between two batc
   }
 });
 
+async function cutOff(between, { minutes = 4 } = {}) {
+  process.env.WEAVE_WEBHOOK_ALLOW_PRIVATE = '1';
+  const path = join(tempDir('weave-cut-off-'), 'ops.db');
+  const plan = ['answer', 'hang'];
+  const hook = await receiver((req, res) => { if (plan.shift() !== 'hang') reply(res); });
+  const clock = { t: Date.parse('2027-03-10T08:59:30Z') };
+  const w = stopped(path, clock);
+  let again = null;
+  try {
+    w.webhookTimeoutMs = 60_000;
+    w.createSpace({ name: 'Ops' });
+    const t = w.createTable({ space: 'Ops', name: 'Task' });
+    for (const Name of ['r1', 'r2', 'r3']) w.createEntity(t.id, { Name });
+    const auto = w.createAutomation(t.id, { name: 'Tell', trigger: { type: 'schedule', cron: '0 9 * * *' }, actions: [{ type: 'http-request', url: `${hook.base}/hook`, body: { n: '{{Name}}' } }] });
+    w.runSchedules();
+    clock.t += 60_000;
+    w.runSchedules();
+    await until(() => hook.seen.length === 2);
+    again = stopped(path, clock);
+    const ctx = { again, auto, clock, place: () => Object.values(again.state.meta.openRuns ?? {})[0] };
+    await between(ctx);
+    for (let i = 0; i < minutes; i++) {
+      clock.t += 60_000;
+      again.runSchedules();
+      await again.automationsSettled();
+    }
+    const [run] = again.automationRuns(auto.id);
+    return { sent: hook.seen.map((s) => JSON.parse(s.body).n).join(' '), outcome: run?.outcome, error: run?.failed?.error ?? null, left: again.state.meta.openRuns };
+  } finally {
+    again?.store.close();
+    w.store.close();
+    await hook.close();
+  }
+}
+
+test('a cut-off run that no longer fits its rule ends as failed, and one bad place stops nothing else (Issue #2159)', async () => {
+  const LOST = 'weave stopped before this step finished, and the run was cut off';
+  const ended = { sent: 'r1 r2', outcome: 'failed', error: LOST, left: undefined };
+  assert.deepEqual(await cutOff(({ again, auto }) => { again.updateAutomation(auto.id, { trigger: { type: 'schedule', cron: '0 10 * * *' } }); }), ended, 'the Script was edited');
+  assert.deepEqual(await cutOff(({ clock, again, auto }) => { again.updateAutomation(auto.id, { enabled: false }); clock.t += 8 * 24 * 60 * 60_000; }), ended, 'more than seven days passed');
+  assert.deepEqual(await cutOff(({ place }) => { place().request.url = 'no url'; }), ended, 'the place cannot be read');
+  assert.deepEqual(await cutOff(({ again, auto }) => { again.updateAutomation(auto.id, { enabled: false }); }), { sent: 'r1 r2 r2 r3', outcome: 'succeeded', error: null, left: undefined }, 'Off keeps what is under way');
+  assert.deepEqual(await cutOff(({ again }) => { again.state.meta.openRuns.bad = { id: 'bad' }; }), { sent: 'r1 r2 r2 r3', outcome: 'succeeded', error: null, left: undefined }, 'a bad place beside a good one');
+  const copied = await cutOff(({ again }) => { assert.equal(again.exportJSON().meta.openRuns, undefined, 'an export carries no run under way'); });
+  assert.equal(copied.sent, 'r1 r2 r2 r3');
+});
+
+test('a scheduled run whose save is refused once goes on from its last place, and the rule keeps its next days (Issue #2159)', async () => {
+  const got = await cutOff(async ({ again, clock }) => {
+    clock.t += 60_000;
+    again.runSchedules();
+    clock.t += 60_000;
+    const { save } = again.store;
+    let refuse = 1;
+    again.store.save = function held(...a) { if (a[0].meta.openRuns && refuse-- > 0) throw new Error('database is locked'); return save.apply(this, a); };
+    again.runSchedules();
+    await again.automationsSettled();
+    assert.equal(refuse < 1, true, 'one save was refused');
+  }, { minutes: 6 });
+  assert.equal(got.outcome, 'succeeded');
+  assert.match(got.sent, /^r1 r2( r2)+( r3)+$/);
+  assert.equal(got.left, undefined);
+});
+
 test('a tick with nothing due looks at one minute per weekly rule, however long ago the rule was armed (Issue #2137)', () => {
   const { w, t } = demo();
   let clock = T('2027-04-05T17:00:30Z');
