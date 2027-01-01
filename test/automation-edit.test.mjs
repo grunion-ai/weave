@@ -317,6 +317,21 @@ test('MCP, REST and the CLI read and edit a whole rule with the same answer (Fea
   assert.equal(JSON.parse(viaFile.stdout).actions[0].text, 'From a file');
 });
 
+test('renaming a space keeps the workflows on its tables, and those that write into them, Ready and firing (Issue #2211)', () => {
+  const { w, t } = demo();
+  w.createSpace({ name: 'Books' });
+  const log = w.createTable({ space: 'Books', name: 'Log' });
+  w.addField(log.id, { name: 'Ref', type: 'text' });
+  const auto = w.createAutomation(t.id, { trigger: { type: 'entity-created' }, actions: [{ type: 'upsert-row', table: 'Books/Log', key: 'Ref', fields: { Ref: 'row.Name' } }] });
+  const now = () => { const r = w.readAutomation(auto.id); return [r.state, r.table, r.actions[0].table]; };
+  w.updateSpace('Ops', { name: 'Work' });
+  assert.deepEqual(now(), ['Ready', 'Work/Request', 'Books/Log']);
+  w.updateSpace('Books', { name: 'Ledger' });
+  assert.deepEqual(now(), ['Ready', 'Work/Request', 'Ledger/Log']);
+  w.createEntity(t.id, { Name: 'N' });
+  assert.equal(w.listEntities(log.id).length, 1);
+});
+
 test('a field renamed by an architect of the open space alone leaves a rule that writes into a private table Ready and firing (Issue #2071)', () => {
   const { w, t } = demo();
   w.createSpace({ name: 'Sales' });

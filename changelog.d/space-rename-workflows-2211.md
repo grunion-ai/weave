@@ -1,0 +1,1 @@
+- Renaming a space keeps the workflows on its tables running. They used to stop with `Setup incomplete` until someone saved them or the server started again ([[Issue#2211]]).
