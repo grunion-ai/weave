@@ -357,6 +357,7 @@ async function api(method, path, body, { signal, quiet = false, gesture = null }
     throw Object.assign(new Error(method === 'GET' ? 'Could not reach the server' : 'Could not reach the server; nothing was saved'), { code: 'offline', cause: err });
   } finally {
     if (writes) { writesOut--; dropFoldPages(); }
+    if (method === 'DELETE') firstPages.clear();
   }
   const data = await res.json().catch(() => ({}));
   noteSchemaVersion(res.headers.get('X-Weave-Schema-Version'), method === 'GET' || path.endsWith('/query'));
@@ -5639,6 +5640,7 @@ async function readAndDrawTable(db, dbId, search, cold = false, gen = navDraw, k
         levels: VP.levelsFor(group, db.fields, { domains: domains ?? [], items }),
         left,
         collapsed: db.view.collapsed ?? [], rollups: showsRollups(db), subtotals: db.view.subtotals ?? 'all', ...serverSums(result),
+        first: result,
       },
     } : db;
     drawDatabase(drawn, items, result.trashCount ?? 0, whole ? null : gridPager(db, query, result));
@@ -5654,9 +5656,10 @@ async function readAndDrawTable(db, dbId, search, cold = false, gen = navDraw, k
     group ? Promise.all(group.map((l) => { const f = db.fields.find((x) => x.name === l.field); return f?.type === 'relation' && f.targetDbId ? listTargetRows(f).catch(() => []) : null; })) : null,
     unsearched,
   ]);
+  await emptyView(db, result);
   noteEmptyCols(db, bare, key);
   if (tableSearch.dbId === dbId && tableSearch.text.trim() !== search) return;
-  if (!whole) rememberFirstPage(pageKey, result);
+  if (!whole && result.all !== 0) rememberFirstPage(pageKey, result);
   if (cached && !bare && globalThis.WeaveGridWindow.samePage(cached, result, query.fields)) return;
   paint(result, domains);
 }
@@ -5738,7 +5741,7 @@ function gridPager(db, query, first) {
     return p;
   };
   const pager = {
-    rows, total: first.total, reach: 0, page: GW.PAGE, search: query.search ?? '', left: [], trashed: 0,
+    rows, total: first.total, first, reach: 0, page: GW.PAGE, search: query.search ?? '', left: [], trashed: 0,
     has: (offset) => pages.has(offset),
     fetch,
     pageOf: (i) => Math.floor(i / GW.PAGE) * GW.PAGE,
@@ -5746,8 +5749,9 @@ function gridPager(db, query, first) {
     refresh: async () => {
       const limit = Math.max(GW.PAGE, Math.ceil((pager.reach - pager.left.length) / GW.PAGE) * GW.PAGE);
       const at = Array.from({ length: Math.ceil(limit / GW.BATCH) }, (_, k) => k * GW.BATCH);
-      const got = await Promise.all(at.map((offset) => api('POST', `/tables/${db.id}/query`, { ...(offset || !emptyFields ? page : query), limit: Math.min(GW.BATCH, limit - offset), offset })));
+      const got = await Promise.all(at.map((offset) => api('POST', `/tables/${db.id}/query`, { ...(offset || !emptyFields ? page : query), countAll: true, limit: Math.min(GW.BATCH, limit - offset), offset })));
       noteEmptyCols(db, got[0]);
+      await emptyView(db, pager.first = got[0]);
       const kept = pager.left.splice(0);
       pages.clear();
       rows.length = 0;
@@ -6673,18 +6677,18 @@ function tableToolsButton(header, ref) {
   return btn;
 }
 
+function addRecord(db) {
+  if (state.inlineAdd && !isBoardLayout(db) && (db.system || !dockCoversScreen.matches)) state.inlineAdd();
+  else if (!db.system) newRowTray(db);
+}
 function newRecordButton(ref) {
   const label = el('span', { class: 'new-record-label' });
   const btn = el('button', {
     class: 'btn btn-sm btn-primary new-record-btn', type: 'button',
-    onclick: () => {
-      const db = ref.db;
-      if (!isBoardLayout(db) && state.inlineAdd) return state.inlineAdd();
-      if (!db.system) newRowTray(db);
-    },
+    onclick: () => addRecord(ref.db),
   }, lucideEl('plus'), label);
   btn.label = () => {
-    const text = `New ${ref.db.term?.singular ?? rowNoun(ref.db)}`;
+    const text = `New ${ref.db.term.singular}`;
     label.textContent = text;
     btn.title = text;
     btn.hidden = ref.db.system === 'runs';
@@ -6744,7 +6748,10 @@ function drawDatabase(db, items, trashCount = 0, pager = null, list = null) {
 
   const searching = tableSearchText(db);
   const dimmed = db.grouping?.left.length ?? 0;
-  if (searching && !(pager ? pager.total : items.length + dimmed)) {
+  const none = !(pager ? pager.total : items.length + dimmed);
+  const first = (pager ?? db.grouping)?.first;
+  const empty = none && first?.all === 0 && !db.system && globalThis.emptyTable?.(db, first);
+  if (searching && none && !empty) {
     main.append(el('div', { class: 'table-search-empty wv-note' },
       `No ${db.term.plural} match “${searching}”. `,
       ghostBtn({
@@ -6754,7 +6761,7 @@ function drawDatabase(db, items, trashCount = 0, pager = null, list = null) {
   }
 
   const live = pager ? pager.total : items.filter((e) => !e.deleted).length + dimmed;
-  const filteredOut = !searching && hasView(db) && VP.activeFilters(db.view) > 0 && !live;
+  const filteredOut = !searching && !empty && hasView(db) && VP.activeFilters(db.view) > 0 && !live;
   main.classList.toggle('filtered-out', filteredOut);
   if (filteredOut) {
     main.append(el('div', { class: 'view-filter-empty wv-note', role: 'status' },
@@ -6815,7 +6822,8 @@ function drawDatabase(db, items, trashCount = 0, pager = null, list = null) {
     } catch (err) { toast(err.message, true); }
   };
 
-  renderTable(main, db, items, (written = null, field = null) => (queuedWrites.has(written) ? null : onSaved(written, field)), state.inlineAdd, pager);
+  renderTable(main, empty ? { ...db, grouping: null } : db, items, (written = null, field = null) => (queuedWrites.has(written) ? null : onSaved(written, field)), empty ? null : state.inlineAdd, pager);
+  if (empty) main.append(empty);
   const wrap = main.querySelector(':scope > .table-wrap');
   if (wrap) wrap.wvSaved = async (written, field) => {
     if ((pager ? pager.rows : items).some((r) => r?.id === written.id) || wrap.wvRowOf(written.id)?.left) await onSaved(written, field);
@@ -9484,6 +9492,11 @@ const openTrash = (dbId) => settingsView(() => showTrash(dbId));
 const openSettings = () => settingsView(() => showSettings());
 const openDeleteWorkspace = (w, after) => settingsView(() => deleteWorkspaceDialog(w, after));
 const entityView = () => lazyScript('/entity-view.js').catch(() => { throw new Error('The record page did not load. Check the connection and try again.'); });
+function emptyView(db, result) {
+  if (result.all !== 0) return null;
+  for (const key of firstPages.keys()) if (key.startsWith(`${db.id}|`)) firstPages.delete(key);
+  return lazyScript('/empty-state.js').catch(() => {});
+}
 const boardView = () => lazyScript('/board-view.js').catch(() => { throw new Error('The board did not load. Check the connection and try again.'); });
 function openFieldDialog(...args) {
   lazyScript('/field-dialog.js').then(() => fieldDialog(...args), () => toast('Field settings did not load. Check the connection and try again.', true));
@@ -11381,32 +11394,7 @@ document.addEventListener('keydown', async (e) => {
 });
 
 
-const KEY_SHEET_ANYWHERE = [
-  { keys: '⌘K', does: 'search every record, table and document' },
-  { keys: '?', does: 'this sheet, from anywhere outside a text field' },
-  { keys: '⌘⇧E', does: 'expand the docked record to the page, or dock it again' },
-  { keys: 'Esc', does: 'close the dock, a dialog or a menu' },
-  { keys: '⌘Z', does: 'undo the last change this tab made; a trash from the selection bar comes back whole' },
-  { keys: '⌘Return', does: 'send a problem report from its note' },
-];
-const KEY_SHEET_TABLE = [
-  { keys: '/', does: 'search this table' },
-  { keys: '⌘C / ⌘V', does: 'copy or paste the cell or the range' },
-];
-
-function openKeySheet() {
-  const rows = (list) => el('table', { class: 'key-sheet-table' },
-    el('tbody', {}, list.map((b) => el('tr', {},
-      el('th', { scope: 'row' }, el('kbd', {}, b.keys)),
-      el('td', {}, b.does)))));
-  const grid = globalThis.WeaveGridKeymap?.bindings ?? [];
-  const section = (title, list) => el('section', { class: 'key-sheet-section' }, el('h3', {}, title), rows(list));
-  modal('Keyboard shortcuts', [el('div', { class: 'key-sheet' },
-    section('Anywhere', KEY_SHEET_ANYWHERE),
-    section('On a table, a cell at rest', [...grid.filter((b) => b.mode === 'rest'), ...KEY_SHEET_TABLE]),
-    section('In an open cell', grid.filter((b) => b.mode === 'edit')))], null, 'Done');
-  $('#modal')?.classList.add('wv-keys');
-}
+const openKeySheet = () => lazyScript('/key-sheet.js').then(() => keySheet(), () => toast('The shortcut list did not load. Check the connection and try again.', true));
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== '?' || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.defaultPrevented) return;
@@ -11802,8 +11790,7 @@ function installPhoneBar() {
     class: 'phone-new wv-btn-xl wv-btn-square', type: 'button', hidden: '',
     onclick: () => {
       const db = state.route?.page === 'db' ? allTables().find((d) => d.id === state.route.dbId) : null;
-      if (db?.system) state.inlineAdd?.();
-      else if (db) newRowTray(db);
+      if (db) addRecord(db);
     },
   }, lucideEl('plus'));
   document.body.append(el('div', { class: 'phone-bar' }, search, add));

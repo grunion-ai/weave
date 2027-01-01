@@ -7,6 +7,7 @@ const s = await launch('system table new row', (weave) => {
   weave.createSpace({ name: 'Work' });
   tasks = weave.createTable({ space: 'Work', name: 'Tasks' });
   weave.addField(tasks, { name: 'Note', type: 'text' });
+  weave.createEntity(tasks, { name: 'Seeded' });
   notes = weave.createTable({ space: 'Work', name: 'Notes' });
   spacesT = weave.getTable('System/Spaces');
   tablesT = weave.getTable('System/Tables');

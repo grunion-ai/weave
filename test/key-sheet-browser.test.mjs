@@ -94,6 +94,29 @@ if (s) {
     });
   }
 
+  test('? pressed twice before the sheet has loaded opens it once, and Esc puts focus back (Feature #435)', async () => {
+    const page = await grid('light');
+    try {
+      let release;
+      const held = new Promise((r) => { release = r; });
+      await page.route('**/key-sheet.js*', async (route) => { await held; await route.continue(); });
+      await page.evaluate(() => {
+        globalThis.sheetsOpened = 0;
+        new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) if (n.id === 'modal-back') globalThis.sheetsOpened += 1; })
+          .observe(document.body, { childList: true, subtree: true });
+      });
+      await page.focus(cell);
+      await page.keyboard.press('?');
+      await page.keyboard.press('?');
+      release();
+      await page.waitForSelector('#modal.wv-keys');
+      assert.equal(await page.evaluate(() => globalThis.sheetsOpened), 1);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#modal-back', { state: 'detached' });
+      assert.deepEqual(await focusIs(page), { id: null, field: 'Note', tag: 'TD' }, 'focus is back on the cell it left');
+    } finally { await page.close(); }
+  });
+
   {
     const theme = 'light';
     test(`? inside an open cell editor is typed, not the sheet (${theme})`, async () => {

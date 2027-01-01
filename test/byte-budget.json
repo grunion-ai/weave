@@ -355,6 +355,14 @@
     "/repeat-core.js": {
       "gzip": 4709,
       "br": 4302
+    },
+    "/empty-state.js": {
+      "gzip": 722,
+      "br": 722
+    },
+    "/key-sheet.js": {
+      "gzip": 709,
+      "br": 585
     }
   },
   "raised": {

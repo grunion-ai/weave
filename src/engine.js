@@ -10272,7 +10272,7 @@ export class Weave {
       for (const path of select) out[path] = this.#pathValue(e, db, path);
       return out;
     });
-    return { total, ...(liveTotal != null ? { liveTotal } : {}), ...(nextOffset != null ? { nextOffset } : {}), items, ...(chips ? { chips } : {}), ...(trashCount ? { trashCount: trashed } : {}), ...(countAll ? { all } : {}), ...(bare ? { emptyFields: bare } : {}), ...(groups ?? {}), ...(hints.length ? { hints } : {}) };
+    return { total, ...(liveTotal != null ? { liveTotal } : {}), ...(nextOffset != null ? { nextOffset } : {}), items, ...(chips ? { chips } : {}), ...(trashCount ? { trashCount: trashed } : {}), ...(countAll ? { all } : {}), ...(this.#readOnlyFor(db) ? { readOnly: true } : {}), ...(bare ? { emptyFields: bare } : {}), ...(groups ?? {}), ...(hints.length ? { hints } : {}) };
   }
 
   #emptyAmong(db, rows, names) {

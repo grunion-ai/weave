@@ -555,3 +555,14 @@ test('automation history: a shared registry names an automation only for a viewe
   assert.deepEqual(namesIn(linked(), ['Ledger joined']), ['Ledger joined']);
   assert.deepEqual(namesIn(root.asAccount(viewer, linked), ['Ledger joined', ...HISTORY_NAMES]), []);
 });
+
+test('a query says when the caller may not write to the table, even when it holds no records (Feature #435)', async () => {
+  const { w, call, t } = build();
+  const empty = w.createTable({ space: 'Ops', name: 'Visit' });
+  const sam = w.listAccounts().find((a) => a.name === 'sam');
+  w.setSpaceMember('Ops', sam.id, { role: 'observer' });
+  const ask = async (token) => (await call('POST', `/api/tables/${empty.id}/query`, { token, body: { countAll: true } })).json;
+  assert.deepEqual(await ask(t.olive), { total: 0, items: [], all: 0 }, 'an editor');
+  assert.deepEqual(await ask(t.obs), { total: 0, items: [], all: 0, readOnly: true }, 'an observer');
+  assert.deepEqual(await ask(t.sam), { total: 0, items: [], all: 0, readOnly: true }, 'an editor who is an observer in this space');
+});
