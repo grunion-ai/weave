@@ -3,9 +3,10 @@ import '../public/starter-core.js';
 import { sharedGlobal } from './public-globals.js';
 import { WeaveError } from './store.js';
 import { nonNegativeInteger, errorBody } from './errors.js';
-import { Weave, ONTOLOGY, inviteUrl, SYSTEM_SORT_KEYS } from './engine.js';
+import { Weave, ONTOLOGY, inviteUrl, isHtmlFile, SYSTEM_SORT_KEYS } from './engine.js';
 import { guided, fillMessage } from './field-hints.js';
 import { leaveWorkspace } from './forms.js';
+import { isHtmlDocument, pageWords } from './markdown.js';
 import { vocabularyView, FIELD_TYPE_VOCABULARY } from './vocabulary.js';
 
 const Starters = sharedGlobal('WeaveStarters');
@@ -219,12 +220,29 @@ const queryOptions = (a) => ({
 });
 const TOOL_SHAPES = ['lean', 'row', 'full'];
 const ENTITY_SHAPES = ['lean', 'full'];
-function leanEntity(e, db) {
+const inPlace = (f) => f.type === 'attachments' && (f.config?.displayInline || f.config?.preview === 'intro');
+function pagesOf(w, e, db) {
+  const counted = (n) => `${n.toLocaleString('en-US')} characters`;
+  const fields = Object.values(db.fields);
+  const docs = fields.filter((f) => f.type === 'document' && isHtmlDocument(e.docs[f.name]))
+    .map((f) => ({ field: f.name, ...pageWords(e.docs[f.name]), source: `weave_get_doc with field "${f.name}" (${counted(e.docs[f.name].length)})` }));
+  const files = fields.filter(inPlace).flatMap((f) => (e.raw[f.name] ?? [])
+    .map((id) => e.files.find((x) => x.id === id)).filter((x) => x && !x.missing && isHtmlFile(x))
+    .map((x) => {
+      const text = w.readFile(x.id).bytes.toString('utf8');
+      return { field: f.name, file: x.id, name: x.name, ...pageWords(text), source: `weave_files with action "read" and file "${x.id}" (${counted(text.length)})` };
+    }));
+  return [...docs, ...files];
+}
+function leanEntity(w, e, db) {
+  const pages = pagesOf(w, e, db);
   const left = new Set(Object.values(db.fields).filter((f) => ['document', 'view'].includes(f.type)).map((f) => f.name));
-  const { doc, activity, activityDropped, fields, raw, ...rest } = e;
+  const { doc, docs, activity, activityDropped, fields, raw, ...rest } = e;
+  const asPage = new Set(pages.filter((p) => !p.file).map((p) => p.field));
   const shown = Object.fromEntries(Object.entries(fields).filter(([name]) => !left.has(name)));
   const differs = Object.fromEntries(Object.entries(raw).filter(([name, value]) => !left.has(name) && value !== fields[name]));
-  return { ...rest, fields: shown, raw: differs };
+  const text = Object.fromEntries(Object.entries(docs).filter(([name]) => !asPage.has(name)));
+  return { ...rest, docs: text, ...(pages.length ? { pages } : {}), fields: shown, raw: differs };
 }
 function toolLimit(value) {
   if (value == null) return QUERY_PAGE;
@@ -1363,7 +1381,7 @@ export const COMMANDS = [
     writes: 'none', minRole: 'observer', annotations: READ,
     tool: {
       name: 'weave_get_entity',
-      description: 'Read one entity: all values, each document once in docs, comments, files. shape full adds activity, raw.',
+      description: 'Read one entity: values, docs (HTML as words, in pages), comments, files. shape full adds activity, raw.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -1381,8 +1399,9 @@ export const COMMANDS = [
       if (mcp && !ENTITY_SHAPES.includes(shape)) throw new WeaveError(`shape must be 'lean' or 'full' (got '${shape}')`, 'invalid');
       const e = w.readEntity(a.entity, zoned(ctx));
       const db = w.state.tables[e.dbId];
-      if (mcp) noteAgentRead(w, ctx, e.id, w.documentFields(db));
-      return mcp && shape === 'lean' ? leanEntity(e, db) : e;
+      const lean = mcp && shape === 'lean';
+      if (mcp) noteAgentRead(w, ctx, e.id, w.documentFields(db).filter((f) => !lean || !isHtmlDocument(e.docs[f.name])));
+      return lean ? leanEntity(w, e, db) : e;
     },
   },
   {

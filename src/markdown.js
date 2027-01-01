@@ -600,6 +600,58 @@ export function isHtmlDocument(text) {
   return typeof text === 'string' && /^\s*(?:<!doctype\s+html|<html[\s>])/i.test(text);
 }
 
+export const PAGE_WORDS_MAX = 4000;
+const UNSEEN = new Set(['script', 'style', 'template', 'noscript', 'svg', 'title']);
+const BREAKS = new Set(['address', 'article', 'aside', 'blockquote', 'br', 'dd', 'details', 'div', 'dl', 'dt', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'li', 'main', 'nav', 'ol', 'p', 'pre', 'section', 'summary', 'table', 'tr', 'ul']);
+const GAPS = new Set(['td', 'th', 'button']);
+const READ_AS = { nbsp: ' ', ensp: ' ', emsp: ' ', thinsp: ' ', lt: '&#60;', gt: '&#62;', quot: '"', apos: "'" };
+const readable = (text) => decodeEntities(text.replace(/&(nbsp|ensp|emsp|thinsp|lt|gt|quot|apos);/gi, (m, name) => READ_AS[name.toLowerCase()]));
+const oneLine = (text) => readable(text).replace(/\s+/g, ' ').trim();
+
+export function pageWords(html) {
+  const text = String(html ?? '');
+  const low = text.toLowerCase();
+  const lines = [''];
+  const add = (piece) => { lines[lines.length - 1] += piece; };
+  let title = null;
+  let at = 0;
+  while (at < text.length) {
+    const open = text.indexOf('<', at);
+    if (open < 0) { add(text.slice(at)); break; }
+    add(text.slice(at, open));
+    if (text.startsWith('<!--', open)) {
+      const end = text.indexOf('-->', open + 4);
+      if (end < 0) break;
+      at = end + 3;
+      continue;
+    }
+    const close = text.indexOf('>', open);
+    if (close < 0) { add(text.slice(open)); break; }
+    const [, ending, name] = /^<(\/?)([a-z][a-z0-9]*)/.exec(low.slice(open, Math.min(close, open + 40))) ?? [];
+    if (!name && !/[!?/]/.test(text[open + 1])) { add('<'); at = open + 1; continue; }
+    at = close + 1;
+    if (!name) continue;
+    if (!ending && UNSEEN.has(name)) {
+      const end = low.indexOf(`</${name}`, at);
+      const past = end < 0 ? -1 : text.indexOf('>', end);
+      if (past < 0) break;
+      if (name === 'title') title ??= oneLine(text.slice(at, end)) || null;
+      at = past + 1;
+      continue;
+    }
+    if (BREAKS.has(name)) lines.push('');
+    else if (GAPS.has(name)) add(' ');
+    else if (name === 'img') {
+      const alt = /\balt\s*=\s*(?:"([^"]+)"|'([^']+)')/i.exec(text.slice(open, Math.min(close, open + 2000)));
+      if (alt) lines.push(`[${alt[1] ?? alt[2]}]`, '');
+    }
+  }
+  const words = lines.map(oneLine).filter(Boolean).join('\n');
+  if (words.length <= PAGE_WORDS_MAX) return { title, words };
+  const cut = words.slice(0, PAGE_WORDS_MAX);
+  return { title, words: cut.slice(0, Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('\n'), 1)).trimEnd(), more: true };
+}
+
 export function renderDocumentPage({ title, subtitle = '', markdown, resolveMention = null, origin = null }) {
   const body = renderMarkdown(markdown, { resolveMention });
   const diagrams = body.includes('class="mermaid"');
