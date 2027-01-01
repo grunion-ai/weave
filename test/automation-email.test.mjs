@@ -349,6 +349,29 @@ test('a run whose email failed reads failed over MCP and on the space home, a fa
   assert.deepEqual([broken.outcome, broken.email, broken.failed.step, broken.failed.type], ['failed', 'failed', 1, 'set-field']);
 });
 
+test('a run a replay mends reads succeeded, though the email about its failure was lost before or after (Issue #2165)', async () => {
+  const hook = await endpoint();
+  try {
+    const { w, t, send } = demo();
+    w.deliveryAttempts = 1;
+    task(w, t, 'A');
+    const auto = make(w, t, DAILY, { to: ['Kara'], on: ['failed'] }, [{ type: 'webhook', url: hook.url }]);
+    const refuse = () => send(async () => { throw Object.assign(new Error('no'), { status: 401 }); });
+    for (const first of ['email', 'replay']) {
+      hook.fail(503);
+      w.runAutomation(auto.id);
+      await w.automationsSettled();
+      const letter = w.query('System/Failed Deliveries', { where: [['Status', '=', 'Failed']] }).items[0];
+      if (first === 'email') await refuse();
+      w.replayDelivery(letter.id);
+      await w.automationsSettled();
+      if (first === 'replay') await refuse();
+      const [run] = w.automationRuns(auto.id);
+      assert.deepEqual([run.outcome, run.failed, run.email], ['succeeded', null, null], `${first} first`);
+    }
+  } finally { await hook.close(); }
+});
+
 test('a person with no address, or no account any more, is named, and the others still get theirs (Feature #409)', async () => {
   const { w, t, box, send } = demo();
   task(w, t, 'A');

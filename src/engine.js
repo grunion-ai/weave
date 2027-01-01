@@ -10796,7 +10796,9 @@ export class Weave {
       if (!failedStep && !newest.has(run.workflow)) {
         const row = own(reg.state.entities, run.workflow);
         const fields = row && !row.deletedAt ? reg.#readEntityIn(row.id).fields : null;
-        if (fields && (fields.Health === 'Failed' || mailLost(row.runLog?.[0]))) failedStep = { step: null, error: fields['Health Reason'] ?? null };
+        const last = fields && row.runLog?.[0];
+        if (fields?.Health === 'Failed') failedStep = { step: null, error: fields['Health Reason'] ?? null };
+        else if (mailLost(last)) failedStep = { step: null, error: `Email was not sent: ${last.mailError}` };
       }
       newest.add(run.workflow);
       if (!run.changed.size && !(failedStep && inHome(run.originId))) continue;
@@ -11835,7 +11837,8 @@ export class Weave {
       if (!done) return;
       row.mail = row.mail.filter((x) => x !== job);
       if (!row.mail.length) delete row.mail;
-      row.runLog = row.runLog?.map((x) => (job.runs.includes(x.id) ? { ...x, email: error ? 'failed' : 'sent', mailError: error || null, unsent } : x));
+      const moot = (x) => error && job.kind === 'failed' && x.outcome === 'succeeded';
+      row.runLog = row.runLog?.map((x) => (job.runs.includes(x.id) ? { ...x, ...(moot(x) ? { email: null } : { email: error ? 'failed' : 'sent', mailError: error || null, unsent }) } : x));
     });
     if (error && (!job.runs.length || job.runs.includes(row.runLog?.[0]?.id))) {
       const failed = reg.#wfOption(row, 'Health') === 'Failed';
@@ -11989,7 +11992,8 @@ export class Weave {
     const { email } = run.rule;
     const was = row.runLog?.find((x) => x.id === run.id);
     const kind = was?.email || outcome === 'waiting' ? null : this.#mailKind(email, failed, ids.length);
-    const entry = { id: run.id, at: run.at, by: run.by, outcome, count: ids.length, sample, stop, ...(was?.email ? { email: was.email, mailError: was.mailError, unsent: was.unsent } : kind ? { email: 'pending' } : {}) };
+    const mended = outcome === 'succeeded' && was?.email === 'failed';
+    const entry = { id: run.id, at: run.at, by: run.by, outcome, count: ids.length, sample, stop, ...(was?.email && !mended ? { email: was.email, mailError: was.mailError, unsent: was.unsent } : kind ? { email: 'pending' } : {}) };
     run.entry = entry;
     reg.#stamp(row, () => {
       if (kind) this.#queueMail(row, email, { kind, by: run.by, run: run.id, at: run.at, ids: failed ? ids.slice(-1) : ids, count: ids.length, stop });
