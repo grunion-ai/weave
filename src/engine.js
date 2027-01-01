@@ -686,6 +686,7 @@ function stepBody(text) {
 const allOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
 const thenWords = (spec) => spec.actions.map(actionWords).join(', then ') || (spec.email ? `Email ${allOf(spec.email.to)}` : '');
 const mailOf = (a) => a?.identities?.find((i) => i.verifiedEmail)?.verifiedEmail ?? null;
+const mailLost = (run) => !!run?.mailError && !(run.unsent?.length && run.unsent.every((x) => x.why !== 'error'));
 const mailOpen = (part) => part.mailStatus === 'pending' || part.mailStatus === 'sending';
 const TRIED = Symbol('tried');
 const TRIED_WRITES = ['set-field', 'append-doc', 'add-comment', 'upsert-row'];
@@ -10795,7 +10796,7 @@ export class Weave {
       if (!failedStep && !newest.has(run.workflow)) {
         const row = own(reg.state.entities, run.workflow);
         const fields = row && !row.deletedAt ? reg.#readEntityIn(row.id).fields : null;
-        if (fields?.Health === 'Failed') failedStep = { step: null, error: fields['Health Reason'] ?? null };
+        if (fields && (fields.Health === 'Failed' || mailLost(row.runLog?.[0]))) failedStep = { step: null, error: fields['Health Reason'] ?? null };
       }
       newest.add(run.workflow);
       if (!run.changed.size && !(failedStep && inHome(run.originId))) continue;
@@ -12004,7 +12005,7 @@ export class Weave {
   #runItem({ id, at, by, outcome, count, sample, stop, email = null, mailError = null, unsent = null }) {
     const seen = sample.map((rid) => own(this.state.entities, rid)).filter((e) => e && !this.#rowHidden(e));
     return {
-      id, at, by, outcome,
+      id, at, by, outcome: outcome === 'succeeded' && mailLost({ mailError, unsent }) ? 'failed' : outcome,
       records: { count, sample: seen.map((e) => ({ id: e.id, publicId: e.publicId, name: this.entityName(e) })) },
       failed: outcome === 'failed' ? stop : mailError ? { step: null, type: 'email', error: mailError } : null, email, ...(unsent?.length ? { unsent } : {}),
     };

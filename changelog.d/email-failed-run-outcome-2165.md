@@ -1,0 +1,1 @@
+- A workflow run whose email could not be sent reads `failed` over REST, MCP and the command line and on the space home, as the workflow page already showed. `failed.type` is `email` there, so a caller can tell it from a failed step. A run that only skipped people who cannot get the email still reads `succeeded` ([[Issue#2165]]).
