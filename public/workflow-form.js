@@ -419,7 +419,8 @@ const workflowPage = (() => {
     }
     function notes() {
       if (S.tried) return [el('div', { class: 'wf-note' }, lucideEl('info'), el('span', {}, 'Dry run. Nothing saved, nothing sent.'), el('button', { type: 'button', class: 'btn btn-sm btn-ghost-primary tiny', dataset: { k: 'untry' }, onclick: () => { S.tried = false; draw(); } }, 'Clear'))];
-      const ill = S.rule.state === 'Ready' && ['Failed', 'Warning'].includes(S.rule.health) ? S.rule.healthReason : null;
+      const running = S.runs?.[0]?.outcome === 'waiting' && S.rule.health === 'Failed';
+      const ill = S.rule.state === 'Ready' && !running && ['Failed', 'Warning'].includes(S.rule.health) ? S.rule.healthReason : null;
       const health = W.healthSay(ill);
       const failed = lastFailed();
       const skipped = failed?.type === 'email' ? '' : W.unsentSay(health.unsent ?? S.runs?.[0]?.unsent);
@@ -437,7 +438,7 @@ const workflowPage = (() => {
         const bad = s.icon === 'circle-alert';
         return el('div', { class: `wf-run ${bad ? 'no' : s.icon === 'clock' ? 'wait' : ''}`.trim() }, lucideEl(s.icon), el('span', {}, s.at),
           one ? el('a', { class: 'wf-run-what', href: `#/entity/${one.id}` }, s.what) : el('small', {}, s.what), s.more ? el('small', {}, s.more) : null,
-          !bad || locked ? null : el('button', { type: 'button', class: 'btn btn-sm', onclick: (e) => again(r, e.currentTarget) }, 'Run again'));
+          !bad || locked || !W.byHand(S.spec.trigger) ? null : el('button', { type: 'button', class: 'btn btn-sm', onclick: (e) => again(r, e.currentTarget) }, 'Run again'));
       });
     }
     function scriptBody() {
@@ -562,6 +563,8 @@ const workflowPage = (() => {
       try {
         await api('POST', `/automations/${id}/run`, one ? { record: one } : {});
         await loadRuns();
+        const { health, healthReason } = await api('GET', `/automations/${id}`);
+        S.rule = { ...S.rule, health, healthReason };
         const s = W.runSay(S.runs[0], table(), { zone: LOCAL_ZONE });
         const bad = s.icon === 'circle-alert';
         toast(bad ? s.more : `${title()} ran again. ${s.more || s.what}`, bad);

@@ -45,6 +45,7 @@
   const statuses = (db) => (db?.fields ?? []).filter((f) => f.type === 'workflow');
   const outside = (trigger) => OUTSIDE.includes(trigger?.type);
   const perRecord = (trigger) => RECORD_TRIGGERS.includes(trigger?.type);
+  const byHand = (trigger) => perRecord(trigger) || trigger?.type === 'schedule';
   const fold = (v) => (typeof v === 'string' ? v.toLowerCase() : v);
   const same = (a, b) => fold(a) === fold(b);
   const blankText = (v) => !String(v ?? '').trim();
@@ -313,7 +314,7 @@
 
   root.weaveWorkflowForm = {
     TRIGGERS, STEPS, MAILS, KINDS, DAY, WEEK,
-    fieldOf, isDate, statuses, outside, perRecord, needsRecord, watchable, same, triggerOf, stepOf, docField, docFields, keyFields, upsertInto, linkedTable,
+    fieldOf, isDate, statuses, outside, perRecord, byHand, needsRecord, watchable, same, triggerOf, stepOf, docField, docFields, keyFields, upsertInto, linkedTable,
     parseSchedule, cronOf, daysSay, clockSay, zoneSay, momentSay,
     choices, conditionFields, openGroups, conditions, setChoice, dropTerm,
     settable, tokens, startValue, newStep, pickTrigger, moveTable, setMail,

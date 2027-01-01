@@ -43,7 +43,7 @@ Open a workflow and its page is a form. You pick in words, and weave writes the 
 
 Each pick is saved at once. While the workflow is Off, weave keeps an unfinished rule, and the line beside the switch says what is missing. While it is On, weave goes on running the last complete rule until the new one is complete.
 
-**Try it** is a dry run: each part says what it would do, and nothing is saved or sent. **Runs** lists the latest runs with the records they touched, the step that failed and why, and a button to run it again. **Script** shows the rule as JSON, and the button beside its name edits it as text.
+**Try it** is a dry run: each part says what it would do, and nothing is saved or sent. **Runs** lists the latest runs with the records they touched, the step that failed and why, and a button to run a failed one again. A workflow that starts from another tool's post or list has no such button, because it runs only on what that tool sends. **Script** shows the rule as JSON, and the button beside its name edits it as text.
 
 A rule an agent wrote can hold more than the form draws, such as a cron that fires every fifteen minutes, request headers or a nested filter. The page shows those parts in words and leaves them as they are.
 

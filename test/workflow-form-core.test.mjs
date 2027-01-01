@@ -238,6 +238,11 @@ test('the email part comes and goes with its boxes and never loses its people', 
   assert.deepEqual(W.setMail({ ...blank(), email: { to: ['Ana'], on: ['failed'] } }, 'turned-off', true, ['Kara']).email.to, ['Ana']);
 });
 
+test('a workflow runs by hand on a record trigger or a schedule, and on nothing another tool starts (Issue #2200)', () => {
+  assert.deepEqual(W.TRIGGERS.map(([type]) => type).filter((type) => W.byHand({ type })), ['entity-created', 'field-updated', 'state-changed', 'schedule']);
+  assert.equal(W.byHand(null), false);
+});
+
 test('a run says when it was, what it touched and what stopped it', () => {
   const now = new Date('2026-12-23T22:30:00Z');
   const run = { at: '2026-12-23T15:26:00Z', outcome: 'succeeded', records: { count: 1, sample: [{ id: 'a', publicId: 13, name: 'Agent fish' }] }, failed: null, email: null };
