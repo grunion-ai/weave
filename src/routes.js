@@ -1087,9 +1087,7 @@ async function backupAndUploadRoutes(c, fromRequest) {
       const refused = byAccount
         ? !account || (upload.identity && upload.engine.accountForIdentity(upload.identity, { touch: false })?.id !== account.id) || !['editor', 'architect'].includes(currentRole) || (upload.engine !== weave && currentRole !== 'architect')
         : upload.engine.hasAccounts();
-      if (refused) return deny(403, 'The upload account no longer has permission');
       if (currentRole === 'editor' && weave.state.tables[weave.getEntity(upload.entity).dbId]?.system) return deny(403, 'This token cannot change the schema');
-      if (weave.getEntity(upload.entity).deletedAt) throw new WeaveError('The upload destination is deleted', 'not-found');
       weave.actor = actorForRequest;
       const file = { ...(upload.page ? pickedFile(upload, rx) : { name: upload.name, mime: upload.mime }), preview: upload.preview, ...(streamed ? { staged: streamed } : { bytes: Buffer.from(bytes) }) };
       const landed = upload.document != null ? weave.attachAndPlace(entity.id, file, { field: upload.field, document: upload.document, base: upload.mount })
