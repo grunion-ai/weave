@@ -48,10 +48,8 @@
   const fold = (v) => (typeof v === 'string' ? v.toLowerCase() : v);
   const same = (a, b) => fold(a) === fold(b);
   const blankText = (v) => !String(v ?? '').trim();
-  const HTTP = /^https?:\/\/[^/?#]+/i;
-  const HTTPS = /^https:\/\/[^/?#]+/i;
-  const noAddress = (url, form = HTTP) => !form.test(String(url ?? '').trim());
-  const blankAddress = (url) => /^(https?:\/\/)?$/i.test(String(url ?? '').trim());
+  const noAddress = (url, form = /^https?:\/\/[^/?#]+/i) => !form.test(String(url ?? '').trim());
+  const blankAddress = (url) => !noAddress(url, /^(https?:\/\/)?$/i);
 
   const needsRecord = (trigger, type) => outside(trigger) && RECORD_STEPS.includes(type) && !(trigger.record && NAMED_RECORD_STEPS.includes(type));
 
@@ -198,7 +196,10 @@
 
   function stepGap(a, n) {
     if (a.type === 'add-comment' || a.type === 'append-doc') return blankText(a.text) ? `Write the text of step ${n}` : '';
-    if (a.type === 'webhook' || a.type === 'http-request') return !noAddress(a.url) ? '' : blankAddress(a.url) ? `Add the address of step ${n}` : `Add an http(s) address for step ${n}`;
+    if (a.type === 'webhook' || a.type === 'http-request') {
+      if (noAddress(a.url)) return blankAddress(a.url) ? `Add the address of step ${n}` : `Add an http(s) address for step ${n}`;
+      return a.type === 'http-request' && /^[^/]*\/\/[^/?#]*\{\{/.test(a.url) ? `Write out the host of step ${n}` : '';
+    }
     if (a.type === 'upsert-row') return !a.table ? `Pick the table of step ${n}` : !a.key ? `Pick what step ${n} matches on` : '';
     if (a.type === 'set-field') return a.field ? '' : `Pick the field of step ${n}`;
     return '';
@@ -212,7 +213,7 @@
     if (t.type === 'schedule' && parseSchedule(t.cron)?.days.length === 0) return 'Pick a day';
     if (t.type === 'listener-changed') {
       if (!t.integration) return 'Pick the connection to read';
-      if (noAddress(t.url, HTTPS)) return blankAddress(t.url) ? 'Add the address of the list' : 'Add an https address for the list';
+      if (noAddress(t.url, /^https:\/\/[^/?#{]+([/?#]|$)/i)) return blankAddress(t.url) ? 'Add the address of the list' : 'Add an https address for the list';
       if (blankText(t.key)) return 'Name the id in each item';
     }
     const actions = spec.actions ?? [];
