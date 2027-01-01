@@ -671,6 +671,7 @@ const HTTP_STEP_BODY_MAX = 16 * 1024;
 const itemRow = (key, item) => ({ id: `item:${key}`, key, item, publicId: null, values: {}, docs: {}, comments: [] });
 const hookPathOf = (wsId, id) => `/w/${wsId}/api/hooks/${id}`;
 const OUTBOUND = Symbol('outbound');
+const PARKED = Symbol('parked');
 const CREDENTIAL_HEADERS = new Set(['authorization', 'proxy-authorization', 'cookie']);
 const blankTemplates = (s) => s.replace(/\{\{[^}]*\}\}/g, 'x');
 function fillJson(v, fill) {
@@ -12353,6 +12354,10 @@ export class Weave {
         }
       }
     } catch (err) {
+      if (err?.[PARKED]) {
+        console.error(`weave: '${run.name}' could not save its place and goes on with the next tick: ${err.message}`);
+        return;
+      }
       failure = err.message;
       run.failed = true;
     } finally {
@@ -12376,16 +12381,18 @@ export class Weave {
     if (request && (this.state.meta.deliveries ?? []).some((d) => d.request.delivery === request.delivery)) return;
     const workflow = run.rule.row.id;
     const held = run.ran[r];
+    this.#placesHere().add(run.id);
     const place = ((this.state.meta.openRuns ??= {})[run.id] ??= { id: run.id, by: run.by, workflow, dbId: run.db.id, rows: run.rows.map((e) => e.id), event: run.event, depth: run.depth, at: run.at, script: this.#scriptOf(workflow) });
     Object.assign(place, { r, i, steps: { ...held?.steps }, outs: [...held?.outs ?? []], request });
-    (this.#resumable ??= new Set()).add(run.id);
     if (!run.waited) return;
     try { this.save(); } catch (err) {
       this.#openRuns.delete(run.id);
       this.#chunkedRules.delete(workflow);
-      throw err;
+      throw Object.assign(err, { [PARKED]: true });
     }
   }
+
+  #placesHere() { return this.#resumable ??= new Set(Object.keys(this.state.meta.openRuns ?? {})); }
 
   #dropPlace(id) {
     const places = this.state.meta.openRuns;
@@ -12406,9 +12413,8 @@ export class Weave {
   }
 
   #resumeRuns(now) {
-    this.#resumable ??= new Set(Object.keys(this.state.meta.openRuns ?? {}));
     let dropped = false;
-    for (const id of [...this.#resumable]) {
+    for (const id of [...this.#placesHere()]) {
       const place = this.state.meta.openRuns?.[id];
       if (!place) this.#resumable.delete(id);
       if (!place || this.#openRuns.has(id)) continue;
@@ -12438,6 +12444,7 @@ export class Weave {
     this.#logRun(run, 'waiting');
     const job = new Promise((resolve) => setImmediate(() => {
       try { unrestricted(() => this.#stepRun(run, r, 0)); }
+      catch (err) { console.error(`weave: '${run.name}' stopped between two batches and goes on with the next tick: ${err?.message ?? err}`); }
       finally { resolve(); this.#pendingRuns.delete(job); }
     }));
     this.#pendingRuns.add(job);
@@ -12494,6 +12501,7 @@ export class Weave {
   #inFlight = new Map();
 
   #stillRunning(ruleId) {
+    if ([...this.#placesHere()].some((id) => this.state.meta.openRuns?.[id]?.workflow === ruleId)) return true;
     return this.#chunkedRules.has(ruleId) || [...this.#inFlight.values()].includes(ruleId) || (this.state.meta.deliveries ?? []).some((d) => d.workflow === ruleId);
   }
 

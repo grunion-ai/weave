@@ -572,6 +572,49 @@ test('a scheduled run whose save is refused once goes on from its last place, an
   assert.equal(got.left, undefined);
 });
 
+test('a save refused between two records puts a scheduled run back to its last place, and the next tick goes on (Issue #2159)', async () => {
+  process.env.WEAVE_WEBHOOK_ALLOW_PRIVATE = '1';
+  const hook = await receiver();
+  const clock = { t: Date.parse('2027-03-10T08:59:30Z') };
+  const w = stopped(join(tempDir('weave-parked-'), 'ops.db'), clock);
+  try {
+    w.createSpace({ name: 'Ops' });
+    const t = w.createTable({ space: 'Ops', name: 'Task' });
+    const rows = ['r1', 'r2', 'r3'].map((Name) => w.createEntity(t.id, { Name }));
+    const auto = w.createAutomation(t.id, { name: 'Tell', trigger: { type: 'schedule', cron: '0 9 * * *' }, actions: [{ type: 'http-request', url: `${hook.base}/hook`, body: { n: '{{Name}}' } }, { type: 'add-comment', text: 'told' }] });
+    w.runSchedules();
+    const { save } = w.store;
+    let refused = 0;
+    w.store.save = function held(...a) {
+      const place = Object.values(a[0].meta.openRuns ?? {})[0];
+      if (place?.r === 1 && !refused++) throw new Error('database is locked');
+      return save.apply(this, a);
+    };
+    for (let i = 0; i < 5; i++) {
+      clock.t += 60_000;
+      w.runSchedules();
+      await w.automationsSettled();
+    }
+    assert.ok(refused > 1, 'the place of the second record was refused once');
+    assert.equal(hook.seen.map((s) => JSON.parse(s.body).n).join(' '), 'r1 r1 r2 r3');
+    assert.deepEqual(w.automationRuns(auto.id).map((run) => [run.outcome, run.records.count]), [['succeeded', 3]]);
+    for (const e of rows) assert.equal(read(w, e.id).comments.length, 1);
+  } finally {
+    w.store.close();
+    await hook.close();
+  }
+});
+
+test('a run by hand before the first tick after a restart leaves a cut-off run its turn (Issue #2159)', async () => {
+  const got = await cutOff(async ({ again }) => {
+    const t = again.getTable('Ops/Task');
+    const other = again.createAutomation(t.id, { name: 'Other', trigger: { type: 'schedule', cron: '0 0 1 1 *', where: [['Name', '=', 'r1']] }, actions: [{ type: 'http-request', url: again.listAutomations()[0].actions[0].url, body: { n: 'other' } }] });
+    again.runAutomation(other.id);
+    await again.automationsSettled();
+  });
+  assert.deepEqual(got, { sent: 'r1 r2 other r2 r3', outcome: 'succeeded', error: null, left: undefined });
+});
+
 test('a tick with nothing due looks at one minute per weekly rule, however long ago the rule was armed (Issue #2137)', () => {
   const { w, t } = demo();
   let clock = T('2027-04-05T17:00:30Z');

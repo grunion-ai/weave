@@ -118,7 +118,7 @@ The server checks every minute, and a due minute fires once. Only a running `wea
 
 A server restart in the middle of a scheduled run does not end it. weave keeps the run's place in the workspace file, and the first tick after the restart goes on from there: records already done are not done again, and the rest get their turn. A request that was out at that moment has no answer weave knows of, so it is sent again a minute later like any [delivery that failed](#when-a-delivery-fails), with the same `X-Weave-Delivery` id. The receiver may get that one request twice. A run over many records keeps its place once per batch of 200, so a server killed inside a batch may do that batch's records a second time.
 
-A cut-off run goes on even when the rule was switched Off meanwhile, as waiting deliveries do. It ends as `failed` when its Script was edited, when more than seven days passed, or when the rule has a `start-run` step, because [the job that step launched may be working already](#external-runs-and-completion-emails).
+A cut-off run goes on even when the rule was switched Off meanwhile, as waiting deliveries do. It ends as `failed` when its Script changed, a rename of its table or a field it uses included, when more than seven days passed, or when the rule has a `start-run` step, because [the job that step launched may be working already](#external-runs-and-completion-emails).
 
 ## When a polled source changes
 
