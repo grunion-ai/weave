@@ -1997,7 +1997,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
     const { hostSlug, wsM } = step0.next;
     let { weave, wsPrefix, hostOrigin, hostWs } = step0.next;
     const named = (key) => hub.get(key) ?? hub.entries().find(([, w]) => w.state.meta.id === key)?.[1] ?? (key === 'weaver' ? hub.get('weave') : null);
-    const embedded = !wsM && ['GET', 'HEAD'].includes(rx.method) ? path.match(/^\/api\/files\/([0-9a-f-]{36})$/)?.[1] : null;
+    const embedded = !wsM && ['GET', 'HEAD'].includes(rx.method) ? path.match(/^\/api\/files\/([^/]+)$/)?.[1] : null;
     const opener = embedded ? pageWorkspace(rx) : null;
     const holder = opener ? named(opener) : null;
     if (holder && !holder.state.meta.deletedAt && holdsFile(holder, embedded)) {
