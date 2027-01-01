@@ -11992,8 +11992,8 @@ export class Weave {
     const { email } = run.rule;
     const was = row.runLog?.find((x) => x.id === run.id);
     const kind = was?.email || outcome === 'waiting' ? null : this.#mailKind(email, failed, ids.length);
-    const mended = outcome === 'succeeded' && was?.email === 'failed';
-    const entry = { id: run.id, at: run.at, by: run.by, outcome, count: ids.length, sample, stop, ...(was?.email && !mended ? { email: was.email, mailError: was.mailError, unsent: was.unsent } : kind ? { email: 'pending' } : {}) };
+    const entry = { id: run.id, at: run.at, by: run.by, outcome, count: ids.length, sample, stop, ...(was?.email ? { email: was.email, mailError: was.mailError, unsent: was.unsent } : kind ? { email: 'pending' } : {}) };
+    if (outcome === 'succeeded' && entry.email === 'failed') for (const key of ['email', 'mailError', 'unsent']) delete entry[key];
     run.entry = entry;
     reg.#stamp(row, () => {
       if (kind) this.#queueMail(row, email, { kind, by: run.by, run: run.id, at: run.at, ids: failed ? ids.slice(-1) : ids, count: ids.length, stop });
