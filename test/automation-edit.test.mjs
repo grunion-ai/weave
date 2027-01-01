@@ -206,6 +206,40 @@ test('a workflow saved before these checks keeps running until its rule is edite
   w.updateField(t.id, 'Notes', { name: 'Remarks' });
   assert.deepEqual([w.readAutomation(auto.id).state, fires('Remarks')], ['Ready', 'in']);
   assert.throws(() => w.updateAutomation(auto.id, { trigger: { type: 'field-updated', field: 'Resolved' } }), /The append-doc action needs its text/);
+  assert.equal(w.updateAutomation(auto.id, { actions: [{ type: 'set-field', field: 'Remarks', value: 'new' }] }).state, 'Ready', 'the key weave never knew in the trigger does not stop an edit of the steps');
+
+  const idle = w.createAutomation(t.id, { trigger: { type: 'state-changed', field: 'Status' }, actions: [{ type: 'set-field', field: 'Remarks', value: 'by hand' }] });
+  const held = w.state.entities[idle.id];
+  held.docs[id] = held.docs[id].replace('state-changed', 'field-updated');
+  held.rule = { ...held.rule, text: held.docs[id], trigger: { ...held.rule.trigger, type: 'field-updated' } };
+  w.createEntity(w.getTable('System/Workflows').id, { Name: 'One more' });
+  const e = w.createEntity(t.id, { Name: 'By hand' });
+  assert.equal(w.runAutomation(idle.id, { record: e.id }).outcome, 'succeeded', 'a trigger that never fires still runs by hand');
+  assert.equal(w.readEntity(e.id).fields.Remarks, 'by hand');
+});
+
+test('a trigger that could never fire is refused with the reason, and every field weave reports a change on is watched (Issues #2196, #2126)', () => {
+  const { w, t, bill } = demo();
+  w.addField(t.id, { name: 'Points', type: 'number' });
+  w.addField(t.id, { name: 'Twice', type: 'formula', config: { expression: '[Points] * 2' } });
+  w.addRelation(t.id, { name: 'Bill', targetDb: bill.id, cardinality: 'many-to-one' });
+  const make = (trigger) => w.createAutomation(t.id, { trigger, actions: [{ type: 'add-comment', text: 'saw it' }] });
+  const refused = (trigger, words) => assert.throws(() => make(trigger), (e) => e.code === 'invalid' && words.test(e.message), `${JSON.stringify(trigger)} wants ${words}`);
+  refused({ type: 'state-changed', toState: 'Done' }, /^A state-changed trigger needs field: the status it watches$/);
+  refused({ type: 'field-updated' }, /^A field-updated trigger needs field: the field it watches$/);
+  refused({ type: 'state-changed', field: 'Notes' }, /'Notes' is a text field: use field-updated/);
+  refused({ type: 'field-updated', field: 'Status' }, /'Status' is a status, which moves: use state-changed/);
+  for (const field of ['Twice', 'Bill', 'Description']) refused({ type: 'field-updated', field }, new RegExp(`cannot watch '${field}'`));
+  assert.deepEqual(w.listAutomations(), []);
+  assert.throws(() => dispatchTool(w, 'weave_create_automation', { db: 'Ops/Request', trigger: { type: 'state-changed' }, actions: [{ type: 'add-comment', text: 'x' }] }), /needs field/);
+
+  const e = w.createEntity(t.id, { Name: 'Watched' });
+  for (const [field, value] of [['Points', 3], ['Resolved', true], ['Notes', 'n'], ['Name', 'Seen']]) {
+    const auto = make({ type: 'field-updated', field });
+    w.updateEntity(e.id, { [field]: value });
+    assert.equal(w.automationRuns(auto.id).length, 1, `${field} starts it`);
+    w.deleteAutomation(auto.id);
+  }
 });
 
 test('a blank workflow takes its rule and its switch in one patch (Feature #409)', () => {

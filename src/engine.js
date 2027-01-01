@@ -621,6 +621,7 @@ function compileHook(trigger) {
 }
 const hookOut = (t) => Object.fromEntries(Object.keys(HOOK_PARTS).filter((k) => t[k] != null).map((k) => [k, t[k]]));
 const triggerOut = (t) => (t.type === 'schedule' ? scheduleOut(t) : t.type === 'listener-changed' ? listenerOut(t) : t.type === 'webhook-inbound' ? hookOut(t) : whereOut(t));
+const UNWATCHED_TYPES = [...COMPUTED_TYPES, 'relation', 'document'];
 const LISTENER_ACTIONS = ['upsert-row', 'http-request', 'start-run', 'update-run'];
 const HOOK_RECORD_ACTIONS = ['set-field', 'add-comment'];
 const SPEC_KEYS = ['table', 'trigger', 'actions', 'email', 'name'];
@@ -10934,9 +10935,9 @@ export class Weave {
     } else if (trigger.type === 'webhook-inbound') {
       Object.assign(t, compileHook(trigger));
     } else if (trigger.type === 'field-updated' || trigger.type === 'state-changed') {
-      const f = this.getField(db.id, trigger.field);
+      const f = strict ? this.#watchedField(db, trigger) : this.getField(db.id, trigger.field);
       t.fieldId = f.id;
-      if (trigger.type === 'state-changed' && trigger.toState) {
+      if (trigger.toState && trigger.type === 'state-changed') {
         const st = f.config.states?.find((s) => s.id === trigger.toState || s.name === trigger.toState);
         if (!st) throw new WeaveError(`Unknown state '${trigger.toState}'`, 'invalid');
         t.toStateId = st.id;
@@ -10996,6 +10997,15 @@ export class Weave {
       if (acts.some((a) => a.response)) throw new WeaveError('A webhook-inbound rule\'s http-request takes no response map: its answer has no record to write to', 'invalid');
     }
     return { dbId: db.id, trigger: t, actions: acts, ...(email ? { email } : {}) };
+  }
+
+  #watchedField(db, { type, field }) {
+    if (field == null || field === '') throw new WeaveError(`A ${type} trigger needs field: the ${type === 'state-changed' ? 'status' : 'field'} it watches`, 'invalid');
+    const f = this.getField(db.id, field);
+    if (type === 'state-changed' && f.type !== 'workflow') throw new WeaveError(`A state-changed trigger watches a status, and '${f.name}' is a ${f.type} field: use field-updated`, 'invalid');
+    if (type === 'field-updated' && f.type === 'workflow') throw new WeaveError(`'${f.name}' is a status, which moves: use state-changed`, 'invalid');
+    if (type === 'field-updated' && UNWATCHED_TYPES.includes(f.type)) throw new WeaveError(`A field-updated trigger cannot watch '${f.name}': a change to a ${f.type} field starts no workflow`, 'invalid');
+    return f;
   }
 
   #compileEmail(email, held, byAddress) {
@@ -11229,7 +11239,7 @@ export class Weave {
       try { spec = JSON.parse(src); } catch (err) { throw new WeaveError(`The Script is not JSON: ${err.message}`, 'invalid'); }
       let w = owner;
       if (spec?.table != null && !owner.findTable(spec.table)) w = this.#engines().find((x) => x.findTable(spec.table)) ?? owner;
-      const compiled = w.#compileSpec(spec, { held: row.rule?.email?.to, byAddress, strict: row.rule?.text !== text });
+      const compiled = w.#compileSpec(spec, { held: row.rule?.email?.to, byAddress, strict: row.rule?.text !== text && !this.#migrating });
       const heard = compiled.trigger.type === 'listener-changed' ? w.state.meta.listeners?.[row.id] : null;
       const problem = heard?.problem && heard.sig === JSON.stringify(compiled.trigger) ? heard.problem : null;
       return { row, owner: w, ...compiled, problem };
@@ -11528,7 +11538,7 @@ export class Weave {
     const rule = reg.#allRules().find((r) => r.row === row);
     const { trigger, actions, ...out } = rule.owner.#ruleOut(rule);
     const script = row.docs?.[this.#wfField('Script').id] ?? '';
-    const spec = (rule.trigger && rule.owner.#renderSpec(rule)) ?? specOf(script);
+    const spec = this.#storedSpec(row);
     const words = (name) => row.values[this.#wfField(name)?.id] ?? null;
     return {
       ...out,
@@ -11539,11 +11549,16 @@ export class Weave {
 
   readAutomation(ref) { return this.#wholeRule(this.#ruleRowOr404(ref)); }
 
+  #storedSpec(row) {
+    const rule = this.#reg.#allRules().find((r) => r.row === row);
+    return (rule?.trigger && rule.owner.#renderSpec(rule)) ?? specOf(row.docs?.[this.#wfField('Script').id]);
+  }
+
   #patchedScript(row, patch) {
     const parts = RULE_PARTS.filter((k) => patch[k] !== undefined);
     if (patch.script !== undefined && parts.length) throw new WeaveError(`script is the whole rule: send it, or ${parts.join(' and ')}, not both`, 'invalid');
     if (patch.script === undefined && !parts.length) return null;
-    const next = patch.script === undefined ? specOf(row.docs?.[this.#wfField('Script').id]) : patch.script;
+    const next = patch.script === undefined ? this.#storedSpec(row) : patch.script;
     if (typeof next === 'string') return next;
     for (const k of parts) {
       if (patch[k] === null) delete next[k];
