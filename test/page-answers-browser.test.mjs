@@ -1,7 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Weave } from '../src/engine.js';
-import { startServer } from '../src/server.js';
 import { launch, eventually, engineOf } from './lib/browser.mjs';
 
 const reach = async (read, want) => assert.deepEqual(await eventually(read, want), want);
@@ -36,6 +34,14 @@ const s = await launch('page answers', (weave) => {
   session = w.createSession('Robin').token;
   other = w.createSession('Sam').token;
   viewer = w.createSession('Viewer').token;
+});
+
+let openId;
+const bare = await launch('page answers without accounts', (open) => {
+  open.createSpace({ name: 'Shelf' });
+  const t = open.createTable({ space: 'Shelf', name: 'Task' }).id;
+  open.addField(t, { name: 'Page', type: 'document', config: { kind: 'html', displayInline: true } });
+  openId = open.createEntity(t, { name: 'Open', values: { Page: pageOf() } }).id;
 });
 
 if (s) {
@@ -332,21 +338,15 @@ if (s) {
   });
 
   test('a weave with no accounts says how to answer and offers no Save', async () => {
-    const open = new Weave();
-    open.createSpace({ name: 'Shelf' });
-    const t = open.createTable({ space: 'Shelf', name: 'Task' }).id;
-    open.addField(t, { name: 'Page', type: 'document', config: { kind: 'html', displayInline: true } });
-    const id = open.createEntity(t, { name: 'Open', values: { Page: pageOf() } }).id;
-    const { server } = await startServer(open, { port: 0 });
-    const page = await s.browser.newPage();
+    const page = await bare.browser.newPage();
     try {
-      await page.goto(`http://127.0.0.1:${server.address().port}/e/${id}`);
+      await page.goto(`${bare.base}/e/${openId}`);
       const bar = page.locator('.page-answers:not([hidden])');
       await reach(async () => /Add an account to this weave and sign in to answer/.test(await bar.innerText().catch(() => '')), true);
       await page.locator('[data-doc-field="Page"] iframe').contentFrame().getByRole('button', { name: 'Build' }).first().click();
       await page.waitForTimeout(300);
       assert.equal(await bar.locator('.page-answers-save').isVisible(), false);
-    } finally { await page.close(); server.close(); }
+    } finally { await page.close(); }
   });
 
   for (const scheme of ['light', 'dark']) test(`the bar fits a phone in ${scheme}, with 44 px targets and nothing cut off`, async () => {
