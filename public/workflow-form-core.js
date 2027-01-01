@@ -45,13 +45,14 @@
   const statuses = (db) => (db?.fields ?? []).filter((f) => f.type === 'workflow');
   const outside = (trigger) => OUTSIDE.includes(trigger?.type);
   const perRecord = (trigger) => RECORD_TRIGGERS.includes(trigger?.type);
-  const mailAlone = (trigger) => !outside(trigger) || !!trigger.record;
   const fold = (v) => (typeof v === 'string' ? v.toLowerCase() : v);
   const same = (a, b) => fold(a) === fold(b);
   const blankText = (v) => !String(v ?? '').trim();
   const noAddress = (url) => /^(https?:\/\/)?$/i.test(String(url ?? '').trim());
 
   const needsRecord = (trigger, type) => outside(trigger) && RECORD_STEPS.includes(type) && !(trigger.record && NAMED_RECORD_STEPS.includes(type));
+
+  const mailAlone = (trigger) => !outside(trigger) || !!trigger.record;
 
   function linkedTable(tables, names) {
     const hits = tables.filter((t) => names.includes(t.name));
@@ -314,10 +315,10 @@
 
   root.weaveWorkflowForm = {
     TRIGGERS, STEPS, MAILS, KINDS, DAY, WEEK,
-    fieldOf, isDate, statuses, outside, perRecord, needsRecord, mailAlone, watchable, same, triggerOf, stepOf, docField, docFields, keyFields, upsertInto, linkedTable,
+    fieldOf, isDate, statuses, outside, perRecord, needsRecord, watchable, same, triggerOf, stepOf, docField, docFields, keyFields, upsertInto, linkedTable,
     parseSchedule, cronOf, daysSay, clockSay, zoneSay, momentSay,
     choices, conditionFields, openGroups, conditions, setChoice, dropTerm,
-    settable, tokens, startValue, newStep, pickTrigger, moveTable, setMail,
+    mailAlone, settable, tokens, startValue, newStep, pickTrigger, moveTable, setMail,
     missing, whenSay, recordsSay, valueSay, stepSay, thenSay, mailSay, unsentSay, skippedOnly, healthSay, statusSay, runSay, partsOf, scriptText,
   };
 })(globalThis);
