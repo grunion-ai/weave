@@ -316,7 +316,7 @@
   root.weaveWorkflowForm = {
     TRIGGERS, STEPS, MAILS, KINDS, DAY, WEEK,
     fieldOf, isDate, statuses, outside, perRecord, needsRecord, watchable, same, triggerOf, stepOf, docField, docFields, keyFields, upsertInto, linkedTable,
-    parseSchedule, cronOf, daysSay, clockSay, zoneSay, momentSay,
+    mailAlone, parseSchedule, cronOf, daysSay, clockSay, zoneSay, momentSay,
     choices, conditionFields, openGroups, conditions, setChoice, dropTerm, mailAlone,
     settable, tokens, startValue, newStep, pickTrigger, moveTable, setMail,
     missing, whenSay, recordsSay, valueSay, stepSay, thenSay, mailSay, unsentSay, skippedOnly, healthSay, statusSay, runSay, partsOf, scriptText,
