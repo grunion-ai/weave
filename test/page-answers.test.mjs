@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { Weave } from '../src/engine.js';
 import { startServer } from '../src/server.js';
+import { tempDir } from './lib/temp.mjs';
 import { backup, restore } from '../src/backup.js';
 import * as Shares from '../src/shares.js';
 import '../public/page-answers-core.js';
@@ -58,6 +58,15 @@ test('a page names its questions in one JSON block, and a block weave cannot rea
   assert.match(Core.parse('<script type="application/json" id="weave-questions">{</script>').problem, /valid JSON/);
   const [hidden] = Core.parse(pageOf([{ id: 'a', question: 'Keep\u202e it\u200b', options: ['Yes\n'] }])).questions;
   assert.deepEqual([hidden.question, hidden.options], ['Keep it', ['Yes']]);
+});
+
+test('a page of any size is read for its questions in time that grows with its length', () => {
+  for (const piece of ['<script ', '<script id="weave-questions" type="application/json">', 'weave-questions', '<']) {
+    const started = performance.now();
+    Core.parse(piece.repeat(Math.ceil(5_000_000 / piece.length)));
+    assert.ok(performance.now() - started < 2000, `${piece} took ${Math.round(performance.now() - started)} ms`);
+  }
+  assert.deepEqual(Core.parse(`<p>About weave-questions</p>${pageOf()}`).questions, questions);
 });
 
 test('Save counts only a real press that began after the page stood still', () => {
@@ -165,23 +174,21 @@ test('a field write, a create and an observer cannot make an answer', () => {
 });
 
 test('answers survive the trash, a renamed field, a trashed field and a reopened file', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'page-answers-'));
-  try {
-    const path = join(dir, 'w.db');
-    const s = seed(new Weave({ path }));
-    s.pick('Build');
-    s.w.deleteEntity(s.id);
-    s.w.restoreEntity(s.id);
-    s.w.updateField(s.table, 'Introduction', { name: 'Opening' });
-    assert.deepEqual(s.answers().map((a) => [a.field, a.choice]), [['Opening', 'Build']]);
-    s.w.deleteField(s.table, 'Opening');
-    assert.deepEqual(s.answers(), []);
-    s.w.restoreField(s.table, 'Opening');
-    s.w.store.close();
-    const again = new Weave({ path });
-    assert.deepEqual(again.readEntity(s.id).answers.map((a) => [a.choice, a.current]), [['Build', true]]);
-    again.store.close();
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  const dir = tempDir('page-answers-');
+  const path = join(dir, 'w.db');
+  const s = seed(new Weave({ path }));
+  s.pick('Build');
+  s.w.deleteEntity(s.id);
+  s.w.restoreEntity(s.id);
+  s.w.updateField(s.table, 'Introduction', { name: 'Opening' });
+  assert.deepEqual(s.answers().map((a) => [a.field, a.choice]), [['Opening', 'Build']]);
+  s.w.deleteField(s.table, 'Opening');
+  assert.deepEqual(s.answers(), []);
+  s.w.restoreField(s.table, 'Opening');
+  s.w.store.close();
+  const again = new Weave({ path });
+  assert.deepEqual(again.readEntity(s.id).answers.map((a) => [a.choice, a.current]), [['Build', true]]);
+  again.store.close();
 });
 
 test('answers survive export and import, and an import over the network marks what it brought', () => {
@@ -199,20 +206,18 @@ test('answers survive export and import, and an import over the network marks wh
 });
 
 test('answers survive a backup and its restore', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'page-answers-'));
-  try {
-    const from = join(dir, 'from');
-    const into = join(dir, 'into');
-    for (const d of [from, into]) mkdirSync(d);
-    const s = seed(new Weave({ path: join(from, 'w.db') }));
-    s.pick('Build');
-    const made = await backup({ dataDir: from, out: join(dir, 'out'), env: {} });
-    s.w.store.close();
-    await restore({ source: made.path, dataDir: into, env: {} });
-    const again = new Weave({ path: join(into, 'w.db') });
-    assert.deepEqual(again.readEntity(s.id).answers.map((a) => [a.choice, a.by, a.current]), [['Build', 'Robin', true]]);
-    again.store.close();
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  const dir = tempDir('page-answers-');
+  const from = join(dir, 'from');
+  const into = join(dir, 'into');
+  for (const d of [from, into]) mkdirSync(d);
+  const s = seed(new Weave({ path: join(from, 'w.db') }));
+  s.pick('Build');
+  const made = await backup({ dataDir: from, out: join(dir, 'out'), env: {} });
+  s.w.store.close();
+  await restore({ source: made.path, dataDir: into, env: {} });
+  const again = new Weave({ path: join(into, 'w.db') });
+  assert.deepEqual(again.readEntity(s.id).answers.map((a) => [a.choice, a.by, a.current]), [['Build', 'Robin', true]]);
+  again.store.close();
 });
 
 test('a duplicate takes the page and its answers, each naming the record it came from', () => {

@@ -1,7 +1,6 @@
 (function (root) {
-  const BLOCK = /<script\b(?=[^>]*\bid=["']weave-questions["'])(?=[^>]*\btype=["']application\/json["'])[^>]*>([\s\S]*?)<\/script\s*>/i;
   const HIDDEN = /[\p{Cc}\p{Cf}\u2028\u2029]/gu;
-  const LIMITS = { questions: 60, options: 8, question: 160, option: 40 };
+  const LIMITS = { questions: 60, options: 8, question: 160, option: 40, bytes: 100000 };
   const SETTLE_MS = 700;
   const plain = (value) => (typeof value === 'string' ? value.replace(HIDDEN, ' ').replace(/\s+/g, ' ').trim() : '');
 
@@ -28,11 +27,23 @@
     return questions;
   }
 
+  function block(text) {
+    for (let at = text.indexOf('weave-questions'), n = 0; at >= 0 && n < 50; at = text.indexOf('weave-questions', at + 1), n++) {
+      const open = text.lastIndexOf('<', at);
+      const close = text.indexOf('>', at);
+      const tag = open >= 0 && close - open < 400 ? text.slice(open, close) : '';
+      if (!/^<script\s/i.test(tag) || !/\sid=["']weave-questions["']/i.test(tag) || !/\stype=["']application\/json["']/i.test(tag)) continue;
+      const end = /<\/script/i.exec(text.slice(close, close + LIMITS.bytes));
+      return end ? text.slice(close + 1, close + end.index) : '';
+    }
+    return null;
+  }
+
   function parse(text) {
-    const found = BLOCK.exec(String(text ?? ''));
-    if (!found) return { questions: [], problem: null };
+    const found = block(String(text ?? ''));
+    if (found == null) return { questions: [], problem: null };
     let list;
-    try { list = JSON.parse(found[1]); } catch { return { questions: [], problem: 'it is not valid JSON' }; }
+    try { list = JSON.parse(found); } catch (err) { return { questions: [], problem: `it is not valid JSON, ${err.message}` }; }
     const out = read(list);
     return typeof out === 'string' ? { questions: [], problem: out } : { questions: out, problem: null };
   }
