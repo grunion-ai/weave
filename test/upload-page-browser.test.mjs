@@ -94,7 +94,7 @@ if (s) {
       await choose(page, 'scan.pdf', 'application/pdf', pdf);
       await page.route('**/api/uploads', (route) => (route.request().method() === 'PUT' ? route.abort() : route.continue()));
       await page.locator('#send').click();
-      await says(page, 'The connection dropped');
+      await says(page, 'will not be saved twice');
       await page.unroute('**/api/uploads');
       await page.locator('#send').click();
       await page.locator('h1', { hasText: 'File saved' }).waitFor({ timeout: 20000 });
@@ -127,6 +127,67 @@ if (s) {
       await page.locator('#send').click();
       await page.locator('h1', { hasText: 'File saved' }).waitFor({ timeout: 20000 });
       assert.equal(w.getEntity(row.id).files.length, before + 1);
+    } finally { await page.close(); }
+  });
+
+  test('an answer lost with the network still down is called unknown, and resolves itself to saved', async () => {
+    const [w, row] = rows[''];
+    const before = w.getEntity(row.id).files.length;
+    const link = await ask('', { name: 'note.pdf', mime: 'application/pdf' });
+    const page = await s.browser.newPage({ viewport: SIZES.phone });
+    try {
+      await page.goto(link.uploadPage);
+      await page.locator('#choose').waitFor();
+      await choose(page, 'note.pdf', 'application/pdf', paddedPdf(20 * KB));
+      await page.route('**/api/uploads', async (route) => {
+        if (route.request().method() === 'PUT') await route.fetch();
+        return route.abort();
+      });
+      await page.locator('#send').click();
+      await says(page, 'may already be saved');
+      assert.equal(w.getEntity(row.id).files.length, before + 1);
+      assert.doesNotMatch(await page.locator('main').innerText(), /not saved/);
+      assert.equal(await page.locator('#send').isVisible(), false);
+      await page.unroute('**/api/uploads');
+      await page.locator('h1', { hasText: 'File saved' }).waitFor({ timeout: 20000 });
+      assert.equal(w.getEntity(row.id).files.length, before + 1);
+    } finally { await page.close(); }
+  });
+
+  test('a repeat of a send the server already stored reads as saved', async () => {
+    const [w, row] = rows[''];
+    const before = w.getEntity(row.id).files.length;
+    const link = await ask('', { name: 'note.pdf', mime: 'application/pdf' });
+    const page = await s.browser.newPage({ viewport: SIZES.phone });
+    try {
+      await page.goto(link.uploadPage);
+      await page.locator('#choose').waitFor();
+      await choose(page, 'note.pdf', 'application/pdf', paddedPdf(20 * KB));
+      const expiresAt = new Date(Date.now() + 60000).toISOString();
+      await page.route('**/api/uploads', async (route) => {
+        if (route.request().method() === 'GET') return route.fulfill({ json: { state: 'ready', name: 'note.pdf', picture: false, maxBytes: 1e7, expiresAt } });
+        await route.fetch();
+        return route.abort();
+      });
+      await page.locator('#send').click();
+      await says(page, 'will not be saved twice');
+      await page.unroute('**/api/uploads');
+      await page.locator('#send').click();
+      await page.locator('h1', { hasText: 'File saved' }).waitFor({ timeout: 20000 });
+      assert.equal(w.getEntity(row.id).files.length, before + 1);
+    } finally { await page.close(); }
+  });
+
+  test('a link that dies before the answer comes back never claims the file was lost', async () => {
+    const link = await ask('', { name: 'note.pdf', mime: 'application/pdf' });
+    const page = await s.browser.newPage({ viewport: SIZES.phone });
+    try {
+      await page.goto(link.uploadPage);
+      await page.locator('#choose').waitFor();
+      await choose(page, 'note.pdf', 'application/pdf', paddedPdf(20 * KB));
+      await page.route('**/api/uploads', (route) => (route.request().method() === 'PUT' ? route.abort() : route.fulfill({ status: 401, json: { error: 'gone', code: 'unauthorized' } })));
+      await page.locator('#send').click();
+      await page.locator('h1', { hasText: 'cannot tell' }).waitFor({ timeout: 20000 });
     } finally { await page.close(); }
   });
 

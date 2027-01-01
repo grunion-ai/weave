@@ -10,6 +10,7 @@ import { startIdp, serveOidc } from './lib/idp.mjs';
 import { unwrapData } from './lib/fixtures.mjs';
 import { tempDir } from './lib/temp.mjs';
 import { noisePng, paddedPdf, sha256 } from './lib/synthetic-files.mjs';
+import { hit } from './lib/host-request.mjs';
 
 const KB = 1000;
 const MB = 1000 * KB;
@@ -40,16 +41,16 @@ async function guardedServer(options = {}) {
   const s = await serveOidc(w, idp, { workspaces: { other: new Weave() }, ...options });
   return { ...s, w, row, attach: caller(s.base, row.id, { Authorization: `Bearer ${idp.mint({ sub: 'agent' })}` }) };
 }
-async function openServer(workspaces = {}) {
+async function openServer(workspaces = {}, options = {}) {
   const w = new Weave({ path: join(tempDir('weave-upload-page-'), 'w.db') });
   const row = seed(w);
-  const { server } = await startServer(w, { port: 0, workspaces });
+  const { server } = await startServer(w, { port: 0, workspaces, ...options });
   const base = `http://localhost:${server.address().port}`;
   return { w, row, base, attach: caller(base, row.id), stop: () => server.close() };
 }
 const tokenOf = (link) => new URL(link.uploadPage).hash.slice(1);
 const apiOf = (link) => link.uploadPage.replace(/\/upload#.*$/, '/api/uploads');
-const look = (link) => fetch(apiOf(link), { headers: { Authorization: `Bearer ${tokenOf(link)}` } });
+const look = (link, attempt) => fetch(apiOf(link), { headers: { Authorization: `Bearer ${tokenOf(link)}`, ...(attempt ? { 'X-Weave-Upload-Attempt': attempt } : {}) } });
 const send = (link, bytes, { name = 'IMG_0042.PNG', type = 'image/png', headers = {} } = {}) => fetch(apiOf(link), {
   method: 'PUT', body: bytes, headers: { Authorization: `Bearer ${tokenOf(link)}`, 'Content-Type': 'application/octet-stream', 'X-Weave-File-Name': encodeURIComponent(name), 'X-Weave-File-Type': type, ...headers },
 });
@@ -107,7 +108,8 @@ test('opening the page shows nothing from the workspace and a link preview never
     assert.deepEqual(Object.keys(state).sort(), ['expiresAt', 'maxBytes', 'name', 'picture', 'state']);
     assert.deepEqual([state.state, state.name, state.picture], ['ready', 'receipt.png', true]);
     assert.equal((await send(link, JPEG, { headers: { 'X-Weave-Upload-Attempt': 'tab-one' } })).status, 201);
-    assert.deepEqual(await (await look(link)).json(), { state: 'used', attempt: 'tab-one', placed: 'picture' });
+    assert.deepEqual(await (await look(link, 'tab-one')).json(), { state: 'used', mine: true, placed: 'picture' });
+    assert.deepEqual(await (await look(link, 'tab-two')).json(), { state: 'used', mine: false, placed: 'picture' });
   } finally { s.stop(); }
 });
 
@@ -117,7 +119,8 @@ for (const [label, bytes, name, type] of [
   ['2 MB PDF', paddedPdf(2 * MB), 'scan.pdf', 'application/pdf'],
 ]) {
   test(`a ${label} arrives byte for byte through the page, the direct address and a self-hosted server`, async () => {
-    for (const s of [await guardedServer(), await openServer()]) {
+    for (const start of [guardedServer, openServer]) {
+      const s = await start();
       try {
         const link = await s.attach({ field: 'Papers', document: 'Notes', name: 'paper', mime: type });
         const res = await send(link, bytes, { name, type });
@@ -131,7 +134,7 @@ for (const [label, bytes, name, type] of [
         for (const f of files) assert.equal(f.mime, type);
         assert.ok(files[0].name.startsWith('paper.'), files[0].name);
         assert.deepEqual(s.w.getEntity(s.row.id).values[s.w.getField('Purchase', 'Papers').id], [files[0].id]);
-        for (const f of files) assert.equal(notes(s).includes(`${type === 'application/pdf' ? '' : '!'}[${f.name}](/api/files/${f.id})`), true, notes(s));
+        for (const f of files) assert.equal(notes(s).includes(`${type === 'application/pdf' ? '' : '!'}[${f.name}](/w/${s.w.state.meta.id}/api/files/${f.id})`), true, notes(s));
       } finally { s.stop(); }
     }
   });
@@ -224,7 +227,7 @@ test('a file placed in a document takes its type from its bytes and its pointer 
     assert.equal((await heic.json()).placed, 'link');
     const [a, b] = other.getEntity(row.id).files;
     assert.equal(b.name, 'receipt.heic');
-    assert.equal(other.getDoc(row.id, 'Notes'), `![a b.png](/w/other/api/files/${a.id})\n\n[receipt.heic](/w/other/api/files/${b.id})`);
+    assert.equal(other.getDoc(row.id, 'Notes'), `![a b.png](/w/${other.state.meta.id}/api/files/${a.id})\n\n[receipt.heic](/w/${other.state.meta.id}/api/files/${b.id})`);
     for (const f of [a]) assert.equal((await fetch(`${s.base}/w/other/api/files/${f.id}`)).headers.get('content-type'), 'image/jpeg');
   } finally { s.stop(); }
 });
@@ -242,5 +245,149 @@ test('a document that refuses the picture leaves no file behind', async () => {
     delete s.w.appendDoc;
     assert.equal(filesOf(s).length, 0);
     assert.deepEqual(existsSync(dir) ? readdirSync(dir) : [], []);
+  } finally { s.stop(); }
+});
+
+const slowSend = (link, attempt = '') => {
+  let feed;
+  const body = new ReadableStream({ start(c) { feed = c; c.enqueue(JPEG.subarray(0, 20)); } });
+  const answer = fetch(apiOf(link), { method: 'PUT', body, duplex: 'half', headers: { Authorization: `Bearer ${tokenOf(link)}`, 'X-Weave-File-Name': 'a.jpg', 'X-Weave-File-Type': 'image/jpeg', 'X-Weave-Upload-Attempt': attempt } });
+  answer.catch(() => {});
+  return { answer, finish: () => { try { feed.enqueue(JPEG.subarray(20)); feed.close(); } catch {} } };
+};
+const until = async (link, want) => {
+  for (let n = 0; n < 200; n++) {
+    if ((await (await look(link)).json()).state === want) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.fail(`the page never read ${want}`);
+};
+
+test('the same attempt sent again answers with the saved result and stores nothing more', async () => {
+  const s = await openServer();
+  try {
+    const link = await s.attach({ document: 'Notes' });
+    const headers = { 'X-Weave-Upload-Attempt': 'photo-one' };
+    const first = await send(link, JPEG, { headers });
+    assert.deepEqual(await first.json(), { saved: true, placed: 'picture' });
+    const again = await send(link, JPEG, { headers });
+    assert.equal(again.status, 201);
+    assert.deepEqual(await again.json(), { saved: true, placed: 'picture' });
+    assert.equal((await send(link, JPEG, { headers: { 'X-Weave-Upload-Attempt': 'photo-two' } })).status, 401);
+    assert.equal((await send(link, JPEG)).status, 401);
+    assert.equal(filesOf(s).length, 1);
+  } finally { s.stop(); }
+});
+
+test('no refusal on an upload page names the workspace, its tables or its fields', async () => {
+  const words = /Purchase|Papers|Notes|Ledger|Private dinner|Memo|agent|root|account|workspace|schema/i;
+  const breaks = {
+    'the field is gone': (s) => s.w.deleteField('Purchase', 'Papers'),
+    'the document is gone': (s) => s.w.deleteField('Purchase', 'Notes'),
+    'the record is gone': (s) => s.w.deleteEntity(s.row.id),
+    'the role is lower': (s) => s.w.setAccountRole('agent', 'observer'),
+    'the account is gone': (s) => s.w.deleteAccount('agent'),
+    'the store throws': (s) => { s.w.attachAndPlace = () => { throw new Error('UNIQUE constraint failed: Purchase.Papers'); }; },
+    'the file is empty': null,
+    'the file is too large': null,
+  };
+  for (const [label, act] of Object.entries(breaks)) {
+    const s = await guardedServer();
+    try {
+      const link = await s.attach({ field: 'Papers', document: 'Notes' });
+      act?.(s);
+      const bytes = label === 'the file is empty' ? Buffer.alloc(0) : label === 'the file is too large' ? Buffer.alloc(10 * 1024 * 1024 + 1) : JPEG;
+      const res = await send(link, bytes);
+      assert.ok(res.status >= 400, `${label}: ${res.status}`);
+      const body = await res.json();
+      assert.doesNotMatch(JSON.stringify(body), words, label);
+      assert.equal(typeof body.code, 'string');
+      assert.doesNotMatch(await (await look(link)).text(), words, label);
+      assert.equal(filesOf(s).length, 0);
+    } finally { s.stop(); }
+  }
+});
+
+test('a role lowered or a record trashed while the file is on its way stores nothing', async () => {
+  for (const [act, status] of [[(s) => s.w.setAccountRole('agent', 'observer'), 403], [(s) => s.w.deleteEntity(s.row.id), 404]]) {
+    const s = await guardedServer();
+    try {
+      const link = await s.attach();
+      const sending = slowSend(link);
+      await until(link, 'busy');
+      act(s);
+      sending.finish();
+      assert.equal((await sending.answer).status, status);
+      assert.equal(filesOf(s).length, 0);
+    } finally { s.stop(); }
+  }
+});
+
+test('a send that stops arriving gives the link back, and a slow one that keeps arriving lands', async () => {
+  const s = await openServer({}, { limits: { uploadIdle: 400 } });
+  let stalled;
+  try {
+    const link = await s.attach();
+    stalled = slowSend(link);
+    await until(link, 'busy');
+    await until(link, 'ready');
+    const pieces = Array.from({ length: 8 }, (_, n) => JPEG.subarray(n * 7, n === 7 ? undefined : (n + 1) * 7));
+    const body = new ReadableStream({ async pull(c) { const next = pieces.shift(); if (!next) return c.close(); await new Promise((r) => setTimeout(r, 120)); c.enqueue(next); } });
+    const res = await fetch(apiOf(link), { method: 'PUT', body, duplex: 'half', headers: { Authorization: `Bearer ${tokenOf(link)}` } });
+    assert.equal(res.status, 201);
+    assert.equal(sha256(s.w.readFile(filesOf(s)[0].id).bytes), sha256(JPEG));
+  } finally { stalled?.finish(); s.stop(); }
+});
+
+test('the stored name keeps what the agent called it and takes the extension of the picked file', async () => {
+  const s = await openServer();
+  try {
+    const names = [['report v1.2', 'IMG_1.jpg', 'report v1.2.jpg'], ['receipt.png', 'IMG_2.JPG', 'receipt.jpg'], ['notes.final', 'a.pdf', 'notes.final.pdf'], ['scan.pdf', 'scan.pdf', 'scan.pdf'], ['photo.jpg', 'image', 'photo.jpg'], ['photo', 'v2.1', 'photo']];
+    for (const [name, picked] of names) assert.equal((await send(await s.attach({ name }), JPEG, { name: picked })).status, 201);
+    assert.deepEqual(filesOf(s).map((f) => f.name), names.map(([, , stored]) => stored));
+  } finally { s.stop(); }
+});
+
+test('inline bytes that are empty or not base64 are refused, and an empty file is saved only when size says so', async () => {
+  const s = await openServer();
+  try {
+    for (const contentBase64 of ['', '   ', '<the photo>', 'data:image/png;base64,iVBORw0KGgo=', 'iVBOR', '[image]']) {
+      const answer = await s.attach({ contentBase64 });
+      assert.equal(answer.isError, true, JSON.stringify(contentBase64));
+      assert.match(answer.text, /Nothing was saved/);
+    }
+    assert.equal(filesOf(s).length, 0);
+    const wrapped = await s.attach({ contentBase64: JPEG.toString('base64').replace(/(.{20})/g, '$1\n') });
+    assert.equal(wrapped.size, JPEG.length);
+    assert.equal((await s.attach({ name: 'empty.txt', mime: 'text/plain', contentBase64: '', size: 0 })).size, 0);
+  } finally { s.stop(); }
+});
+
+test('on a base domain the link opens and takes its file from either host, and the picture survives a rename', async () => {
+  const other = new Weave({ name: 'other' });
+  other.state.meta.name = 'other';
+  const row = seed(other);
+  const token = other.createAccount({ name: 'owner', role: 'architect' }).token;
+  other.setRequireAuth(true);
+  const s = await guardedServer({ baseDomain: 'weave.test', workspaces: { other } });
+  s.w.state.meta.name = 'home';
+  const at = (host, method, path, opts) => hit(s.port, host, method, path, opts);
+  try {
+    for (const [host, mount] of [['other.weave.test', ''], ['home.weave.test', '/w/other'], ['weave.test', '/w/other']]) {
+      const asked = await at(host, 'POST', `${mount}/mcp`, { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'weave_attach_file', arguments: { entity: row.id, name: 'a.png', mime: 'image/png', document: 'Notes' } } } });
+      const link = JSON.parse(unwrapData(asked.json().result.content[0].text));
+      const url = new URL(link.uploadPage);
+      const page = await at(url.host, 'GET', url.pathname);
+      assert.equal(page.status, 200, `${host}${mount}: ${page.status} ${page.headers.location ?? ''}`);
+      const api = page.text.match(/data-mount="([^"]*)"/)[1] + '/api/uploads';
+      const sent = await at(url.host, 'PUT', api, { token: url.hash.slice(1), body: { any: 'bytes' } });
+      assert.equal(sent.status, 201, `${host}${mount}: ${sent.text}`);
+    }
+    const inline = await at('other.weave.test', 'POST', '/mcp', { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'weave_attach_file', arguments: { entity: row.id, name: 'a.jpg', document: 'Notes', contentBase64: JPEG.toString('base64') } } } });
+    assert.ok(!inline.json().result.isError, inline.text);
+    assert.equal((await at('weave.test', 'PATCH', '/w/other/api/workspace', { token, body: { name: 'Renamed' } })).status, 200);
+    const pointers = [...other.getDoc(row.id, 'Notes').matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]);
+    assert.equal(pointers.length, 4);
+    for (const pointer of pointers) for (const host of ['renamed.weave.test', 'weave.test']) assert.equal((await at(host, 'GET', pointer, { token })).status, 200, `${host}${pointer}`);
   } finally { s.stop(); }
 });
