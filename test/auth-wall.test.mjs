@@ -48,7 +48,7 @@ async function serve() {
 }
 
 const OPEN = (method, path) => path === '/api/health' || path === '/auth' || path === '/ingest' || path.startsWith('/ingest/') || path === '/api/paint' || path === '/start' || /^\/api\/start(\/|$)/.test(path)
-  || (method === 'GET' && (path === '/privacy' || path === '/terms' || path === '/support' || path === '/docs' || path === '/status' || path === '/status/'))
+  || (method === 'GET' && (path === '/privacy' || path === '/terms' || path === '/support' || path === '/docs' || path === '/upload' || path === '/status' || path === '/status/'))
   || /^\/api\/auth\/(oidc\/(start|callback)|handoff|open\/[^/]+)$/.test(path)
   || path === '/api/auth/logout' || path === '/.well-known/openai-apps-challenge'
   || (method === 'POST' && /^\/api\/hooks\/[^/]+$/.test(path))

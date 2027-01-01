@@ -58,19 +58,21 @@ const notes = (s) => s.w.getDoc(s.row.id, 'Notes') ?? '';
 
 test('a call with no file says nothing is saved and hands back a page link that lasts an hour (Issue #2224)', async () => {
   const s = await guardedServer();
+  const clock = Date.now;
+  const asked = clock();
   try {
+    Date.now = () => asked;
     const link = await s.attach();
     assert.equal(link.saved, false);
     assert.match(link.uploadPage, /\/upload#wvu_[A-Za-z0-9_-]{43}$/);
     assert.match(link.next, /Nothing is saved yet/);
     assert.match(link.next, /weave_get_entity/);
-    const life = Date.parse(link.expiresAt) - Date.now();
-    assert.ok(life > 55 * 60 * 1000 && life <= 60 * 60 * 1000, `${life} ms`);
+    assert.equal(link.expiresAt, new Date(asked + 60 * 60 * 1000).toISOString());
     assert.equal(filesOf(s).length, 0);
     const put = await s.attach({ prepare: true, size: 4 });
     assert.equal(put.saved, false);
     assert.match(put.next, /without prepare/);
-  } finally { s.stop(); }
+  } finally { Date.now = clock; s.stop(); }
 });
 
 test('an agent with no HTTP caller hears that nothing was saved and how to attach from the CLI', () => {
