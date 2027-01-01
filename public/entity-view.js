@@ -413,6 +413,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         nameEl.after(sourceToggle);
         host.classList.add('hidden');
         body.prepend(appFrame);
+        if (isApp && (entity.docs?.[f.name] ?? '').includes('weave-questions')) pageAnswersAfter(appFrame, { entity, field: f, frame: appFrame, locked });
       }
       if (isDiagram) drawDiagram();
       if (mode === 'code') mountSourceEditor();

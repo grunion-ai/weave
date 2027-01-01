@@ -42,6 +42,34 @@ Renders by its `preview`. A click on a file's chip or sheet cell opens it in a p
 
 In the app, drop files from your desktop onto the field's cell in the grid, or onto its files on the record: the cell lights while files hover it, and every file you let go of uploads into the field. **+ file** on the record picks one or more from a dialog. An upload into a single-file field that already holds a file replaces it; the old file stays in the record's file ledger. The Files card, which holds the files that belong to no field, takes a drop, and on a desktop it carries its own **+ file**; both attach to the record. A file let go anywhere else on the record, on the fields, the description or the body, does nothing, where it used to open in a browser tab. Where a table shows its records as cards, drop a picture on a card to set its cover: it uploads into the table's cover field, a file that is no PNG, JPEG, GIF or WebP is refused, and a table with no cover field offers to add a Photo field, whose first upload reports like any other, with the shared message and Retry.
 
+## A page that asks questions
+
+An HTML page on a record can ask for decisions and keep the answers on the record. It works the same for an HTML file in an attachments field and for an HTML document.
+
+The page lists its questions in one block and marks its buttons:
+
+```html
+<script type="application/json" id="weave-questions">
+[{"id": "tags", "question": "Due date tags on the shelf", "options": ["Build", "Skip"]}]
+</script>
+<button type="button" data-weave-question="tags" data-weave-option="Build">Build</button>
+<button type="button" data-weave-question="tags" data-weave-option="Skip">Skip</button>
+```
+
+An `id` is lowercase letters, digits and dashes. A page asks up to 60 questions of up to 160 characters, each with 1 to 8 options of up to 40 characters. Weave sets `aria-pressed` on the buttons, so style `[aria-pressed="true"]`. A block weave cannot read says why in the bar.
+
+What you press is listed as **Not saved yet** in a bar weave draws under the page, outside the page's sandbox. **Save** keeps every listed answer at once; **Clear** drops them. A pick that replaced another shows it, such as "was Skip". If the page moves or changes an answer less than 0.7 seconds before your press, that press is refused and the bar asks you to check and press again. After a save, **Undo** takes it back until you leave the record; only the person who saved can undo, and not once someone has answered the same question again.
+
+Each answer keeps who, what, when and the SHA-256 of the page it answered. The bar and the record both say when the page changed after that; pick again to answer the new page. `GET /api/entities/:id` and `weave_get_entity` return the standing answers under `answers`:
+
+```json
+{"field": "Introduction", "ask": "tags", "question": "Due date tags on the shelf", "choice": "Build", "by": "Robin", "at": "2026-12-31T20:10:00.000Z", "page": "<SHA-256>", "current": true}
+```
+
+Only a person signed in to weave in a browser can save, undo or copy an answer. A page script, an access token, an app connection and a share link are refused, and `weave_undo` never touches one. The limit: a program that drives your signed-in browser looks like you. A page can also describe an option badly, so read the bar before you save.
+
+Activity lists every save and undo. Answers stay with the record through export, import, backup, duplicate and the trash. A duplicate takes the page along and names the record its answers came from, and an import over the network marks each answer it brought in or changed. A move to another table carries the answers of a document that moved; files stay behind, and so do their answers.
+
 ## Gotchas
 
 Files are not documents. A document is written and rendered; an attachment is stored and handed back. Copying the `.db` on its own drops every attachment — back up `files/` beside it, or take a `weave export`, whose JSON carries the bytes inline and lands them in `files/` again on import. The MCP `weave_export_json` leaves the bytes out unless it is called with `blobs: true`; import that dump into another data directory and each file arrives as a name only. The import result counts the files and lists each one without bytes under `missing`.

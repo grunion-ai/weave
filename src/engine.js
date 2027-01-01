@@ -13,6 +13,7 @@ import '../public/board-core.js';
 import '../public/phone-row.js';
 import '../public/cell-graphics.js';
 import '../public/field-dialog-core.js';
+import '../public/page-answers-core.js';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync, renameSync, openSync, readSync, closeSync, statSync, createReadStream } from 'node:fs';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { openKeyStore, keystoreFilePath, keystoreKind, migrateKeys } from './keystore.js';
@@ -48,6 +49,7 @@ function iconValue(v) {
 
 const IconRegistry = sharedGlobal('weaveIconRegistry');
 const MarkIcons = sharedGlobal('weaveMarkIcons');
+const PageAnswers = sharedGlobal('weavePageAnswers');
 const ChipCore = sharedGlobal('chipCore');
 const Term = sharedGlobal('WeaveTerm');
 const ListCore = sharedGlobal('weaveListCore');
@@ -264,6 +266,8 @@ export const frameStorageScript = (items = {}) => `<script>(() => {
     try { Object.defineProperty(window, name, { value: store, configurable: true, enumerable: true }); } catch {}
   }
 })();</script>`;
+export const PAGE_ANSWER_SCRIPT = "<script>(() => { const pick = (ask, choice) => parent.postMessage({ weave: 'answer-pick', ask, choice }, '*'); const buttons = () => document.querySelectorAll('[data-weave-question][data-weave-option]'); let chosen = {}; const paint = () => { for (const b of buttons()) { const on = String(chosen[b.dataset.weaveQuestion] === b.dataset.weaveOption); if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on); } }; addEventListener('click', (e) => { const b = e.target.closest?.('[data-weave-question][data-weave-option]'); if (b && e.isTrusted) pick(b.dataset.weaveQuestion, b.dataset.weaveOption); }); addEventListener('message', (e) => { if (e.source !== parent || e.data?.weave !== 'answers') return; chosen = Object.fromEntries((e.data.answers ?? []).map((a) => [a.ask, a.choice])); paint(); }); const ready = () => { paint(); if (parent !== window) parent.postMessage({ weave: 'answers-ready' }, '*'); }; if (document.readyState === 'loading') addEventListener('DOMContentLoaded', ready); else ready(); })();</script>";
+export const pageAnswerScript = (bytes) => (PageAnswers.parse(bytes.toString('utf8')).questions.length ? PAGE_ANSWER_SCRIPT : '');
 const LEADING_DOCTYPE = /^(?:\xEF\xBB\xBF)?\s*<!doctype[^>]*>/i;
 export function viewHtml(bytes, head = FRAME_HEIGHT_SCRIPT) {
   const at = bytes.toString('latin1', 0, 4096).match(LEADING_DOCTYPE)?.[0].length ?? 0;
@@ -873,7 +877,7 @@ export const ONTOLOGY = {
     },
     {
       key: 'activity', name: 'Activity', storedIn: 'entity.activity',
-      definition: 'An append-only record of one thing that happened to an entity — created, field-updated, state-changed, relation-updated, doc-updated, doc-appended, comment-added, file-attached, automation-ran, undo. A table carries the same kind of entry for its fields\' configuration (field-config-updated and undo, with the definition before and after; Issue #428), kept in the audit log rather than on an entity. Every entry carries seq, a monotonic per-workspace commit counter: seq is the order, ts is the display. An entity keeps its newest 500; entity.activityDropped counts the older ones it no longer holds.',
+      definition: 'An append-only record of one thing that happened to an entity — created, field-updated, state-changed, relation-updated, doc-updated, doc-appended, comment-added, file-attached, page-answered, page-answer-undone, automation-ran, undo. A table carries the same kind of entry for its fields\' configuration (field-config-updated and undo, with the definition before and after; Issue #428), kept in the audit log rather than on an entity. Every entry carries seq, a monotonic per-workspace commit counter: seq is the order, ts is the display. An entity keeps its newest 500; entity.activityDropped counts the older ones it no longer holds.',
       identity: 'entityId:index',
       api: ['activityFeed', 'getActivity'],
     },
@@ -1854,6 +1858,7 @@ function detachedRegistryState(root, member, members) {
     }));
     row.docs = Object.fromEntries(Object.entries(original.docs ?? {}).map(([id, value]) => [fieldMap.get(id) ?? id, rewriteDoc(value)]));
     if (row.sysId) row.sysId = tableMap.get(row.sysId) ?? fieldMap.get(row.sysId) ?? row.sysId;
+    if (row.answers) row.answers = row.answers.map((a) => ({ ...a, fieldId: fieldMap.get(a.fieldId) ?? a.fieldId }));
     row.id = rowMap.get(original.id) ?? original.id;
     row.dbId = tableMap.get(original.dbId) ?? original.dbId;
     entities[row.id] = row;
@@ -1862,13 +1867,14 @@ function detachedRegistryState(root, member, members) {
     const prior = entities[original.id];
     const row = structuredClone(original);
     row.values = { ...(prior?.values ?? {}), ...row.values };
-    for (const key of ['files', 'comments', 'activity']) row[key] = [...new Map([...(prior?.[key] ?? []), ...(row[key] ?? [])].map(item => [item.id ?? JSON.stringify(item), item])).values()];
+    for (const key of ['files', 'comments', 'activity', 'answers']) if (key !== 'answers' || row.answers || prior?.answers) row[key] = [...new Map([...(prior?.[key] ?? []), ...(row[key] ?? [])].map(item => [item.id ?? JSON.stringify(item), item])).values()];
     row.docs = { ...(prior?.docs ?? {}), ...Object.fromEntries(Object.entries(row.docs ?? {}).map(([id, value]) => [id, rewriteDoc(value)])) };
     entities[row.id] = row;
   }
   for (const row of Object.values(entities)) {
     for (const key of ['createdBy', 'modifiedBy']) if (row[key] != null) row[key] = moveActor(row[key]);
     for (const comment of row.comments ?? []) comment.author = moveActor(comment.author);
+    for (const answer of row.answers ?? []) answer.actor = moveActor(answer.actor);
     for (const activity of row.activity ?? []) {
       activity.actor = moveActor(activity.actor);
       if (activity.detail?.author != null) activity.detail.author = moveActor(activity.detail.author);
@@ -9423,6 +9429,13 @@ export class Weave {
     const made = this.createEntity(to, { values, docs });
     if (e.files.length) skipped.push('files');
     if (e.comments.length) skipped.push('comments');
+    const moved = (e.answers ?? []).flatMap((a) => {
+      const name = from.fields[a.fieldId]?.type === 'document' ? from.fields[a.fieldId].name : null;
+      const tf = name && name in docs ? Object.values(to.fields).find((x) => x.name === name && x.type === 'document') : null;
+      return tf ? [{ ...a, fieldId: tf.id }] : [];
+    });
+    if (moved.length) made.answers = moved;
+    if (moved.length < (e.answers?.length ?? 0)) skipped.push('answers');
     this.#logActivity(made, 'moved', { from: this.qualifiedName(from), publicId: e.publicId, skipped });
     this.deleteEntity(e.id);
     return { from: e.id, to: made.id, skipped };
@@ -10090,6 +10103,7 @@ export class Weave {
       doc: defaultDocField ? (e.docs?.[defaultDocField.id] ?? '') : '',
       docField: defaultDocField ? defaultDocField.name : null,
       docs,
+      ...(e.answers?.length ? { answers: this.#answersOf(e, db) } : {}),
       ...(face ? { avatar: face } : {}),
       comments: e.comments.map((c) => ({ ...c, author: this.actorName(c.author) })),
       activity: (e.activity ?? []).filter((a) => !hidesChange(withheld, a)).map((a) => this.#namedActivity(a, e)),
@@ -10502,6 +10516,129 @@ export class Weave {
   setDoc(entityId, markdown, fieldRef = null, { base = null } = {}) {
     if (base != null) return this.#setDocAtBase(entityId, markdown, fieldRef, base);
     return this.#writeDoc(entityId, markdown, fieldRef, 'write', 'doc-updated', (before, text) => text);
+  }
+
+  #pageOf(e, { field, file = null } = {}) {
+    const f = this.findField(this.state.tables[e.dbId], field);
+    if (f?.type === 'document' && !file) return { f, file: null, page: this.docBase(e.id, f.id), text: e.docs?.[f.id] ?? '' };
+    const meta = f?.type === 'attachments' && (e.values[f.id] ?? []).includes(file) ? e.files.find((x) => x.id === file) : null;
+    const bytes = meta && isHtmlFile(meta) ? this.#readBlob(file) : null;
+    if (!bytes) throw new WeaveError(`'${field}' holds no page to answer here`, 'not-found');
+    return { f, file, page: createHash('sha256').update(bytes).digest('hex'), text: bytes.toString('utf8') };
+  }
+
+  readPage(entityId, where) {
+    const e = this.getEntity(entityId);
+    const { f, file, page, text } = this.#pageOf(e, where);
+    return { field: f.name, ...(file ? { file } : {}), page, ...PageAnswers.parse(text), answers: this.#answersOf(e) };
+  }
+
+  answerPage(entityId, { field, file = null, page, answers } = {}) {
+    this.#mayWriteRow(entityId);
+    if (!/^[a-f0-9]{64}$/.test(page ?? '')) throw new WeaveError('An answer names the version of the page it answers: pass page, the SHA-256 of its text', 'invalid');
+    if (!Array.isArray(answers) || !answers.length) throw new WeaveError('Pass at least one answer', 'invalid');
+    return this.store.batch(() => {
+      this.maybeRefresh();
+      const e = this.getEntity(entityId);
+      const now = this.#pageOf(e, { field, file });
+      if (now.page !== page) throw new WeaveError('This page changed since you opened it, so nothing was saved. Read it again, then answer', 'stale');
+      const asked = new Map(PageAnswers.parse(now.text).questions.map((q) => [q.id, q]));
+      const at = nowISO();
+      const save = uuid();
+      const rows = answers.map((a) => {
+        const q = asked.get(a?.ask);
+        if (!q) throw new WeaveError(`This page asks no question '${a?.ask}'`, 'invalid');
+        if (!q.options.includes(a.choice)) throw new WeaveError(`'${a.choice}' is not an answer to '${q.question}'`, 'invalid');
+        return { id: uuid(), save, fieldId: now.f.id, ...(file ? { file } : {}), ask: q.id, question: q.question, choice: a.choice, actor: this.actor, at, page };
+      });
+      if (new Set(rows.map((r) => r.ask)).size !== rows.length) throw new WeaveError('One question is answered twice in this save', 'invalid');
+      e.answers = [...(e.answers ?? []), ...rows];
+      this.#answersChanged(e, 'page-answered', rows, at);
+      return { save, answers: this.#answersOf(e) };
+    });
+  }
+
+  undoAnswers(entityId, save) {
+    this.#mayWriteRow(entityId);
+    return this.store.batch(() => {
+      this.maybeRefresh();
+      const e = this.getEntity(entityId);
+      const held = e.answers ?? [];
+      const rows = save ? held.filter((a) => a.save === save) : [];
+      if (!rows.length) throw new WeaveError('There is nothing to undo: these answers are no longer saved', 'not-found');
+      if (rows.some((a) => a.actor !== this.actor)) throw new WeaveError('These answers belong to another person, so only they can undo them', 'forbidden');
+      const from = held.indexOf(rows[0]);
+      if (held.slice(from).some((a) => a.save !== save && rows.some((r) => r.ask === a.ask && r.fieldId === a.fieldId))) {
+        throw new WeaveError('These questions were answered again since, so nothing was undone', 'conflict');
+      }
+      e.answers = held.filter((a) => a.save !== save);
+      this.#answersChanged(e, 'page-answer-undone', rows, nowISO());
+      return { answers: this.#answersOf(e) };
+    });
+  }
+
+  copyAnswers(entityId, { from } = {}) {
+    this.#mayWriteRow(entityId);
+    return this.store.batch(() => {
+      this.maybeRefresh();
+      const to = this.getEntity(entityId);
+      const source = this.getEntity(from);
+      const db = this.state.tables[to.dbId];
+      if (source.dbId !== to.dbId || source.id === to.id) throw new WeaveError('Answers copy onto a duplicate in the same table', 'invalid');
+      if (to.answers?.length) throw new WeaveError('This record already holds answers', 'conflict');
+      const fields = [...new Set((source.answers ?? []).map((a) => a.fieldId))].map((id) => db.fields[id]).filter(Boolean);
+      for (const f of fields) {
+        if (f.type === 'document') {
+          if (!to.docs[f.id]) this.setDoc(to.id, source.docs[f.id] ?? '', f.name);
+          continue;
+        }
+        const ids = source.values[f.id] ?? [];
+        to.files.push(...source.files.filter((x) => ids.includes(x.id) && !to.files.some((y) => y.id === x.id)).map((x) => structuredClone(x)));
+        to.values[f.id] = [...ids];
+      }
+      const copied = `${this.qualifiedName(db)}#${source.publicId}`;
+      const kept = (source.answers ?? []).filter((a) => fields.some((f) => f.id === a.fieldId));
+      const saves = new Map(kept.map((a) => [a.save, uuid()]));
+      to.answers = kept.map((a) => ({ ...a, id: uuid(), save: saves.get(a.save), copied }));
+      this.#fileHolders = null;
+      to.updatedAt = nowISO();
+      this.#mark(to);
+      this.save();
+      return { answers: this.#answersOf(to) };
+    });
+  }
+
+  #answersChanged(e, kind, rows, at) {
+    e.updatedAt = at;
+    e.modifiedBy = this.actor;
+    this.#logActivity(e, kind, { field: this.state.tables[e.dbId].fields[rows[0].fieldId]?.name, answers: rows.map(({ question, choice }) => ({ question, choice })) }, { ts: at });
+    this.save();
+  }
+
+  #pageVersions = new Map();
+
+  #fileVersion(id) {
+    if (!this.#pageVersions.has(id)) {
+      const bytes = this.#readBlob(id);
+      if (!bytes) return null;
+      if (this.#pageVersions.size > 500) this.#pageVersions.clear();
+      this.#pageVersions.set(id, createHash('sha256').update(bytes).digest('hex'));
+    }
+    return this.#pageVersions.get(id);
+  }
+
+  #answersOf(e, db = this.state.tables[e.dbId]) {
+    const shown = this.#withheld(db);
+    const held = (a) => (e.values[a.fieldId] ?? []).includes(a.file);
+    return PageAnswers.standing((e.answers ?? []).filter((a) => db.fields[a.fieldId] && !shown?.has(db.fields[a.fieldId].name)), held)
+      .map(({ id, fieldId, actor, ...a }) => {
+        const replaced = !!a.file && !held({ ...a, fieldId });
+        return {
+          field: db.fields[fieldId].name, ...a, by: this.actorName(actor),
+          current: !replaced && (a.file ? this.#fileVersion(a.file) : this.docBase(e.id, fieldId)) === a.page,
+          ...(replaced ? { replaced } : {}),
+        };
+      });
   }
 
   docBase(entityId, fieldRef = null) {
@@ -14083,6 +14220,12 @@ export class Weave {
       else delete a.identities;
     }
     for (const g of Object.values(next.meta.shares ?? {})) if (g && typeof g === 'object') delete g.token;
+    const at = nowISO();
+    for (const e of Object.values(next.entities ?? {})) {
+      if (!Array.isArray(e?.answers)) continue;
+      const was = new Map((own(this.state.entities, e.id)?.answers ?? []).map((a) => [a.id, JSON.stringify(a)]));
+      e.answers = e.answers.filter((a) => a && typeof a === 'object').map((a) => (was.get(a.id) === JSON.stringify(a) ? a : { ...a, imported: at }));
+    }
     delete next.meta.sessions;
     delete next.meta.identityInvites;
     return next;

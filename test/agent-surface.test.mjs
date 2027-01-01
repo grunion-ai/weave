@@ -32,6 +32,10 @@ test('every hand-written surface row says why it is not in the registry (Feature
 });
 
 const INTERNAL = {
+  readPage: 'the record page reads the questions of a page through GET /api/entities/:id/page; an agent gets the page and its answers with the record',
+  answerPage: 'an answer is a person\'s press in the browser, so no token, command line or MCP tool may save one',
+  undoAnswers: 'only the person who saved an answer takes it back, in the browser',
+  copyAnswers: 'Duplicate carries answers in the browser; an agent cannot put an answer on a record',
   runMaintenance: 'server timer plumbing: expires external runs and delivers persisted HTML confirmations; start, update and list use weave_runs',
   actorName: 'read helper (Issue #699): every read path renders a stored account:<id> actor as the account\'s current name before it answers, so an agent only ever sees names',
   isActor: 'permission helper (Issue #699): the comment check asks whether a stored actor, id or legacy name, is the caller; an agent never asks it',

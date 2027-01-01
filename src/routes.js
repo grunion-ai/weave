@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Weave, WeaveError, FILE_MAX_BYTES, PREVIEW_MAX_BYTES, mbText, fileHeaders, isHtmlFile, viewHtml, frameLinkBase, frameStorageScript, FRAME_HEIGHT_SCRIPT, sandboxedHtmlHeaders, HTML_PAGE_POLICY, logoType, inviteUrl, accountActor } from './engine.js';
+import { Weave, WeaveError, FILE_MAX_BYTES, PREVIEW_MAX_BYTES, mbText, fileHeaders, isHtmlFile, viewHtml, frameLinkBase, frameStorageScript, pageAnswerScript, FRAME_HEIGHT_SCRIPT, sandboxedHtmlHeaders, HTML_PAGE_POLICY, logoType, inviteUrl, accountActor } from './engine.js';
 import { handleApplet, appletOn } from './applet.js';
 import { storageFull, statusFor, errorBody, nonNegativeInteger } from './errors.js';
 import { matchRoute, httpReply, pagedLimit, previewInput } from './commands.js';
@@ -822,7 +822,7 @@ async function entityExportRoutes(c, fromRequest) {
       return out(200, markdown, { 'Content-Type': 'text/vnd.mermaid; charset=utf-8' });
     }
     if (m[3] === 'html') {
-      if (isHtmlDocument(markdown)) return out(200, rx.searchParams.get('inline') === '1' ? viewHtml(Buffer.from(markdown), frameLinkBase(Buffer.from(markdown)) + FRAME_HEIGHT_SCRIPT) : markdown, sandboxedHtmlHeaders());
+      if (isHtmlDocument(markdown)) return out(200, rx.searchParams.get('inline') === '1' ? viewHtml(Buffer.from(markdown), frameLinkBase(Buffer.from(markdown)) + pageAnswerScript(Buffer.from(markdown)) + FRAME_HEIGHT_SCRIPT) : markdown, sandboxedHtmlHeaders());
       const page = renderDocumentPage({ title: entity.name || `#${entity.publicId}`, subtitle, markdown, resolveMention, origin });
       return out(200, page, sandboxedHtmlHeaders({}, HTML_PAGE_POLICY));
     }
@@ -1659,7 +1659,7 @@ async function mailKeyAndIntegrationRoutes(c, fromRequest) {
 }
 async function leaveAndBugReportRoutes(c, fromRequest) {
   const { actorForRequest, authz, body, canOpen, deny, hub, origin, out, remirror, route, rx, session, stamp } = c;
-  const { role, weave } = fromRequest;
+  const { path, role, weave } = fromRequest;
   if (route === 'POST /api/workspace/leave') {
     refuseOnDocs(weave, 'left');
     const me = session && session.engine === weave && !session.visitor ? session : role ? weave.verifyToken(authz?.slice(7).trim() ?? '') : null;
@@ -1667,6 +1667,18 @@ async function leaveAndBugReportRoutes(c, fromRequest) {
     const left = leaveWorkspace(weave, me.id);
     await remirror(weave);
     return out(200, left);
+  }
+
+  const answers = /^\/api\/entities\/([^/]+)\/(page|answers|answers\/undo|answers\/copy)$/.exec(path);
+  if (answers && rx.method === 'GET' && answers[2] === 'page') {
+    return out(200, weave.readPage(answers[1], { field: rx.searchParams?.get('field'), file: rx.searchParams?.get('file') }), { 'Cache-Control': 'no-store' });
+  }
+  if (answers && rx.method === 'POST' && answers[2] !== 'page') {
+    const person = session && session.engine === weave && !session.visitor;
+    if (authz || !person || rx.header('sec-fetch-site') !== 'same-origin') return deny(403, 'Only a person signed in to weave in a browser can save an answer; a token or an app connection cannot');
+    if (answers[2] === 'answers/undo') return out(200, weave.undoAnswers(answers[1], body?.save));
+    if (answers[2] === 'answers/copy') return out(200, weave.copyAnswers(answers[1], body ?? {}));
+    return out(200, weave.answerPage(answers[1], body ?? {}));
   }
 
   if (route === 'POST /api/bug-report') {
@@ -1729,7 +1741,7 @@ async function registeredAndSpaceRoutes(c, fromRequest) {
       }
       const { meta, bytes } = weave.readFile(id, { preview });
       if (!isHtmlFile(meta)) return out(200, bytes, fileHeaders(meta, bytes, { view }));
-      const page = viewHtml(bytes, frameLinkBase(bytes) + frameStorageScript(weave.readFileStorage(id).items) + FRAME_HEIGHT_SCRIPT);
+      const page = viewHtml(bytes, frameLinkBase(bytes) + frameStorageScript(weave.readFileStorage(id).items) + pageAnswerScript(bytes) + FRAME_HEIGHT_SCRIPT);
       return out(200, page, { ...fileHeaders(meta, bytes, { view }), 'Cache-Control': 'no-store' });
     };
     const serveLogo = () => {
@@ -2345,7 +2357,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
         }
         const stamp = () => ({ version, startedAt: STARTED_AT, uptime: Math.round(uptime()), workspace: weave.state.meta.name });
         {
-          const hit = await leaveAndBugReportRoutes({ actorForRequest, authz, body, canOpen, deny, hub, origin, out, remirror, route, rx, session, stamp }, { role, weave });
+          const hit = await leaveAndBugReportRoutes({ actorForRequest, authz, body, canOpen, deny, hub, origin, out, remirror, route, rx, session, stamp }, { path, role, weave });
           if (hit !== NEXT) return hit;
         }
 
