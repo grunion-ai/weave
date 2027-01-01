@@ -266,8 +266,12 @@ export const frameStorageScript = (items = {}) => `<script>(() => {
     try { Object.defineProperty(window, name, { value: store, configurable: true, enumerable: true }); } catch {}
   }
 })();</script>`;
-const PAGE_ANSWER_SCRIPT = "<script>(() => { const pick = (ask, choice) => parent.postMessage({ weave: 'answer-pick', ask, choice }, '*'); const buttons = () => document.querySelectorAll('[data-weave-question][data-weave-option]'); let chosen = {}; const paint = () => { for (const b of buttons()) { const on = String(chosen[b.dataset.weaveQuestion] === b.dataset.weaveOption); if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on); } }; addEventListener('click', (e) => { const b = e.target.closest?.('[data-weave-question][data-weave-option]'); if (b && e.isTrusted) pick(b.dataset.weaveQuestion, b.dataset.weaveOption); }); addEventListener('message', (e) => { if (e.source !== parent || e.data?.weave !== 'answers') return; chosen = Object.fromEntries((e.data.answers ?? []).map((a) => [a.ask, a.choice])); paint(); }); const ready = () => { paint(); if (parent !== window) parent.postMessage({ weave: 'answers-ready' }, '*'); }; if (document.readyState === 'loading') addEventListener('DOMContentLoaded', ready); else ready(); })();</script>";
-export const pageAnswerScript = (bytes) => (PageAnswers.parse(bytes.toString('utf8')).questions.length ? PAGE_ANSWER_SCRIPT : '');
+const PAGE_ANSWER_SCRIPT = "<script>(() => { const pick = (ask, choice) => parent.postMessage({ weave: 'answer-pick', ask, choice }, '*'); const buttons = () => document.querySelectorAll('[data-weave-question][data-weave-option]'); let chosen = {}; const paint = () => { for (const b of buttons()) { const on = String(chosen[b.dataset.weaveQuestion] === b.dataset.weaveOption); if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on); } }; addEventListener('click', (e) => { const b = e.target.closest?.('[data-weave-question][data-weave-option]'); if (b && e.isTrusted) pick(b.dataset.weaveQuestion, b.dataset.weaveOption); }); addEventListener('message', (e) => { if (e.source !== parent || e.data?.weave !== 'answers') return; chosen = Object.fromEntries((e.data.answers ?? []).map((a) => [a.ask, a.choice])); paint(); parent.postMessage({ weave: 'answers-shown', page: 'PAGE_VERSION' }, '*'); }); const ready = () => { paint(); if (parent !== window) parent.postMessage({ weave: 'answers-ready' }, '*'); }; if (document.readyState === 'loading') addEventListener('DOMContentLoaded', ready); else ready(); })();</script>";
+export const pageAnswerScript = (bytes) => (PageAnswers.parse(bytes.toString('utf8')).questions.length ? PAGE_ANSWER_SCRIPT.replace('PAGE_VERSION', createHash('sha256').update(bytes).digest('hex')) : '');
+const ANSWER_TEXT = ['id', 'save', 'fieldId', 'ask', 'question', 'choice', 'at', 'page'];
+const ANSWER_EXTRAS = ['file', 'actor', 'copied', 'imported'];
+const soundAnswers = (list) => (Array.isArray(list) ? list.filter((a) => a && typeof a === 'object'
+  && ANSWER_TEXT.every((k) => typeof a[k] === 'string') && ANSWER_EXTRAS.every((k) => a[k] == null || typeof a[k] === 'string')) : []);
 const LEADING_DOCTYPE = /^(?:\xEF\xBB\xBF)?\s*<!doctype[^>]*>/i;
 export function viewHtml(bytes, head = FRAME_HEIGHT_SCRIPT) {
   const at = bytes.toString('latin1', 0, 4096).match(LEADING_DOCTYPE)?.[0].length ?? 0;
@@ -8921,7 +8925,7 @@ export class Weave {
       if (field.type === 'document') continue;
       const val = this.#validateValue(field, raw);
       if (!isFileField(field)) continue;
-      for (const id of val) {
+      for (const id of val ?? []) {
         const meta = e.files.find((x) => x.id === id);
         if (!meta) throw new WeaveError(`'${id}' is not a file on this entity — upload it here first`, 'invalid');
         if (field.type === 'avatar' && !AVATAR_IMAGE_TYPES.includes(String(meta.mime ?? '').toLowerCase())) {
@@ -9004,7 +9008,7 @@ export class Weave {
       }
       const val = this.#validateValue(field, raw);
       if (isFileField(field)) {
-        for (const id of val) {
+        for (const id of val ?? []) {
           const meta = e.files.find((x) => x.id === id);
           if (!meta) {
             throw new WeaveError(`'${id}' is not a file on this entity — upload it here first`, 'invalid');
@@ -10533,7 +10537,7 @@ export class Weave {
     return { field: f.name, ...(file ? { file } : {}), page, ...PageAnswers.parse(text), answers: this.#answersOf(e) };
   }
 
-  answerPage(entityId, { field, file = null, page, answers } = {}) {
+  answerPage(entityId, { field, file = null, page, answers, seen = {} } = {}) {
     this.#mayWriteRow(entityId);
     if (!/^[a-f0-9]{64}$/.test(page ?? '')) throw new WeaveError('An answer names the version of the page it answers: pass page, the SHA-256 of its text', 'invalid');
     if (!Array.isArray(answers) || !answers.length) throw new WeaveError('Pass at least one answer', 'invalid');
@@ -10542,6 +10546,7 @@ export class Weave {
       const e = this.getEntity(entityId);
       const now = this.#pageOf(e, { field, file });
       if (now.page !== page) throw new WeaveError('This page changed since you opened it, so nothing was saved. Read it again, then answer', 'stale');
+      const stands = PageAnswers.forPage(this.#answersOf(e), { field: now.f.name, file });
       const asked = new Map(PageAnswers.parse(now.text).questions.map((q) => [q.id, q]));
       const at = nowISO();
       const save = uuid();
@@ -10549,6 +10554,7 @@ export class Weave {
         const q = asked.get(a?.ask);
         if (!q) throw new WeaveError(`This page asks no question '${a?.ask}'`, 'invalid');
         if (!q.options.includes(a.choice)) throw new WeaveError(`'${a.choice}' is not an answer to '${q.question}'`, 'invalid');
+        if ((stands.get(q.id)?.save ?? null) !== (seen?.[q.id] ?? null)) throw new WeaveError(`'${q.question}' was answered since you read it, so nothing was saved. Check the answers, then save again`, 'conflict');
         return { id: uuid(), save, fieldId: now.f.id, ...(file ? { file } : {}), ask: q.id, question: q.question, choice: a.choice, actor: this.actor, at, page };
       });
       if (new Set(rows.map((r) => r.ask)).size !== rows.length) throw new WeaveError('One question is answered twice in this save', 'invalid');
@@ -10577,35 +10583,16 @@ export class Weave {
     });
   }
 
-  copyAnswers(entityId, { from } = {}) {
-    this.#mayWriteRow(entityId);
-    return this.store.batch(() => {
-      this.maybeRefresh();
-      const to = this.getEntity(entityId);
-      const source = this.getEntity(from);
-      const db = this.state.tables[to.dbId];
-      if (source.dbId !== to.dbId || source.id === to.id) throw new WeaveError('Answers copy onto a duplicate in the same table', 'invalid');
-      if (to.answers?.length) throw new WeaveError('This record already holds answers', 'conflict');
-      const fields = [...new Set((source.answers ?? []).map((a) => a.fieldId))].map((id) => db.fields[id]).filter(Boolean);
-      for (const f of fields) {
-        if (f.type === 'document') {
-          if (!to.docs[f.id]) this.setDoc(to.id, source.docs[f.id] ?? '', f.name);
-          continue;
-        }
-        const ids = source.values[f.id] ?? [];
-        to.files.push(...source.files.filter((x) => ids.includes(x.id) && !to.files.some((y) => y.id === x.id)).map((x) => structuredClone(x)));
-        to.values[f.id] = [...ids];
-      }
-      const copied = `${this.qualifiedName(db)}#${source.publicId}`;
-      const kept = (source.answers ?? []).filter((a) => fields.some((f) => f.id === a.fieldId));
-      const saves = new Map(kept.map((a) => [a.save, uuid()]));
-      to.answers = kept.map((a) => ({ ...a, id: uuid(), save: saves.get(a.save), copied }));
-      this.#fileHolders = null;
-      to.updatedAt = nowISO();
-      this.#mark(to);
-      this.save();
-      return { answers: this.#answersOf(to) };
-    });
+  #copyAnswers(from, to, files) {
+    const fields = this.state.tables[to.dbId].fields;
+    const kept = (from.answers ?? []).filter((a) => fields[a.fieldId] && (!a.file || files.has(a.file)));
+    if (!kept.length) return;
+    for (const id of new Set(kept.filter((a) => !a.file).map((a) => a.fieldId))) to.docs[id] = from.docs[id] ?? '';
+    const saves = new Map(kept.map((a) => [a.save, uuid()]));
+    const copied = `${this.qualifiedName(this.state.tables[from.dbId])}#${from.publicId}`;
+    to.answers = kept.map((a) => ({ ...a, id: uuid(), save: saves.get(a.save), ...(a.file ? { file: files.get(a.file) } : {}), copied }));
+    this.#mark(to);
+    this.save();
   }
 
   #answersChanged(e, kind, rows, at) {
@@ -10618,9 +10605,9 @@ export class Weave {
   #pageVersions = new Map();
 
   #fileVersion(id) {
+    if (!this.#hasBlob(id)) return null;
     if (!this.#pageVersions.has(id)) {
       const bytes = this.#readBlob(id);
-      if (!bytes) return null;
       if (this.#pageVersions.size > 500) this.#pageVersions.clear();
       this.#pageVersions.set(id, createHash('sha256').update(bytes).digest('hex'));
     }
@@ -13552,12 +13539,14 @@ export class Weave {
   }
 
   #adoptBlob(id) {
+    this.#pageVersions.delete(id);
     const blob = this.#blobPath(id);
     mkdirSync(dirname(blob), { recursive: true });
     renameSync(this.#stagePath(id), blob);
   }
 
   #writeBlob(id, buf) {
+    this.#pageVersions.delete(id);
     const p = this.#blobPath(id);
     if (p) {
       writeFileDurable(p, buf);
@@ -13621,6 +13610,44 @@ export class Weave {
     this.#recordUndo('file-attach', e, { fileId: file.id });
     this.save();
     return file;
+  }
+
+  duplicateEntity(id, { answers = false } = {}) {
+    this.#mayWriteRow(id);
+    const e = this.getEntity(id);
+    const db = this.state.tables[e.dbId];
+    if (db.system) throw new WeaveError(`A record of '${db.name}' cannot be duplicated`, 'invalid');
+    const row = this.readEntity(e.id);
+    const fields = db.fieldOrder.map((fid) => db.fields[fid]);
+    const values = Object.fromEntries(fields
+      .filter((f) => !COMPUTED_TYPES.includes(f.type) && !isFileField(f) && (f.type !== 'document' || f.config?.required))
+      .map((f) => [f.name, f.type === 'document' ? e.docs[f.id] ?? '' : row.fields[f.name]]));
+    return this.#attaching((made) => {
+      const copy = this.getEntity(this.createEntity(db.id, { values }).id);
+      const outer = this.#undoHeld;
+      this.#undoHeld = [];
+      try {
+        const files = new Map(fields.filter(isFileField).flatMap((f) => this.#copyFiles(e, copy, f, made)));
+        if (answers) this.#copyAnswers(e, copy, files);
+      } finally { this.#undoHeld = outer; }
+      return this.readEntity(copy.id);
+    });
+  }
+
+  #copyFiles(from, to, field, made) {
+    const copies = [];
+    for (const id of from.values[field.id] ?? []) {
+      const meta = from.files.find((x) => x.id === id);
+      const bytes = meta && this.#readBlob(id);
+      if (!bytes) continue;
+      const small = meta.preview && this.#readBlob(meta.preview.id);
+      const file = this.#storeUpload(to, this.#checkUpload({ name: meta.name, mime: meta.mime, bytes, ...(small ? { preview: { bytes: small } } : {}) }), made);
+      const kept = this.store.getFileStorage(id);
+      if (kept) this.store.setFileStorage(file.id, { at: kept.at, json: kept.json });
+      copies.push([id, file.id]);
+    }
+    if (copies.length) this.updateEntity(to.id, { [field.name]: copies.map(([, made]) => made) });
+    return copies;
   }
 
   attachToField(entityId, fieldRef, fileInput) {
@@ -14165,6 +14192,12 @@ export class Weave {
       ...Object.values(tables).map((t) => t?.fields)];
     for (const m of maps) for (const k of Object.keys(m ?? {})) refuseReserved('row id', k);
     this.state = JSON.parse(JSON.stringify(state));
+    for (const e of Object.values(this.state.entities ?? {})) {
+      if (!e || !('answers' in e)) continue;
+      e.answers = soundAnswers(e.answers);
+      if (!e.answers.length) delete e.answers;
+    }
+    this.#pageVersions.clear();
     this.#migrate();
     this.#keepSecrets(prior);
     if (this.state.meta.registry !== 'hub') this.#ensureMetaTables();
@@ -14221,10 +14254,11 @@ export class Weave {
     }
     for (const g of Object.values(next.meta.shares ?? {})) if (g && typeof g === 'object') delete g.token;
     const at = nowISO();
-    for (const e of Object.values(next.entities ?? {})) {
-      if (!Array.isArray(e?.answers)) continue;
-      const was = new Map((own(this.state.entities, e.id)?.answers ?? []).map((a) => [a.id, JSON.stringify(a)]));
-      e.answers = e.answers.filter((a) => a && typeof a === 'object').map((a) => (was.get(a.id) === JSON.stringify(a) ? a : { ...a, imported: at }));
+    for (const [id, e] of Object.entries(next.entities ?? {})) {
+      if (!e || !('answers' in e)) continue;
+      const list = soundAnswers(e.answers);
+      const was = e.id === id ? own(this.state.entities, id)?.answers : null;
+      e.answers = JSON.stringify(list) === JSON.stringify(was) ? list : list.map((a) => ({ ...a, imported: at }));
     }
     delete next.meta.sessions;
     delete next.meta.identityInvites;

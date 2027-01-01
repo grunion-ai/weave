@@ -31,9 +31,10 @@ function seed(w = new Weave()) {
   const id = w.createEntity(table, { name: 'Lending shelf', values: { Page: pageOf() } }).id;
   const file = w.attachToField(id, 'Introduction', upload(pageOf())).id;
   const as = (account, fn) => w.asAccount(w.verifyToken(account.token), fn);
-  const say = (body, who = owner) => as(who, () => w.answerPage(id, body));
-  const pick = (choice, ask = 'tags', who = owner) => say({ field: 'Introduction', file, page: shaOf(pageOf()), answers: [{ ask, choice }] }, who);
   const answers = (ref = id) => w.readEntity(ref).answers ?? [];
+  const seen = ({ field, file = null }) => Object.fromEntries([...Core.forPage(answers(), { field, file })].map(([ask, a]) => [ask, a.save]));
+  const say = (body, who = owner) => as(who, () => w.answerPage(id, { seen: seen(body), ...body }));
+  const pick = (choice, ask = 'tags', who = owner) => say({ field: 'Introduction', file, page: shaOf(pageOf()), answers: [{ ask, choice }] }, who);
   return { w, owner, other, guest, table, id, file, as, say, pick, answers };
 }
 
@@ -80,6 +81,11 @@ test('Save counts only a real press that began after the page stood still', () =
   assert.equal(g.steady({ trusted: true, key: true }), true);
   g.stir();
   assert.equal(g.steady({ trusted: true, key: true }), false);
+  t = 3000;
+  g.press(1700);
+  assert.equal(g.steady({ trusted: true }), true);
+  g.press(900);
+  assert.equal(g.steady({ trusted: true }), false, 'a press counts from the moment it was made, not from when a busy page let it through');
 });
 
 test('an answer keeps who, what, when and the SHA-256 of the page, for a file and for a document', () => {
@@ -203,6 +209,33 @@ test('answers survive export and import, and an import over the network marks wh
   assert.ok(Date.parse(s.answers()[0].imported) > 0, 'a changed answer says it came in with an import');
 });
 
+test('an import over the network cannot turn a standing answer around unmarked', () => {
+  const s = seed();
+  s.pick('Skip');
+  s.pick('Build');
+  const dump = () => JSON.parse(JSON.stringify(s.w.exportJSON()));
+  const clean = dump();
+  const tries = {
+    'a deleted row': (d) => { d.entities[s.id].answers.pop(); },
+    'rows in another order': (d) => { d.entities[s.id].answers.reverse(); },
+    'a second record under the same inner id': (d) => { const twin = structuredClone(d.entities[s.id]); delete d.entities[s.id]; d.entities['00000000-0000-4000-8000-000000000001'] = twin; },
+  };
+  for (const [what, change] of Object.entries(tries)) {
+    const d = structuredClone(clean);
+    change(d);
+    s.w.importJSON(d, { remote: true });
+    const rows = Object.values(s.w.state.entities).flatMap((e) => e.answers ?? []);
+    assert.ok(rows.length && rows.every((a) => Date.parse(a.imported) > 0), `${what} is marked`);
+    s.w.importJSON(structuredClone(clean));
+  }
+  for (const answers of ['no', { length: 1 }, [null, 7, { ask: 'tags' }], [{ ...clean.entities[s.id].answers[0], choice: 5 }]]) for (const remote of [true, false]) {
+    const d = structuredClone(clean);
+    d.entities[s.id].answers = answers;
+    s.w.importJSON(d, { remote });
+    assert.deepEqual(s.answers(), [], 'rows that are no answers are dropped and the record still reads');
+  }
+});
+
 test('answers survive a backup and its restore', async () => {
   const dir = tempDir('page-answers-');
   const from = join(dir, 'from');
@@ -221,13 +254,41 @@ test('answers survive a backup and its restore', async () => {
 test('a duplicate takes the page and its answers, each naming the record it came from', () => {
   const s = seed();
   s.pick('Build');
-  const copy = s.w.createEntity(s.table, { name: 'Lending shelf' }).id;
-  s.as(s.owner, () => s.w.copyAnswers(copy, { from: s.id }));
-  const read = s.w.readEntity(copy);
-  assert.deepEqual(read.raw.Introduction, [s.file]);
-  assert.deepEqual(read.answers.map((a) => [a.choice, a.by, a.current, a.copied]), [['Build', 'Robin', true, 'Shelf/Task#1']]);
-  s.w.deleteEntity(copy, { hard: true });
+  s.say({ field: 'Page', page: shaOf(pageOf()), answers: [{ ask: 'wait', choice: 'Skip' }] });
+  const copy = s.as(s.owner, () => s.w.duplicateEntity(s.id, { answers: true }));
+  assert.notEqual(copy.raw.Introduction[0], s.file, 'the copy holds its own file');
+  assert.deepEqual(copy.answers.map((a) => [a.field, a.file, a.choice, a.by, a.current, a.copied]), [
+    ['Introduction', copy.raw.Introduction[0], 'Build', 'Robin', true, 'Shelf/Task#1'],
+    ['Page', undefined, 'Skip', 'Robin', true, 'Shelf/Task#1'],
+  ]);
+  s.w.deleteFile(copy.id, copy.raw.Introduction[0]);
+  s.w.deleteEntity(copy.id, { hard: true });
   assert.equal(s.w.readFile(s.file).bytes.toString(), pageOf(), 'the original still holds its page');
+  assert.deepEqual(s.answers().map((a) => a.current), [true, true]);
+  assert.equal(s.w.duplicateEntity(s.id).answers, undefined, 'answers come along only when a person duplicates');
+});
+
+test('an answer given while another person held a pick is never replaced unseen', () => {
+  const s = seed();
+  const body = { field: 'Introduction', file: s.file, page: shaOf(pageOf()), answers: [{ ask: 'tags', choice: 'Build' }] };
+  s.pick('Skip', 'tags', s.other);
+  assert.throws(() => s.say({ ...body, seen: {} }), (e) => e.code === 'conflict' && /answered since you read it/.test(e.message));
+  assert.throws(() => s.say({ ...body, seen: undefined }), (e) => e.code === 'conflict');
+  assert.deepEqual(s.answers().map((a) => [a.choice, a.by]), [['Skip', 'Sam']]);
+  s.say(body);
+  assert.deepEqual(s.answers().map((a) => [a.choice, a.by]), [['Build', 'Robin']]);
+});
+
+test('the version of a page is read again when the stored bytes change', () => {
+  const s = seed();
+  s.pick('Build');
+  assert.equal(s.answers()[0].current, true);
+  const dump = JSON.parse(JSON.stringify(s.w.exportJSON()));
+  dump.fileBlobs[s.file] = Buffer.from(pageOf(questions, '<p>Other</p>')).toString('base64');
+  s.w.importJSON(dump);
+  assert.equal(s.answers()[0].current, false);
+  delete s.w.state.fileBlobs[s.file];
+  assert.equal(s.answers()[0].current, false, 'a page whose bytes are gone is no longer current');
 });
 
 test('a move to another table carries the answers of a document that moved and names what stayed', () => {
@@ -262,7 +323,7 @@ test('a signed-in person saves, undoes and reads over HTTP', async () => {
   const s = await hosted();
   try {
     const page = await s.call('GET', `page?field=Introduction&file=${s.file}`);
-    assert.deepEqual([page.status, page.body.page, page.body.questions.length], [200, shaOf(pageOf()), 2]);
+    assert.deepEqual([page.status, page.body.page, page.body.questions.length, page.body.answering], [200, shaOf(pageOf()), 2, 'open']);
     const saved = await s.call('POST', 'answers', s.body);
     assert.deepEqual([saved.status, saved.body.answers[0].by], [200, 'Robin'], JSON.stringify(saved.body));
     const undone = await s.call('POST', 'answers/undo', { save: saved.body.save });
@@ -276,12 +337,14 @@ test('a token, an app connection, a cross-origin call, an observer and a share l
     const bearer = { Authorization: `Bearer ${s.owner.token}` };
     const { save } = (await s.call('POST', 'answers', s.body)).body;
     const share = Shares.mint(s.w, { scope: { kind: 'entity', id: s.id }, mode: 'edit' });
-    for (const [path, body] of [['answers', { ...s.body, answers: [{ ask: 'wait', choice: 'Build' }] }], ['answers/undo', { save }], ['answers/copy', { from: s.id }]]) {
+    for (const [path, body] of [['answers', { ...s.body, answers: [{ ask: 'wait', choice: 'Build' }] }], ['answers/undo', { save }]]) {
       for (const [who, headers] of Object.entries({
         token: { ...bearer, 'sec-fetch-site': 'same-origin' },
         'token beside a session': { ...s.mine, ...bearer },
         'another site': { ...s.mine, 'sec-fetch-site': 'cross-site' },
-        'no site named': { Cookie: s.mine.Cookie },
+        'no site and no origin named': { Cookie: s.mine.Cookie },
+        'an origin of its own': { Cookie: s.mine.Cookie, Origin: 'null' },
+        'another port': { Cookie: s.mine.Cookie, Origin: 'http://127.0.0.1:1' },
         observer: s.theirs,
         nobody: {},
         'share link': { Authorization: `Bearer ${share.token}`, 'sec-fetch-site': 'same-origin' },
@@ -296,6 +359,41 @@ test('a token, an app connection, a cross-origin call, an observer and a share l
     await mcp('weave_call', { name: 'weave_undo', args: { steps: 3 } });
     assert.equal(s.w.state.entities[s.id].answers.length, 1, 'an agent undo never takes an answer back');
     assert.match(await mcp('weave_get_entity', { entity: s.id }), /Due date tags.*Build/);
+  } finally { s.server.close(); }
+});
+
+test('a browser that names no site, as over plain http, is known by its origin', async () => {
+  const s = await hosted();
+  try {
+    const r = await s.call('POST', 'answers', s.body, { Cookie: s.mine.Cookie, Origin: s.base });
+    assert.deepEqual([r.status, r.body.answers?.length], [200, 1], JSON.stringify(r.body));
+  } finally { s.server.close(); }
+});
+
+test('the page says who can answer: nobody without an account, and nobody signed out', async () => {
+  const s = await hosted();
+  const w = new Weave();
+  w.createSpace({ name: 'Shelf' });
+  const table = w.createTable({ space: 'Shelf', name: 'Task' }).id;
+  w.addField(table, { name: 'Page', type: 'document', config: { kind: 'html' } });
+  const id = w.createEntity(table, { name: 'Open', values: { Page: pageOf() } }).id;
+  const { server } = await startServer(w, { port: 0 });
+  try {
+    const token = await s.call('GET', `page?field=Introduction&file=${s.file}`, null, { Authorization: `Bearer ${s.owner.token}` });
+    assert.equal(token.body.answering, 'signed-out');
+    const open = await fetch(`http://127.0.0.1:${server.address().port}/api/entities/${id}/page?field=Page`).then((r) => r.json());
+    assert.equal(open.answering, 'no-accounts');
+  } finally { s.server.close(); server.close(); }
+});
+
+test('Duplicate carries answers for a person and none for a token', async () => {
+  const s = await hosted();
+  try {
+    await s.call('POST', 'answers', s.body);
+    const mine = await s.call('POST', 'duplicate', {});
+    assert.deepEqual([mine.status, mine.body.answers?.map((a) => a.choice)], [201, ['Build']]);
+    const agent = await s.call('POST', 'duplicate', {}, { Authorization: `Bearer ${s.owner.token}` });
+    assert.deepEqual([agent.status, agent.body.answers], [201, undefined]);
   } finally { s.server.close(); }
 });
 

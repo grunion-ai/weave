@@ -81,7 +81,7 @@
     let down = -Infinity;
     return {
       stir() { stirred = now(); },
-      press() { down = now(); },
+      press(at = now()) { down = Math.min(at, now()); },
       steady: ({ trusted, key = false }) => trusted === true && now() - stirred >= settle && (key || down - stirred >= settle),
     };
   }

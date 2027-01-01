@@ -2,6 +2,12 @@
 
 const heldPicks = new Map();
 const PAGE_ANSWERS_SHOWN = 4;
+const PICK_MAX = 200;
+const ANSWERING_CLOSED = {
+  reader: 'Your role can read answers here, not give them.',
+  'signed-out': 'Sign in to answer.',
+  'no-accounts': 'Add an account to this weave and sign in to answer.',
+};
 
 function pageAnswerBar({ entity, field, file = null, frame, locked = false }) {
   const Core = globalThis.weavePageAnswers;
@@ -15,6 +21,10 @@ function pageAnswerBar({ entity, field, file = null, frame, locked = false }) {
   let busy = false;
   let drawn = false;
   let open = false;
+  let shown = null;
+  let spot = '';
+  let watching = false;
+  let gone = false;
   const said = el('div', { class: 'page-answers-said', role: 'status' });
   const button = (label, cls = '', attrs = {}) => el('button', { type: 'button', class: `btn ${cls}`, ...attrs }, label);
   const clear = button('Clear', '', { onclick: () => { picks.clear(); note = ''; told(); } });
@@ -23,6 +33,20 @@ function pageAnswerBar({ entity, field, file = null, frame, locked = false }) {
   const bar = el('section', { class: 'page-answers', 'aria-label': 'Answers to this page', hidden: '' }, said, el('div', { class: 'page-answers-actions' }, clear, undo, save));
   const saved = () => Core.forPage(answers, where);
   const counted = (n) => `${n} ${n === 1 ? 'answer' : 'answers'}`;
+  const line = (cls, ...kids) => el('p', { class: `page-answers-${cls}` }, ...kids);
+  const closed = () => ANSWERING_CLOSED[locked ? 'reader' : page.answering];
+  const changed = () => gone || (shown != null && shown !== page.page);
+
+  function look() {
+    const now = [save, undo].map((n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); }).join(' ');
+    if (now !== spot) { spot = now; guard.stir(); }
+  }
+  function watch() {
+    watching = bar.isConnected && (picks.size > 0 || lastSave != null);
+    if (!watching) return;
+    look();
+    requestAnimationFrame(watch);
+  }
 
   const lines = (rows) => {
     const by = new Map();
@@ -40,83 +64,100 @@ function pageAnswerBar({ entity, field, file = null, frame, locked = false }) {
     ];
   };
 
-  function paint() {
-    if (!page) return;
+  function waiting() {
     const now = saved();
-    bar.hidden = false;
-    bar.classList.toggle('has-picks', picks.size > 0);
-    clear.hidden = save.hidden = !picks.size;
-    undo.hidden = picks.size > 0 || !lastSave;
-    save.textContent = `Save ${counted(picks.size)}`;
-    save.disabled = undo.disabled = clear.disabled = busy;
-    const warn = note ? el('p', { class: 'page-answers-note' }, note) : null;
-    if (page.problem) {
-      said.replaceChildren(el('p', { class: 'page-answers-note' }, `Weave can't read this page's questions: ${page.problem}.`));
-      return;
-    }
-    if (picks.size) {
-      said.replaceChildren(el('p', { class: 'page-answers-head' }, 'Not saved yet'),
-        ...list([...picks].reverse().map(([ask, { choice, was }]) => ({ choice, text: page.questions.find((q) => q.id === ask).question, aside: was ? `was ${was}` : null }))),
-        ...(warn ? [warn] : []));
-      return;
-    }
-    const rows = [...now.values()];
-    if (!rows.length) {
-      said.replaceChildren(el('p', { class: 'page-answers-head' }, `${page.questions.length} ${page.questions.length === 1 ? 'question' : 'questions'} on this page, none answered`), ...(warn ? [warn] : []));
-      return;
-    }
+    return [line('head', 'Not saved yet'), ...list([...picks].reverse().map(([ask, { choice, trail }]) => {
+      const was = [...new Set([now.get(ask)?.choice, ...trail])].filter((c) => c && c !== choice);
+      return { choice, text: page.questions.find((q) => q.id === ask).question, aside: was.length ? `was ${was.join(', ')}` : null };
+    }))];
+  }
+  function standing() {
+    const rows = [...saved().values()];
+    const { length } = page.questions;
+    if (!rows.length) return [line('head', `${length} ${length === 1 ? 'question' : 'questions'} on this page, none answered`)];
     const last = rows.reduce((a, b) => (b.at > a.at ? b : a));
     const people = [...new Set(rows.map((a) => a.by))];
     const old = rows.filter((a) => !a.current);
     const known = new Set(page.questions.map((q) => q.id));
-    const done = rows.filter((a) => known.has(a.ask)).length;
     const from = [...new Set(rows.map((a) => (a.copied ? `copied from ${a.copied}` : a.imported ? 'brought in by an import' : null)).filter(Boolean))];
-    said.replaceChildren(
-      el('p', { class: 'page-answers-head' }, `Saved by ${people.join(' and ')}, `, whenEl(last.at), ` · ${done} of ${page.questions.length} answered`),
-      ...(from.length ? [el('p', { class: 'page-answers-aside' }, `Some answers were ${from.join(' and ')}.`)] : []),
+    return [
+      line('head', `Saved by ${people.join(' and ')}, `, whenEl(last.at), ` · ${rows.filter((a) => known.has(a.ask)).length} of ${length} answered`),
+      ...(from.length ? [line('aside', `Some answers were ${from.join(' and ')}.`)] : []),
       ...list(rows.map((a) => ({ choice: a.choice, text: a.question, aside: !a.current && old.length < rows.length ? 'earlier page' : null }))),
-      ...(old.length ? [el('p', { class: 'page-answers-note' }, old.length === rows.length
+      ...(old.length ? [line('note', old.length === rows.length
         ? 'The page changed after these answers were saved. Pick again to answer the new page.'
         : 'The page changed after the answers marked earlier page. Pick again to answer the new page.')] : []),
-      ...(warn ? [warn] : []));
+    ];
   }
 
-  const tell = () => frame.contentWindow?.postMessage({ weave: 'answers', answers: [
-    ...[...saved().values()].filter((a) => !picks.has(a.ask)).map((a) => ({ ask: a.ask, choice: a.choice })),
-    ...[...picks].map(([ask, { choice }]) => ({ ask, choice })),
-  ] }, '*');
+  function paint() {
+    if (!page) return;
+    const picking = picks.size > 0 && !changed() && !page.problem;
+    bar.hidden = false;
+    bar.classList.toggle('has-picks', picking);
+    clear.hidden = save.hidden = !picking;
+    undo.hidden = picking || !lastSave;
+    save.textContent = `Save ${counted(picks.size)}`;
+    save.disabled = undo.disabled = clear.disabled = busy;
+    const extra = changed() ? 'This page changed since you opened it. Reload to answer the new one.' : note;
+    said.replaceChildren(...(page.problem
+      ? [line('note', `Weave can't read this page's questions: ${page.problem}.`)]
+      : [...(picking ? waiting() : standing()), ...(closed() ? [line('aside', closed())] : []), ...(extra ? [line('note', extra)] : [])]));
+    if (!watching) watch();
+  }
+
+  const tell = () => frame.contentWindow?.postMessage({ weave: 'answers', answers: page ? page.questions
+    .map((q) => ({ ask: q.id, choice: picks.get(q.id)?.choice ?? saved().get(q.id)?.choice })).filter((a) => a.choice) : [] }, '*');
   const told = () => { guard.stir(); tell(); paint(); };
 
   function pick(ask, sent) {
     const q = page?.questions.find((x) => x.id === ask);
-    const choice = Core.plain(sent);
-    if (!q || !q.options.includes(choice)) return;
+    const choice = typeof sent === 'string' && sent.length <= PICK_MAX ? Core.plain(sent) : '';
+    if (!q || closed() || changed() || !q.options.includes(choice)) return;
     const stands = saved().get(ask);
-    const before = picks.get(ask)?.choice ?? stands?.choice;
-    if (before === choice && (picks.has(ask) || stands?.current)) return;
+    const held = picks.get(ask);
+    if (held ? held.choice === choice : stands?.current && stands.choice === choice) return;
     picks.delete(ask);
-    if (!stands?.current || stands.choice !== choice) picks.set(ask, { choice, ...(before && before !== choice ? { was: before } : {}) });
+    if (!stands?.current || stands.choice !== choice) picks.set(ask, { choice, trail: held ? [...held.trail, held.choice] : [] });
     note = '';
     told();
   }
 
-  const heard = (e) => {
+  const url = `/entities/${entity.id}`;
+  function quit() { bar.remove(); removeEventListener('message', heard); }
+  async function load() {
+    const read = await api('GET', `${url}/page?field=${encodeURIComponent(field.name)}${file ? `&file=${file.id}` : ''}`);
+    if (!read.questions.length && !read.problem) return quit();
+    page = read;
+    answers = entity.answers = read.answers;
+    const key = `${entity.id}\n${field.name}\n${where.file ?? ''}\n${read.page}`;
+    if (!heldPicks.has(key)) heldPicks.set(key, new Map());
+    picks = heldPicks.get(key);
+    for (const [ask, a] of saved()) if (a.current && picks.get(ask)?.choice === a.choice) picks.delete(ask);
+    return told();
+  }
+  const reload = () => load().catch((err) => { gone = gone || err.code === 'not-found'; paint(); });
+
+  function heard(e) {
     if (frame.isConnected) drawn = true;
     else if (drawn) { removeEventListener('message', heard); return; }
     if (e.source !== frame.contentWindow || !e.data) return;
-    if (e.data.weave === 'frame-height') { guard.stir(); return; }
-    if (e.data.weave === 'answers-ready') { tell(); return; }
-    if (e.data.weave !== 'answer-pick' || locked || busy) return;
-    if (navigator.userActivation && !navigator.userActivation.isActive) return;
-    pick(e.data.ask, e.data.choice);
-  };
+    if (e.data.weave === 'frame-height') guard.stir();
+    else if (e.data.weave === 'answers-ready') tell();
+    else if (e.data.weave === 'answers-shown') {
+      if (shown === e.data.page || typeof e.data.page !== 'string') return;
+      shown = e.data.page;
+      if (page && changed()) reload(); else paint();
+    } else if (e.data.weave === 'answer-pick' && !busy && navigator.userActivation?.isActive !== false) pick(e.data.ask, e.data.choice);
+  }
   addEventListener('message', heard);
-  whileConnected(bar, 'visibilitychange', () => guard.stir());
+  whileConnected(bar, 'visibilitychange', () => { guard.stir(); if (page && !busy && !document.hidden) reload(); });
 
   const pressed = (node, run) => {
-    node.addEventListener('pointerdown', (e) => { if (e.isTrusted) guard.press(); });
+    node.addEventListener('pointerdown', (e) => { look(); if (e.isTrusted) guard.press(e.timeStamp); });
     node.addEventListener('click', async (e) => {
       if (busy) return;
+      look();
       if (!guard.steady({ trusted: e.isTrusted, key: e.detail === 0 })) {
         if (!e.isTrusted) return;
         note = 'The page moved or changed just before your press. Check the answers and press again.';
@@ -126,34 +167,30 @@ function pageAnswerBar({ entity, field, file = null, frame, locked = false }) {
       busy = true;
       note = '';
       paint();
-      try { await run(); } catch (err) { note = err.message; }
+      try {
+        answers = entity.answers = (await run()).answers;
+      } catch (err) {
+        note = err.message;
+        if (['conflict', 'stale', 'not-found'].includes(err.code)) await reload();
+      }
       busy = false;
-      guard.stir();
-      tell();
-      paint();
+      told();
     });
   };
-  const keep = (res) => { answers = entity.answers = res.answers; };
   pressed(save, async () => {
-    const res = await api('POST', `/entities/${entity.id}/answers`, { ...where, page: page.page, answers: [...picks].map(([ask, { choice }]) => ({ ask, choice })) });
+    const res = await api('POST', `${url}/answers`, {
+      ...where, page: page.page, answers: [...picks].map(([ask, { choice }]) => ({ ask, choice })), seen: Object.fromEntries([...saved()].map(([ask, a]) => [ask, a.save])),
+    });
     lastSave = res.save;
     picks.clear();
-    keep(res);
+    return res;
   });
   pressed(undo, async () => {
-    const res = await api('POST', `/entities/${entity.id}/answers/undo`, { save: lastSave });
+    const res = await api('POST', `${url}/answers/undo`, { save: lastSave });
     lastSave = null;
-    keep(res);
+    return res;
   });
 
-  api('GET', `/entities/${entity.id}/page?field=${encodeURIComponent(field.name)}${file ? `&file=${file.id}` : ''}`).then((read) => {
-    if (!read.questions.length && !read.problem) { bar.remove(); removeEventListener('message', heard); return; }
-    page = read;
-    answers = read.answers;
-    const key = `${entity.id}\n${field.name}\n${where.file ?? ''}\n${read.page}`;
-    if (!heldPicks.has(key)) heldPicks.set(key, picks);
-    picks = heldPicks.get(key);
-    told();
-  }, () => { bar.remove(); removeEventListener('message', heard); });
+  load().catch(quit);
   return bar;
 }

@@ -1657,6 +1657,12 @@ async function mailKeyAndIntegrationRoutes(c, fromRequest) {
   }
   return NEXT;
 }
+function fromOwnPage(rx) {
+  const site = rx.header('sec-fetch-site');
+  if (site) return site === 'same-origin';
+  const origin = /^https?:\/\/([^/]+)$/i.exec(rx.header('origin') ?? '')?.[1];
+  return !!origin && origin.toLowerCase() === String(rx.header('host') ?? '').toLowerCase();
+}
 async function leaveAndBugReportRoutes(c, fromRequest) {
   const { actorForRequest, authz, body, canOpen, deny, hub, origin, out, remirror, route, rx, session, stamp } = c;
   const { path, role, weave } = fromRequest;
@@ -1669,17 +1675,19 @@ async function leaveAndBugReportRoutes(c, fromRequest) {
     return out(200, left);
   }
 
-  const answers = /^\/api\/entities\/([^/]+)\/(page|answers|answers\/undo|answers\/copy)$/.exec(path);
+  const person = !authz && session && session.engine === weave && !session.visitor;
+  const answers = /^\/api\/entities\/([^/]+)\/(page|answers|answers\/undo)$/.exec(path);
   if (answers && rx.method === 'GET' && answers[2] === 'page') {
-    return out(200, weave.readPage(answers[1], { field: rx.searchParams?.get('field'), file: rx.searchParams?.get('file') }), { 'Cache-Control': 'no-store' });
+    const read = weave.readPage(answers[1], { field: rx.searchParams?.get('field'), file: rx.searchParams?.get('file') });
+    return out(200, { ...read, answering: person ? 'open' : weave.hasAccounts() ? 'signed-out' : 'no-accounts' }, { 'Cache-Control': 'no-store' });
   }
   if (answers && rx.method === 'POST' && answers[2] !== 'page') {
-    const person = session && session.engine === weave && !session.visitor;
-    if (authz || !person || rx.header('sec-fetch-site') !== 'same-origin') return deny(403, 'Only a person signed in to weave in a browser can save an answer; a token or an app connection cannot');
-    if (answers[2] === 'answers/undo') return out(200, weave.undoAnswers(answers[1], body?.save));
-    if (answers[2] === 'answers/copy') return out(200, weave.copyAnswers(answers[1], body ?? {}));
-    return out(200, weave.answerPage(answers[1], body ?? {}));
+    if (!person || !fromOwnPage(rx)) return deny(403, 'Only a person signed in to weave in a browser can save an answer; a token or an app connection cannot');
+    return out(200, answers[2] === 'answers' ? weave.answerPage(answers[1], body ?? {}) : weave.undoAnswers(answers[1], body?.save));
   }
+
+  const duplicate = rx.method === 'POST' ? /^\/api\/entities\/([^/]+)\/duplicate$/.exec(path) : null;
+  if (duplicate) return out(201, weave.duplicateEntity(duplicate[1], { answers: !!person && fromOwnPage(rx) }));
 
   if (route === 'POST /api/bug-report') {
     const reporter = role == null ? 'bug-report' : `reporter: ${weave.actorName(actorForRequest)}`;

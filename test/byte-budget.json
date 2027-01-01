@@ -357,8 +357,8 @@
       "br": 4302
     },
     "/page-answers-bar.js": {
-      "gzip": 2670,
-      "br": 2291
+      "gzip": 3385,
+      "br": 3041
     },
     "/page-answers-core.js": {
       "gzip": 1560,
@@ -401,7 +401,7 @@
     "/selection-core.js": "The bar for ticked rows takes a named state command and its own message (Feature #411)",
     "/workflow-form-core.js": "The workflow page says who an email skipped and why: the sentence, its reasons and the list of names",
     "/entity-view.js": "Links with nothing linked fold into one row on a record (Feature #412). Feature #424: the record page builds its one pinned phone row (navigation button, back chip, the #id as the copy-link button, the title that fades in) and hands the space and Close to the record menu: served gzip 10,024 past its 9,975 budget, br 9,013 past its 8,995. Budget set 5% above",
-    "/page-answers-bar.js": "Answers on a page: a list of six answers or more folds to four behind Show all"
+    "/page-answers-bar.js": "Answers on a page: the bar watches where Save sits on screen, names every earlier pick, and stops when another person answered first"
   },
   "boot": {
     "gzip": 359500,

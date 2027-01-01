@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Weave } from '../src/engine.js';
+import { startServer } from '../src/server.js';
 import { launch, eventually, engineOf } from './lib/browser.mjs';
 
+const reach = async (read, want) => assert.deepEqual(await eventually(read, want), want);
 const questions = [
   { id: 'tags', question: 'Due date tags on the shelf', options: ['Build', 'Skip'] },
   { id: 'wait', question: 'Waiting list for a tool', options: ['Build', 'Skip'] },
@@ -13,7 +16,7 @@ const pageOf = (script = '', extra = '') => `<!doctype html><html><head><script 
 <h1>Lending shelf</h1>${questions.map((q) => `<section><h2>${q.question}</h2>${buttons(q)}</section>`).join('')}<p><button type="button" id="more">Show more</button></p><div id="gap"></div>${extra}
 <script>const pick=(ask,choice)=>parent.postMessage({weave:'answer-pick',ask,choice},'*');const all=()=>{for(const q of ['tags','wait','photo'])pick(q,'Build')};${script}</script></body></html>`;
 
-let w, table, session, viewer;
+let w, table, session, other, viewer;
 const make = (name, html, field = 'Introduction') => {
   const id = w.createEntity(table, { name, values: field === 'Page' ? { Page: html } : {} }).id;
   if (field !== 'Page') w.attachToField(id, field, { name: 'review.html', mime: 'text/html', bytes: Buffer.from(html) });
@@ -22,13 +25,16 @@ const make = (name, html, field = 'Introduction') => {
 const s = await launch('page answers', (weave) => {
   w = weave;
   w.createAccount({ name: 'Robin', role: 'architect' });
+  w.createAccount({ name: 'Sam', role: 'editor' });
   w.createAccount({ name: 'Viewer', role: 'observer' });
   w.createSpace({ name: 'Shelf' });
   table = w.createTable({ space: 'Shelf', name: 'Task' }).id;
   w.addField(table, { name: 'Page', type: 'document', config: { kind: 'html', displayInline: true } });
   w.addField(table, { name: 'Introduction', type: 'attachments', config: { multiple: false, displayInline: true } });
-  w.updateTable(table, { bodyOrder: ['Introduction', 'Page', '@values', 'Description'] });
+  w.addField(table, { name: 'Second', type: 'attachments', config: { multiple: false, displayInline: true } });
+  w.updateTable(table, { bodyOrder: ['Introduction', 'Second', 'Page', '@values', 'Description'] });
   session = w.createSession('Robin').token;
+  other = w.createSession('Sam').token;
   viewer = w.createSession('Viewer').token;
 });
 
@@ -62,24 +68,24 @@ if (s) {
         assert.match(await x.bar.innerText(), /3 questions on this page, none answered/);
         await x.press('Build', 0);
         await x.press('Skip', 1);
-        await eventually(async () => /Not saved yet/.test(await x.bar.innerText()), true);
-        await eventually(async () => /Save 2 answers/.test(await x.save.innerText()), true);
+        await reach(async () => /Not saved yet/.test(await x.bar.innerText()), true);
+        await reach(async () => /Save 2 answers/.test(await x.save.innerText()), true);
         assert.deepEqual(saved(id), []);
         await x.settle();
         await x.save.click();
-        await eventually(async () => /Saved by Robin.*2 of 3 answered/s.test(await x.bar.innerText()), true);
+        await reach(async () => /Saved by Robin.*2 of 3 answered/s.test(await x.bar.innerText()), true);
         assert.deepEqual(saved(id).sort(), ['tags Build Robin', 'wait Skip Robin']);
         await x.press('Skip', 0);
-        await eventually(async () => /was Build/.test(await x.bar.innerText()), true);
+        await reach(async () => /was Build/.test(await x.bar.innerText()), true);
         await x.settle();
         await x.save.click();
-        await eventually(() => saved(id).includes('tags Skip Robin'), true);
+        await reach(() => saved(id).includes('tags Skip Robin'), true);
         await x.settle();
         await x.bar.locator('.page-answers-undo').click();
-        await eventually(() => saved(id).includes('tags Build Robin'), true);
+        await reach(() => saved(id).includes('tags Build Robin'), true);
         await x.page.reload();
-        await eventually(async () => /Saved by Robin.*2 of 3 answered/s.test(await x.bar.innerText().catch(() => '')), true);
-        await eventually(async () => (await x.frame.locator('[aria-pressed=true]').allInnerTexts()).join(), 'Build,Skip');
+        await reach(async () => /Saved by Robin.*2 of 3 answered/s.test(await x.bar.innerText().catch(() => '')), true);
+        await reach(async () => (await x.frame.locator('[aria-pressed=true]').allInnerTexts()).join(), 'Build,Skip');
       } finally { await x.context.close(); }
     });
 
@@ -101,8 +107,8 @@ if (s) {
       const x = await open(id);
       try {
         await x.frame.locator('#more').click();
-        await eventually(async () => /Not saved yet/.test(await x.bar.innerText()), true);
-        await eventually(async () => /Save 3 answers/.test(await x.save.innerText()), true);
+        await reach(async () => /Not saved yet/.test(await x.bar.innerText()), true);
+        await reach(async () => /Save 3 answers/.test(await x.save.innerText()), true);
         assert.deepEqual(saved(id), []);
       } finally { await x.context.close(); }
     });
@@ -111,7 +117,7 @@ if (s) {
       const id = make('Direct', pageOf(`window.tried={};(async()=>{const go=async(n,f)=>{try{tried[n]=String(await f())}catch{tried[n]='refused'}};await go('press',()=>parent.document.querySelector('.page-answers-save').click());await go('call',()=>fetch('/api/entities/x/answers',{method:'POST',credentials:'include',body:'{}'}));await go('cookie',()=>document.cookie);await go('address',()=>parent.location.href);tried.done=1})()`));
       const x = await open(id);
       try {
-        await eventually(() => x.frame.locator('body').evaluate(() => window.tried.done), 1);
+        await reach(() => x.frame.locator('body').evaluate(() => window.tried.done), 1);
         assert.deepEqual(await x.frame.locator('body').evaluate(() => window.tried), { press: 'refused', call: 'refused', cookie: 'refused', address: 'refused', done: 1 });
         await x.press('Build', 0);
         await x.settle();
@@ -127,15 +133,160 @@ if (s) {
         const x = await open(id);
         try {
           await x.press('Skip', 0);
-          await eventually(async () => /Not saved yet/.test(await x.bar.innerText()), true);
+          await reach(async () => /Not saved yet/.test(await x.bar.innerText()), true);
           await x.page.waitForTimeout(1250);
           await x.save.click();
-          await eventually(async () => /just before your press/.test(await x.bar.innerText()), true);
+          await reach(async () => /just before your press/.test(await x.bar.innerText()), true);
           assert.deepEqual(saved(id), []);
           if (what === 'a switched answer') assert.match(await x.bar.innerText(), /Build[\s\S]*was Skip/);
         } finally { await x.context.close(); }
       });
     }
+
+    const big = '<button type="button" id="big" style="display:block;width:100%;height:1400px">Continue</button>';
+    const centre = async (locator) => { const r = await locator.boundingBox(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; };
+    const twoPresses = async (x, spot, moved) => {
+      await x.page.mouse.click(spot.x, spot.y);
+      await x.page.waitForFunction(moved.test, moved.arg, { polling: 'raf' });
+      await x.page.waitForTimeout(350);
+      assert.ok(Math.abs((await centre(x.save)).y - spot.y) < 12, 'Save came to rest under the pointer');
+      await x.page.mouse.click(spot.x, spot.y);
+      await x.page.waitForTimeout(500);
+    };
+
+    test(`${engine}: a record that scrolls so Save lands under the pointer gets no answer from the next press`, async () => {
+      const byPage = engine === 'chromium';
+      const html = pageOf(`document.getElementById('big').onclick=()=>{all();${byPage ? "setTimeout(()=>document.getElementById('end').scrollIntoView({block:'start'}),1000)" : ''}}`, `${big}<div style="height:600px"></div><p id="end">End</p>`);
+      const ready = async (name) => {
+        const x = await open(make(name, html));
+        const top = (await x.frame.locator('#big').boundingBox()).y;
+        await x.page.evaluate((d) => { const m = document.querySelector('#main'); m.scrollTop += d; window.startTop = m.scrollTop; }, top - 120);
+        await x.page.waitForTimeout(300);
+        return x;
+      };
+      const scrolls = (x) => (byPage ? null : x.page.evaluate(() => { setTimeout(() => { const m = document.querySelector('#main'); m.scrollTop = m.scrollHeight; }, 1000); }));
+      const rehearse = await ready('Scroll rehearsal');
+      let spot;
+      try {
+        await rehearse.page.mouse.click(700, 400);
+        await scrolls(rehearse);
+        await rehearse.page.waitForTimeout(2200);
+        spot = await centre(rehearse.save);
+      } finally { await rehearse.context.close(); }
+      const x = await ready('Scroll');
+      const id = new URL(x.page.url()).href.match(/[0-9a-f-]{36}/)[0];
+      try {
+        const r = await x.frame.locator('#big').boundingBox();
+        assert.ok(spot.y > r.y && spot.y < r.y + r.height && spot.y < 700, `the first press lands on the page's own button: ${spot.y}`);
+        await scrolls(x);
+        await twoPresses(x, spot, { test: () => Math.abs(document.querySelector('#main').scrollTop - window.startTop) > 40, arg: null });
+        assert.deepEqual(saved(id), []);
+        await reach(async () => /just before your press/.test(await x.bar.innerText()), true);
+      } finally { await x.context.close(); }
+    });
+
+    test(`${engine}: a second page that shrinks so Save rises under the pointer gets no answer from the next press`, async () => {
+      const upper = '<!doctype html><style>body{margin:0}#tall{height:700px}</style><div id="tall"></div><script>addEventListener("message",(e)=>{if(e.data==="shrink")document.getElementById("tall").style.height="400px"})</script>';
+      const lower = pageOf("document.getElementById('big').onclick=()=>{all();setTimeout(()=>{for(let i=0;i<parent.frames.length;i++)parent.frames[i].postMessage('shrink','*')},1000)}", big.replace('1400px', '260px'));
+      const build = (name) => {
+        const id = make(name, upper);
+        w.attachToField(id, 'Second', { name: 'lower.html', mime: 'text/html', bytes: Buffer.from(lower) });
+        return id;
+      };
+      const ready = async (id) => {
+        const context = await browser.newContext({ viewport: { width: 1280, height: 1700 } });
+        await context.addCookies([{ name: `wv_session_${w.state.meta.id}`, value: session, url: base }]);
+        const page = await context.newPage();
+        await page.goto(`${base}/e/${id}`);
+        const bar = page.locator('.page-answers:not([hidden])');
+        await bar.waitFor();
+        await page.waitForTimeout(700);
+        const frame = page.locator('iframe[sandbox]').nth(1).contentFrame();
+        return { context, page, bar, frame, save: bar.locator('.page-answers-save') };
+      };
+      const rehearse = await ready(build('Shrink rehearsal'));
+      let spot;
+      try {
+        await rehearse.frame.locator('#big').click({ position: { x: 200, y: 20 } });
+        await rehearse.page.waitForTimeout(2200);
+        spot = await centre(rehearse.save);
+      } finally { await rehearse.context.close(); }
+      const id = build('Shrink');
+      const x = await ready(id);
+      try {
+        const r = await x.frame.locator('#big').boundingBox();
+        assert.ok(spot.y > r.y && spot.y < r.y + r.height, `the first press lands on the page's own button: ${spot.y} in ${r.y} to ${r.y + r.height}`);
+        await twoPresses(x, spot, { test: () => document.querySelector('iframe[sandbox]').getBoundingClientRect().height < 500, arg: null });
+        assert.deepEqual(saved(id), []);
+        await reach(async () => /just before your press/.test(await x.bar.innerText()), true);
+      } finally { await x.context.close(); }
+    });
+
+    test(`${engine}: two people at once: the later Save stops, shows the other answer and asks again`, async () => {
+      const id = make('Two people', pageOf());
+      const robin = await open(id);
+      const sam = await open(id, { who: other });
+      try {
+        await robin.press('Build', 0);
+        await sam.press('Skip', 0);
+        await sam.settle();
+        await sam.save.click();
+        await reach(() => saved(id), ['tags Skip Sam']);
+        await robin.save.click();
+        await reach(async () => /Build[\s\S]*was Skip[\s\S]*was answered since you read it/.test(await robin.bar.innerText()), true);
+        assert.deepEqual(saved(id), ['tags Skip Sam']);
+        await robin.settle();
+        await robin.save.click();
+        await reach(() => saved(id), ['tags Build Robin']);
+      } finally { await robin.context.close(); await sam.context.close(); }
+    });
+
+    test(`${engine}: every earlier pick stays named when a page switches one twice`, async () => {
+      const three = pageOf("document.addEventListener('click',(e)=>{if(e.target.dataset?.weaveOption==='Skip'){setTimeout(()=>pick('tags','Later'),100);setTimeout(()=>pick('tags','Build'),200)}})").replace('"options":["Build","Skip"]', '"options":["Build","Skip","Later"]');
+      const x = await open(make('Twice', three));
+      try {
+        await x.press('Skip', 0);
+        await reach(async () => /Build[\s\S]*was Skip, Later/.test(await x.bar.innerText()), true);
+      } finally { await x.context.close(); }
+    });
+
+    test(`${engine}: a document that changed after the page was drawn takes no answer`, async () => {
+      const id = make('Race', pageOf(), 'Page');
+      const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      await context.addCookies([{ name: `wv_session_${w.state.meta.id}`, value: session, url: base }]);
+      const page = await context.newPage();
+      try {
+        await page.route(/\/page\?field=Page/, async (route) => {
+          if (w.getDoc(id, 'Page') === pageOf()) w.setDoc(id, pageOf('', '<p>Delete everything</p>'), 'Page');
+          await route.continue();
+        });
+        await page.goto(`${base}/e/${id}`);
+        const bar = page.locator('.page-answers:not([hidden])');
+        await reach(async () => /This page changed since you opened it/.test(await bar.innerText().catch(() => '')), true);
+        await page.locator('[data-doc-field="Page"] iframe').contentFrame().getByRole('button', { name: 'Build' }).first().click();
+        await page.waitForTimeout(300);
+        assert.equal(await bar.locator('.page-answers-save').isVisible(), false);
+        await page.reload();
+        await reach(async () => /none answered$/.test((await bar.innerText().catch(() => '')).trim()), true);
+      } finally { await context.close(); }
+    });
+
+    test(`${engine}: a page hears only the answers to its own questions, and an endless option is dropped at once`, async () => {
+      const id = make('Hears', pageOf("window.heard=[];addEventListener('message',(e)=>{if(e.data?.weave==='answers')heard.push(...e.data.answers.map((a)=>a.ask))});document.getElementById('more').onclick=()=>pick('tags','x'.repeat(2e7))"));
+      w.asAccount(Object.values(w.state.meta.accounts).find((a) => a.name === 'Robin'), () => {
+        const file = w.readEntity(id).raw.Introduction[0];
+        w.answerPage(id, { field: 'Introduction', file, page: w.readPage(id, { field: 'Introduction', file }).page, answers: [{ ask: 'wait', choice: 'Build' }] });
+      });
+      const row = w.getEntity(id).answers[0];
+      w.getEntity(id).answers.push({ ...row, id: 'x', save: 'x', ask: 'secret', question: 'Another page asked this', file: 'gone' });
+      const x = await open(id);
+      try {
+        await reach(() => x.frame.locator('body').evaluate(() => [...new Set(window.heard)]), ['wait']);
+        await x.frame.locator('#more').click();
+        await x.page.waitForTimeout(400);
+        assert.doesNotMatch(await x.bar.innerText(), /Not saved yet/);
+      } finally { await x.context.close(); }
+    });
 
     test(`${engine}: a page changed after the answer says so beside it, and the same answer can be given again`, async () => {
       const id = make('Changed', pageOf());
@@ -144,20 +295,20 @@ if (s) {
         await x.press('Build', 0);
         await x.settle();
         await x.save.click();
-        await eventually(() => saved(id).length, 1);
+        await reach(() => saved(id).length, 1);
         w.attachToField(id, 'Introduction', { name: 'review.html', mime: 'text/html', bytes: Buffer.from(pageOf('', '<p>New price</p>')) });
         await x.press('Skip', 1);
         await x.settle();
         await x.save.click();
-        await eventually(async () => /holds no page|changed since/.test(await x.bar.innerText()), true);
+        await reach(async () => /This page changed since you opened it/.test(await x.bar.innerText()), true);
         assert.equal(saved(id).length, 1, 'an answer to the page that was replaced is refused');
         await x.page.reload();
-        await eventually(async () => /The page changed after these answers were saved/.test(await x.bar.innerText().catch(() => '')), true);
+        await reach(async () => /The page changed after these answers were saved/.test(await x.bar.innerText().catch(() => '')), true);
         await x.press('Build', 0);
-        await eventually(async () => /Save 1 answer/.test(await x.bar.innerText()), true);
+        await reach(async () => /Save 1 answer/.test(await x.bar.innerText()), true);
         await x.settle();
         await x.save.click();
-        await eventually(() => w.readEntity(id).answers[0].current, true);
+        await reach(() => w.readEntity(id).answers[0].current, true);
       } finally { await x.context.close(); }
     });
   }
@@ -178,6 +329,24 @@ if (s) {
       assert.match(await bar.innerText(), /none answered/);
       assert.equal(await bar.locator('.page-answers-save').isVisible(), false);
     } finally { await context.close(); }
+  });
+
+  test('a weave with no accounts says how to answer and offers no Save', async () => {
+    const open = new Weave();
+    open.createSpace({ name: 'Shelf' });
+    const t = open.createTable({ space: 'Shelf', name: 'Task' }).id;
+    open.addField(t, { name: 'Page', type: 'document', config: { kind: 'html', displayInline: true } });
+    const id = open.createEntity(t, { name: 'Open', values: { Page: pageOf() } }).id;
+    const { server } = await startServer(open, { port: 0 });
+    const page = await s.browser.newPage();
+    try {
+      await page.goto(`http://127.0.0.1:${server.address().port}/e/${id}`);
+      const bar = page.locator('.page-answers:not([hidden])');
+      await reach(async () => /Add an account to this weave and sign in to answer/.test(await bar.innerText().catch(() => '')), true);
+      await page.locator('[data-doc-field="Page"] iframe').contentFrame().getByRole('button', { name: 'Build' }).first().click();
+      await page.waitForTimeout(300);
+      assert.equal(await bar.locator('.page-answers-save').isVisible(), false);
+    } finally { await page.close(); server.close(); }
   });
 
   for (const scheme of ['light', 'dark']) test(`the bar fits a phone in ${scheme}, with 44 px targets and nothing cut off`, async () => {
@@ -220,7 +389,7 @@ if (s) {
     try {
       await page.goto(`${base}/#/entity/${id}?side=activity`);
       const panel = page.locator('.wv-act-list');
-      await eventually(async () => /Answered[\s\S]*Due date tags on the shelf: Build/.test(await panel.innerText().catch(() => '')), true);
+      await reach(async () => /Answered[\s\S]*Due date tags on the shelf: Build/.test(await panel.innerText().catch(() => '')), true);
       assert.match(await panel.innerText(), /Took back/);
     } finally { await context.close(); }
   });

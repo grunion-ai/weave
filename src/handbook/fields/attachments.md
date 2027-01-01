@@ -58,17 +58,17 @@ The page lists its questions in one block and marks its buttons:
 
 An `id` is lowercase letters, digits and dashes. A page asks up to 60 questions of up to 160 characters, each with 1 to 8 options of up to 40 characters. Weave sets `aria-pressed` on the buttons, so style `[aria-pressed="true"]`. A block weave cannot read says why in the bar.
 
-What you press is listed as **Not saved yet** in a bar weave draws under the page, outside the page's sandbox. **Save** keeps every listed answer at once; **Clear** drops them. A pick that replaced another shows it, such as "was Skip". If the page moves or changes an answer less than 0.7 seconds before your press, that press is refused and the bar asks you to check and press again. After a save, **Undo** takes it back until you leave the record; only the person who saved can undo, and not once someone has answered the same question again.
+What you press is listed as **Not saved yet** in a bar weave draws under the page, outside the page's sandbox. **Save** keeps every listed answer at once; **Clear** drops them. A pick that replaced another names every earlier one, such as "was Skip". If the Save button moved on your screen, or an answer changed, less than 0.7 seconds before your press, that press is refused and the bar asks you to check and press again. Picks you have not saved are lost when you reload the record. After a save, **Undo** takes it back until you leave the record; only the person who saved can undo, and not once someone has answered the same question again. When another person answers a question you hold a pick for, your Save stops, shows their answer beside yours and asks you to press again.
 
-Each answer keeps who, what, when and the SHA-256 of the page it answered. The bar and the record both say when the page changed after that; pick again to answer the new page. `GET /api/entities/:id` and `weave_get_entity` return the standing answers under `answers`:
+Each answer keeps who, what, when and the SHA-256 of the page it answered. The bar and the record both say when the page changed after that; pick again to answer the new page. A page that changed while you had it open takes no answer until you reload it. `GET /api/entities/:id` and `weave_get_entity` return the standing answers under `answers`:
 
 ```json
 {"field": "Introduction", "ask": "tags", "question": "Due date tags on the shelf", "choice": "Build", "by": "Robin", "at": "2026-12-31T20:10:00.000Z", "page": "<SHA-256>", "current": true}
 ```
 
-Only a person signed in to weave in a browser can save, undo or copy an answer. A page script, an access token, an app connection and a share link are refused, and `weave_undo` never touches one. The limit: a program that drives your signed-in browser looks like you. A page can also describe an option badly, so read the bar before you save.
+Only a person signed in to weave in a browser can save or undo an answer. A page script, an access token, an app connection and a share link are refused, and `weave_undo` never touches one. A weave with no accounts cannot save answers, since it has no name to keep, and the bar says so. The limits: a program that drives your signed-in browser looks like you. A page can describe an option badly, and it can switch a pick well before you press, so read the bar before you save. The file panel and the full-screen viewer show a page without the bar, and a pick made there is not kept.
 
-Activity lists every save and undo. Answers stay with the record through export, import, backup, duplicate and the trash. A duplicate takes the page along and names the record its answers came from, and an import over the network marks each answer it brought in or changed. A move to another table carries the answers of a document that moved; files stay behind, and so do their answers.
+Activity lists every save and undo. Answers stay with the record through export, import, backup, duplicate and the trash. **Duplicate** in a record's menu copies the page and its answers, and each copied answer names the record it came from. An import replaces the workspace, so it can add, change or remove answers. When an import over the network leaves a record with other answers than it had here, it marks every answer on that record as brought in by an import. A move to another table carries the answers of a document that moved; files stay behind, and so do their answers.
 
 ## Gotchas
 
@@ -81,5 +81,7 @@ A file whose bytes are gone keeps its name and is marked `(missing)` in the cell
 A file attached to the record rather than to this field (`POST /api/entities/<id>/files`, or `weave file attach` with no `--field`) lands in the record's file ledger. The record's **Files** card lists everything in that ledger no attachments field already draws, with the same link and `(missing)` treatment, so a record whose table has no attachments field still reaches its files. The card is a body block like the fields: it sits directly below the fields, above the Deck or Slide preview and the documents, until you drag its grip to move it, and its caret folds it.
 
 A file delete is not undoable.
+
+**Duplicate** in a record's menu gives the copy its own copy of every file in the record's fields, so the copies count toward the storage of the workspace. Files that belong to no field stay behind, and so do documents, except a required one.
 
 `required` set to `true` works after the record exists, because a file is uploaded to a record that is already there: the record is created without one, counts as missing until a file is attached, and then cannot lose its last file. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.
