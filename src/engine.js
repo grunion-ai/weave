@@ -869,7 +869,7 @@ export const ONTOLOGY = {
       key: 'file', name: 'File', storedIn: 'entity.files',
       definition: 'A blob attached to an entity, stored beside the workspace file and referenced by id from attachments fields. An HTML file also keeps its page storage (Issue #1176): the localStorage its page writes while weave shows it, held in the store\'s file_storage table beside the file and never written into the file\'s bytes.',
       identity: 'uuid; the blob is files/<id> next to the workspace',
-      api: ['attachFile', 'attachToField', 'readFile', 'readFileMeta', 'openFile', 'deleteFile', 'readFileStorage', 'writeFileStorage'],
+      api: ['attachFile', 'attachToField', 'attachAndPlace', 'readFile', 'readFileMeta', 'openFile', 'deleteFile', 'readFileStorage', 'writeFileStorage'],
     },
     {
       key: 'activity', name: 'Activity', storedIn: 'entity.activity',
@@ -13507,6 +13507,21 @@ export class Weave {
       const cur = Array.isArray(e.values[field.id]) ? e.values[field.id] : [];
       this.updateEntity(e.id, { [field.name]: field.type === 'avatar' || field.config.multiple === false ? [file.id] : [...cur, file.id] });
       return file;
+    });
+  }
+
+  attachAndPlace(entityId, fileInput, { field = null, document, base = '' } = {}) {
+    this.#mayWriteRow(entityId);
+    const target = this.#resolveDocField(this.state.tables[this.getEntity(entityId).dbId], document);
+    const { staged = null, bytes } = fileInput;
+    const picture = sniffImage(staged ? this.#blobHead(this.#stagePath(staged.id)) : Buffer.isBuffer(bytes) ? bytes : Buffer.from(String(bytes), 'base64'));
+    const input = picture ? { ...fileInput, mime: picture } : fileInput;
+    return this.#attaching((made) => {
+      const file = field == null ? this.attachFile(entityId, input) : this.attachToField(entityId, field, input);
+      made.push(file);
+      const label = file.name.replace(/[[\]\\\s]+/g, ' ').trim();
+      this.appendDoc(entityId, `${picture ? '!' : ''}[${label}](${base}/api/files/${file.id})`, target.name);
+      return { ...file, document: target.name, placed: picture ? 'picture' : 'link' };
     });
   }
 

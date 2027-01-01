@@ -198,6 +198,19 @@ response, read the record's attachments before retrying to avoid a duplicate.
 Keep the returned authorization header private. The server rechecks the
 account's current role before accepting bytes and before attaching them.
 For small inline payloads, `contentBase64` still works, with optional `field`.
+Send `size` with it, and bytes that were cut on the way are refused.
+
+When you hold no bytes to send, as with a photo in a chat, call
+`weave_attach_file` with `entity` and `name` alone. The answer is
+`{saved: false, uploadPage, maxBytes, expiresAt, next}`. Give the person the
+`uploadPage` link: it opens without a sign-in, takes one file for that record,
+lasts an hour, and stays usable after a failed try. Anyone who holds the link
+can use it, and it reads nothing from the workspace. Nothing is saved until the
+file is on the record, so read the record before you report it there.
+
+`document` names a document field and works with all three ways. A picture is
+placed at the end of that field, any other file as a link. The pointer carries
+the workspace prefix, so it also draws under `/w/<name>`.
 
 ### Tool list and replies
 

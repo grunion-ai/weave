@@ -162,9 +162,12 @@ const FILES_TOOL = {
     required: ['action', 'file'],
   },
 };
+const CLI_ATTACH = 'On the machine that runs weave, weave file attach <record> --path <file> takes the file.';
 const mcpUpload = (a) => {
-  if (typeof a.contentBase64 !== 'string') throw new Error('Send contentBase64, or prepare:true and size for a raw upload.');
-  return { name: a.name, mime: a.mime, bytes: a.contentBase64 };
+  if (typeof a.contentBase64 !== 'string') throw new WeaveError(`Nothing was saved. Send contentBase64, or prepare:true and size for a raw upload. ${CLI_ATTACH}`, 'invalid');
+  const bytes = Buffer.from(a.contentBase64, 'base64');
+  if (a.size != null && a.size !== bytes.length) throw new WeaveError(`Nothing was saved. contentBase64 holds ${bytes.length} bytes and size says ${a.size}, so the file was cut or mistyped.`, 'invalid');
+  return { name: a.name, mime: a.mime, bytes };
 };
 const REGISTRY_TOOL = {
   name: 'weave_registry',
@@ -1934,18 +1937,19 @@ export const COMMANDS = [
   },
   {
     name: 'file.attach',
-    engine: ['attachFile', 'attachToField'],
+    engine: ['attachFile', 'attachToField', 'attachAndPlace'],
     writes: 'entity', minRole: 'editor', annotations: ADD,
     tool: {
       name: 'weave_attach_file',
       description: [
-        'Attach a file to a record, optionally to an attachments field. For local files over HTTP, send prepare:true and size (bytes), without contentBase64: returns a one-use PUT URL and headers, valid ten minutes.',
-        'Send the raw file bytes from a local script using those headers; no separate editor token or base64 in context is needed. Each transfer attempt consumes its grant, even on failure. Grants expire on server restart; prepare again if refused.',
-        'Stdio and small inline files can use contentBase64.',
+        'Attach a file to a record, optionally to an attachments field. document names a document field: the stored picture is placed at its end, any other file as a link.',
+        'When you cannot send the bytes, as with a photo in a chat, call with entity and name alone: the answer is saved:false and uploadPage, a link for the person to open. It takes one file within an hour and survives a failed try.',
+        'For local files over HTTP, send prepare:true and size (bytes), without contentBase64: returns a one-use PUT URL and headers, valid ten minutes. Send the raw bytes from a local script with those headers; each attempt consumes the grant, even on failure.',
+        'Links and grants end on a server restart; ask again if refused. Stdio and small inline files can use contentBase64, with size to check it. Nothing is saved until an answer carries the file id.',
       ].join(' '),
       inputSchema: {
         type: 'object',
-        properties: { entity: { type: 'string' }, field: { type: 'string' }, name: { type: 'string' }, mime: { type: 'string' }, contentBase64: { type: 'string' }, prepare: { type: 'boolean' }, size: { type: 'integer', minimum: 0, maximum: 10485760 } },
+        properties: { entity: { type: 'string' }, field: { type: 'string' }, document: { type: 'string' }, name: { type: 'string' }, mime: { type: 'string' }, contentBase64: { type: 'string' }, prepare: { type: 'boolean' }, size: { type: 'integer', minimum: 0, maximum: 10485760 } },
         required: ['entity', 'name'],
       },
     },
@@ -1961,11 +1965,16 @@ export const COMMANDS = [
       args: (a, body) => ({ entity: a.entity, field: a.field ?? null, [UPLOAD]: { name: body.name, mime: body.mime, bytes: a.field == null ? body.contentBase64 : body.bytes ?? body.contentBase64, preview: previewInput(body.preview) } }),
     },
     run: (w, a, ctx) => {
+      const prepare = ctx?.caller?.prepareUpload;
       if (a[UPLOAD] === undefined && a.prepare === true) {
-        if (!ctx?.caller?.prepareUpload) throw new Error('Prepare uploads over the authenticated HTTP MCP endpoint; stdio callers can use the file attach CLI.');
-        return ctx.caller.prepareUpload(a);
+        if (!prepare) throw new WeaveError(`Nothing was saved. Prepare uploads over the authenticated HTTP MCP endpoint. ${CLI_ATTACH}`, 'invalid');
+        return { saved: false, ...prepare(a), next: 'Nothing is saved until the PUT answers 201. If this address cannot be reached, call again without prepare: the answer is an upload page a person can open.' };
+      }
+      if (a[UPLOAD] === undefined && a.contentBase64 == null && prepare) {
+        return { saved: false, ...prepare({ ...a, page: true }), next: `Nothing is saved yet. Give the person the uploadPage link: they open it and pick ${a.name}. It takes one file and works for an hour. Read the record with weave_get_entity before you say the file is there.` };
       }
       const file = a[UPLOAD] ?? mcpUpload(a);
+      if (a.document != null) return w.attachAndPlace(a.entity, file, { field: a.field, document: a.document, base: ctx?.caller?.fileBase });
       return a.field == null ? w.attachFile(a.entity, file) : w.attachToField(a.entity, a.field, file);
     },
   },
