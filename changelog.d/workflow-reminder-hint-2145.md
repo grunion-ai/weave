@@ -1,0 +1,1 @@
+- On the workflow page, "A reminder needs no step. The email below is enough." shows only when an email can reach someone. With no one to email, the line beside the switch asks for a step, and the Email card says where an address comes from ([[Issue#2145]]).

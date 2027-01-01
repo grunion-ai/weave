@@ -25,7 +25,8 @@ const workflowPage = (() => {
 
     const table = () => allTables().find((t) => t.qualified === S.spec.table || t.id === S.spec.table) ?? null;
     const tables = () => allTables().filter((t) => !t.system);
-    const mails = () => 'email' in S.rule;
+    const mailPart = () => 'email' in S.rule;
+    const mails = () => mailPart() && (S.people.some((p) => p.email) || recipients().length > 0);
     const gap = () => W.missing(S.spec, table(), { mail: mails() });
     const blocked = () => gap() || (S.count ? S.count.problem ?? '' : S.saved === edits ? S.rule.problem ?? '' : '');
     const recipients = () => S.spec.email?.to ?? S.people.filter((p) => p.me && p.email).map((p) => p.name);
@@ -59,7 +60,7 @@ const workflowPage = (() => {
         if (S.saved === at) return;
         if (S.rule.enabled && gap()) return;
         const part = (k) => S.spec[k] ?? null;
-        const body = { table: part('table'), trigger: part('trigger'), actions: S.spec.actions, ...(mails() ? { email: part('email') } : {}), base: S.rule.base, ...(S.rule.enabled ? {} : { draft: true }) };
+        const body = { table: part('table'), trigger: part('trigger'), actions: S.spec.actions, ...(mailPart() ? { email: part('email') } : {}), base: S.rule.base, ...(S.rule.enabled ? {} : { draft: true }) };
         try {
           const rule = await api('PATCH', `/automations/${id}`, body);
           const addressed = !!rule.hook !== !!S.rule.hook;
@@ -357,7 +358,7 @@ const workflowPage = (() => {
     function emailBody() {
       const to = recipients();
       const reach = S.people.filter((p) => p.email);
-      if (!reach.length && !to.length) return [hint('No account here has an email address yet.')];
+      if (!reach.length && !to.length) return [hint('No account here has an email address yet. To add one, open Users under System and invite a person by email. weave keeps the address once they sign in.')];
       const people = el('button', {
         type: 'button', class: 'wf-people', title: 'Choose who gets it', disabled: locked ? '' : null, dataset: { k: 'people' },
         onclick: () => searchPicker({
@@ -511,7 +512,7 @@ const workflowPage = (() => {
           card('when', icons.when, 'When', say.when, whenBody()),
           card('records', 'list-filter', 'Records', say.records, recordsBody()),
           card('then', icons.then, 'Then', say.then, thenBody()),
-          mails() ? card('email', 'mail', 'Email', say.email, emailBody()) : null),
+          mailPart() ? card('email', 'mail', 'Email', say.email, emailBody()) : null),
       ].filter(Boolean));
       side.replaceChildren(
         el('section', { class: 'wf-runs', 'aria-label': 'Runs' }, el('h3', {}, 'Runs'), ...runsBody()),

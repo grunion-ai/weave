@@ -69,4 +69,22 @@ if (s) {
     assert.equal(await page.locator('.wf-card[data-part="email"] .wf-value').textContent(), 'Off');
     await close();
   });
+
+  test('with no one to email, the page asks for a step, offers no email and says where an address comes from (Issue #2145)', async () => {
+    const { id } = row('Nobody to tell');
+    const { accounts } = weave.state.meta;
+    const held = accounts[kara.id].identities;
+    const hint = (page) => page.locator('.wf-hint', { hasText: 'A reminder needs no step. The email below is enough.' });
+    accounts[kara.id].identities = held.map(({ verifiedEmail, ...rest }) => rest);
+    const { page, close } = await visit(id);
+    await key(page, 'when:entity-created').click();
+    assert.equal(await eventually(() => say(page), 'Off. Add a step.'), 'Off. Add a step.');
+    assert.equal(await hint(page).count(), 0);
+    assert.equal(await page.locator('.wf-card[data-part="email"] .wf-hint').textContent(), 'No account here has an email address yet. To add one, open Users under System and invite a person by email. weave keeps the address once they sign in.');
+    accounts[kara.id].identities = held;
+    await page.reload();
+    await hint(page).waitFor();
+    assert.equal(await say(page), 'Off. Add a step, or an email on every run.');
+    await close();
+  });
 }
