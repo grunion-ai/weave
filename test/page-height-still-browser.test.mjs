@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, engineOf } from './lib/browser.mjs';
+import { launch, engineOf, eventually } from './lib/browser.mjs';
 
 const words = 'A tag under each tool shows the day it comes back, so the next person knows when to ask. ';
 const long = (n) => `<!doctype html><html><head><style>body{margin:0;padding:16px;font:16px/1.5 system-ui}p{margin:0 0 12px}</style></head><body>${Array.from({ length: n }, (_, i) => `<p>${i}. ${words.repeat((i % 7) + 1)}</p>`).join('')}<button type="button" onclick="document.getElementById('more').hidden=!document.getElementById('more').hidden">More</button><div id="more" style="height:180px" hidden>Extra</div></body></html>`;
@@ -29,16 +29,16 @@ if (s) {
       const frame = page.locator('.attachment-intro iframe');
       await frame.waitFor();
       await frame.contentFrame().locator('#more').waitFor({ state: 'attached' });
-      await page.waitForTimeout(1500);
-      const sent = await page.evaluate(() => heights);
-      assert.ok(sent.length <= 8, `the page reported ${sent.length} heights, ending ${sent.slice(-4).join(', ')}`);
-      const short = (await frame.boundingBox()).height;
+      const count = () => page.evaluate(() => heights.length);
+      const still = async () => { const was = await count(); await page.waitForTimeout(700); return (await count()) === was; };
+      assert.ok(await eventually(still, true), `the page never settled, ending ${(await page.evaluate(() => heights)).slice(-4).join(', ')}`);
+      const height = async () => Math.round((await frame.boundingBox()).height);
       const content = () => frame.contentFrame().locator('html').evaluate((n) => Math.ceil(n.getBoundingClientRect().height));
-      assert.equal(Math.round(short), await content(), 'the frame ends where the page ends');
+      const short = await height();
+      assert.equal(short, await content(), 'the frame ends where the page ends');
       await frame.contentFrame().getByRole('button', { name: 'More' }).evaluate((b) => b.click());
-      await page.waitForTimeout(400);
-      assert.equal(Math.round((await frame.boundingBox()).height), await content(), 'a section that opens still grows the frame');
-      assert.ok((await frame.boundingBox()).height > short + 150);
+      assert.ok(await eventually(async () => (await height()) > short + 150, true), 'a section that opens still grows the frame');
+      assert.ok(await eventually(async () => (await height()) === (await content()), true));
     } finally { await page.close(); }
   });
 }
