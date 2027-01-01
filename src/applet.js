@@ -2,7 +2,7 @@ import '../public/vendor/lucide-moving.js';
 import { sharedGlobal } from './public-globals.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { renderMarkdown } from './markdown.js';
+import { renderMarkdown, homeFiles } from './markdown.js';
 import { markParts, PALETTE, INK_VIEWBOX } from './mark.js';
 import { fileHeaders, WeaveError } from './engine.js';
 import { esc } from './mail.js';
@@ -169,7 +169,7 @@ export function handleApplet({ weave, rx, path, out, mount }) {
       ...rowOf(weave, full),
       doc: full.doc ?? '',
       docField: full.docField,
-      docHtml: renderMarkdown(full.doc ?? '', { rawHtml: false }),
+      docHtml: homeFiles(renderMarkdown(full.doc ?? '', { rawHtml: false }), `${mount}/file/`),
       base: full.docField ? weave.docBase(e.id) : null,
       createdAt: full.createdAt,
       schema,
@@ -189,7 +189,7 @@ export function handleApplet({ weave, rx, path, out, mount }) {
       return out(412, { error: err.message, code: 'stale', doc: weave.getDoc(e.id, field), base: weave.docBase(e.id, field) });
     }
     const full = weave.readEntity(e.id);
-    return out(200, { ok: true, doc: full.doc ?? '', docHtml: renderMarkdown(full.doc ?? '', { rawHtml: false }), base: weave.docBase(e.id, field) });
+    return out(200, { ok: true, doc: full.doc ?? '', docHtml: homeFiles(renderMarkdown(full.doc ?? '', { rawHtml: false }), `${mount}/file/`), base: weave.docBase(e.id, field) });
   }
 
   if (path === '/t/file' && rx.method === 'POST') {

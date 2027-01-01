@@ -7,7 +7,7 @@ import { HOOK_BODY_MAX } from './delivery.js';
 export { storageFull, statusFor, errorBody };
 import { shareDoor, shareGate, sharePage, scopedMention, sharedRead, withinScope } from './shares.js';
 import { vocabularyView } from './vocabulary.js';
-import { renderDocumentPage, renderMarkdown, isHtmlDocument, escapeHtml } from './markdown.js';
+import { renderDocumentPage, renderMarkdown, homeFiles, isHtmlDocument, escapeHtml } from './markdown.js';
 import { markdownToPdf } from './pdf.js';
 const deckModule = () => import('./deck.js');
 import { handleMcpMessage, mayAdminister, toolTable, QUERY_PAGE, toolWrites } from './mcp.js';
@@ -262,16 +262,6 @@ async function resolveWorkspaceHost(c, fromRequest) {
   const wsM = path.match(/^\/w\/([^/]+)(\/.*|$)/);
   return { next: { hostSlug, wsM, weave, wsPrefix, hostOrigin, hostWs } };
 }
-function pageWorkspace(rx) {
-  try {
-    const page = new URL(rx.header('referer'));
-    return page.host === String(rx.header('host')).toLowerCase() ? page.pathname.match(/^\/w\/([^/]+)\//)?.[1] ?? null : null;
-  } catch { return null; }
-}
-const holdsFile = (w, id) => {
-  w.maybeRefresh();
-  try { return !!w.readFileMeta(id); } catch { return false; }
-};
 async function openHookDoor(c, fromRequest) {
   const { hub, oidc, out, rx } = c;
   const { path, weave } = fromRequest;
@@ -814,6 +804,7 @@ async function buildAccessHelpers(c, fromRequest) {
   }
   return { next: { actorForRequest, requestActor, cap, roleOn, actorOn, resolveMention } };
 }
+const filesAt = (wsPrefix, share) => `${wsPrefix}${share ? `/s/${share.token}` : ''}/api/files/`;
 async function entityExportRoutes(c, fromRequest) {
   const { out, resolveMention, rx, serveStatic, share } = c;
   const { linkPreview, path, shellMarker, stampRail, stampRecent, weave, wsPrefix } = fromRequest;
@@ -833,7 +824,7 @@ async function entityExportRoutes(c, fromRequest) {
     }
     if (m[3] === 'html') {
       if (isHtmlDocument(markdown)) return out(200, rx.searchParams.get('inline') === '1' ? viewHtml(Buffer.from(markdown), frameLinkBase(Buffer.from(markdown)) + FRAME_HEIGHT_SCRIPT) : markdown, sandboxedHtmlHeaders());
-      const page = renderDocumentPage({ title: entity.name || `#${entity.publicId}`, subtitle, markdown, resolveMention, origin });
+      const page = renderDocumentPage({ title: entity.name || `#${entity.publicId}`, subtitle, markdown, resolveMention, origin, files: filesAt(wsPrefix, share) });
       return out(200, page, sandboxedHtmlHeaders({}, HTML_PAGE_POLICY));
     }
     const pdf = markdownToPdf(markdown, { title: entity.name || `#${entity.publicId}`, subtitle });
@@ -856,7 +847,7 @@ async function entityExportRoutes(c, fromRequest) {
     if (m[2] === 'md') return out(200, md, { 'Content-Type': 'text/markdown; charset=utf-8' });
     if (m[2] === 'mmd') return out(200, md, { 'Content-Type': 'text/vnd.mermaid; charset=utf-8' });
     if (m[2] === 'html') {
-      return out(200, renderDocumentPage({ title: entity.name || `#${entity.publicId}`, subtitle, markdown: md, resolveMention, origin }), sandboxedHtmlHeaders({}, HTML_PAGE_POLICY));
+      return out(200, renderDocumentPage({ title: entity.name || `#${entity.publicId}`, subtitle, markdown: md, resolveMention, origin, files: filesAt(wsPrefix, share) }), sandboxedHtmlHeaders({}, HTML_PAGE_POLICY));
     }
     const pdf = markdownToPdf(md, { title: entity.name || `#${entity.publicId}`, subtitle });
     return out(200, pdf, fileHeaders({ name: `${entity.name || 'entity'}.pdf`, mime: 'application/pdf' }, pdf));
@@ -1637,7 +1628,7 @@ async function mailKeyAndIntegrationRoutes(c, fromRequest) {
     }
   }
   if (route === 'POST /api/markdown') {
-    return out(200, { html: renderMarkdown(String(body.md ?? ''), { resolveMention, rawHtml: false }) });
+    return out(200, { html: homeFiles(renderMarkdown(String(body.md ?? ''), { resolveMention, rawHtml: false }), filesAt(wsPrefix)) });
   }
 
   if (route === 'GET /api/forms/manage' || route === 'POST /api/forms' || (rx.method === 'PATCH' && /^\/api\/forms\/[^/]+$/.test(path))) {
@@ -1996,16 +1987,8 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
     if ('hit' in step0) return step0.hit;
     const { hostSlug, wsM } = step0.next;
     let { weave, wsPrefix, hostOrigin, hostWs } = step0.next;
-    const named = (key) => hub.get(key) ?? hub.entries().find(([, w]) => w.state.meta.id === key)?.[1] ?? (key === 'weaver' ? hub.get('weave') : null);
-    const embedded = !wsM && ['GET', 'HEAD'].includes(rx.method) ? path.match(/^\/api\/files\/([^/]+)$/)?.[1] : null;
-    const opener = embedded ? pageWorkspace(rx) : null;
-    const holder = opener ? named(opener) : null;
-    if (holder && !holder.state.meta.deletedAt && holdsFile(holder, embedded)) {
-      weave = holder;
-      wsPrefix = `/w/${opener}`;
-    }
     if (wsM && wsM[1] !== 'undefined') {
-      const target = named(wsM[1]);
+      const target = hub.get(wsM[1]) ?? hub.entries().find(([, w]) => w.state.meta.id === wsM[1])?.[1] ?? (wsM[1] === 'weaver' ? hub.get('weave') : null);
       if (!target || target.state.meta.deletedAt) return notFound({ error: `Workspace '${wsM[1]}' not found`, code: 'not-found' });
       weave = target;
       wsPrefix = `/w/${wsM[1]}`;
