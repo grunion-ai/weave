@@ -124,17 +124,6 @@ if (s) {
   });
 
 
-  test('a Script that is not JSON while On is named as the reason, before anything is edited (Issue #2202)', async () => {
-    const auto = weave.createAutomation(tasks.id, { name: 'Broken text', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'x' }] });
-    weave.updateEntity(auto.id, { Script: 'not a rule' });
-    const { enabled, problem } = rule(auto.id);
-    assert.deepEqual([enabled, !!problem], [true, true]);
-    const page = await open(auto.id);
-    const words = `On, but not running. ${problem.replace(/\.$/, '')}.`;
-    assert.equal(await eventually(() => say(page), words), words);
-    await page.close();
-    weave.deleteAutomation(auto.id);
-  });
 
   test('a rule that broke while On says it is not running and why, and runs again once mended (Issue #2202)', async () => {
     weave.addField(tasks.id, { name: 'Passing', type: 'text' });
@@ -334,6 +323,17 @@ if (s) {
     await gone.close();
   });
 
+  test('a Script that is not JSON while On is named as the reason, before anything is edited (Issue #2202)', async () => {
+    const auto = weave.createAutomation(tasks.id, { name: 'Broken text', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'x' }] });
+    weave.updateEntity(auto.id, { Script: 'not a rule' });
+    const { enabled, problem } = rule(auto.id);
+    assert.deepEqual([enabled, !!problem], [true, true]);
+    const page = await open(auto.id);
+    const words = `On, but not running. ${problem.replace(/\.$/, '')}.`;
+    assert.equal(await eventually(() => say(page), words), words);
+    await page.close();
+    weave.deleteAutomation(auto.id);
+  });
   for (const colorScheme of ['light', 'dark']) {
     test(`on a phone the page is one column with full-size targets and no sideways scroll (${colorScheme}) (Feature #409)`, async () => {
       const { id } = row(`Pocket ${colorScheme}`, 'Tasks');
