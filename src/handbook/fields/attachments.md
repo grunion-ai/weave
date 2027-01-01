@@ -54,4 +54,6 @@ A file attached to the record rather than to this field (`POST /api/entities/<id
 
 A file delete is not undoable.
 
+**Duplicate** in a record's menu gives the copy its own copy of every file in the record's fields, so the copies count toward the storage of the workspace. Files that belong to no field stay behind, and so do documents, except a required one.
+
 `required` set to `true` works after the record exists, because a file is uploaded to a record that is already there: the record is created without one, counts as missing until a file is attached, and then cannot lose its last file. `false` or `null` clears it. See **Required fields** in *Making a workspace your own*.

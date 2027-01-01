@@ -1659,7 +1659,7 @@ async function mailKeyAndIntegrationRoutes(c, fromRequest) {
 }
 async function leaveAndBugReportRoutes(c, fromRequest) {
   const { actorForRequest, authz, body, canOpen, deny, hub, origin, out, remirror, route, rx, session, stamp } = c;
-  const { role, weave } = fromRequest;
+  const { path, role, weave } = fromRequest;
   if (route === 'POST /api/workspace/leave') {
     refuseOnDocs(weave, 'left');
     const me = session && session.engine === weave && !session.visitor ? session : role ? weave.verifyToken(authz?.slice(7).trim() ?? '') : null;
@@ -1668,6 +1668,9 @@ async function leaveAndBugReportRoutes(c, fromRequest) {
     await remirror(weave);
     return out(200, left);
   }
+
+  const duplicate = rx.method === 'POST' ? /^\/api\/entities\/([^/]+)\/duplicate$/.exec(path) : null;
+  if (duplicate) return out(201, weave.duplicateEntity(duplicate[1]));
 
   if (route === 'POST /api/bug-report') {
     const reporter = role == null ? 'bug-report' : `reporter: ${weave.actorName(actorForRequest)}`;
@@ -2345,7 +2348,7 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
         }
         const stamp = () => ({ version, startedAt: STARTED_AT, uptime: Math.round(uptime()), workspace: weave.state.meta.name });
         {
-          const hit = await leaveAndBugReportRoutes({ actorForRequest, authz, body, canOpen, deny, hub, origin, out, remirror, route, rx, session, stamp }, { role, weave });
+          const hit = await leaveAndBugReportRoutes({ actorForRequest, authz, body, canOpen, deny, hub, origin, out, remirror, route, rx, session, stamp }, { path, role, weave });
           if (hit !== NEXT) return hit;
         }
 

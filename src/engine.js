@@ -8915,7 +8915,7 @@ export class Weave {
       if (field.type === 'document') continue;
       const val = this.#validateValue(field, raw);
       if (!isFileField(field)) continue;
-      for (const id of val) {
+      for (const id of val ?? []) {
         const meta = e.files.find((x) => x.id === id);
         if (!meta) throw new WeaveError(`'${id}' is not a file on this entity — upload it here first`, 'invalid');
         if (field.type === 'avatar' && !AVATAR_IMAGE_TYPES.includes(String(meta.mime ?? '').toLowerCase())) {
@@ -8998,7 +8998,7 @@ export class Weave {
       }
       const val = this.#validateValue(field, raw);
       if (isFileField(field)) {
-        for (const id of val) {
+        for (const id of val ?? []) {
           const meta = e.files.find((x) => x.id === id);
           if (!meta) {
             throw new WeaveError(`'${id}' is not a file on this entity — upload it here first`, 'invalid');
@@ -13484,6 +13484,42 @@ export class Weave {
     this.#recordUndo('file-attach', e, { fileId: file.id });
     this.save();
     return file;
+  }
+
+  duplicateEntity(id) {
+    this.#mayWriteRow(id);
+    const e = this.getEntity(id);
+    const db = this.state.tables[e.dbId];
+    if (db.system) throw new WeaveError(`A record of '${db.name}' cannot be duplicated`, 'invalid');
+    const row = this.readEntity(e.id);
+    const fields = db.fieldOrder.map((fid) => db.fields[fid]);
+    const values = Object.fromEntries(fields
+      .filter((f) => !COMPUTED_TYPES.includes(f.type) && !isFileField(f) && (f.type !== 'document' || f.config?.required))
+      .map((f) => [f.name, f.type === 'document' ? e.docs[f.id] ?? '' : row.fields[f.name]]));
+    return this.#attaching((made) => {
+      const copy = this.getEntity(this.createEntity(db.id, { values }).id);
+      const outer = this.#undoHeld;
+      this.#undoHeld = [];
+      try {
+        for (const f of fields.filter(isFileField)) this.#copyFiles(e, copy, f, made);
+      } finally { this.#undoHeld = outer; }
+      return this.readEntity(copy.id);
+    });
+  }
+
+  #copyFiles(from, to, field, made) {
+    const ids = [];
+    for (const id of from.values[field.id] ?? []) {
+      const meta = from.files.find((x) => x.id === id);
+      const bytes = meta && this.#readBlob(id);
+      if (!bytes) continue;
+      const small = meta.preview && this.#readBlob(meta.preview.id);
+      const file = this.#storeUpload(to, this.#checkUpload({ name: meta.name, mime: meta.mime, bytes, ...(small ? { preview: { bytes: small } } : {}) }), made);
+      const kept = this.store.getFileStorage(id);
+      if (kept) this.store.setFileStorage(file.id, { at: kept.at, json: kept.json });
+      ids.push(file.id);
+    }
+    if (ids.length) this.updateEntity(to.id, { [field.name]: ids });
   }
 
   attachToField(entityId, fieldRef, fileInput) {
