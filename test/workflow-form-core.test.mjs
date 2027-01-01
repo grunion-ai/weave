@@ -186,6 +186,9 @@ test('the status line says whether it runs, when next, or what stops it', () => 
   assert.equal(say({ enabled: true, failed: { step: 2, type: 'webhook' } }), 'On. The last run failed at step 2.');
   assert.equal(say({ enabled: true, failed: { step: null, type: 'email' } }), 'On. The last run failed at Email.');
   assert.equal(say({ enabled: true, missing: 'Pick the status to watch' }), 'On with the last complete rule. Pick the status to watch.');
+  const gone = "Field 'Notes' not found in table 'Tasks'";
+  assert.equal(say({ enabled: true, problem: gone }), `On, but not running. ${gone}.`, 'a saved rule that broke does not run (Issue #2202)');
+  assert.equal(say({ enabled: true, problem: gone, missing: 'Add a step' }), 'On, but not running. Add a step.', 'while it is being mended the next thing to do is said');
 });
 
 test('a new step comes filled in as far as the table allows', () => {

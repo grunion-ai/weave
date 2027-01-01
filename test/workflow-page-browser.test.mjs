@@ -123,6 +123,23 @@ if (s) {
     await page.close();
   });
 
+  test('a rule that broke while On says it is not running and why, and runs again once mended (Issue #2202)', async () => {
+    weave.addField(tasks.id, { name: 'Passing', type: 'text' });
+    const auto = weave.createAutomation(tasks.id, { name: 'Lost its field', trigger: { type: 'entity-created' }, actions: [{ type: 'set-field', field: 'Passing', value: 'x' }] });
+    weave.deleteField(tasks.id, 'Passing');
+    const page = await open(auto.id);
+    assert.match(await say(page), /^On, but not running\. Field 'Passing' not found in table 'Tasks'.*\.$/);
+    await page.locator('.wf-step .vp-act').click();
+    assert.equal(await eventually(() => say(page).then((t) => t.startsWith('On, but not running. Add a step')), true), true);
+    await key(page, 'adding').click();
+    await key(page, 'step:add-comment').click();
+    await key(page, 'text:0').fill('Mended');
+    assert.equal(await eventually(() => say(page), 'On.'), 'On.');
+    assert.equal(rule(auto.id).state, 'Ready');
+    await page.close();
+    weave.deleteAutomation(auto.id);
+  });
+
   test('an agent\'s edit reaches the open page, and a pick made on the older version is not written over it (Feature #409)', async () => {
     const auto = weave.createAutomation(tasks.id, { name: 'Two hands', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'One' }], enabled: false });
     const page = await open(auto.id);

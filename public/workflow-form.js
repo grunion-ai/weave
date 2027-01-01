@@ -469,7 +469,7 @@ const workflowPage = (() => {
       const stop = blocked();
       const next = S.count?.trigger?.next ?? null;
       for (const [part, say] of Object.entries(says())) if (ui[`${part}Value`]) ui[`${part}Value`].textContent = say;
-      if (ui.say) ui.say.textContent = W.statusSay({ enabled: on, missing: stop, trigger: S.spec.trigger, next, failed: lastFailed() });
+      if (ui.say) ui.say.textContent = W.statusSay({ enabled: on, missing: stop, problem: on ? S.rule.problem : null, trigger: S.spec.trigger, next, failed: lastFailed() });
       if (ui.try) ui.try.disabled = !!missing;
       if (ui.power) ui.power.disabled = !on && !!stop;
       if (ui.toggle) {

@@ -288,6 +288,7 @@
   const failedAt = (failed) => (failed.step ? `step ${failed.step}` : failed.type === 'email' ? 'Email' : 'the start');
   function statusSay({ enabled, missing: gap, problem, trigger, next, failed }) {
     if (!enabled) return gap ? `Off. ${ended(gap)}` : problem ? `Off. ${ended(problem)}` : 'Off. Ready to turn on.';
+    if (problem) return `On, but not running. ${ended(gap || problem)}`;
     if (gap) return `On with the last complete rule. ${ended(gap)}`;
     if (failed) return `On. The last run failed at ${failedAt(failed)}.`;
     return next ? `On. Next run ${momentSay(next, trigger?.zone)}.` : 'On.';
