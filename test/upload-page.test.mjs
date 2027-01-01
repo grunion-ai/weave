@@ -30,8 +30,9 @@ const caller = (base, rowId, headers = {}) => async (args = {}, prefix = '') => 
   const text = result.content[0].text;
   return result.isError ? { isError: true, text } : JSON.parse(unwrapData(text));
 };
-async function guardedServer(options = {}) {
+async function guardedServer({ name = null, ...options } = {}) {
   const w = new Weave();
+  if (name) w.state.meta.name = name;
   const row = seed(w);
   w.createAccount({ name: 'root', role: 'architect' });
   w.createAccount({ name: 'agent', role: 'editor' });
@@ -308,8 +309,8 @@ test('no refusal on an upload page names the workspace, its tables or its fields
   }
 });
 
-test('a role lowered or a record trashed while the file is on its way stores nothing', async () => {
-  for (const [act, status] of [[(s) => s.w.setAccountRole('agent', 'observer'), 403], [(s) => s.w.deleteEntity(s.row.id), 404]]) {
+for (const [label, act, status] of [['a role lowered', (s) => s.w.setAccountRole('agent', 'observer'), 403], ['a record trashed', (s) => s.w.deleteEntity(s.row.id), 404]]) {
+  test(`${label} while the file is on its way stores nothing`, async () => {
     const s = await guardedServer();
     try {
       const link = await s.attach();
@@ -320,8 +321,8 @@ test('a role lowered or a record trashed while the file is on its way stores not
       assert.equal((await sending.answer).status, status);
       assert.equal(filesOf(s).length, 0);
     } finally { s.stop(); }
-  }
-});
+  });
+}
 
 test('a send that stops arriving gives the link back, and a slow one that keeps arriving lands', async () => {
   const s = await openServer({}, { limits: { uploadIdle: 400 } });
@@ -363,31 +364,46 @@ test('inline bytes that are empty or not base64 are refused, and an empty file i
   } finally { s.stop(); }
 });
 
-test('on a base domain the link opens and takes its file from either host, and the picture survives a rename', async () => {
+async function hostedServer() {
   const other = new Weave({ name: 'other' });
   other.state.meta.name = 'other';
   const row = seed(other);
   const token = other.createAccount({ name: 'owner', role: 'architect' }).token;
   other.setRequireAuth(true);
-  const s = await guardedServer({ baseDomain: 'weave.test', workspaces: { other } });
-  s.w.state.meta.name = 'home';
+  const s = await guardedServer({ name: 'home', baseDomain: 'weave.test', workspaces: { other } });
   const at = (host, method, path, opts) => hit(s.port, host, method, path, opts);
+  const attach = async (host, mount, args) => {
+    const res = await at(host, 'POST', `${mount}/mcp`, { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'weave_attach_file', arguments: { entity: row.id, name: 'a.jpg', mime: 'image/jpeg', document: 'Notes', ...args } } } });
+    const { result } = res.json();
+    assert.ok(result && !result.isError, res.text);
+    return JSON.parse(unwrapData(result.content[0].text));
+  };
+  return { ...s, other, row, token, at, attach };
+}
+
+test('on a base domain the link opens and takes its file on the host that made it', async () => {
+  const s = await hostedServer();
   try {
     for (const [host, mount] of [['other.weave.test', ''], ['home.weave.test', '/w/other'], ['weave.test', '/w/other']]) {
-      const asked = await at(host, 'POST', `${mount}/mcp`, { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'weave_attach_file', arguments: { entity: row.id, name: 'a.png', mime: 'image/png', document: 'Notes' } } } });
-      const link = JSON.parse(unwrapData(asked.json().result.content[0].text));
-      const url = new URL(link.uploadPage);
-      const page = await at(url.host, 'GET', url.pathname);
+      const url = new URL((await s.attach(host, mount)).uploadPage);
+      const page = await s.at(url.host, 'GET', url.pathname);
       assert.equal(page.status, 200, `${host}${mount}: ${page.status} ${page.headers.location ?? ''}`);
       const api = page.text.match(/data-mount="([^"]*)"/)[1] + '/api/uploads';
-      const sent = await at(url.host, 'PUT', api, { token: url.hash.slice(1), body: { any: 'bytes' } });
+      const sent = await s.at(url.host, 'PUT', api, { token: url.hash.slice(1), body: { any: 'bytes' } });
       assert.equal(sent.status, 201, `${host}${mount}: ${sent.text}`);
     }
-    const inline = await at('other.weave.test', 'POST', '/mcp', { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'weave_attach_file', arguments: { entity: row.id, name: 'a.jpg', document: 'Notes', contentBase64: JPEG.toString('base64') } } } });
-    assert.ok(!inline.json().result.isError, inline.text);
-    assert.equal((await at('weave.test', 'PATCH', '/w/other/api/workspace', { token, body: { name: 'Renamed' } })).status, 200);
-    const pointers = [...other.getDoc(row.id, 'Notes').matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]);
-    assert.equal(pointers.length, 4);
-    for (const pointer of pointers) for (const host of ['renamed.weave.test', 'weave.test']) assert.equal((await at(host, 'GET', pointer, { token })).status, 200, `${host}${pointer}`);
+  } finally { s.stop(); }
+});
+
+test('a placed picture still draws at every address of the workspace after a rename', async () => {
+  const s = await hostedServer();
+  try {
+    for (const [host, mount] of [['other.weave.test', ''], ['weave.test', '/w/other']]) await s.attach(host, mount, { contentBase64: JPEG.toString('base64') });
+    const pointers = [...s.other.getDoc(s.row.id, 'Notes').matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]);
+    assert.equal(pointers.length, 2);
+    const everywhere = async (hosts) => { for (const pointer of pointers) for (const host of hosts) assert.equal((await s.at(host, 'GET', pointer, { token: s.token })).status, 200, `${host}${pointer}`); };
+    await everywhere(['other.weave.test', 'weave.test']);
+    assert.equal((await s.at('weave.test', 'PATCH', '/w/other/api/workspace', { token: s.token, body: { name: 'Renamed' } })).status, 200);
+    await everywhere(['renamed.weave.test', 'weave.test']);
   } finally { s.stop(); }
 });
