@@ -169,7 +169,7 @@ test('a step that would fail or do nothing on every run is refused when it is sa
   const refused = (action, words, trigger) => assert.throws(() => make(action, trigger), (e) => e.code === 'invalid' && words.test(e.message), `${JSON.stringify(action)} wants ${words}`);
   for (const type of ['add-comment', 'append-doc']) for (const text of [undefined, '', '  ']) refused({ type, text }, new RegExp(`The ${type} action needs its text`));
   refused({ type: 'set-field', field: 'Twice', value: '{{Points}}' }, /'Twice' is computed \(formula\)/);
-  refused({ type: 'webhook', url: 'https://' }, /needs an http\(s\) url with a host/);
+  for (const url of ['https://', 'https://:80/x', 'https://e x.example/a']) refused({ type: 'webhook', url }, /is not a URL/);
   refused({ type: 'webhook', url: 'https://example.com/{{PublicId}}' }, /fills no placeholder in it: use http-request/);
   refused({ type: 'update-run', run: 'x' }, /changes nothing: give it a status, summary, error or sessionUrl/);
   refused({ type: 'append-doc', text: 'x' }, /runs upsert-row, http-request, start-run and update-run, plus set-field and add-comment on the record it names: not append-doc/, { type: 'webhook-inbound' });

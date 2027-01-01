@@ -643,9 +643,9 @@ function refuseIdle(a) {
   if ((a.type === 'add-comment' || a.type === 'append-doc') && !String(a.text ?? '').trim()) throw new WeaveError(`The ${a.type} action needs its text`, 'invalid');
   if (a.type === 'update-run' && !RUN_PATCH.some((k) => a[k] !== undefined)) throw new WeaveError('The update-run action changes nothing: give it a status, summary, error or sessionUrl', 'invalid');
   if (a.type !== 'webhook') return;
-  const [, , host] = HTTP_URL.exec(String(a.url ?? '').trim()) ?? [];
-  if (host === '') throw new WeaveError(`Webhook action needs an http(s) url with a host, not '${a.url}'`, 'invalid');
-  if (String(a.url).includes('{{')) throw new WeaveError('A webhook posts to one written-out url and fills no placeholder in it: use http-request for a url with placeholders', 'invalid');
+  const url = String(a.url ?? '').trim();
+  if (url.includes('{{')) throw new WeaveError('A webhook posts to one written-out url and fills no placeholder in it: use http-request for a url with placeholders', 'invalid');
+  if (HTTP_URL.test(url)) try { new URL(url); } catch { throw new WeaveError(`'${url}' is not a URL`, 'invalid'); }
 }
 const ACTION_TEXT_MAX = 200;
 const boundedText = (v) => (typeof v === 'string' && v.length > ACTION_TEXT_MAX ? `${v.slice(0, ACTION_TEXT_MAX)}…` : v);
