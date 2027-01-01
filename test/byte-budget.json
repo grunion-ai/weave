@@ -392,11 +392,11 @@
     "/update.js": "One update button in the account row (Feature #408)",
     "/selection-core.js": "The bar for ticked rows takes a named state command and its own message (Feature #411)",
     "/workflow-form-core.js": "The workflow page says who an email skipped and why: the sentence, its reasons and the list of names",
-    "/entity-view.js": "Feature #434: the record page holds a document's space with a masked copy of its source and a fixed set of grey lines until the editor is ready. Budget set 5% above"
+    "/entity-view.js": "Feature #434: the record page holds a document's space with a masked copy of its source and one repeating picture of grey lines, for a limited time, and gives way to the source box when the editor fails"
   },
   "boot": {
     "gzip": 359000,
-    "br": 297300,
-    "why": "Feature #434: the rules for the grey lines that hold a document's space sit in the stylesheet beside the document section's, and took the eager sum 25 br past its 297,000 budget; budget set at 297,300. gzip unchanged"
+    "br": 297000,
+    "why": "Feature #430: the scroll cue on wide document tables in the stylesheet took the eager sum to 296,150 br past its 296,077 budget; budget set at 297,000. gzip unchanged"
   }
 }

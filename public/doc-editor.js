@@ -1608,7 +1608,7 @@ const crepeHoldScroll = (M, host) => M.$prose(() => holdScrollPlugin(M, host));
 const crepeCellClicks = (M) => M.$prose(() => cellClicksPlugin(M));
 const crepeListMountCaret = (M) => M.$prose(() => listMountCaretPlugin(M));
 
-function mountCrepeEditor(host, { value, entityId, placeholder, onInput: hand, onBlur, onReady, autoFocus, readOnly = false }) {
+function mountCrepeEditor(host, { value, entityId, placeholder, onInput: hand, onBlur, onReady, onFail, autoFocus, readOnly = false }) {
   const M = globalThis.WeaveCrepe;
   const stored = (v) => globalThis.WeaveEditorLib.normalizeTaskBoxes(crepeMarkdown(v));
   const root = document.createElement('div');
@@ -1688,6 +1688,9 @@ function mountCrepeEditor(host, { value, entityId, placeholder, onInput: hand, o
     scheduleDecorFor(host);
     if (readOnly) crepe.setReadonly(true);
     else if (autoFocus) editor.focus();
+  }, () => {
+    liveEditors.delete(editor);
+    onFail?.();
   });
   crepeCellCaret(M, crepe, root);
   wireDocMount(editor, {

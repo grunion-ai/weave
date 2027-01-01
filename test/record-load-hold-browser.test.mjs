@@ -8,6 +8,7 @@ const DOCS = {
   short: 'Two mills can cut it.',
   empty: '',
 };
+for (const kind of ['vditor', 'crepe', 'tiptap']) DOCS[`broken ${kind}`] = DOCS.long;
 const rows = {};
 
 const s = await launch('record page holds still while it loads', (weave) => {
@@ -30,6 +31,8 @@ if (s) {
     localStorage.setItem('weave.editor', kind);
     window.__shift = 0;
     window.__frames = [];
+    window.__reports = 0;
+    addEventListener('securitypolicyviolation', (e) => { if (e.effectiveDirective === 'style-src-attr' && !e.sourceFile.includes('/vendor/') && document.querySelector('.doc-hold')) window.__reports++; });
     new PerformanceObserver((list) => {
       for (const e of list.getEntries()) window.__shift += e.value;
     }).observe({ type: 'layout-shift', buffered: true });
@@ -37,7 +40,7 @@ if (s) {
       const body = document.querySelector('#main .entity-body');
       const hold = body?.querySelector('.doc-hold');
       if (body) window.__frames.push({
-        hold: hold ? { height: hold.offsetHeight, grey: getComputedStyle(hold).visibility === 'visible', lines: [...hold.querySelectorAll('i')].filter((n) => n.offsetWidth && n.offsetTop + n.offsetHeight <= hold.offsetHeight).length } : null,
+        hold: hold ? { height: hold.offsetHeight, grey: getComputedStyle(hold).visibility === 'visible', painted: getComputedStyle(hold).maskImage.startsWith('url(') } : null,
         text: body.querySelector('.doc-editor')?.offsetHeight,
         below: [...body.querySelectorAll('.related-block, .attach-block')].filter((n) => n.offsetHeight > 4 && n.checkVisibility({ visibilityProperty: true })).map((n) => Math.round(n.getBoundingClientRect().top)),
         ready: !!body.querySelector('.vditor-reset > *, .ProseMirror > *, .doc-source')?.checkVisibility({ visibilityProperty: true }),
@@ -57,7 +60,7 @@ if (s) {
     });
     await page.goto(`${base}/#/entity/${rows[name].id}`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__frames.at(-1)?.below.length >= 2 && !window.__frames.at(-1).hold);
-    const seen = await page.evaluate(() => ({ shift: window.__shift, frames: window.__frames }));
+    const seen = await page.evaluate(() => ({ shift: window.__shift, frames: window.__frames, reports: window.__reports }));
     await ctx.close();
     return seen;
   };
@@ -75,7 +78,9 @@ if (s) {
         const held = seen.frames.filter((f) => f.hold);
         assert.ok(held.some((f) => f.hold.grey), 'grey lines show while the editor loads');
         assert.ok(held.every((f) => !f.ready), 'and leave in the frame the text shows');
-        assert.ok(name === 'long' ? held[0].hold.height > 900 : held[0].hold.lines === 1, `held ${JSON.stringify(held[0].hold)}`);
+        assert.ok(name === 'long' ? held[0].hold.height > 900 : held[0].hold.height >= 32 && held[0].hold.height < 60, `held ${JSON.stringify(held[0].hold)}`);
+        assert.ok(held.every((f) => f.hold.painted), 'the lines are painted on the placeholder');
+        assert.equal(seen.reports, 0, 'the placeholder gives the content policy nothing to report');
         assert.equal(textMoves(seen.frames).length, 1, `the text is laid out once: ${textMoves(seen.frames)} px`);
         still(seen, `${kind} ${name}`);
       });
@@ -107,6 +112,84 @@ if (s) {
     assert.ok(seen.frames.at(-1).ready, 'the source box is there');
     still(seen, 'failed editor');
   });
+
+  const LIMIT = 4000;
+  const broken = async (kind, { route, init, name = 'long' } = {}) => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    await page.addInitScript(watch, kind);
+    if (init) await page.addInitScript(init);
+    if (route) await page.route(...route);
+    await page.goto(`${base}/#/entity/${rows[name].id}`, { waitUntil: 'commit' });
+    await page.waitForFunction(() => window.__frames?.some((f) => f.hold), null, { polling: 'raf' });
+    const from = Date.now();
+    const shown = () => page.waitForFunction(() => window.__frames.at(-1).below.length >= 2, null, { timeout: LIMIT + 6000 }).then(() => Date.now() - from);
+    return { page, shown, close: () => ctx.close() };
+  };
+  const stalled = () => {
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    return { release, hold: async (route) => { await gate; await route.continue().catch(() => {}); } };
+  };
+
+  test('a Vditor engine that never arrives keeps nothing hidden past the limit (Feature #434)', async () => {
+    const { page, shown, close } = await broken('vditor', { route: [/lute\.min\.js/, (route) => route.abort()] });
+    try {
+      await shown();
+      assert.ok(await page.evaluate(() => window.__frames.at(-1).hold?.grey), 'grey lines stand for the text that is missing');
+    } finally { await close(); }
+  });
+
+  test('a Vditor engine that stalls keeps nothing hidden past the limit, and its text still lands (Feature #434)', async () => {
+    const lute = stalled();
+    const { page, shown, close } = await broken('vditor', { route: [/lute\.min\.js/, lute.hold] });
+    try {
+      await shown();
+      assert.ok(!(await page.evaluate(() => window.__frames.at(-1).ready)), 'the text is not there yet');
+      lute.release();
+      await page.waitForFunction(() => window.__frames.at(-1).ready);
+      const tops = await page.evaluate(() => [...new Set(window.__frames.filter((f) => f.below.length >= 2).map((f) => f.below[0]))]);
+      assert.ok(tops.length <= 2, `what follows moves once at most: ${tops}`);
+    } finally { await close(); }
+  });
+
+  test('a theme stylesheet that stalls keeps finished text hidden no longer than the limit (Feature #434)', async () => {
+    const theme = stalled();
+    const { page, shown, close } = await broken('vditor', { route: [/content-theme/, theme.hold] });
+    try {
+      await shown();
+      assert.ok(await page.evaluate(() => window.__frames.at(-1).ready && !window.__frames.at(-1).hold), 'the text shows with what follows it');
+    } finally { theme.release(); await close(); }
+  });
+
+  const breakEditor = (name, change) => `{
+    let kept;
+    const change = ${change};
+    Object.defineProperty(window, '${name}', { configurable: true, get: () => kept, set: (real) => { kept = change(real); } });
+  }`;
+  const BROKEN = {
+    'a Vditor constructor that throws': ['vditor', breakEditor('Vditor', "(real) => Object.assign(function Vditor() { throw new Error('boom'); }, real)")],
+    'a Tiptap constructor that throws': ['tiptap', breakEditor('WeaveTiptap', "(real) => ({ ...real, Editor: class { constructor() { throw new Error('boom'); } } })")],
+    "a Crepe create() that rejects": ['crepe', breakEditor('WeaveCrepe', "(real) => ({ ...real, Crepe: class extends real.Crepe { constructor(...args) { super(...args); this.create = () => Promise.reject(new Error('boom')); } } })")],
+  };
+  for (const [what, [kind, init]] of Object.entries(BROKEN)) {
+    test(`${what} gives way to an editable source box at once (Feature #434)`, async () => {
+      const { page, shown, close } = await broken(kind, { init, name: `broken ${kind}` });
+      try {
+        const source = page.locator('#main .doc-source');
+        await source.waitFor({ state: 'visible', timeout: LIMIT + 6000 });
+        assert.ok(await shown() < LIMIT, 'before the limit');
+        assert.equal(await page.locator('#main .doc-hold').count(), 0, 'the placeholder is gone');
+        assert.equal(await source.inputValue(), DOCS.long);
+        assert.equal(await page.locator('#main .doc-editor > *').count(), 0, 'nothing of the broken editor is left');
+        assert.match(await page.locator('.wv-toast').first().innerText(), /The editor did not load/);
+        const saved = page.waitForRequest((r) => r.method() !== 'GET' && (r.postData() ?? '').includes('Cut on Friday'));
+        await source.fill(`${DOCS.long}\n\nCut on Friday`);
+        await source.blur();
+        await saved;
+      } finally { await close(); }
+    });
+  }
 
   test('the placeholder never moves, with or without prefers-reduced-motion (Feature #434)', async () => {
     for (const reducedMotion of ['reduce', 'no-preference']) {

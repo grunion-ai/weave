@@ -43,10 +43,15 @@ function attachFocus(node) {
 }
 
 const DOC_HOLD_CHARS = 4000;
+const DOC_HOLD_LIMIT = 4000;
 const DOC_HOLD_LINES = [30, 96, 88, 0, 34, 94, 90, 60, 0, 28, 97, 82, 0];
-const docHold = (md) => el('div', { class: 'doc-hold', 'aria-hidden': 'true' },
-  ...md.trim().slice(0, DOC_HOLD_CHARS).split('\n').map((line) => el('p', {}, line.replace(/\S/g, 'n'))),
-  el('div', { class: 'doc-hold-lines' }, ...Array(5).fill(DOC_HOLD_LINES).flat().map((w) => el('i', { style: `width:${w}%` }))));
+const docHold = (md) => {
+  const hold = el('div', { class: 'doc-hold', 'aria-hidden': 'true' },
+    ...md.trim().slice(0, DOC_HOLD_CHARS).split('\n').map((line) => el('p', {}, line.replace(/\S/g, 'n'))));
+  const lines = DOC_HOLD_LINES.map((w, i) => `<rect y="${i * 28}" width="${w}%" height="16" rx="4"/>`).join('');
+  hold.style.mask = `url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg">${lines}</svg>`)}') 0 16px / 100% ${DOC_HOLD_LINES.length * 28}px`;
+  return hold;
+};
 
 async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPeek = false, onClose = null, editors = null, crumbs = null, dockControls = null, later = null, openLinks = new Set() }) {
   const id = entity.id;
@@ -357,7 +362,26 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     const mountEditor = () => {
       const held = pendingDocSaves.get(`${id}::${f.name}`)?.value ?? entity.docs?.[f.name] ?? '';
       const hold = !host.isConnected && held.trim() ? docHold(held) : null;
-      if (hold) host.before(hold);
+      if (hold) {
+        host.before(hold);
+        const limit = () => {
+          if (!hold.isConnected) return;
+          if (host.textContent.trim()) return hold.remove();
+          hold.classList.add('late');
+          setTimeout(limit, DOC_HOLD_LIMIT);
+        };
+        setTimeout(limit, DOC_HOLD_LIMIT);
+      }
+      const fail = (err) => {
+        console.error(err);
+        if (!host.isConnected) return;
+        hold?.remove();
+        host.replaceChildren();
+        docEd = null;
+        mountSourceEditor();
+        host.after(sourceBox);
+        toast('The editor did not load. Showing the source instead; reload to try again.', true);
+      };
       const mount = () => {
         if (!host.isConnected) return;
         const ed = (kind === 'tiptap' ? mountTiptapEditor : kind === 'crepe' ? mountCrepeEditor : mountDocEditor)(host, {
@@ -367,6 +391,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
           autoFocus: !!host.wvFocus,
           placeholder: entity.readOnly ? '' : `Write ${f.name}… press / for blocks`,
           onReady: () => hold?.remove(),
+          onFail: fail,
           onInput: (value) => {
             if (f.displayInline) section.classList.toggle('document-inline-empty', !value.trim());
             scheduleDocSave(id, f.name, value, docSaved);
@@ -378,12 +403,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
         docEd = ed;
       };
       const kind = docEditorKind();
-      loadDocEditor().then(mount, (err) => {
-        if (!host.isConnected) return;
-        hold?.remove();
-        mountSourceEditor();
-        toast(err.message, true);
-      });
+      loadDocEditor().then(mount).catch(fail);
     };
     const mountSourceEditor = () => {
       const ta = el('textarea', { class: 'doc-source', spellcheck: 'false', title: `${f.name} source`, readonly: locked ? '' : undefined });

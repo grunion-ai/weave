@@ -1283,13 +1283,11 @@ body:has(#modal-back) #wv-toasts > .wv-toast:not(:last-child) { display: none; }
 .doc-draft-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
 .doc-draft-bar > span { flex: 1 1 14rem; }
 .doc-section.deck-section { padding-left: 0; }
-.doc-hold { position: relative; overflow: hidden; max-width: var(--wv-measure, none); padding-top: var(--wv-space-8); font-size: var(--fs-doc); animation: wv-doc-hold 0s .15s backwards; }
+.doc-hold { max-width: var(--wv-measure, none); padding-top: var(--wv-space-8); background: var(--tblr-border-color); opacity: .55; animation: wv-doc-hold 0s .15s backwards; }
 .doc-hold > p { visibility: hidden; min-height: var(--wv-space-16); margin: 0; font-size: var(--fs-body); line-height: 2; overflow-wrap: anywhere; }
-.doc-hold-lines { position: absolute; inset: var(--wv-space-16) 0 auto; }
-.doc-hold-lines > i { display: block; height: var(--wv-space-16); margin-bottom: var(--wv-space-12); border-radius: var(--wv-radius-chip); background: var(--tblr-border-color); opacity: .55; }
 .doc-hold + .doc-editor { position: absolute; inset-inline: 0; visibility: hidden; }
 @keyframes wv-doc-hold { from { visibility: hidden; } }
-.entity-body > :has(> .doc-section-body > .doc-hold) ~ * { visibility: hidden; }
+.entity-body > :has(> .doc-section-body > .doc-hold:not(.late)) ~ * { visibility: hidden; }
 @media (max-width: 719px) {
   .doc-section { padding-left: 0; }
   .entity-body > .doc-section > .doc-section-head { margin-left: 0; }
