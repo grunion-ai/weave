@@ -183,6 +183,21 @@ if (s) {
     await page.close();
   });
 
+  test('Try it shows the problem that stopped it under Then, and says no step only when there is none (Issue #2203)', async () => {
+    weave.addField(tasks.id, { name: 'Fleeting', type: 'text' });
+    const auto = weave.createAutomation(tasks.id, { name: 'Cannot be tried', trigger: { type: 'entity-created' }, actions: [{ type: 'set-field', field: 'Fleeting', value: 'x' }], enabled: false });
+    weave.deleteField(tasks.id, 'Fleeting');
+    const page = await open(auto.id);
+    await key(page, 'try').click();
+    await page.locator('.wf-note', { hasText: 'Dry run.' }).waitFor();
+    const lines = page.locator('.wf-card[data-part="then"] .wf-would');
+    assert.equal(await lines.count(), 1);
+    assert.match(await lines.textContent(), /^Field 'Fleeting' not found in table 'Tasks'/);
+    assert.equal(await lines.evaluate((n) => n.classList.contains('no')), true);
+    await page.close();
+    weave.deleteAutomation(auto.id);
+  });
+
   test('a failed run names the step and the reason, and Run again runs it (Feature #409)', async () => {
     const hook = await endpoint();
     try {

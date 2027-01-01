@@ -1,0 +1,1 @@
+- On the workflow page, **Try it** shows the problem under Then when a problem stops the dry run. It used to say "No step to run" under a step. A record that would be created without a name reads "Create a record in Ops/Log", with no gap where the name goes ([[Issue#2203]]).
