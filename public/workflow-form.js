@@ -26,7 +26,7 @@ const workflowPage = (() => {
     const table = () => allTables().find((t) => t.qualified === S.spec.table || t.id === S.spec.table) ?? null;
     const tables = () => allTables().filter((t) => !t.system);
     const mailPart = () => 'email' in S.rule;
-    const mails = () => mailPart() && (S.people.some((p) => p.email) || recipients().length > 0);
+    const mails = () => mailPart() && W.mailAlone(S.spec.trigger) && (S.people.some((p) => p.email) || recipients().length > 0);
     const gap = () => W.missing(S.spec, table(), { mail: mails() });
     const blocked = () => gap() || (S.count ? S.count.problem ?? '' : S.saved === edits ? S.rule.problem ?? '' : '');
     const recipients = () => S.spec.email?.to ?? S.people.filter((p) => p.me && p.email).map((p) => p.name);
@@ -160,7 +160,7 @@ const workflowPage = (() => {
       S.picking = false;
       if (type === S.spec.trigger?.type) { draw(); return; }
       const at = table();
-      const first = mails() && !S.rule.script.trim() && !S.spec.email && recipients().length;
+      const first = mailPart() && !S.rule.script.trim() && !S.spec.email && recipients().length;
       const next = W.pickTrigger(S.spec, type, at, { zone: LOCAL_ZONE });
       S.open = new Set(type === 'schedule' ? W.openGroups(at) : []);
       change(first ? W.setMail(next, 'failed', true, recipients()) : next);
@@ -358,6 +358,7 @@ const workflowPage = (() => {
     function emailBody() {
       const to = recipients();
       const reach = S.people.filter((p) => p.email);
+      if (!to.length && S.unread) return [hint('This workflow emails no one.')];
       if (!reach.length && !to.length) return [hint('No account here has an email address yet. To add one, open Users under System and invite a person by email. weave keeps the address once they sign in.')];
       const people = el('button', {
         type: 'button', class: 'wf-people', title: 'Choose who gets it', disabled: locked ? '' : null, dataset: { k: 'people' },
@@ -575,11 +576,12 @@ const workflowPage = (() => {
     const links = allTables().find((t) => t.system === 'integrations');
     const around = Promise.all([
       accountNow().catch(() => null),
-      locked ? [] : api('GET', '/accounts', undefined, { quiet: true }).catch(() => []),
+      locked ? null : api('GET', '/accounts', undefined, { quiet: true }).catch(() => null),
       links ? api('POST', `/tables/${links.id}/query`, { limit: 200, fields: ['Name'] }).catch(() => ({ items: [] })) : { items: [] },
     ]).then(([me, accounts, found]) => {
       locked ||= !!me && !['architect', 'admin'].includes(me.role);
-      S.people = accounts.map((a) => ({ name: a.name, email: (a.identities ?? []).map((i) => i.verifiedEmail).find(Boolean) ?? null, me: me?.account?.id === a.id }));
+      S.unread = !accounts;
+      S.people = (accounts ?? []).map((a) => ({ name: a.name, email: (a.identities ?? []).map((i) => i.verifiedEmail).find(Boolean) ?? null, me: me?.account?.id === a.id }));
       S.links = found.items.map((x) => x.name).filter(Boolean);
     });
     around.then(load).catch((err) => { page.replaceChildren(hint(entity.deletedAt ? 'This workflow is in the trash. Restore it to change it or turn it on.' : err.message)); });
