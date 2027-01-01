@@ -652,7 +652,14 @@ function dropStaleCaret(v) {
   if (surface.contains(sel.getRangeAt(0).startContainer)) sel.removeAllRanges();
 }
 
-function mountDocEditor(host, { value, placeholder, onInput: hand, onBlur, autoFocus, entityId, readOnly = false }) {
+function whenThemed(done = () => {}) {
+  const theme = document.getElementById('vditorContentTheme');
+  if (!theme || theme.sheet) return done();
+  theme.addEventListener('load', done, { once: true });
+  theme.addEventListener('error', () => { theme.remove(); done(); }, { once: true });
+}
+
+function mountDocEditor(host, { value, placeholder, onInput: hand, onBlur, onReady, autoFocus, entityId, readOnly = false }) {
   guardMathRender();
   const t = vditorTheme();
   let handed = null;
@@ -710,6 +717,7 @@ function mountDocEditor(host, { value, placeholder, onInput: hand, onBlur, autoF
     },
     hint: { emoji: window.weaveIconRegistry?.emojiTable() ?? {}, emojiPath: '/vendor/icons', extend: [{ key: '/', hint: slashHint }, { key: '#', hint: entityHint }] },
     after: () => {
+      whenThemed(onReady);
       dedupeVditorSprites();
       editor.vditor?.lute?.SetEmojis?.(window.weaveIconRegistry?.emojiTable() ?? {});
       const md = editor.getValue();
@@ -1600,7 +1608,7 @@ const crepeHoldScroll = (M, host) => M.$prose(() => holdScrollPlugin(M, host));
 const crepeCellClicks = (M) => M.$prose(() => cellClicksPlugin(M));
 const crepeListMountCaret = (M) => M.$prose(() => listMountCaretPlugin(M));
 
-function mountCrepeEditor(host, { value, entityId, placeholder, onInput: hand, onBlur, autoFocus, readOnly = false }) {
+function mountCrepeEditor(host, { value, entityId, placeholder, onInput: hand, onBlur, onReady, autoFocus, readOnly = false }) {
   const M = globalThis.WeaveCrepe;
   const stored = (v) => globalThis.WeaveEditorLib.normalizeTaskBoxes(crepeMarkdown(v));
   const root = document.createElement('div');
@@ -1675,6 +1683,7 @@ function mountCrepeEditor(host, { value, entityId, placeholder, onInput: hand, o
   };
   crepe.create().then(() => {
     ready = true;
+    onReady?.();
     keepFrom(value ?? '');
     scheduleDecorFor(host);
     if (readOnly) crepe.setReadonly(true);
@@ -2280,7 +2289,7 @@ function tiptapJoinLines(html) {
   return body.innerHTML;
 }
 
-function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, onBlur, autoFocus, readOnly = false }) {
+function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, onBlur, onReady, autoFocus, readOnly = false }) {
   const T = globalThis.WeaveTiptap;
   const stored = (v) => globalThis.WeaveEditorLib.normalizeTaskBoxes(crepeMarkdown(v));
   const root = document.createElement('div');
@@ -2374,6 +2383,7 @@ function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, 
     tt.view.dispatch(tt.state.tr.setMeta(marksKey, marks));
   };
   wireDocMount(editor, { host, root, entityId, hand, readOnly, pull: push });
+  onReady?.();
   queueMicrotask(() => {
     scheduleDecorFor(host);
     if (autoFocus && !readOnly) tt.commands.focus('end');

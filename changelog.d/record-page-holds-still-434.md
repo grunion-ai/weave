@@ -1,0 +1,1 @@
+- **A record page that holds still while it loads** (Feature #434): grey lines hold the space of a document until its editor is ready, and the files and links below it appear in their place instead of being pushed down. An empty document shows no placeholder.

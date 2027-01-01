@@ -42,6 +42,12 @@ function attachFocus(node) {
   };
 }
 
+const DOC_HOLD_CHARS = 4000;
+const DOC_HOLD_LINES = [30, 96, 88, 0, 34, 94, 90, 60, 0, 28, 97, 82, 0];
+const docHold = (md) => el('div', { class: 'doc-hold', 'aria-hidden': 'true' },
+  ...md.trim().slice(0, DOC_HOLD_CHARS).split('\n').map((line) => el('p', {}, line.replace(/\S/g, 'n'))),
+  el('div', { class: 'doc-hold-lines' }, ...Array(5).fill(DOC_HOLD_LINES).flat().map((w) => el('i', { style: `width:${w}%` }))));
+
 async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPeek = false, onClose = null, editors = null, crumbs = null, dockControls = null, later = null, openLinks = new Set() }) {
   const id = entity.id;
   const db = allTables().find((d) => d.id === entity.dbId);
@@ -349,6 +355,9 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     };
     offerHeldDraft();
     const mountEditor = () => {
+      const held = pendingDocSaves.get(`${id}::${f.name}`)?.value ?? entity.docs?.[f.name] ?? '';
+      const hold = !host.isConnected && held.trim() ? docHold(held) : null;
+      if (hold) host.before(hold);
       const mount = () => {
         if (!host.isConnected) return;
         const ed = (kind === 'tiptap' ? mountTiptapEditor : kind === 'crepe' ? mountCrepeEditor : mountDocEditor)(host, {
@@ -357,6 +366,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
           readOnly: !!entity.readOnly,
           autoFocus: !!host.wvFocus,
           placeholder: entity.readOnly ? '' : `Write ${f.name}… press / for blocks`,
+          onReady: () => hold?.remove(),
           onInput: (value) => {
             if (f.displayInline) section.classList.toggle('document-inline-empty', !value.trim());
             scheduleDocSave(id, f.name, value, docSaved);
@@ -370,6 +380,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
       const kind = docEditorKind();
       loadDocEditor().then(mount, (err) => {
         if (!host.isConnected) return;
+        hold?.remove();
         mountSourceEditor();
         toast(err.message, true);
       });
