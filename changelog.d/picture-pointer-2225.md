@@ -1,0 +1,1 @@
+- A picture written as `/api/files/<id>` in a document draws when the record opens under `/w/<name>`: the file comes from the workspace of the page that shows it, behind that workspace's own sign-in (Issue #2225).

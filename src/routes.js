@@ -262,6 +262,16 @@ async function resolveWorkspaceHost(c, fromRequest) {
   const wsM = path.match(/^\/w\/([^/]+)(\/.*|$)/);
   return { next: { hostSlug, wsM, weave, wsPrefix, hostOrigin, hostWs } };
 }
+function pageWorkspace(rx) {
+  try {
+    const page = new URL(rx.header('referer'));
+    return page.host === String(rx.header('host')).toLowerCase() ? page.pathname.match(/^\/w\/([^/]+)\//)?.[1] ?? null : null;
+  } catch { return null; }
+}
+const holdsFile = (w, id) => {
+  w.maybeRefresh();
+  try { return !!w.readFileMeta(id); } catch { return false; }
+};
 async function openHookDoor(c, fromRequest) {
   const { hub, oidc, out, rx } = c;
   const { path, weave } = fromRequest;
@@ -1986,8 +1996,16 @@ export function createRequestHandler(hub, { version = 'unknown', uptime = () => 
     if ('hit' in step0) return step0.hit;
     const { hostSlug, wsM } = step0.next;
     let { weave, wsPrefix, hostOrigin, hostWs } = step0.next;
+    const named = (key) => hub.get(key) ?? hub.entries().find(([, w]) => w.state.meta.id === key)?.[1] ?? (key === 'weaver' ? hub.get('weave') : null);
+    const embedded = !wsM && ['GET', 'HEAD'].includes(rx.method) ? path.match(/^\/api\/files\/([0-9a-f-]{36})$/)?.[1] : null;
+    const opener = embedded ? pageWorkspace(rx) : null;
+    const holder = opener ? named(opener) : null;
+    if (holder && !holder.state.meta.deletedAt && holdsFile(holder, embedded)) {
+      weave = holder;
+      wsPrefix = `/w/${opener}`;
+    }
     if (wsM && wsM[1] !== 'undefined') {
-      const target = hub.get(wsM[1]) ?? hub.entries().find(([, w]) => w.state.meta.id === wsM[1])?.[1] ?? (wsM[1] === 'weaver' ? hub.get('weave') : null);
+      const target = named(wsM[1]);
       if (!target || target.state.meta.deletedAt) return notFound({ error: `Workspace '${wsM[1]}' not found`, code: 'not-found' });
       weave = target;
       wsPrefix = `/w/${wsM[1]}`;
