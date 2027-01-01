@@ -108,6 +108,20 @@ if (s) {
     await page.close();
   });
 
+  test('picking a trigger that cannot run a step says which step it took away (Issue #2201)', async () => {
+    const auto = weave.createAutomation(tasks.id, { name: 'Loses a step', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'Seen' }, { type: 'upsert-row', table: 'Work/Purchases', key: 'Name', fields: { Name: 'row.Name' } }], enabled: false });
+    const page = await open(auto.id);
+    await key(page, 'when-face').click();
+    await key(page, 'when:field-updated').click();
+    assert.equal(await page.locator('.wv-toast').count(), 0, 'nothing went, so nothing is said');
+    await key(page, 'when-face').click();
+    await key(page, 'when:webhook-inbound').click();
+    await page.locator('.wv-toast', { hasText: 'Removed 1 step that needs a record: Add a comment' }).waitFor();
+    assert.equal(await page.locator('.wf-step').count(), 1);
+    await page.close();
+    weave.deleteAutomation(auto.id);
+  });
+
   test('a rule that is On runs its last complete version while the next one is half picked (Feature #409)', async () => {
     const auto = weave.createAutomation(tasks.id, { name: 'Keep going', trigger: { type: 'entity-created' }, actions: [{ type: 'set-field', field: 'Points', value: 1 }] });
     const page = await open(auto.id);

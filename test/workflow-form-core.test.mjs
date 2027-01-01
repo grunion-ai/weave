@@ -69,6 +69,15 @@ test('picking a trigger sets what it can and leaves the rest to ask', () => {
   assert.equal(W.pickTrigger({ ...blank(), trigger: { ...daily, where: [['Due', 'in', ['today']]] } }, 'entity-created', TASKS, at).trigger.where, undefined);
 });
 
+test('a trigger that takes steps away names them as the page does (Issue #2201)', () => {
+  const step = (type) => ({ type });
+  const say = (...types) => { const actions = types.map(step); return W.droppedSay(actions, W.pickTrigger({ ...blank(), actions }, 'webhook-inbound', TASKS).actions); };
+  assert.equal(say('add-comment'), 'Removed 1 step that needs a record: Add a comment');
+  assert.equal(say('set-field', 'http-request', 'append-doc'), 'Removed 2 steps that need a record: Set a field and Append to a document');
+  assert.equal(say('http-request', 'upsert-row'), '');
+  assert.equal(say(), '');
+});
+
 test('a workflow linked to one table starts there; a name two spaces share is asked for', () => {
   assert.equal(W.linkedTable(TABLES, ['Tasks']), 'Backlog/Tasks');
   assert.equal(W.linkedTable(TABLES, []), null);

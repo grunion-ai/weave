@@ -269,6 +269,11 @@
     return list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0] ?? '';
   }
   const skippedOnly = (run) => !!run?.unsent?.length && run.unsent.every((x) => Object.hasOwn(WHY, x.why));
+  function droppedSay(before, after) {
+    const gone = before.filter((a) => !after.includes(a));
+    const one = gone.length === 1;
+    return gone.length ? `Removed ${gone.length} ${one ? 'step that needs' : 'steps that need'} a record: ${namesSay(gone.map((a) => stepOf(a.type)?.[2] ?? a.type))}` : '';
+  }
   function unsentSay(unsent, { would = false } = {}) {
     return Object.entries(WHY).map(([why, words]) => {
       const names = (unsent ?? []).filter((x) => x.why === why).map((x) => x.name);
@@ -317,6 +322,6 @@
     parseSchedule, cronOf, daysSay, clockSay, zoneSay, momentSay,
     choices, conditionFields, openGroups, conditions, setChoice, dropTerm,
     settable, tokens, startValue, newStep, pickTrigger, moveTable, setMail,
-    missing, whenSay, recordsSay, valueSay, stepSay, thenSay, mailSay, unsentSay, skippedOnly, healthSay, statusSay, runSay, partsOf, scriptText,
+    missing, whenSay, recordsSay, valueSay, stepSay, thenSay, mailSay, droppedSay, unsentSay, skippedOnly, healthSay, statusSay, runSay, partsOf, scriptText,
   };
 })(globalThis);

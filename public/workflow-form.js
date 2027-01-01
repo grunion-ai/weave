@@ -161,6 +161,8 @@ const workflowPage = (() => {
       const at = table();
       const first = mails() && !S.rule.script.trim() && !S.spec.email && recipients().length;
       const next = W.pickTrigger(S.spec, type, at, { zone: LOCAL_ZONE });
+      const dropped = W.droppedSay(S.spec.actions, next.actions);
+      if (dropped) toast(dropped);
       S.open = new Set(type === 'schedule' ? W.openGroups(at) : []);
       change(first ? W.setMail(next, 'failed', true, recipients()) : next);
     }
