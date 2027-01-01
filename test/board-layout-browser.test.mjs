@@ -24,6 +24,7 @@ const s = await launch('board layout', (weave) => {
   weave.addField(list.id, { name: 'State', type: 'select', config: { options: [{ name: 'Research' }, { name: 'Ready to Buy', hue: 'green' }, { name: 'Bought', hue: 'blue' }] } });
   weave.addField(list.id, { name: 'Best Price', type: 'number', config: { format: 'currency', currency: 'USD' } });
   weave.addField(list.id, { name: 'Photo', type: 'attachments', config: { multiple: false, preview: 'cover', size: 'medium' } });
+  weave.addField(list.id, { name: 'Unpicked', type: 'text' });
 });
 
 if (s) {
@@ -564,7 +565,7 @@ if (s) {
     const dense = weave.createTable({ space: 'Buyer', name: 'Dense' });
     weave.addField(dense.id, { name: 'State', type: 'select', config: { options: [{ name: 'Research' }, { name: 'Ready to Buy', hue: 'green' }] } });
     const notes = Array.from({ length: 13 }, (_, i) => `Note ${i + 1}`);
-    for (const name of notes) weave.addField(dense.id, { name, type: 'text' });
+    for (const name of [...notes, 'Unpicked']) weave.addField(dense.id, { name, type: 'text' });
     weave.createEntity(dense.id, { name: 'Desk', values: { State: 'Research', ...Object.fromEntries(notes.map((n) => [n, 'short'])) } });
     const denseView = (density) => weave.tableView(`${dense.id}/Standard`, {
       layout: 'board', groups: 'stacked', picture: 'off', group: ['State'], density,

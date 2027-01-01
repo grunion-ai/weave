@@ -3041,6 +3041,11 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
 .tile-fields.is-chips > .tile-field { display: inline-flex; align-items: baseline; gap: var(--wv-space-4); max-width: 100%; }
 .tile-field .inline-edit { --wv-edit-fs: var(--fs-secondary); }
 .tile-field > dd > .text-dressed { padding: var(--wv-nudge) 4px; }
+.tile-fields.is-filled .ms-box > .btn { display: none; }
+.tile-fields.is-filled .date-cell:not(.range-cell) > .date-text { --wv-edit-pad: 0; width: min(100%, var(--date-fit, 120px)); min-height: 24px; }
+.tile-fields.is-filled .date-pick-btn { opacity: 0; transition: opacity .12s ease, var(--wv-press); }
+.tile-fields.is-filled .date-cell:focus-within .date-pick-btn { opacity: 1; }
+@media (hover: hover) { .tile:hover .tile-fields.is-filled .date-pick-btn { opacity: 1; } }
 .board-footer { border-top: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .board-hint { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .board-preset-row { display: inline-flex; gap: 4px; }
@@ -3072,6 +3077,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
   .tile-title { padding-block: 12px; line-height: 20px; }
   .tile-field > dt, .tile-field > dd { display: flex; align-items: center; }
   .tile-field > dd > * { pointer-events: none; }
+  .tile-fields.is-filled input.date-text { font-size: var(--fs-secondary) !important; }
   .tile-pick { width: 32px; height: 32px; }
   .compare-scroll { scroll-snap-type: x mandatory; scroll-padding-left: 6.5rem; }
   .wv-compare { width: max-content; }

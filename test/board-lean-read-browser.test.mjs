@@ -8,6 +8,7 @@ const s = await launch('board lean read', (weave) => {
   list = weave.createTable({ space: 'Sales', name: 'Deal' });
   weave.addField(list.id, { name: 'Stage', type: 'select', config: { options: [{ name: 'Lead' }, { name: 'Won', hue: 'green' }] } });
   weave.addField(list.id, { name: 'Amount', type: 'number' });
+  weave.addField(list.id, { name: 'Unpicked', type: 'text' });
 });
 
 if (s) {

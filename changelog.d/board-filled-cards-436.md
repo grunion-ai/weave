@@ -1,0 +1,1 @@
+- A board card shows its name and at most five fields that hold a value, leaves out the field its column already names, and shows dates in full. A view that hides a field keeps every field it shows (Feature #436).

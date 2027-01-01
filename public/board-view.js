@@ -32,6 +32,7 @@ const coverSize = (e) => {
 };
 const TILE_FORM = 'button, input, select, textarea, [contenteditable], .picker-wrap';
 const TILE_HANDS_OFF = `${TILE_FORM}, .tile-field, .tile-pick`;
+const CARD_FIELDS = 5;
 const boardPicks = { dbId: null, ids: [], full: false };
 function closeCompare() {
   if (!compare) return;
@@ -108,6 +109,8 @@ function renderBoard(main, db, items, ctx) {
   if (compare?.db.id === db.id) compare.db = db;
   const levels = groups === 'side' ? s.levels.slice(0, 2) : s.levels;
   const lanes = groups === 'side' && levels.length === 2;
+  const chosen = ctx.embedded || db.fields.some((f) => db.hiddenFields?.includes(f.name) && !f.newLink && f.role !== 'name' && f.type !== 'document' && f.type !== 'view');
+  const filled = (it) => fields.filter((f) => !levels.some((l) => l.f.name === f.name) && cellHolds(db, it, f.name)).slice(0, CARD_FIELDS);
   const rows = items.map((it) => ({ id: it.id, keys: levels.map((l) => listKeys(l, it)), parent: null, done: s.completedBy ? !!it.raw?.[s.completedBy.name] : false, item: it }));
   const byPid = new Map([...(everyone ?? []), ...items].map((it) => [it.publicId, it.id]));
   const manual = sorted ? null : (v.order ?? []).map((p) => byPid.get(p)).filter(Boolean);
@@ -163,9 +166,9 @@ function renderBoard(main, db, items, ctx) {
     sendCover(db, it, got.field, got.file);
   };
   const fieldsEl = (it, mode) => {
-    const shown = boardCore.cardFields(fields, mode);
+    const shown = boardCore.cardFields(chosen ? fields : filled(it), mode);
     if (!shown.length) return null;
-    return el('dl', { class: mode === 'compact' ? 'tile-fields is-chips' : 'tile-fields' }, ...shown.map((f) => el('div', { class: 'tile-field', dataset: { field: f.name } },
+    return el('dl', { class: 'tile-fields' + (mode === 'compact' ? ' is-chips' : '') + (chosen ? '' : ' is-filled') }, ...shown.map((f) => el('div', { class: 'tile-field', dataset: { field: f.name } },
       el('dt', {}, f.name), el('dd', {}, labeledEditorFor(f, it, db, edited, { compact: true })))));
   };
   const tileEl = (node, path) => {

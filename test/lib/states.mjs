@@ -21,8 +21,8 @@ const PROSE = ['prose'];
 const A11Y = ['a11y'];
 const TOUCH = ['touch'];
 
-const views = (weave, table) => ({
-  board: weave.tableView(`${table.id}/Board`, { layout: 'board', group: ['Status'] }).id,
+const views = (weave, table, picks = {}) => ({
+  board: weave.tableView(`${table.id}/Board`, { layout: 'board', group: ['Status'], ...picks }).id,
 });
 
 function grid(weave) {
@@ -216,7 +216,7 @@ function sink(weave) {
   weave.createEntity(t, { name: 'A', values: { Status: 'Open', Kind: 'Short', Amount: 1, Score: 1, Tags: ['Short'], Parts: [ps[0]] } });
   weave.createEntity(t, { name: 'Pump housing', values: { Status: SINK_STATE, Kind: 'Short', Amount: 1250000, Window: { start: '2026-01-01', end: '2026-12-31' }, Live: false, Parts: [ps[1]] } });
   weave.createEntity(t, { name: 'Blank', values: { Status: 'Done' } });
-  return { table: t.id, row: full, ...views(weave, t) };
+  return { table: t.id, row: full, ...views(weave, t, { hide: ['Double'] }) };
 }
 
 const withSink = (build) => (weave) => ({ ...build(weave), sink: sink(weave) });
