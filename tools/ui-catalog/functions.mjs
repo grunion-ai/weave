@@ -38,7 +38,7 @@ export const FUNCTIONS = [
     { cat: 'card', text: /\+ New row/ },
   ] },
   { id: 'create-table', title: 'Create a table, space, field or workspace', blurb: 'The buttons and dialogs that add structure: new table, new space, new field and new workspace.', match: [
-    { sig: /wv-start-new|nav-add-table|add-field|ws-new|nav-foot|type-tile/ },
+    { sig: /wv-start-new|nav-add-table|add-field|ws-new|nav-new|type-tile/ },
     { text: /^\+ ?new (space|table|field|workspace)|^new (table|field|workspace|space)\b/i },
     { cat: 'dialog', text: /^New (table|field|workspace|space)/ },
   ] },

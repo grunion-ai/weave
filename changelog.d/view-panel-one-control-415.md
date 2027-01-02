@@ -1,0 +1,2 @@
+- The View panel has one control per setting. **Layout** sits under the view picker, each section that differs from the default has its own **×** in the header, and one **Reset view** replaces the two overlapping buttons at the foot. Every clear and the reset offer **Undo** ([[Feature#415]]).
+- On a board, **Cards in** (Columns or Gallery) replaces **Start from** and **Groups**, and it changes nothing else. A single sort or group level shows only its field and a remove button. With two or more, each has a drag handle that also moves with the arrow keys ([[Feature#415]]).
