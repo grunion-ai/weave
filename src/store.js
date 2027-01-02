@@ -521,6 +521,7 @@ export class Store {
       this.#db.exec('COMMIT');
     } catch (err) {
       if (this.#db.isTransaction) this.#db.exec('ROLLBACK');
+      this.auditEdits++;
       throw this.onRollback?.(err, this.#snapshot(() => this.#loadState())) ?? err;
     } finally { this.#batch = false; }
     this.onCommit?.();

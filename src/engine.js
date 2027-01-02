@@ -445,7 +445,23 @@ const UNTAGGED_SCHEMA_ACTIONS = new Set(SCHEMA_AUDIT_ACTIONS.filter((a) => a !==
 const AUTOMATION_AUDIT_ACTIONS = ['automation-created', 'automation-updated', 'automation-deleted', 'hook-secret-revealed'];
 const VIEW_AUDIT_ACTIONS = ['table-view-created', 'table-view-updated', 'table-view-deleted'];
 const LINK_AUDIT_ACTIONS = ['relation-added', 'field-migrated'];
-const HISTORY_AUDIT_ACTIONS = [...SCHEMA_AUDIT_ACTIONS, ...LINK_AUDIT_ACTIONS, ...VIEW_AUDIT_ACTIONS, ...AUTOMATION_AUDIT_ACTIONS, 'workspace-imported'];
+const HISTORY_AUDIT_ACTIONS = [...new Set([...SCHEMA_AUDIT_ACTIONS, ...LINK_AUDIT_ACTIONS, ...VIEW_AUDIT_ACTIONS, ...AUTOMATION_AUDIT_ACTIONS, 'workspace-imported'])];
+const HISTORY_FACT_KEYS = ['name', 'spaces', 'space', 'from', 'to', 'template', 'source', 'automation', 'table', 'tableId', 'fieldId', 'target', 'targets'];
+function historyFact({ action, seq, detail: d }) {
+  const detail = Object.fromEntries(HISTORY_FACT_KEYS.filter((k) => d[k] !== undefined).map((k) => [k, d[k]]));
+  for (const side of ['before', 'after']) if (d[side]?.name) detail[side] = { name: d[side].name };
+  if (action === 'space-updated' && d.patch?.includes('access')) detail.patch = ['access'];
+  return { action, seq, detail };
+}
+function foldHistory(facts, rows) {
+  for (const row of rows.toReversed()) {
+    const fact = historyFact(row);
+    const chained = fact.detail.automation != null && fact.detail.name != null;
+    const key = JSON.stringify([fact.action, fact.detail, chained ? fact.seq : null]);
+    facts.delete(key);
+    facts.set(key, fact);
+  }
+}
 const REGISTRY_HOMES = { spaces: 'spaces', tables: 'tables', fields: 'fields', views: 'views', workflows: 'automations' };
 const REGISTRY_SHARED = ['workspaces', 'users', 'integrations'];
 const ONTOLOGY_TYPES = { number: 'num', daterange: 'dates', checkbox: 'check', document: 'doc', attachments: 'files', select: 'one', multiselect: 'many', workflow: 'flow' };
@@ -4920,21 +4936,33 @@ export class Weave {
 
   #history() {
     if (this.#query?.histories?.has(this)) return this.#query.histories.get(this);
-    const key = [this.store.auditEdits, ...this.#reg.#rulesParts()];
+    const [rules, ...files] = this.#reg.#rulesParts();
+    const key = [this.store.auditEdits, ...files];
     const top = this.store.auditTop();
     const held = this.#historyHeld;
-    const fresh = held?.key.length === key.length && held.key.every((k, i) => k === key[i])
-      && (held.top === top || !this.store.listAudit({ limit: 1, after: held.top, actions: HISTORY_AUDIT_ACTIONS }).length);
-    const out = fresh ? held.out : { gone: this.#goneSpaces(), homes: this.#historyHomes(), links: null };
-    if (!fresh) out.links = this.#relationHistory(out);
-    this.#historyHeld = { key, top, out };
+    const same = held != null && held.top <= top && held.key.length === key.length && held.key.every((k, i) => k === key[i]);
+    const facts = same ? held.facts : new Map();
+    const rows = same && held.top === top ? [] : this.store.listAudit({ limit: -1, after: same ? held.top : 0, actions: HISTORY_AUDIT_ACTIONS });
+    foldHistory(facts, rows);
+    const out = same && held.rules === rules && !rows.length ? held.out : this.#historyFrom([...facts.values()].reverse());
+    this.#historyHeld = { key, rules, top, facts, out };
     if (this.#query) (this.#query.histories ??= new Map()).set(this, out);
     return out;
   }
 
-  #goneSpaces() {
+  #historyFrom(facts) {
+    const gone = this.#goneSpaces(facts);
+    const homes = this.#historyHomes(facts);
+    return { gone, homes, links: this.#relationHistory(facts, gone, homes.ending) };
+  }
+
+  historyIndex() {
+    const { gone, homes, links } = this.#history();
+    return { gone, homes: Object.fromEntries(Object.values(REGISTRY_HOMES).map((kind) => [kind, homes[kind]])), links };
+  }
+
+  #goneSpaces(rows) {
     const gone = new Map();
-    const rows = this.store.listAudit({ limit: -1, actions: ['space-created', 'space-deleted', 'space-updated', 'workspace-imported'] });
     const imported = rows.find((r) => r.action === 'workspace-imported')?.seq ?? 0;
     if (imported) gone.set(null, 'private');
     for (const { action, detail: d } of rows) if (action === 'space-deleted') gone.set(d.spaces?.[0] ?? null, 'private');
@@ -4956,7 +4984,7 @@ export class Weave {
 
   #spacesSeen(ids) { return ids.length > 0 && ids.every((id) => this.#spaceSeen(id)); }
 
-  #historyHomes() {
+  #historyHomes(facts) {
     const homes = Object.fromEntries(Object.values(REGISTRY_HOMES).map((kind) => [kind, new Map()]));
     const tie = (kind, name, ids) => { if (name && ids.length) homes[kind].set(name, [...new Set([...(homes[kind].get(name) ?? []), ...ids])]); };
     const any = (kind, holds) => {
@@ -4976,7 +5004,7 @@ export class Weave {
       for (const x of Object.values(db.fields)) tie('fields', x.name, [db.spaceId]);
       for (const v of db.tableViews ?? []) tie('views', v.name, [db.spaceId]);
     }
-    const history = this.store.listAudit({ limit: -1, actions: [...SCHEMA_AUDIT_ACTIONS, ...VIEW_AUDIT_ACTIONS, ...AUTOMATION_AUDIT_ACTIONS] });
+    const history = facts.filter((r) => r.action !== 'workspace-imported');
     for (const { action, detail: d } of history) {
       if (action.startsWith('space-')) tie('spaces', d.name, (d.spaces ?? []).slice(0, 1));
       else if (SCHEMA_AUDIT_ACTIONS.includes(action) && action.startsWith('table-')) tie('tables', d.name, (d.spaces ?? []).slice(0, action === 'table-moved' ? 2 : 1));
@@ -5126,14 +5154,14 @@ export class Weave {
     return { ...detail, from: LOCKED_NAME, skipped: [] };
   }
 
-  #relationHistory({ gone, homes: { ending } }) {
+  #relationHistory(facts, gone, ending) {
     const renamed = new Map();
     const spaces = new Map();
     const inbound = new Map();
     const add = (map, key, ids) => map.set(key, new Set([...(map.get(key) ?? []), ...ids]));
-    for (const r of this.#fieldConfigRows()) if (r.detail.before?.name) add(renamed, `${r.dbId}\n${r.detail.before.name}`, [r.detail.fieldId]);
-    for (const { action, detail: d } of this.store.listAudit({ limit: -1, actions: LINK_AUDIT_ACTIONS })) {
-      if (action !== 'relation-added' && d.to !== 'relation') continue;
+    for (const { action, detail: d } of facts) {
+      if (own(FIELD_CONFIG_ACTIONS, action) && d.before?.name) add(renamed, `${d.tableId}\n${d.before.name}`, [d.fieldId]);
+      if (!LINK_AUDIT_ACTIONS.includes(action) || (action !== 'relation-added' && d.to !== 'relation')) continue;
       const far = (d.targets ?? [d.target]).map(String);
       const ids = d.spaces ?? [d.table, ...far].flatMap(ending);
       add(spaces, `${d.table}\n${d.name}`, ids);

@@ -70,9 +70,20 @@ history has belonged to. It reads the audit log, so it is built once and kept in
 `#historyHeld`. It holds names and space ids and nothing about a viewer: each
 read asks `#spaceSeen` about the ids for its own viewer.
 
-The index is rebuilt when the audit log has a newer entry of a kind it reads,
-which every schema, view, access and automation change writes, when a workflow row or
-the loaded state changes, or when an old audit entry is edited.
+Two steps make the index. `foldHistory` puts audit entries into a set of facts: the
+names, ids and spaces of each entry, with one fact for entries that say the same.
+`#historyFrom` then builds the index from all the facts and the current tables,
+spaces and workflows, because an old entry without a space is placed by the names
+that exist today.
+
+A newer entry of a kind the index reads, which every schema, view, access and
+automation change writes, adds only its own fact and runs `#historyFrom` again. A
+workflow row that changes runs `#historyFrom` alone. The whole audit log is read
+again when the loaded state is replaced (an import, a write from another process, a
+write that was taken back) or when an old audit entry is edited.
+
+`historyIndex()` returns the index for the tests, which compare it with a fresh one
+after each step of a mixed sequence. No route, command or tool calls it.
 
 ## What a cache key holds
 
