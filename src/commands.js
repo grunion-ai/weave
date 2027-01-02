@@ -919,7 +919,8 @@ export const COMMANDS = [
       description: [
         'Create an automation rule as a System/Workflows record; its Script holds the rule as JSON. enabled (default true) is the record\'s On: pass false to create it Off.',
         'email: {to: account names or addresses of people in this workspace, on: every-run (one email per run listing its records), failed (the step and the reason), turned-off (who switched it off)}; a rule with every-run needs no actions.',
-        'trigger: {type: entity-created | field-updated | state-changed, field?, toState?, where?: a query filter the firing record must match} or {type: schedule, cron: "0 9 * * 1-5", zone?: IANA zone (UTC by default), where?: a query filter}: a schedule fires on its cron minute in its zone,',
+        'trigger: {type: entity-created, where?} or {type: field-updated, field: any but a status, relation, document or computed one, where?} or',
+        '{type: state-changed, field: a status, toState?, where?: a query filter the firing record must match} or {type: schedule, cron: "0 9 * * 1-5", zone?: IANA zone (UTC by default), where?: a query filter}: a schedule fires on its cron minute in its zone,',
         'once for every live record of the table the where clause admits, and a box that slept catches up with one run or {type: listener-changed, integration, url: an https list endpoint on its Host, items?: path to the list in the answer, key: path to the id in each item, cursor?: {param,',
         'path}, maxInterval?: minutes, 60 by default}: each tick reads the list with the integration key, the first poll is the baseline, then the rule fires once per new or changed item with it as trigger.item;',
         'an unchanged source is polled less often, the integration Poll Budget caps polls an hour, and a 429 backs off;',
@@ -1158,7 +1159,7 @@ export const COMMANDS = [
     writes: 'entity', minRole: 'editor', annotations: ADD,
     tool: {
       name: 'weave_import_csv',
-      description: 'Import entities from CSV text. The header row maps to field names; multiselect and to-many relation cells use "; " separators. Unknown, computed and Public Id/Created At/Updated At headers are skipped; ignored names the first two.',
+      description: 'Import entities from CSV text. Headers map to field names; multiselect and to-many relation cells use "; " separators. Unknown, computed, file and Public Id/Created At/Updated At headers are skipped; ignored names the first three.',
       inputSchema: { type: 'object', properties: { db: { type: 'string' }, csv: { type: 'string' } }, required: ['db', 'csv'] },
     },
     cli: { command: 'csv', sub: 'import', positional: ['db'], flags: ['file'], args: (a, flags, { stdin, file }) => ({ db: a.db, csv: a.file ? file(a.file) : stdin() }) },
