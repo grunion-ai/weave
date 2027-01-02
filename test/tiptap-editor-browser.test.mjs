@@ -122,6 +122,131 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await page.close(); }
   });
 
+  test(`${engine}: "- [ ] " typed in a bullet makes that line a task and leaves its neighbours alone (Issue #1881)`, async () => {
+    const { page, id } = await open('Task typing');
+    try {
+      await focusEnd(page);
+      await page.keyboard.type('- alpha', { delay: 25 });
+      await press(page, 'Enter');
+      await page.keyboard.type('[x] beta', { delay: 25 });
+      await press(page, 'Enter');
+      await page.keyboard.type('gamma', { delay: 25 });
+      assert.equal(await saved(page, id, /gamma/), '- alpha\n\n- [x] beta\n- [ ] gamma\n');
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: markdown pasted as plain text lands as its blocks (Issue #1881)`, async () => {
+    const { page, id } = await open('Markdown paste', 'before after\n');
+    const paste = (text) => page.evaluate((t) => {
+      const data = new DataTransfer();
+      data.setData('text/plain', t);
+      document.querySelector('.wv-tiptap .ProseMirror').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    }, text);
+    try {
+      await page.evaluate(() => [...window.__weaveEditors][0].tiptap.commands.focus(8));
+      await paste('MAX_SIZE ');
+      assert.match(await saved(page, id, /MAX_SIZE/), /^before MAX_SIZE after$/m, 'one line joins the sentence it lands in');
+      await page.evaluate(() => [...window.__weaveEditors][0].setValue('```\nx\n```\n'));
+      await page.evaluate(() => [...window.__weaveEditors][0].tiptap.commands.focus(2));
+      await paste('# not a title\n- item\n');
+      assert.match(await saved(page, id, /not a title/), /^```\nx# not a title\n- item/, 'a code block takes the text as it is');
+      const table = '# Title\n\n- a\n- [ ] b\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nLast `code` line';
+      await page.evaluate(() => { const e = [...window.__weaveEditors][0]; e.setValue(''); e.tiptap.commands.focus('end'); });
+      await paste(table);
+      assert.equal(await saved(page, id, /Last/), `${table.replace('- a\n- [', '- a\n\n- [')}\n`);
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: a table or a list pasted as plain text into a table cell is saved (Issue #1881)`, async () => {
+    const { page, id } = await open('Paste in a cell');
+    const pasteIn = async (text) => {
+      await page.evaluate((t) => {
+        const editor = [...window.__weaveEditors][0];
+        editor.setValue('| a | b |\n| --- | --- |\n| one | z |\n\ntail\n');
+        let at = 0;
+        editor.tiptap.state.doc.descendants((n, pos) => { if (n.isText && n.text === 'one') at = pos + 3; });
+        editor.tiptap.commands.focus(at);
+        const data = new DataTransfer();
+        data.setData('text/plain', t);
+        document.querySelector('.wv-tiptap .ProseMirror').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      }, text);
+      return saved(page, id, /last/);
+    };
+    try {
+      assert.equal(await pasteIn('| Q3 | 100 |\n| --- | --- |\n| Q4 | last |'), '| a | b |\n| --- | --- |\n| one\\| Q3 \\| 100 \\|<br>\\| --- \\| --- \\|<br>\\| Q4 \\| last \\| | z |\n\ntail\n');
+      assert.equal(await pasteIn('- x\n- last'), '| a | b |\n| --- | --- |\n| one- x<br>- last | z |\n\ntail\n');
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: a paste reopens as it looked, wherever it lands (Issue #1881)`, async () => {
+    const { page } = await open('Paste and reopen');
+    try {
+      const got = await page.evaluate((cases) => cases.map(([doc, text]) => {
+        const editor = [...window.__weaveEditors][0];
+        const { tiptap } = editor;
+        editor.setValue(doc);
+        let at = 0;
+        tiptap.state.doc.descendants((n, pos) => { if (n.isText && n.text.includes('|')) at = pos + n.text.indexOf('|'); });
+        tiptap.view.dispatch(tiptap.state.tr.delete(at, at + 1));
+        tiptap.commands.setTextSelection(at);
+        const data = new DataTransfer();
+        data.setData('text/plain', text);
+        tiptap.view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+        const shape = tiptapShape(tiptap.state.doc);
+        const saved = editor.getValue();
+        editor.setValue(saved);
+        return [saved, tiptapShape(tiptap.state.doc) === shape];
+      }), [
+        ['### Goals|\n', ' for\nsecond line'],
+        ['# Goals|\n', ' for\n1986. was good'],
+        ['- item|\n', ' p1\n\n---\n\np2'],
+        ['- [ ] item|\n', ' p1\n\n---\n\np2'],
+        ['- |one\n- two\n', '# p1\n\np2'],
+        ['- |one\n- two\n', '| c | d |\n|---|---|\n| 1 | 2 |'],
+        ['- one|\n- two\n', '<div>\np1\n</div>\n\n- p2\n- p3'],
+        ['|alpha\n', 'one\ntwo\n'],
+        ['|alpha\n', 'one\ntwo '],
+        ['one |two\n', '[p2]: https://example.com/s\n[site](https://example.com/t) z'],
+        ['Intro\n\n|\n\nOld [b][1] link.\n\n[1]: https://old.example/\n', 'New [a][1] link.\n\n[1]: https://new.example/\n'],
+        ['x|\n', '- [ ] a\n  note\n- [x] c\n'],
+        ['x|\n', '# T\n\n- a_b\n- [ ] c\n\n| c | d |\n|---|---|\n| 1 | 2 |\n'],
+      ]);
+      assert.deepEqual(got.map(([, same]) => same), got.map(() => true), JSON.stringify(got));
+      const saved = got.map(([text]) => text);
+      assert.equal(saved[2], '- item p1\n  ***\n\n  p2\n');
+      assert.match(saved[10], /\[b\]\[1\] link\.\n\n\[1\]: https:\/\/old\.example/);
+      assert.equal(saved[11], 'x\n\n- [ ] a\n  note\n- [x] c\n');
+      assert.equal(saved[7], 'one\ntwo\n\nalpha\n');
+      assert.equal(saved[8], 'one\ntwo alpha\n');
+      assert.equal(saved[12], 'x\n\n# T\n\n- a_b\n\n- [ ] c\n\n| c | d |\n|---|---|\n| 1 | 2 |\n');
+    } finally { await page.close(); }
+  });
+
+  test(`${engine}: a paste over the whole document replaces it, undo brings it back, and a long one leaves the caret in sight (Issue #1881)`, async () => {
+    const { page } = await open('Paste over all', '# Old\n\ntext\n');
+    const paste = (text) => page.evaluate((t) => {
+      const data = new DataTransfer();
+      data.setData('text/plain', t);
+      document.querySelector('.wv-tiptap .ProseMirror').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    }, text);
+    const value = () => page.evaluate(() => [...window.__weaveEditors][0].getValue());
+    try {
+      await page.click('.wv-tiptap .ProseMirror');
+      await page.evaluate(() => [...window.__weaveEditors][0].tiptap.commands.selectAll());
+      await paste('# New\n\n- a\n- b\n');
+      assert.equal(await value(), '# New\n\n- a\n- b\n');
+      await page.evaluate(() => [...window.__weaveEditors][0].tiptap.commands.undo());
+      assert.equal(await value(), '# Old\n\ntext\n');
+      await page.evaluate(() => [...window.__weaveEditors][0].tiptap.commands.focus('end'));
+      await paste(`\n${Array.from({ length: 80 }, (_, i) => `line ${i}`).join('\n\n')}`);
+      await page.waitForFunction(() => {
+        const { view } = [...window.__weaveEditors][0].tiptap;
+        const { top, bottom } = view.coordsAtPos(view.state.selection.to);
+        return top >= 0 && bottom <= window.innerHeight;
+      }, null, { timeout: 5000 });
+    } finally { await page.close(); }
+  });
+
   test(`${engine}: ${'⌘'}B bolds a selection and the bubble toolbar shows on a selection only`, async () => {
     const { page, id } = await open('Bold', 'Make this bold now.\n');
     try {
