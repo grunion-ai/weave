@@ -1,6 +1,6 @@
 {
- "version": "0.4.279",
- "generatedAt": "2027-01-02T01:24:32.388Z",
+ "version": "0.4.280",
+ "generatedAt": "2027-01-02T02:39:09.227Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -10081,7 +10081,7 @@
   },
   {
    "name": "Issue #1407: details held until a fix ships",
-   "status": "In Progress",
+   "status": "Fixed",
    "held": true
   },
   {
@@ -13088,7 +13088,7 @@
   },
   {
    "name": "Error: test/applet-doc-conflict-browser.test.mjs flakes on main",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -14232,7 +14232,7 @@
   },
   {
    "name": "Issue #1952: details held until a fix ships",
-   "status": "In Progress",
+   "status": "Fixed",
    "held": true
   },
   {
@@ -15074,7 +15074,7 @@
   },
   {
    "name": "Wrong data: a hard table or space delete that the database refuses partway leaves the table half emptied",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -15581,7 +15581,7 @@
   },
   {
    "name": "Error: weave_import_csv fails every row over a Chip or Card column its description says is skipped",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -15788,7 +15788,7 @@
   },
   {
    "name": "Wrong data: a CSV export of a table with a currency, percent or unit number cannot be imported back, and every row with a value in that field is lost",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data",
@@ -15797,7 +15797,7 @@
   },
   {
    "name": "Error: a daterange column can never be imported from CSV, not even one weave exported itself",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Error",
@@ -15806,7 +15806,7 @@
   },
   {
    "name": "Wrong data: re-importing an exported CSV refuses the whole row when the attachments column holds a file name",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Error",
@@ -15997,7 +15997,7 @@
   },
   {
    "name": "Wrong data: a CSV round trip moves a day-first date to another day: 5.12.2026 comes back as May 12",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -16351,6 +16351,14 @@
    "severity": "Low",
    "symptom": [
     "Wrong data"
+   ]
+  },
+  {
+   "name": "Error: test/drag-reorder-phone-browser.test.mjs flakes on main",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Error"
    ]
   }
  ],
@@ -21714,6 +21722,7 @@
   {
    "name": "v0.4.279",
    "date": "Jan 1, 2027",
+   "commit": "983756faf06145d3f7ad3bd2997cceba2a0cc4d9",
    "fixes": [
     "Error: test/applet-doc-conflict-browser.test.mjs flakes on main",
     "Wrong data: a hard table or space delete that the database refuses partway leaves the table half emptied",
@@ -21723,7 +21732,21 @@
     "Wrong data: re-importing an exported CSV refuses the whole row when the attachments column holds a file name",
     "Wrong data: a CSV round trip moves a day-first date to another day: 5.12.2026 comes back as May 12"
    ],
-   "description": "## v0.4.279 (2027-01-01)\n\nFixed:\n\n- [[Issue#1407]] Issue #1407: details held until a fix ships (GitHub PR 1736)\n- [[Issue#1803]] Error: test/applet-doc-conflict-browser.test.mjs flakes on main (GitHub PR 1731)\n- [[Issue#1952]] Issue #1952: details held until a fix ships (GitHub PR 1735)\n- [[Issue#2061]] Wrong data: a hard table or space delete that the database refuses partway leaves the table half emptied (GitHub PR 1734)\n- [[Issue#2127]] Error: weave_import_csv fails every row over a Chip or Card column its description says is skipped (GitHub PR 1737)\n- [[Issue#2154]] Wrong data: a CSV export of a table with a currency, percent or unit number cannot be imported back, and every row with a value in that field is lost (GitHub PR 1737)\n- [[Issue#2155]] Error: a daterange column can never be imported from CSV, not even one weave exported itself (GitHub PR 1737)\n- [[Issue#2156]] Wrong data: re-importing an exported CSV refuses the whole row when the attachments column holds a file name (GitHub PR 1737)\n- [[Issue#2182]] Wrong data: a CSV round trip moves a day-first date to another day: 5.12.2026 comes back as May 12 (GitHub PR 1737)\n\n- CSV import reads the text a CSV export writes. Currency, percent, unit and thousands separators come back as the number, date ranges come back as ranges, and a hand-written `2026-12-01/2026-12-05` is one too. Dates are read in the field's own format first, so a day-first `5.12.2026` stays December 5; it used to come back as May 12. File, picture, Chip and Card columns are left out and named under `ignored` instead of refusing every row ([[Issue#2154]], [[Issue#2155]], [[Issue#2156]], [[Issue#2127]], [[Issue#2182]]).\n- A form link on the server's main address keeps its draft through sign-in: `/f/<id>?title=x` opens the form with its values filled in, on the workspace that holds it. Before, sign-in dropped the link and landed on the workspace home ([[Issue#1407]]).\n- A hard delete of a table or a space is one transaction. When the database refuses it partway, every record, its document history and its files stay and the reply says nothing was saved. Before, the records it had reached were gone for good and the rest were left behind ([[Issue#2061]]).\n- A call to the sign-in provider or to Clerk Billing whose answer stops halfway ends after ten seconds. Before, a memory cleanup at the wrong moment could drop that limit and leave the sign-in waiting for good. A billing answer that stops halfway counts as no answer; it used to read as no subscription for a minute, which told a paying editor to buy a seat. A provider that answers with a redirect is still refused, and the reply now names the address and the status ([[Issue#1952]]).\n"
+   "description": "## v0.4.279 (2027-01-01)\n\nFixed:\n\n- [[Issue#1407]] Issue #1407: details held until a fix ships (GitHub PR 1736)\n- [[Issue#1803]] Error: test/applet-doc-conflict-browser.test.mjs flakes on main (GitHub PR 1731)\n- [[Issue#1952]] Issue #1952: details held until a fix ships (GitHub PR 1735)\n- [[Issue#2061]] Wrong data: a hard table or space delete that the database refuses partway leaves the table half emptied (GitHub PR 1734)\n- [[Issue#2127]] Error: weave_import_csv fails every row over a Chip or Card column its description says is skipped (GitHub PR 1737)\n- [[Issue#2154]] Wrong data: a CSV export of a table with a currency, percent or unit number cannot be imported back, and every row with a value in that field is lost (GitHub PR 1737)\n- [[Issue#2155]] Error: a daterange column can never be imported from CSV, not even one weave exported itself (GitHub PR 1737)\n- [[Issue#2156]] Wrong data: re-importing an exported CSV refuses the whole row when the attachments column holds a file name (GitHub PR 1737)\n- [[Issue#2182]] Wrong data: a CSV round trip moves a day-first date to another day: 5.12.2026 comes back as May 12 (GitHub PR 1737)\n\n- CSV import reads the text a CSV export writes. Currency, percent, unit and thousands separators come back as the number, date ranges come back as ranges, and a hand-written `2026-12-01/2026-12-05` is one too. Dates are read in the field's own format first, so a day-first `5.12.2026` stays December 5; it used to come back as May 12. File, picture, Chip and Card columns are left out and named under `ignored` instead of refusing every row ([[Issue#2154]], [[Issue#2155]], [[Issue#2156]], [[Issue#2127]], [[Issue#2182]]).\n- A form link on the server's main address keeps its draft through sign-in: `/f/<id>?title=x` opens the form with its values filled in, on the workspace that holds it. Before, sign-in dropped the link and landed on the workspace home ([[Issue#1407]]).\n- A hard delete of a table or a space is one transaction. When the database refuses it partway, every record, its document history and its files stay and the reply says nothing was saved. Before, the records it had reached were gone for good and the rest were left behind ([[Issue#2061]]).\n- A call to the sign-in provider or to Clerk Billing whose answer stops halfway ends after ten seconds. Before, a memory cleanup at the wrong moment could drop that limit and leave the sign-in waiting for good. A billing answer that stops halfway counts as no answer; it used to read as no subscription for a minute, which told a paying editor to buy a seat. A provider that answers with a redirect is still refused, and the reply now names the address and the status ([[Issue#1952]]).\n\n\n\nLanded on main as 983756faf06145d3f7ad3bd2997cceba2a0cc4d9."
+  },
+  {
+   "name": "v0.4.280",
+   "date": "Jan 1, 2027",
+   "fixes": [
+    "Error: an every-run email goes silent when a run fails before it reaches a record",
+    "Wrong data: a server restart in the middle of a scheduled run sends some rows twice and others never",
+    "Wrong data: an every-run email never goes out for a watched list or an inbound post whose steps touch no record",
+    "Wrong data: weave saves workflow triggers that can never fire as Ready",
+    "Wrong data: weave saves workflow steps that fail or do nothing on every run as Ready",
+    "Wrong data: a misspelled key in a workflow trigger or step is dropped without a word",
+    "Wrong data: renaming a space stops every workflow on its tables"
+   ],
+   "description": "## v0.4.280 (2027-01-01)\n\nFixed:\n\n- [[Issue#2140]] Error: an every-run email goes silent when a run fails before it reaches a record (GitHub PR 1738)\n- [[Issue#2159]] Wrong data: a server restart in the middle of a scheduled run sends some rows twice and others never (GitHub PR 1760)\n- [[Issue#2194]] Wrong data: an every-run email never goes out for a watched list or an inbound post whose steps touch no record (GitHub PR 1757)\n- [[Issue#2196]] Wrong data: weave saves workflow triggers that can never fire as Ready (GitHub PR 1759)\n- [[Issue#2197]] Wrong data: weave saves workflow steps that fail or do nothing on every run as Ready (GitHub PR 1759)\n- [[Issue#2198]] Wrong data: a misspelled key in a workflow trigger or step is dropped without a word (GitHub PR 1759)\n- [[Issue#2211]] Wrong data: renaming a space stops every workflow on its tables (GitHub PR 1761)\n\n- A workflow set to email on every run sends the failed email when a run breaks before it reaches a record, such as at its `where` filter. It used to say nothing. A run that succeeds and matches no record still sends nothing ([[Issue#2140]]).\n- A workflow that emails on every run sends that email for a watched list or an inbound post too, when its steps touch no record: calling an API, starting a run or updating one. It used to say nothing. Try it shows the email ([[Issue#2194]]).\n- A scheduled workflow that a server restart cut off goes on where it stopped. It used to start over and send some records twice, or never reach the rest. Only the request that was out at that moment is sent again, with the same delivery id. A run whose Script changed meanwhile, or that is over seven days old, ends as `failed` ([[Issue#2159]]).\n- Renaming a space keeps the workflows on its tables running. They used to stop with `Setup incomplete` until someone saved them or the server started again ([[Issue#2211]]).\n- Saving a workflow that could never work is refused with the reason. That covers a trigger that could never fire (a status move on a field that is not a status, a field change on a status, relation, document or computed field, or no field at all), and a step that would fail or do nothing on every run (a comment or an appended document with no text, a placeholder set on a computed field, a webhook with a broken url or with a placeholder in it, an `update-run` that changes nothing). A key weave does not know in a trigger, a step or a Script is refused by name, so `filter` in place of `where` no longer runs a rule on every record. A workflow saved before keeps running until its rule is edited ([[Issue#2196]], [[Issue#2197]], [[Issue#2198]], [[Issue#2126]]).\n"
   }
  ]
 }
