@@ -603,8 +603,9 @@ export function isHtmlDocument(text) {
 
 export const homeFiles = (html, root) => sharedGlobal('WeaveEditorLib').homeFiles(html, root);
 
-export function renderDocumentPage({ title, subtitle = '', markdown, resolveMention = null, origin = null, files = '/api/files/' }) {
-  const body = homeFiles(renderMarkdown(markdown, { resolveMention }), files);
+export function renderDocumentPage({ title, subtitle = '', markdown, resolveMention = null, origin = null, files = null }) {
+  const drawn = renderMarkdown(markdown, { resolveMention });
+  const body = files ? homeFiles(drawn, files) : drawn;
   const diagrams = body.includes('class="mermaid"');
   const maths = body.includes('class="language-math"');
   const highlighting = body.includes('<pre><code');

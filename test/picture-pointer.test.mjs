@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import '../public/editor-lib.js';
 import { Weave } from '../src/engine.js';
 import { withServer } from './lib/fixtures.mjs';
+import { tempDir } from './lib/temp.mjs';
 import { OURS, THEIRS, pictured, swapped } from './lib/picture-world.mjs';
 
 const sources = (html) => [...html.matchAll(/<img\b[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1]);
@@ -38,10 +40,6 @@ test('every page a server draws points a short picture address at the workspace 
         assert.deepEqual(await bytesAt(base + src, where === 'applet' ? { Cookie: cookie } : {}), OURS, `${where} at ${src}`);
       }
       assert.ok(sources(drawn.share)[0].startsWith(`/w/other/s/${share}/`), 'a share page reads the picture through its own link');
-      const renamed = await fetch(`${at}/api/workspace`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'moved' }) });
-      assert.equal(renamed.status, 200);
-      const [moved] = sources(await (await fetch(`${base}/w/moved/e/${there.row.id}/doc/Notes.html`)).text());
-      assert.deepEqual(await bytesAt(base + moved), OURS, `after a rename at ${moved}`);
       assert.equal(there.w.getDoc(there.row.id, 'Notes'), there.text, 'the stored text keeps the short address');
     });
   } finally {
@@ -67,14 +65,26 @@ test('one address answers for one workspace, whatever page asks, and never says 
   });
 });
 
-test('only a real tag changes, and a written address is found again from the one that is drawn', () => {
-  const lib = globalThis.WeaveEditorLib;
-  const home = (html) => lib.homeFiles(html, '/w/a/api/files/');
+test('after a rename the document draws its picture at the new name', async () => {
+  const dir = tempDir('weave-picture-rename-');
+  const main = new Weave({ path: join(dir, 'workspace.db') });
+  main.save();
+  const there = pictured(new Weave({ path: join(dir, 'other.db'), name: 'other' }));
+  there.w.store.close();
+  await withServer(main, {}, async ({ base }) => {
+    const page = (name) => fetch(`${base}/w/${name}/e/${there.row.id}/doc/Notes.html`).then((r) => r.text());
+    assert.deepEqual(sources(await page('other')), [`/w/other/api/files/${there.file.id}`]);
+    const renamed = await fetch(`${base}/w/other/api/workspace`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'moved' }) });
+    assert.equal(renamed.status, 200);
+    const [src] = sources(await page('moved'));
+    assert.equal(src, `/w/moved/api/files/${there.file.id}`);
+    assert.deepEqual(await bytesAt(base + src), OURS);
+  });
+});
+
+test('only a real tag changes', () => {
+  const home = (html) => globalThis.WeaveEditorLib.homeFiles(html, '/w/a/api/files/');
   assert.equal(home('<img src="/api/files/x" alt="t">'), '<img src="/w/a/api/files/x" alt="t">');
   assert.equal(home('<iframe class="wv-file" src="/api/files/x"></iframe>'), '<iframe class="wv-file" src="/w/a/api/files/x"></iframe>');
   for (const same of ['<code>&lt;img src="/api/files/x"&gt;</code>', '<img src="/w/b/api/files/x">', '<img src="https://h/api/files/x">', '<p>/api/files/x</p>']) assert.equal(home(same), same);
-  assert.equal(lib.homeFiles('<img src="/api/files/x">', '/api/files/'), '<img src="/api/files/x">');
-  assert.equal(lib.homeFile('/api/files/x', ''), '/api/files/x');
-  assert.equal(lib.writtenFile('/w/a/api/files/x', '/w/a', '![](/api/files/x)'), '/api/files/x');
-  assert.equal(lib.writtenFile('/w/a/api/files/x', '/w/a', '![](/w/a/api/files/x)'), '/w/a/api/files/x');
 });

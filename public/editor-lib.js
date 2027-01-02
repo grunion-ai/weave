@@ -285,16 +285,8 @@ globalThis.WeaveEditorLib = {
   },
 
   TASK_BOX_RE: /^(\s*(?:[-*+]|\d+[.)]) )\[([ xX])\] {1,2}(?=\S)/,
-  homeFile(url, base) {
-    return base && String(url ?? '').startsWith('/api/files/') ? base + url : url;
-  },
-
   homeFiles(html, root) {
-    return root === '/api/files/' ? html : String(html).replace(/(<(?:img|a|iframe|source|video|audio)\b[^<>]*?\s(?:src|href)=["'])\/api\/files\//gi, (whole, head) => head + root);
-  },
-
-  writtenFile(src, base, md) {
-    return base && !md.includes(src) && src.startsWith(`${base}/api/files/`) ? src.slice(base.length) : src;
+    return html.replace(/(<\w+\b[^<>]*?\s(?:src|href)=["'])\/api\/files\//gi, `$1${root}`);
   },
 
   normalizeTaskBoxes(md) {

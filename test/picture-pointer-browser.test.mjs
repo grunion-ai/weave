@@ -67,21 +67,25 @@ if (s) {
       }
     });
 
-    test(`${engine}: the side panel, the export page and a renamed workspace draw it too`, async () => {
+    test(`${engine}: the side panel, the export page and the workspace id draw it too, and Show as link keeps the written address`, async () => {
       const page = await (await open()).newPage({ viewport: SIZES.desktop });
+      there.w.setDoc(there.row.id, there.text, 'Notes');
       const asked = watch(page);
-      const rename = (from, name) => fetch(`${s.base}/w/${from}/api/workspace`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
       try {
         await page.goto(`${s.base}/w/other/#/table/${there.table.id}?e=${there.row.id}`);
         assert.equal(await width(page, `#dock ${inNotes(there.file.id)}`, 40), 40, 'the side panel');
         await page.goto(`${s.base}/w/other/e/${there.row.id}/entity.html`);
         assert.equal(await width(page, `img[src*="${there.file.id}"]`, 40), 40, 'the export page');
-        assert.equal((await rename('other', 'moved')).status, 200);
-        await page.goto(`${s.base}/w/moved/e/${there.row.id}`);
-        assert.equal(await width(page, inNotes(there.file.id), 40), 40, 'after a rename');
+        await page.goto(`${s.base}/w/${there.w.state.meta.id}/e/${there.row.id}`);
+        assert.equal(await width(page, inNotes(there.file.id), 40), 40, 'at the workspace id');
+        await page.goto(`${s.base}/w/other/e/${there.row.id}`);
+        await page.locator(inNotes(there.file.id)).first().hover();
+        await page.locator('.wv-file-tools button').click();
+        await eventually(() => stored().includes(`\n[receipt](/api/files/${there.file.id})`), true);
+        assert.ok(stored().includes(`\n[receipt](/api/files/${there.file.id})`), `Show as link keeps the written address: ${stored()}`);
         assert.deepEqual(asked, []);
       } finally {
-        await rename('moved', 'other');
+        there.w.setDoc(there.row.id, there.text, 'Notes');
         await page.close();
       }
     });

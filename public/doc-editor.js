@@ -631,26 +631,26 @@ function guardMathRender() {
   const live = globalThis.WeaveEditorLib.liveMathElements;
   if (adapter && adapter.getElements !== live) adapter.getElements = live;
 }
-const LUTE_DRAWS = ['Md2VditorIRDOM', 'SpinVditorIRDOM', 'HTML2VditorIRDOM'];
-let luteHomed = false;
+const homeFile = (url) => (url?.startsWith('/api/files/') ? WS_PREFIX + url : url);
+let lute;
 function homeLuteFiles() {
-  if (!WS_PREFIX || luteHomed) return;
-  luteHomed = true;
-  let lute = window.Lute;
-  const home = (kit) => {
-    const make = kit.New;
-    kit.New = (...args) => {
-      const made = make(...args);
-      for (const name of LUTE_DRAWS) {
-        const draw = made[name];
-        made[name] = (text) => globalThis.WeaveEditorLib.homeFiles(draw(text), `${WS_PREFIX}/api/files/`);
-      }
-      return made;
-    };
-    return kit;
-  };
-  if (lute) home(lute);
-  else Object.defineProperty(window, 'Lute', { configurable: true, enumerable: true, get: () => lute, set: (kit) => { lute = home(kit); } });
+  if (!WS_PREFIX || window.Lute) return;
+  Object.defineProperty(window, 'Lute', {
+    configurable: true,
+    get: () => lute,
+    set: (kit) => {
+      const make = kit.New;
+      kit.New = () => {
+        const made = make();
+        for (const name of ['Md2VditorIRDOM', 'SpinVditorIRDOM', 'HTML2VditorIRDOM']) {
+          const draw = made[name];
+          made[name] = (text) => globalThis.WeaveEditorLib.homeFiles(draw(text), `${WS_PREFIX}/api/files/`);
+        }
+        return made;
+      };
+      lute = kit;
+    },
+  });
 }
 function skipCaretOnlyUndo(vditor) {
   const undo = vditor?.undo;
@@ -950,7 +950,8 @@ function attachFileTools(host, editor, onInput) {
   tools.querySelector('button').addEventListener('click', () => {
     if (!target) return;
     const v = editor.getValue();
-    const src = globalThis.WeaveEditorLib.writtenFile(target.getAttribute('src'), WS_PREFIX, v);
+    const drawn = target.getAttribute('src');
+    const src = v.includes(drawn) ? drawn : drawn.slice(WS_PREFIX.length);
     const name = (target.tagName === 'IMG' ? target.getAttribute('alt') : target.getAttribute('title')) || 'file';
     const next = target.tagName === 'IMG'
       ? v.replace(new RegExp(`!\\[[^\\]]*\\]\\(${escRe(src)}\\)`), `[${name}](${src})`)
@@ -1641,7 +1642,7 @@ function mountCrepeEditor(host, { value, entityId, placeholder, onInput: hand, o
       [M.Crepe.Feature.Placeholder]: { text: placeholder ?? '', mode: 'doc' },
       [M.Crepe.Feature.BlockEdit]: { buildMenu: crepeReferenceMenu(M) },
       [M.Crepe.Feature.ImageBlock]: {
-        proxyDomURL: (url) => globalThis.WeaveEditorLib.homeFile(url, WS_PREFIX),
+        proxyDomURL: homeFile,
         onUpload: (file) => streamUpload(`/entities/${entityId}/files`, { entity: entityId, file }).then(
           (meta) => `${WS_PREFIX}/api/files/${meta.id}`,
           (err) => { toast(uploadCore.failure(file, err).message, true); throw err; },
@@ -2294,10 +2295,7 @@ const tiptapImage = (T) => T.Image.extend({
       src: {
         default: null,
         parseHTML: (img) => img.getAttribute('data-written-src') ?? img.getAttribute('src'),
-        renderHTML: ({ src }) => {
-          const home = globalThis.WeaveEditorLib.homeFile(src, WS_PREFIX);
-          return home === src ? { src } : { src: home, 'data-written-src': src };
-        },
+        renderHTML: ({ src }) => ({ src: homeFile(src), 'data-written-src': src }),
       },
     };
   },
