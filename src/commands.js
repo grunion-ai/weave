@@ -1158,7 +1158,7 @@ export const COMMANDS = [
     writes: 'entity', minRole: 'editor', annotations: ADD,
     tool: {
       name: 'weave_import_csv',
-      description: 'Import entities from CSV text. The header row maps to field names; multiselect and to-many relation cells use "; " separators. Unknown, computed and Public Id/Created At/Updated At headers are skipped; ignored names the first two.',
+      description: 'Import entities from CSV text. Headers map to field names; multiselect and to-many relation cells use "; " separators. Unknown, computed, file and Public Id/Created At/Updated At headers are skipped; ignored names the first three.',
       inputSchema: { type: 'object', properties: { db: { type: 'string' }, csv: { type: 'string' } }, required: ['db', 'csv'] },
     },
     cli: { command: 'csv', sub: 'import', positional: ['db'], flags: ['file'], args: (a, flags, { stdin, file }) => ({ db: a.db, csv: a.file ? file(a.file) : stdin() }) },
@@ -1280,7 +1280,7 @@ export const COMMANDS = [
     writes: 'entity', minRole: 'editor', annotations: EDIT,
     tool: {
       name: 'weave_set_state',
-      description: 'Move an entity to a workflow state (multistate field).',
+      description: 'Move an entity to a workflow state (workflow field).',
       inputSchema: { type: 'object', properties: { entity: { type: 'string' }, field: { type: 'string' }, state: { type: 'string' } }, required: ['entity', 'field', 'state'] },
     },
     toolResult: withoutAffected,

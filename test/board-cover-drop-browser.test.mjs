@@ -18,6 +18,8 @@ if (s) {
   const { base, browser, weave } = s;
   const seed = () => {
     for (const t of [list, bare]) for (const e of weave.listEntities(t.id)) weave.deleteEntity(e.id, { hard: true });
+    const added = weave.describeSchema().flatMap((x) => x.tables).find((t) => t.id === bare.id)?.fields.find((f) => f.name === 'Photo');
+    if (added) weave.deleteField(bare.id, added.id, { hard: true });
     ids = {
       desk: weave.createEntity(list.id, { name: 'Standing desk', values: { State: 'Ready to Buy' } }).id,
       chair: weave.createEntity(list.id, { name: 'Chair', values: { State: 'Research' } }).id,
@@ -140,6 +142,64 @@ if (s) {
       const [fid] = await until(() => (weave.readEntity(ids.lamp).raw.Photo?.length ? weave.readEntity(ids.lamp).raw.Photo : null));
       await page.waitForFunction(({ sel, fid }) => (document.querySelector(`${sel} .tile-cover img`)?.getAttribute('src') ?? '').includes(fid), { sel: tile(ids.lamp), fid });
       assert.equal(inline, 0, 'the cover was sent as base64 inside JSON');
+      assert.deepEqual(page.errors, []);
+    } finally { await page.close(); }
+  });
+
+  const failUploadPut = async (page) => {
+    const state = { on: true };
+    await page.route(/\/api\/uploads$/, (route) => (route.request().method() === 'PUT' && state.on
+      ? route.fulfill({ status: 502, contentType: 'text/html', body: '<html><body>502 Bad Gateway</body></html>' })
+      : route.continue()));
+    return state;
+  };
+  const addedPhotoField = async (page) => {
+    const note = page.locator('.wv-toast', { hasText: 'no picture field' });
+    await note.waitFor();
+    await note.locator('.wv-toast-action', { hasText: 'Add a Photo field' }).click();
+  };
+  const lampPhoto = () => weave.readEntity(ids.lamp).raw.Photo ?? [];
+
+  test('a cover upload that fails after Add a Photo field names the file, and its Retry stores the picture', async () => {
+    seed();
+    const page = await open(bare);
+    try {
+      await page.evaluate(() => { globalThis.WEAVE_UPLOAD_RETRY_MS = [20]; });
+      const fault = await failUploadPut(page);
+      await drag(page, tile(ids.lamp), ['dragenter', 'dragover', 'drop'], [['lamp.png', 'image/png']]);
+      await addedPhotoField(page);
+      const failed = page.locator('.wv-toast', { hasText: 'lamp.png' });
+      await failed.waitFor();
+      const said = (await failed.textContent()).trim();
+      assert.match(said, /lamp\.png was not saved/, `the failed cover upload said ${JSON.stringify(said)}`);
+      assert.doesNotMatch(said, /^502/, 'the toast was the bare upload status');
+      fault.on = false;
+      await failed.locator('.wv-toast-action', { hasText: 'Retry' }).click();
+      const [fid] = await until(() => (lampPhoto().length ? lampPhoto() : null));
+      assert.ok(fid, 'Retry stored no picture');
+      await page.waitForFunction(({ sel, fid }) => (document.querySelector(`${sel} .tile-cover img`)?.getAttribute('src') ?? '').includes(fid), { sel: tile(ids.lamp), fid });
+      assert.deepEqual(page.errors, []);
+    } finally { await page.close(); }
+  });
+
+  test('after a failed cover upload a second drop stores the picture and never asks for the field again', async () => {
+    seed();
+    const page = await open(bare);
+    try {
+      await page.evaluate(() => { globalThis.WEAVE_UPLOAD_RETRY_MS = [20]; });
+      let made = 0;
+      page.on('request', (r) => { if (r.method() === 'POST' && new RegExp(`/tables/${bare.id}/fields$`).test(r.url())) made += 1; });
+      const fault = await failUploadPut(page);
+      await drag(page, tile(ids.lamp), ['dragenter', 'dragover', 'drop'], [['lamp.png', 'image/png']]);
+      await addedPhotoField(page);
+      await page.locator('.wv-toast', { hasText: 'lamp.png was not saved' }).waitFor();
+      fault.on = false;
+      await drag(page, tile(ids.lamp), ['dragenter', 'dragover', 'drop'], [['lamp.png', 'image/png']]);
+      const [fid] = await until(() => (lampPhoto().length ? lampPhoto() : null));
+      assert.ok(fid, 'the second drop stored no picture');
+      await page.waitForFunction(({ sel, fid }) => (document.querySelector(`${sel} .tile-cover img`)?.getAttribute('src') ?? '').includes(fid), { sel: tile(ids.lamp), fid });
+      assert.equal(made, 1, 'the second drop asked for the Photo field again');
+      assert.equal(await page.locator('.wv-toast', { hasText: 'already exists' }).count(), 0, 'the page refused the second drop');
       assert.deepEqual(page.errors, []);
     } finally { await page.close(); }
   });
