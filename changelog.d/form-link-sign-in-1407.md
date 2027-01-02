@@ -1,0 +1,1 @@
+- A form link on the server's main address keeps its draft through sign-in: `/f/<id>?title=x` opens the form with its values filled in, on the workspace that holds it. Before, sign-in dropped the link and landed on the workspace home ([[Issue#1407]]).
