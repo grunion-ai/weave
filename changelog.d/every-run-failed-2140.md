@@ -1,1 +1,0 @@
-- A workflow set to email on every run sends the failed email when a run breaks before it reaches a record, such as at its `where` filter. It used to say nothing. A run that succeeds and matches no record still sends nothing ([[Issue#2140]]).
