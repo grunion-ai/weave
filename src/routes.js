@@ -166,9 +166,10 @@ const holdsLink = (w, kind, id) => {
   return Object.hasOwn(w.state.entities ?? {}, id);
 };
 const BARE_LINK = /^\/([est])\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+const FORM_LINK = /^\/(f)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\?[^#\\]*)?$/;
 const ANY_WORKSPACE = '~';
 const linkHolder = (hub, path, admits) => {
-  const [, kind, id] = BARE_LINK.exec(path) ?? [];
+  const [, kind, id] = BARE_LINK.exec(path) ?? FORM_LINK.exec(path) ?? [];
   return id ? hub.entries().map(([, w]) => w).find((w) => !w.state.meta.deletedAt && holdsLink(w, kind, id) && admits(w)) ?? null : null;
 };
 const INGEST_MAX_BYTES = 2 * 1024 * 1024;
@@ -943,7 +944,7 @@ async function formAndStatusRoutes(c, fromRequest) {
     const hasDoor = oidc && (baseDomain || clerkPane);
     if (hasDoor && !hostOrigin && !wsPrefix) {
       const asked = rx.searchParams?.get('next');
-      return startDoorAt(startReturn(asked) ? asked : null);
+      return startDoorAt(startReturn(asked) ? asked : FORM_LINK.test(asked) ? `/api/start/open/${ANY_WORKSPACE}?path=${encodeURIComponent(asked)}` : null);
     }
     if (oidc && !session && !role && !rx.searchParams?.has('signed-out')) {
       const q = rx.searchParams?.toString() ?? '';

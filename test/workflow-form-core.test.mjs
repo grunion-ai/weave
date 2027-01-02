@@ -69,6 +69,15 @@ test('picking a trigger sets what it can and leaves the rest to ask', () => {
   assert.equal(W.pickTrigger({ ...blank(), trigger: { ...daily, where: [['Due', 'in', ['today']]] } }, 'entity-created', TASKS, at).trigger.where, undefined);
 });
 
+test('a trigger that takes steps away names them as the page does (Issue #2201)', () => {
+  const step = (type) => ({ type });
+  const say = (...types) => { const actions = types.map(step); return W.droppedSay(actions, W.pickTrigger({ ...blank(), actions }, 'webhook-inbound', TASKS).actions); };
+  assert.equal(say('add-comment'), 'Removed 1 step that needs a record: Add a comment');
+  assert.equal(say('set-field', 'http-request', 'append-doc'), 'Removed 2 steps that need a record: Set a field and Append to a document');
+  assert.equal(say('http-request', 'upsert-row'), '');
+  assert.equal(say(), '');
+});
+
 test('a workflow linked to one table starts there; a name two spaces share is asked for', () => {
   assert.equal(W.linkedTable(TABLES, ['Tasks']), 'Backlog/Tasks');
   assert.equal(W.linkedTable(TABLES, []), null);
@@ -186,6 +195,9 @@ test('the status line says whether it runs, when next, or what stops it', () => 
   assert.equal(say({ enabled: true, failed: { step: 2, type: 'webhook' } }), 'On. The last run failed at step 2.');
   assert.equal(say({ enabled: true, failed: { step: null, type: 'email' } }), 'On. The last run failed at Email.');
   assert.equal(say({ enabled: true, missing: 'Pick the status to watch' }), 'On with the last complete rule. Pick the status to watch.');
+  const gone = "Field 'Notes' not found in table 'Tasks'";
+  assert.equal(say({ enabled: true, problem: gone }), `On, but not running. ${gone}.`, 'a saved rule that broke does not run (Issue #2202)');
+  assert.equal(say({ enabled: true, problem: gone, missing: 'Add a step' }), 'On, but not running. Add a step.', 'while it is being mended the next thing to do is said');
 });
 
 test('a new step comes filled in as far as the table allows', () => {
@@ -236,6 +248,11 @@ test('the email part comes and goes with its boxes and never loses its people', 
   assert.deepEqual(W.setMail(on, 'failed', true, ['Kara']).email.on, ['every-run', 'failed']);
   assert.equal(W.setMail(on, 'every-run', false, ['Kara']).email, undefined);
   assert.deepEqual(W.setMail({ ...blank(), email: { to: ['Ana'], on: ['failed'] } }, 'turned-off', true, ['Kara']).email.to, ['Ana']);
+});
+
+test('a workflow runs by hand on a record trigger or a schedule, and on nothing another tool starts (Issue #2200)', () => {
+  assert.deepEqual(W.TRIGGERS.map(([type]) => type).filter((type) => W.byHand({ type })), ['entity-created', 'field-updated', 'state-changed', 'schedule']);
+  assert.equal(W.byHand(null), false);
 });
 
 test('a run says when it was, what it touched and what stopped it', () => {

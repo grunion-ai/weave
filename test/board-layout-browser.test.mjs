@@ -339,31 +339,28 @@ if (s) {
     } finally { await page.close(); }
   });
 
-  test('the View pane\'s Display offers Board with the Columns and Gallery presets', async () => {
+  test('Layout sits above the sections; on a board Display offers Columns or Gallery, and each control writes its own setting', async () => {
     const sort = [{ field: 'Best Price', dir: 'desc' }];
     seed({ layout: 'table', sort });
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     try {
       await page.goto(`${base}/#/table/${list.id}`, { waitUntil: 'networkidle' });
       await page.waitForSelector('.wv-grid tbody tr.entity-row');
-      await openPane(page, 'display');
-      await page.click('#view-pane .view-layout .seg-opt:text-is("Board")');
+      await openPane(page, 'filters');
+      await page.click('#view-pane .vp-layout .seg-opt:text-is("Board")');
       await page.waitForSelector('.wv-board .tile');
       assert.equal(view().layout, 'board');
       await openPane(page, 'display');
-      await page.click('.board-preset:text-is("Gallery")');
+      await page.click('.board-groups .seg-opt:text-is("Gallery")');
       await eventually(() => view().groups, 'stacked');
-      assert.equal(view().picture, 'medium', 'Gallery shows the cover at its own size');
-      assert.deepEqual(view().sort, sort, 'Gallery leaves Sort as stored');
-      await openPane(page, 'display');
-      await page.click('.board-preset:text-is("Columns")');
-      await eventually(() => view().groups, 'side');
-      assert.equal(view().picture, 'off');
-      assert.deepEqual(view().sort, sort, 'Columns leaves Sort as stored');
-      await openPane(page, 'display');
+      assert.equal(view().picture, undefined, 'Gallery leaves Picture as stored');
       await page.click('.board-picture .seg-opt:text-is("Large")');
       await eventually(() => view().picture, 'large');
       await page.waitForFunction(() => document.querySelector('.wv-board')?.dataset.picture === 'large');
+      await page.click('.board-groups .seg-opt:text-is("Columns")');
+      await eventually(() => view().groups, 'side');
+      assert.equal(view().picture, 'large', 'Columns leaves Picture as stored');
+      assert.deepEqual(view().sort, sort, 'and Sort (Issue #1908)');
     } finally { await page.close(); }
   });
 
@@ -459,14 +456,14 @@ if (s) {
     } finally { await page.close(); }
   });
 
-  test('the Columns preset writes the board knobs it owns and leaves Group alone (Issue #1834)', async () => {
+  test('Columns leaves Group and Picture alone (Issue #1834)', async () => {
     seed({ groups: 'stacked', picture: 'medium', group: null });
     const page = await open();
     try {
       await openPane(page, 'display');
-      await page.click('.board-preset:text-is("Columns")');
+      await page.click('.board-groups .seg-opt:text-is("Columns")');
       await eventually(() => view().groups, 'side');
-      assert.equal(view().picture, 'off');
+      assert.equal(view().picture, 'medium');
       assert.deepEqual(view().group ?? [], [], 'the board a person ungrouped stays ungrouped');
       await page.waitForSelector('.wv-board .tile');
       assert.deepEqual(page.errors, []);
@@ -474,7 +471,7 @@ if (s) {
   });
   for (const theme of ['light', 'dark']) {
     for (const width of [1280, 375]) {
-      test(`the Columns preset keeps the view's stored Sort and the cards stay sorted (Issue #1908, ${theme}, ${width} px)`, async () => {
+      test(`Columns keeps the view's stored Sort and the cards stay sorted (Issue #1908, ${theme}, ${width} px)`, async () => {
         const sort = [{ field: 'Best Price', dir: 'desc' }];
         seed({ groups: 'stacked', picture: 'medium', sort });
         const sorted = [ids.mat, ids.chair, ids.desk];
@@ -485,16 +482,15 @@ if (s) {
           if (width < 600) {
             await page.click('.table-tools-btn');
             await page.click('.table-view-btn');
-            await page.waitForSelector('.table-view-popover .board-preset');
+            await page.waitForSelector('.table-view-popover .board-groups');
           } else await openPane(page, 'display');
-          const columns = page.locator('.board-preset:text-is("Columns")');
-          assert.doesNotMatch(await columns.getAttribute('title'), /Manual/, 'the button no longer promises Manual order');
+          const columns = page.locator('.board-groups .seg-opt:text-is("Columns")');
           await columns.click();
           await eventually(() => view().groups, 'side');
-          assert.equal(view().picture, 'off');
+          assert.equal(view().picture, 'medium', 'Picture stays as stored');
           assert.deepEqual(view().sort, sort, 'Sort stays as stored');
           assert.match(JSON.stringify(view().group), /State/, 'the column field stays State');
-          await page.waitForFunction(() => document.querySelector('.wv-board')?.dataset.groups === 'side' && document.querySelector('.wv-board')?.dataset.picture === 'off');
+          await page.waitForFunction(() => document.querySelector('.wv-board')?.dataset.groups === 'side');
           assert.deepEqual(await tilesIn(page, 'Ready to Buy'), sorted, 'the cards are still priciest first');
           assert.match(await page.locator('.board-footer').textContent(), /Sorted by Best Price/);
           assert.deepEqual(page.errors, []);

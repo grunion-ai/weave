@@ -38,6 +38,8 @@ weave field add Ledger Net number --config '{"format":"currency","currency":"USD
 
 Right-aligned with tabular figures, so a column of figures lines up on the decimal.
 
+CSV import reads the text the cell shows, such as `$1,234.50`, `25%` or `3 kg`, and the bare number. CSV export writes that same text, so digits the costume rounds away are not in the file.
+
 ## In formulas & rollups
 
 Aggregates: `sum`, `avg`, `median`, `min`, `max`, `range`, `stdev`, `count`, `filled`, `empty`, `distinct`. Formula: `round(Price * Count)`. A rollup of this column wears its costume.
