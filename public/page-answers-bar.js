@@ -186,6 +186,7 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
     wire.onmessage = () => { clearTimeout(late); done(true); };
     wire.postMessage(1);
   });
+  whileConnected(bar, 'pointerover', (e) => { if (lift && e.pointerType === 'mouse' && !bar.contains(e.target)) rest(0); });
   for (const e of early) heard(e);
   addEventListener('message', heard);
   for (const type of ['focus', 'blur']) whileConnected(bar, type, () => look());

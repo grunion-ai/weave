@@ -542,6 +542,22 @@ if (s) {
       } finally { await x.context.close(); }
     });
 
+    test(`${engine}: a bar that grew over the page for a refusal steps back when the pointer leaves it`, async () => {
+      const x = await open(make('Steps back', pageOf()), { viewport: { width: 1280, height: 1400 } });
+      try {
+        const covers = () => x.page.evaluate(() => document.querySelector('.attachment-intro iframe').getBoundingClientRect().bottom > document.querySelector('.page-answers').getBoundingClientRect().top + 1);
+        await x.press('Build', 0);
+        await x.save.waitFor();
+        await x.save.click();
+        await reach(async () => /just before your press/.test(await x.bar.innerText()), true);
+        assert.equal(await covers(), true);
+        const top = (await x.page.locator('.attachment-intro iframe').boundingBox()).y;
+        await x.page.mouse.move(700, top + 40);
+        await reach(covers, false);
+        assert.match(await x.bar.innerText(), /just before your press/);
+      } finally { await x.context.close(); }
+    });
+
     test(`${engine}: a replaced page says the new picks were not saved and the earlier answers stand`, async () => {
       const id = make('Stands', pageOf(), 'Page');
       const x = await open(id);
