@@ -278,6 +278,16 @@ test('a document step and a comment show the text they add, and long text is cut
   assert.match(r.steps[1].say, /^Add a comment: long long/);
 });
 
+test('an upsert whose record would have no name says a record, with no gap where the name goes (Issue #2203)', () => {
+  const { w, t, bill } = demo();
+  w.createEntity(t.id, { Name: 'First', Account: 'AC-1' });
+  const upsert = { type: 'upsert-row', table: 'Ops/Account', key: 'Ref', fields: { Ref: 'row.Account' } };
+  const say = () => steps(trySpec(w, spec({ type: 'entity-created' }, upsert)))[0];
+  assert.equal(say(), 'Create a record in Ops/Account');
+  w.createEntity(bill.id, { Ref: 'AC-1' });
+  assert.equal(say(), 'Update a record in Ops/Account');
+});
+
 test('an upsert says whether it creates or updates, and shows the fields that change on the record it finds (Feature #409)', () => {
   const { w, t, bill } = demo();
   const upsert = { type: 'upsert-row', table: 'Ops/Account', key: 'Ref', fields: { Ref: 'row.Account', Name: 'row.Name', Plan: 'row.Notes' } };

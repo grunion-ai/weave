@@ -69,6 +69,15 @@ test('picking a trigger sets what it can and leaves the rest to ask', () => {
   assert.equal(W.pickTrigger({ ...blank(), trigger: { ...daily, where: [['Due', 'in', ['today']]] } }, 'entity-created', TASKS, at).trigger.where, undefined);
 });
 
+test('a trigger that takes steps away names them as the page does (Issue #2201)', () => {
+  const step = (type) => ({ type });
+  const say = (...types) => { const actions = types.map(step); return W.droppedSay(actions, W.pickTrigger({ ...blank(), actions }, 'webhook-inbound', TASKS).actions); };
+  assert.equal(say('add-comment'), 'Removed 1 step that needs a record: Add a comment');
+  assert.equal(say('set-field', 'http-request', 'append-doc'), 'Removed 2 steps that need a record: Set a field and Append to a document');
+  assert.equal(say('http-request', 'upsert-row'), '');
+  assert.equal(say(), '');
+});
+
 test('a workflow linked to one table starts there; a name two spaces share is asked for', () => {
   assert.equal(W.linkedTable(TABLES, ['Tasks']), 'Backlog/Tasks');
   assert.equal(W.linkedTable(TABLES, []), null);
@@ -144,6 +153,23 @@ test('what is missing is asked in order, and a rule with nothing missing is read
   assert.equal(say({ trigger: daily, actions: [{ type: 'set-field', field: 'State', value: 'Done' }] }), '');
 });
 
+test('an address counts once it has http(s) and a host, and a list needs https (Issue #2142)', () => {
+  const say = (trigger, ...actions) => W.missing({ ...blank(), trigger, actions }, TASKS);
+  for (const type of ['webhook', 'http-request']) {
+    for (const url of ['example.com/hook', 'ftp://example.com/hook', 'https:///hook', 'http://?x=1']) assert.equal(say(daily, { type, url }), 'Add an http(s) address for step 1', `${type} ${url}`);
+    for (const url of ['', ' ', 'https://', 'http://', undefined]) assert.equal(say(daily, { type, url }), 'Add the address of step 1', `${type} ${url}`);
+    for (const url of ['https://example.com/hook', ' HTTP://example.com ', 'https://example.com/{{Name}}?q={{Name}}']) assert.equal(say(daily, { type, url }), '', `${type} ${url}`);
+  }
+  for (const url of ['https://{{Host}}/x', 'https://api.{{Host}}']) {
+    assert.equal(say(daily, { type: 'http-request', url }), 'Write out the host of step 1', url);
+    assert.equal(say(daily, { type: 'webhook', url }), '', 'the server takes a placeholder there');
+  }
+  const list = (url) => say({ type: 'listener-changed', integration: 'Acme', url, key: 'id' }, { type: 'http-request', url: 'https://a.example' });
+  for (const url of ['a.example/v1', 'http://a.example/v1', 'ftp://a.example']) assert.equal(list(url), 'Add an https address for the list', url);
+  for (const url of [undefined, 'https://']) assert.equal(list(url), 'Add the address of the list', String(url));
+  assert.equal(list('https://a.example/v1'), '');
+});
+
 test('each part says itself on one line', () => {
   assert.equal(W.whenSay(null), 'Pick a trigger');
   assert.equal(W.whenSay({ type: 'entity-created' }), 'A record is created');
@@ -186,6 +212,9 @@ test('the status line says whether it runs, when next, or what stops it', () => 
   assert.equal(say({ enabled: true, failed: { step: 2, type: 'webhook' } }), 'On. The last run failed at step 2.');
   assert.equal(say({ enabled: true, failed: { step: null, type: 'email' } }), 'On. The last run failed at Email.');
   assert.equal(say({ enabled: true, missing: 'Pick the status to watch' }), 'On with the last complete rule. Pick the status to watch.');
+  const gone = "Field 'Notes' not found in table 'Tasks'";
+  assert.equal(say({ enabled: true, problem: gone }), `On, but not running. ${gone}.`, 'a saved rule that broke does not run (Issue #2202)');
+  assert.equal(say({ enabled: true, problem: gone, missing: 'Add a step' }), 'On, but not running. Add a step.', 'while it is being mended the next thing to do is said');
 });
 
 test('a new step comes filled in as far as the table allows', () => {
@@ -238,6 +267,11 @@ test('the email part comes and goes with its boxes and never loses its people', 
   assert.deepEqual(W.setMail({ ...blank(), email: { to: ['Ana'], on: ['failed'] } }, 'turned-off', true, ['Kara']).email.to, ['Ana']);
 });
 
+test('a workflow runs by hand on a record trigger or a schedule, and on nothing another tool starts (Issue #2200)', () => {
+  assert.deepEqual(W.TRIGGERS.map(([type]) => type).filter((type) => W.byHand({ type })), ['entity-created', 'field-updated', 'state-changed', 'schedule']);
+  assert.equal(W.byHand(null), false);
+});
+
 test('a run says when it was, what it touched and what stopped it', () => {
   const now = new Date('2026-12-23T22:30:00Z');
   const run = { at: '2026-12-23T15:26:00Z', outcome: 'succeeded', records: { count: 1, sample: [{ id: 'a', publicId: 13, name: 'Agent fish' }] }, failed: null, email: null };
@@ -284,4 +318,9 @@ test('a Health Reason gives up the people an email skipped and keeps every other
 
 test('the Script shown is the rule with its parts in order and no empty ones', () => {
   assert.equal(W.scriptText({ actions: [], email: undefined, trigger: { type: 'entity-created' }, table: 'Backlog/Tasks' }), JSON.stringify({ table: 'Backlog/Tasks', trigger: { type: 'entity-created' }, actions: [] }, null, 2));
+});
+
+test('an email alone is enough for a record trigger, a schedule, or a post that names a record (Issue #2145)', () => {
+  assert.deepEqual(W.TRIGGERS.map(([type]) => type).filter((type) => W.mailAlone({ type })), ['entity-created', 'field-updated', 'state-changed', 'schedule']);
+  assert.equal(W.mailAlone({ type: 'webhook-inbound', record: 'id' }), true);
 });

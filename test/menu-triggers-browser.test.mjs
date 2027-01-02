@@ -22,7 +22,7 @@ const ROWS = {
   table: ['Add description…', 'Move to space…', 'Duplicate', 'Open trash', 'New share page…', 'Forms…', 'Copy create link', 'CSV', 'Move to trash'],
   record: ['Duplicate', 'Export', 'Move to trash'],
   doc: ['Markdown', 'Mermaid', 'HTML', 'PDF'],
-  space: ['Open trash', 'Move to trash'],
+  space: ['New table', 'Open space page', 'Rename', 'Open trash', 'Move to trash'],
   'share-page': ['Move to trash'],
   workspace: ['Delete workspace…'],
   field: ['Field settings…', 'Insert field…', 'Hide field', 'Move to trash'],
@@ -101,8 +101,8 @@ if (s) {
       triggers: {
         'header ⋮': via('#main .view-header .head-bar .dots-btn'),
         'header right-click': via('#main .view-header .view-desc', 'right'),
-        'nav row ⋮': via(`#nav .nav-space-row:has(a.nav-space[href="#/space/${spaceId}"]) .nav-space-menu .dots-btn`),
-        'nav row right-click': via(`#nav .nav-space-row a.nav-space[href="#/space/${spaceId}"]`, 'right'),
+        'nav row ⋮': via(`#nav .nav-space-row:has(button.nav-space[data-nav-row="${spaceId}"]) .nav-space-menu .dots-btn`),
+        'nav row right-click': via(`#nav .nav-space-row button.nav-space[data-nav-row="${spaceId}"]`, 'right'),
       },
     },
     {
