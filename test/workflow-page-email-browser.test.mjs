@@ -64,6 +64,12 @@ if (s) {
     await key(page, 'people').click();
     assert.deepEqual((await page.locator('.picker-pop .picker-row').allTextContents()).map((x) => x.trim()).filter((x) => /Bot/.test(x)), []);
     await page.keyboard.press('Escape');
+    const hand = () => page.evaluate(() => document.activeElement.dataset.k ?? document.activeElement.tagName);
+    assert.equal(await hand(), 'people', 'Escape goes back to the people on the card (Issue #2143)');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.locator('.picker-pop').waitFor({ state: 'detached' });
+    assert.equal(await hand(), 'people', 'Enter goes back to the people on the card (Issue #2143)');
     await key(page, 'mail:failed').click();
     assert.equal(await eventually(() => weave.readAutomation(id).email, null), null);
     assert.equal(await page.locator('.wf-card[data-part="email"] .wf-value').textContent(), 'Off');

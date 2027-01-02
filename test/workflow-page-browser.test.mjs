@@ -420,6 +420,89 @@ if (s) {
     await gone.close();
   });
 
+  const hand = (page) => page.evaluate(() => {
+    const at = document.activeElement;
+    return at.dataset.k ?? (at.dataset.step ? `step ${at.dataset.step}` : at.tagName);
+  });
+  const press = async (page, k) => { await key(page, k).focus(); await page.keyboard.press('Enter'); };
+  const typed = async (page, k, text) => {
+    await press(page, k);
+    await page.locator('.picker-search').waitFor();
+    await page.keyboard.type(text);
+    await page.keyboard.press('Enter');
+    await page.locator('.picker-pop').waitFor({ state: 'detached' });
+  };
+
+  test('a keyboard pick leaves focus on what was picked, from the table to the last step (Issue #2143)', async () => {
+    const { id } = row('By hand');
+    const page = await open(id);
+    await typed(page, 'table', 'Tasks');
+    assert.match(await key(page, 'table').textContent(), /Tasks/);
+    assert.equal(await hand(page), 'table');
+    await page.keyboard.press('Tab');
+    assert.equal(await hand(page), 'when:entity-created', 'the next Tab reaches the next step');
+    await page.keyboard.press('Enter');
+    assert.equal(await hand(page), 'when-face');
+    await page.keyboard.press('Enter');
+    assert.equal(await hand(page), 'when:entity-created', 'the open list starts at the trigger in use');
+    await page.keyboard.press('Enter');
+    assert.equal(await hand(page), 'when-face', 'the same trigger picked again closes the list on its face');
+
+    await press(page, 'more');
+    assert.match(await hand(page), /^add:/);
+    await press(page, 'add:State');
+    assert.equal(await hand(page), 'cond:State:Open');
+    await page.keyboard.press('Space');
+    assert.equal(await hand(page), 'cond:State:Open');
+    await press(page, 'clear');
+    assert.equal(await hand(page), 'more');
+
+    await press(page, 'adding');
+    assert.match(await hand(page), /^step:/);
+    await press(page, 'step:set-field');
+    assert.equal(await hand(page), 'step 1');
+    await typed(page, 'field:0', 'State');
+    assert.equal(await hand(page), 'field:0');
+    await typed(page, 'value:0', 'Done');
+    assert.equal(await hand(page), 'value:0');
+    await press(page, 'value:0');
+    await page.keyboard.press('Escape');
+    await page.locator('.picker-pop').waitFor({ state: 'detached' });
+    assert.equal(await hand(page), 'value:0', 'Escape without a pick goes back to the face');
+    await page.locator('[aria-label="Remove step 1"]').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await hand(page), 'adding');
+    assert.deepEqual(page.faults, []);
+    await page.close();
+  });
+
+  test('taking away what an agent wrote leaves focus beside it (Issue #2143)', async () => {
+    const auto = weave.createAutomation(tasks.id, { name: 'Monthly', trigger: { type: 'schedule', cron: '0 8 1 * *', where: [['Points', '>', 3]] }, actions: [{ type: 'add-comment', text: 'x' }], enabled: false });
+    const page = await open(auto.id);
+    await page.locator('.wf-term button').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await hand(page), 'more');
+    await press(page, 'plain-days');
+    assert.match(await hand(page), /^day:/);
+    await page.close();
+  });
+
+  test('a mouse pick does not move the page, and focus follows it (Issue #2143)', async () => {
+    const { id } = row('By mouse', 'Tasks');
+    const page = await open(id, { viewport: { width: 1000, height: 420 } });
+    await key(page, 'when:entity-created').click();
+    await key(page, 'adding').click();
+    await key(page, 'step:set-field').click();
+    assert.equal(await hand(page), 'step 1');
+    await key(page, 'field:0').scrollIntoViewIfNeeded();
+    const top = () => key(page, 'field:0').evaluate((n) => Math.round(n.getBoundingClientRect().top));
+    const before = await top();
+    await pick(page, 'field:0', 'Points');
+    assert.equal(await hand(page), 'field:0');
+    assert.equal(await top(), before);
+    await page.close();
+  });
+
   test('a step keeps its remove button at the right edge and its picker bold across the line (Feature #409)', async () => {
     const auto = weave.createAutomation(tasks.id, { name: 'Edges', trigger: { type: 'entity-created' }, actions: [{ type: 'set-field', field: 'Points', value: 1 }], enabled: false });
     const page = await open(auto.id);
@@ -442,6 +525,11 @@ if (s) {
       await key(page, 'when:schedule').tap();
       await key(page, 'adding').tap();
       await key(page, 'step:set-field').tap();
+      const writes = () => page.evaluate(() => document.activeElement.matches('input:not([type="checkbox"]):not([type="radio"]), textarea'));
+      assert.equal(await writes(), false, 'a new step opens no keyboard (Issue #2143)');
+      await key(page, 'field:0').tap();
+      await page.locator('.picker-pop .picker-row', { hasText: 'Points' }).tap();
+      assert.deepEqual([await hand(page), await writes()], ['field:0', false], 'a pick rests on its face and opens no keyboard (Issue #2143)');
       assert.deepEqual(await small(), []);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       const [cards, side] = await Promise.all([page.locator('.wf-cards').boundingBox(), page.locator('.wf-side').boundingBox()]);

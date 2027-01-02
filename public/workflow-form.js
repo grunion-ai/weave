@@ -114,6 +114,12 @@ const workflowPage = (() => {
       if (S.tried) draw();
     }
 
+    const byKey = (k) => `[data-k="${CSS.escape(k)}"]`;
+    function land(...spots) {
+      const act = document.activeElement;
+      if (act && act !== document.body) return;
+      spots.map((s) => page.querySelector(s)).find(Boolean)?.focus({ preventScroll: true });
+    }
     const line = (...kids) => el('div', { class: 'wf-line' }, ...kids);
     const label = (text, attrs = {}) => el('span', { class: 'wf-label', ...attrs }, text);
     const hint = (text) => el('p', { class: 'wf-hint' }, text);
@@ -126,8 +132,8 @@ const workflowPage = (() => {
       face.addEventListener('click', (e) => {
         e.stopPropagation();
         searchPicker({
-          anchor: face, title: name, options, currentId: multi ? null : value, onPick: (o) => pick(o.id),
-          multi: multi ? { selected: value.map((v) => ({ id: v, label: labelOf(v) })), onCommit: pick } : null,
+          anchor: face, title: name, options, currentId: multi ? null : value, onPick: (o) => { pick(o.id); land(byKey(key)); },
+          multi: multi ? { selected: value.map((v) => ({ id: v, label: labelOf(v) })), onCommit: (ids) => { pick(ids); land(byKey(key)); } } : null,
         });
       });
       return el('span', { class: 'picker-wrap' }, face);
@@ -150,11 +156,11 @@ const workflowPage = (() => {
       }));
       if (!t?.type || S.picking) {
         return [home, el('div', { class: 'wf-picks' }, ...W.TRIGGERS.map(([type, icon, words]) => row(icon, words, at ? null : 'pick the table first', {
-          'aria-current': type === t?.type ? 'true' : null, dataset: { k: `when:${type}` }, onclick: () => pickTrigger(type),
+          'aria-current': type === t?.type ? 'true' : null, dataset: { k: `when:${type}` }, onclick: () => { pickTrigger(type); land(byKey('when-face')); },
         })))];
       }
       const [, icon, words] = W.triggerOf(t.type) ?? [null, 'play', t.type];
-      const face = el('button', { type: 'button', class: 'wf-face', title: 'Change the trigger', dataset: { k: 'when-face' }, disabled: locked ? '' : null, onclick: () => { S.picking = true; draw(); } }, lucideEl(icon), el('span', {}, words), lucideEl('chevron-down'));
+      const face = el('button', { type: 'button', class: 'wf-face', title: 'Change the trigger', dataset: { k: 'when-face' }, disabled: locked ? '' : null, onclick: () => { S.picking = true; draw(); land('.wf-picks [aria-current]', '.wf-picks button'); } }, lucideEl(icon), el('span', {}, words), lucideEl('chevron-down'));
       return [home, face, ...whenMore(t, at)];
     }
     function pickTrigger(type) {
@@ -189,7 +195,7 @@ const workflowPage = (() => {
       ui.next = el('div', { class: 'wf-next' }, lucideEl('clock'), el('span', {}));
       if (!at) {
         return [hint(`Runs on the cron ${t.cron}, ${W.zoneSay(t.zone)} time.`), ui.next,
-          el('button', { type: 'button', class: 'btn btn-sm btn-ghost-primary tiny', disabled: locked ? '' : null, dataset: { k: 'plain-days' }, onclick: () => change(trigger({ cron: '0 8 * * 1-5' })) }, 'Pick days and a time instead')];
+          el('button', { type: 'button', class: 'btn btn-sm btn-ghost-primary tiny', disabled: locked ? '' : null, dataset: { k: 'plain-days' }, onclick: () => { change(trigger({ cron: '0 8 * * 1-5' })); land('.wf-days button'); } }, 'Pick days and a time instead')];
       }
       const set = (days, time) => change(trigger({ cron: W.cronOf(days, time) }));
       const time = el('input', { type: 'time', class: 'form-control', value: at.time, 'aria-label': 'Time', disabled: locked ? '' : null, dataset: { k: 'time' }, onchange: () => { if (time.value) set(at.days, time.value); } });
@@ -243,6 +249,7 @@ const workflowPage = (() => {
       const all = W.conditionFields(at);
       const shown = [...S.open].map((name) => all.find((f) => f.name === name)).filter(Boolean);
       const rest = all.filter((f) => !shown.includes(f));
+      const drop = (next) => { where(next); land(byKey('more'), '[data-k^="cond:"]'); };
       const groups = shown.map((f) => {
         const values = picked.get(f.name) ?? [];
         const list = W.choices(f);
@@ -254,14 +261,14 @@ const workflowPage = (() => {
           })), { role: 'group', 'aria-label': f.name });
       });
       const others = terms.filter((c) => !c.field).map((c) => el('div', { class: 'wf-term' }, el('span', {}, c.say),
-        el('button', { type: 'button', class: 'btn btn-sm btn-icon btn-ghost-secondary', title: 'Remove this condition', 'aria-label': `Remove the condition ${c.say}`, disabled: locked ? '' : null, onclick: () => where(c.at == null ? undefined : W.dropTerm(S.spec.trigger.where, c.at)) }, lucideEl('x'))));
+        el('button', { type: 'button', class: 'btn btn-sm btn-icon btn-ghost-secondary', title: 'Remove this condition', 'aria-label': `Remove the condition ${c.say}`, disabled: locked ? '' : null, onclick: () => drop(c.at == null ? undefined : W.dropTerm(S.spec.trigger.where, c.at)) }, lucideEl('x'))));
       const add = S.more
-        ? [el('div', { class: 'wf-group' }, 'Condition on'), ...rest.map((f) => row(W.KINDS[f.type].icon, f.name, null, { dataset: { k: `add:${f.name}` }, onclick: () => { S.open.add(f.name); S.more = false; draw(); } }))]
-        : rest.length && !locked && (t.where == null || Array.isArray(t.where)) ? [el('button', { type: 'button', class: 'vp-add-level', dataset: { k: 'more' }, onclick: () => { S.more = true; draw(); } }, lucideEl('plus'), 'Add a condition')] : [];
+        ? [el('div', { class: 'wf-group' }, 'Condition on'), ...rest.map((f) => row(W.KINDS[f.type].icon, f.name, null, { dataset: { k: `add:${f.name}` }, onclick: () => { S.open.add(f.name); S.more = false; draw(); land(`[data-k^="cond:${CSS.escape(f.name)}:"]`, byKey('more')); } }))]
+        : rest.length && !locked && (t.where == null || Array.isArray(t.where)) ? [el('button', { type: 'button', class: 'vp-add-level', dataset: { k: 'more' }, onclick: () => { S.more = true; draw(); land('[data-k^="add:"]'); } }, lucideEl('plus'), 'Add a condition')] : [];
       const any = W.perRecord(t) && t.where == null;
       ui.total = el('span', { class: 'filter-total', role: 'status', 'aria-live': 'polite' });
       const foot = any ? null : el('div', { class: 'filter-footer' }, ui.total,
-        el('button', { type: 'button', class: 'btn btn-sm btn-ghost-primary tiny', disabled: locked || t.where == null ? '' : null, dataset: { k: 'clear' }, onclick: () => where(undefined) }, 'Clear all'));
+        el('button', { type: 'button', class: 'btn btn-sm btn-ghost-primary tiny', disabled: locked || t.where == null ? '' : null, dataset: { k: 'clear' }, onclick: () => drop(undefined) }, 'Clear all'));
       return [...groups, ...others, any ? hint('Every record that sets it off. Add a condition to narrow it.') : null, ...add, foot];
     }
 
@@ -346,15 +353,15 @@ const workflowPage = (() => {
     const BODY = { 'set-field': fieldStep, 'add-comment': textStep, 'append-doc': textStep, 'upsert-row': tableStep, 'http-request': webStep, webhook: webStep, 'start-run': runStep, 'update-run': runStep };
     function thenBody() {
       const { trigger: t, actions } = S.spec;
-      const list = actions.map((a, i) => el('div', { class: 'vp-level wf-step', dataset: { step: String(i + 1) } },
+      const list = actions.map((a, i) => el('div', { class: 'vp-level wf-step', role: 'group', 'aria-label': `Step ${i + 1}`, tabindex: '-1', dataset: { step: String(i + 1) } },
         el('div', { class: 'vp-level-top' }, el('span', { class: 'vp-level-n' }, String(i + 1)), W.stepOf(a.type)?.[2] ?? W.stepSay(a, table()),
-          locked ? null : el('span', { class: 'vp-level-acts' }, el('button', { type: 'button', class: 'btn btn-sm btn-icon btn-ghost-secondary vp-act', title: 'Remove this step', 'aria-label': `Remove step ${i + 1}`, onclick: () => change({ ...S.spec, actions: actions.filter((_, n) => n !== i) }) }, lucideEl('x')))),
+          locked ? null : el('span', { class: 'vp-level-acts' }, el('button', { type: 'button', class: 'btn btn-sm btn-icon btn-ghost-secondary vp-act', title: 'Remove this step', 'aria-label': `Remove step ${i + 1}`, onclick: () => { change({ ...S.spec, actions: actions.filter((_, n) => n !== i) }); land(byKey('adding')); } }, lucideEl('x')))),
         el('div', { class: 'vp-level-bot' }, ...(BODY[a.type]?.(a, i) ?? [hint('Written in the Script.')]))));
       const add = locked ? [] : S.adding
         ? W.STEPS.flatMap(([head, steps]) => [el('div', { class: 'wf-group' }, head), ...steps.map(([type, icon, words]) => row(icon, words, W.needsRecord(t, type) ? 'needs a record' : null, {
-          dataset: { k: `step:${type}` }, onclick: () => { S.adding = false; change({ ...S.spec, actions: [...actions, W.newStep(type, table(), tables(), t)] }); },
+          dataset: { k: `step:${type}` }, onclick: () => { S.adding = false; change({ ...S.spec, actions: [...actions, W.newStep(type, table(), tables(), t)] }); land(`[data-step="${actions.length + 1}"]`); },
         }))])
-        : [el('button', { type: 'button', class: 'vp-add-level', dataset: { k: 'adding' }, disabled: table() ? null : '', onclick: () => { S.adding = true; draw(); } }, lucideEl('plus'), 'Add a step')];
+        : [el('button', { type: 'button', class: 'vp-add-level', dataset: { k: 'adding' }, disabled: table() ? null : '', onclick: () => { S.adding = true; draw(); land('[data-k^="step:"]:enabled'); } }, lucideEl('plus'), 'Add a step')];
       return [...list, ...add, !actions.length && !S.adding && mails() ? hint('A reminder needs no step. The email below is enough.') : null];
     }
 
@@ -367,7 +374,7 @@ const workflowPage = (() => {
         type: 'button', class: 'wf-people', title: 'Choose who gets it', disabled: locked ? '' : null, dataset: { k: 'people' },
         onclick: () => searchPicker({
           anchor: people, title: 'Email to', options: reach.map((p) => ({ id: p.name, label: p.name, hint: p.email })),
-          multi: { selected: to.map((n) => ({ id: n, label: n })), onCommit: (ids) => { if (ids.length) change({ ...S.spec, email: { to: ids, on: S.spec.email?.on ?? ['failed'] } }); } },
+          multi: { selected: to.map((n) => ({ id: n, label: n })), onCommit: (ids) => { if (ids.length) change({ ...S.spec, email: { to: ids, on: S.spec.email?.on ?? ['failed'] } }); land(byKey('people')); } },
         }),
       }, ...to.map((n) => el('span', { class: 'k k-select hue-blue' }, n)));
       ui.mail = el('div', { class: 'wf-mail', hidden: '' });
@@ -528,7 +535,7 @@ const workflowPage = (() => {
           ...scriptBody()));
       refresh();
       if (!held?.key) return;
-      const back = [page, side].map((n) => n.querySelector(`[data-k="${CSS.escape(held.key)}"]`)).find(Boolean);
+      const back = [page, side].map((n) => n.querySelector(byKey(held.key))).find(Boolean);
       back?.focus({ preventScroll: true });
       if (held.from != null && back?.setSelectionRange && back.type !== 'time') try { back.setSelectionRange(held.from, held.to); } catch {}
     }

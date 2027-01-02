@@ -1,0 +1,1 @@
+- On the workflow page, a pick leaves keyboard focus on what was picked: the table, the trigger, a condition, a step, a field, a value or the people an email goes to. The next Tab reaches the next step (Issue #2143).
