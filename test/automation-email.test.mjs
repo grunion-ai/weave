@@ -122,7 +122,7 @@ test('a rule that emails every run needs no action, and any other still needs on
   assert.equal(row(w, make(w, t, DAILY, EVERY).id).Then, 'Email Kara');
   assert.equal(row(w, make(w, t, DAILY, { to: ['Kara', 'Sam', 'Bot'], on: ['every-run'] }).id).Then, 'Email Kara, Sam and Bot');
   for (const email of [undefined, { to: ['Kara'], on: ['failed', 'turned-off'] }]) assert.throws(() => make(w, t, DAILY, email), /at least one action, or an email on every run/);
-  assert.throws(() => make(w, t, { type: 'webhook-inbound' }, EVERY), /reaches no record/);
+  assert.throws(() => make(w, t, { type: 'webhook-inbound' }, EVERY), /needs an action: its email says that something arrived/);
   assert.equal(make(w, t, { type: 'webhook-inbound', record: 'id' }, EVERY).state, 'Ready');
 });
 
@@ -594,6 +594,24 @@ test('the email lays out in light and dark, keeps its subject on one line and es
     assert.doesNotMatch(m.html, /<script>|<img src=x|javascript:/);
     assert.match(m.text, /\n#2 Plain\n/);
   }
+});
+
+test('every-run goes out for an item from outside even when no step touches a record, and the dry run shows it (Issue #2194)', async () => {
+  const { w, t, box, send } = demo();
+  const auto = make(w, t, { type: 'webhook-inbound', key: 'id' }, EVERY, [{ type: 'start-run', name: 'Job {{trigger.body.id}}' }]);
+  const tried = w.tryAutomation(auto.id).email;
+  assert.deepEqual([tried.to, tried.subject, tried.count], [['Kara'], 'Deadline Notification: An event is posted', 0]);
+  const { secret } = w.revealHookSecret(auto.id);
+  const post = (id) => w.receiveHook(auto.hook.path.split('/').at(-1), { bytes: Buffer.from(JSON.stringify({ id })), header: (n) => (n === 'x-weave-secret' ? secret : undefined) });
+  assert.equal(post('a').answer.ran, 1);
+  await send();
+  const [run] = w.automationRuns(auto.id);
+  assert.deepEqual([run.outcome, run.records.count, run.email], ['succeeded', 0, 'sent']);
+  assert.deepEqual(box.map((m) => m.subject), ['Deadline Notification: An event is posted']);
+  post('b');
+  post('c');
+  await send();
+  assert.equal(box.length, 2, 'posts in one minute share an email');
 });
 
 test('the server tick sends it, through the sender that run confirmations use (Feature #409)', { timeout: 10_000 }, async () => {
