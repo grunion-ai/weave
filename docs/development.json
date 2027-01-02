@@ -1,6 +1,6 @@
 {
- "version": "0.4.280",
- "generatedAt": "2027-01-02T02:39:09.227Z",
+ "version": "0.4.281",
+ "generatedAt": "2027-01-02T04:00:04.720Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -15676,7 +15676,7 @@
   },
   {
    "name": "Error: an every-run email goes silent when a run fails before it reaches a record",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -15831,7 +15831,7 @@
   },
   {
    "name": "Wrong data: a server restart in the middle of a scheduled run sends some rows twice and others never",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -16087,7 +16087,7 @@
   },
   {
    "name": "Wrong data: an every-run email never goes out for a watched list or an inbound post whose steps touch no record",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -16103,7 +16103,7 @@
   },
   {
    "name": "Wrong data: weave saves workflow triggers that can never fire as Ready",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -16111,7 +16111,7 @@
   },
   {
    "name": "Wrong data: weave saves workflow steps that fail or do nothing on every run as Ready",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -16119,7 +16119,7 @@
   },
   {
    "name": "Wrong data: a misspelled key in a workflow trigger or step is dropped without a word",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -16223,7 +16223,7 @@
   },
   {
    "name": "Wrong data: renaming a space stops every workflow on its tables",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "High",
    "symptom": [
     "Wrong data"
@@ -16360,6 +16360,11 @@
    "symptom": [
     "Error"
    ]
+  },
+  {
+   "name": "Issue #2230: details held until a fix ships",
+   "status": "Open",
+   "held": true
   }
  ],
  "features": [
@@ -21737,6 +21742,7 @@
   {
    "name": "v0.4.280",
    "date": "Jan 1, 2027",
+   "commit": "c7d790e0c22020ce152e581a9cbd0b1941f86e66",
    "fixes": [
     "Error: an every-run email goes silent when a run fails before it reaches a record",
     "Wrong data: a server restart in the middle of a scheduled run sends some rows twice and others never",
@@ -21746,7 +21752,20 @@
     "Wrong data: a misspelled key in a workflow trigger or step is dropped without a word",
     "Wrong data: renaming a space stops every workflow on its tables"
    ],
-   "description": "## v0.4.280 (2027-01-01)\n\nFixed:\n\n- [[Issue#2140]] Error: an every-run email goes silent when a run fails before it reaches a record (GitHub PR 1738)\n- [[Issue#2159]] Wrong data: a server restart in the middle of a scheduled run sends some rows twice and others never (GitHub PR 1760)\n- [[Issue#2194]] Wrong data: an every-run email never goes out for a watched list or an inbound post whose steps touch no record (GitHub PR 1757)\n- [[Issue#2196]] Wrong data: weave saves workflow triggers that can never fire as Ready (GitHub PR 1759)\n- [[Issue#2197]] Wrong data: weave saves workflow steps that fail or do nothing on every run as Ready (GitHub PR 1759)\n- [[Issue#2198]] Wrong data: a misspelled key in a workflow trigger or step is dropped without a word (GitHub PR 1759)\n- [[Issue#2211]] Wrong data: renaming a space stops every workflow on its tables (GitHub PR 1761)\n\n- A workflow set to email on every run sends the failed email when a run breaks before it reaches a record, such as at its `where` filter. It used to say nothing. A run that succeeds and matches no record still sends nothing ([[Issue#2140]]).\n- A workflow that emails on every run sends that email for a watched list or an inbound post too, when its steps touch no record: calling an API, starting a run or updating one. It used to say nothing. Try it shows the email ([[Issue#2194]]).\n- A scheduled workflow that a server restart cut off goes on where it stopped. It used to start over and send some records twice, or never reach the rest. Only the request that was out at that moment is sent again, with the same delivery id. A run whose Script changed meanwhile, or that is over seven days old, ends as `failed` ([[Issue#2159]]).\n- Renaming a space keeps the workflows on its tables running. They used to stop with `Setup incomplete` until someone saved them or the server started again ([[Issue#2211]]).\n- Saving a workflow that could never work is refused with the reason. That covers a trigger that could never fire (a status move on a field that is not a status, a field change on a status, relation, document or computed field, or no field at all), and a step that would fail or do nothing on every run (a comment or an appended document with no text, a placeholder set on a computed field, a webhook with a broken url or with a placeholder in it, an `update-run` that changes nothing). A key weave does not know in a trigger, a step or a Script is refused by name, so `filter` in place of `where` no longer runs a rule on every record. A workflow saved before keeps running until its rule is edited ([[Issue#2196]], [[Issue#2197]], [[Issue#2198]], [[Issue#2126]]).\n"
+   "description": "## v0.4.280 (2027-01-01)\n\nFixed:\n\n- [[Issue#2140]] Error: an every-run email goes silent when a run fails before it reaches a record (GitHub PR 1738)\n- [[Issue#2159]] Wrong data: a server restart in the middle of a scheduled run sends some rows twice and others never (GitHub PR 1760)\n- [[Issue#2194]] Wrong data: an every-run email never goes out for a watched list or an inbound post whose steps touch no record (GitHub PR 1757)\n- [[Issue#2196]] Wrong data: weave saves workflow triggers that can never fire as Ready (GitHub PR 1759)\n- [[Issue#2197]] Wrong data: weave saves workflow steps that fail or do nothing on every run as Ready (GitHub PR 1759)\n- [[Issue#2198]] Wrong data: a misspelled key in a workflow trigger or step is dropped without a word (GitHub PR 1759)\n- [[Issue#2211]] Wrong data: renaming a space stops every workflow on its tables (GitHub PR 1761)\n\n- A workflow set to email on every run sends the failed email when a run breaks before it reaches a record, such as at its `where` filter. It used to say nothing. A run that succeeds and matches no record still sends nothing ([[Issue#2140]]).\n- A workflow that emails on every run sends that email for a watched list or an inbound post too, when its steps touch no record: calling an API, starting a run or updating one. It used to say nothing. Try it shows the email ([[Issue#2194]]).\n- A scheduled workflow that a server restart cut off goes on where it stopped. It used to start over and send some records twice, or never reach the rest. Only the request that was out at that moment is sent again, with the same delivery id. A run whose Script changed meanwhile, or that is over seven days old, ends as `failed` ([[Issue#2159]]).\n- Renaming a space keeps the workflows on its tables running. They used to stop with `Setup incomplete` until someone saved them or the server started again ([[Issue#2211]]).\n- Saving a workflow that could never work is refused with the reason. That covers a trigger that could never fire (a status move on a field that is not a status, a field change on a status, relation, document or computed field, or no field at all), and a step that would fail or do nothing on every run (a comment or an appended document with no text, a placeholder set on a computed field, a webhook with a broken url or with a placeholder in it, an `update-run` that changes nothing). A key weave does not know in a trigger, a step or a Script is refused by name, so `filter` in place of `where` no longer runs a rule on every record. A workflow saved before keeps running until its rule is edited ([[Issue#2196]], [[Issue#2197]], [[Issue#2198]], [[Issue#2126]]).\n\n\n\nLanded on main as c7d790e0c22020ce152e581a9cbd0b1941f86e66."
+  },
+  {
+   "name": "v0.4.281",
+   "date": "Jan 1, 2027",
+   "fixes": [
+    "Wrong data: Reset view and the footer Clear all wipe a view in one click with no confirm, toast or undo"
+   ],
+   "ships": [
+    "Left navigation tree: spaces start closed, System is one closed row, one plus holds New space and Templates",
+    "View panel: one control per setting, Layout on top, Undo on every clear",
+    "Record panel: only the top row stays while you read"
+   ],
+   "description": "## v0.4.281 (2027-01-01)\n\nFixed:\n\n- [[Issue#1921]] Wrong data: Reset view and the footer Clear all wipe a view in one click with no confirm, toast or undo (GitHub PR 1584)\n\nShips:\n\n- [[Feature#410]] Left navigation tree: spaces start closed, System is one closed row, one plus holds New space and Templates (GitHub PR 1580)\n- [[Feature#415]] View panel: one control per setting, Layout on top, Undo on every clear (GitHub PR 1584)\n- [[Feature#423]] Record panel: only the top row stays while you read (GitHub PR 1783)\n\n- The left navigation draws spaces as a tree: a space is one row with its arrow on the left, and its tables sit one step in. Only the space you are in starts open, System starts as one closed row, and each browser remembers what you opened. One plus beside Spaces holds New space and Templates, and the space page and New table moved into the space menu (Feature #410).\n- **More room to read in a record panel** ([[Feature#423]]). When you scroll a record that is open beside its table, or on a phone, only the top row stays, with the name of the section you are in. The title and the tools scroll away whole and come back at the top. One solid backing runs the full width of the panel, so text slides under the row cleanly.\n- The View panel has one control per setting. **Layout** sits under the view picker, each section that differs from the default has its own **×** in the header, and one **Reset view** replaces the two overlapping buttons at the foot. Every clear and the reset offer **Undo** ([[Feature#415]]).\n- On a board, **Cards in** (Columns or Gallery) replaces **Start from** and **Groups**, and it changes nothing else. A single sort or group level shows only its field and a remove button. With two or more, each has a drag handle that also moves with the arrow keys ([[Feature#415]]).\n"
   }
  ]
 }
