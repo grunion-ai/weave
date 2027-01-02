@@ -3763,6 +3763,21 @@ export class Weave {
       inverseName: fDoc.inverseField ?? undefined,
       required: fDoc.required,
     });
+    const dropped = (db, tDoc) => Object.values(db.fields).filter((f) => !f.system && f.id !== db.nameFieldId && !(f.type === 'relation' && f.inverseOf)
+      && !(tDoc.fields ?? []).some((x) => x.name === f.name));
+    const repointed = (db, tDoc, qualified) => Object.values(db.fields).filter((f) => {
+      const fDoc = (tDoc.fields ?? []).find((x) => x.name === f.name);
+      const have = current.get(qualified)?.fields.find((x) => x.name === f.name);
+      return fDoc && have && ['via', 'targetField', 'where', 'subtable', 'expression'].some((k) => k in fDoc && JSON.stringify(fDoc[k]) !== JSON.stringify(have[k]));
+    });
+    const going = new Set(this.listSpaces().filter((sp) => !sp.system).flatMap((sp) => {
+      const spDoc = wanted.find((d) => d.space === sp.name);
+      if (!spDoc && partial) return [];
+      return this.listTables(sp.id).filter((db) => !db.system).flatMap((db) => {
+        const tDoc = spDoc?.tables?.find((t) => t.name === db.name);
+        return (tDoc ? [...dropped(db, tDoc), ...repointed(db, tDoc, `${sp.name}/${db.name}`)] : Object.values(db.fields)).map((f) => f.id);
+      });
+    }));
     const DEFERRED = new Set(['relation', 'lookup', 'rollup', 'formula']);
     const created = [];
 
@@ -3883,13 +3898,10 @@ export class Weave {
           }
         }
         nameTypeChange?.();
-        const dropped = (existing) => !existing.system && existing.id !== db.nameFieldId && !(existing.type === 'relation' && existing.inverseOf)
-          && !(tDoc.fields ?? []).some((f) => f.name === existing.name);
-        const going = new Set(Object.values(db.fields).filter(dropped).map((f) => f.id));
-        for (const existing of Object.values(db.fields)) {
-          if (!dropped(existing)) continue;
+        for (const f of repointed(db, tDoc, qualified)) going.delete(f.id);
+        for (const existing of dropped(db, tDoc)) {
           if (!allowDestructive) throw new WeaveError(`Applying this document would delete '${qualified}.${existing.name}' — a destructive change needs allowDestructive`, 'invalid');
-          act('delete-field', `${qualified}.${existing.name}`, () => this.deleteField(db.id, existing.id, { going }));
+          act('delete-field', `${qualified}.${existing.name}`, () => { if (db.fields[existing.id]) this.deleteField(db.id, existing.id, { going }); });
         }
         if ((tDoc.fields ?? []).length) {
           const wanted = [];
@@ -7547,8 +7559,8 @@ export class Weave {
       let hit = false;
       renameReferences(f.config.expression ?? '', (name) => { if (reads(name)) hit = true; return false; }, field.name);
       return hit;
-    }).map((f) => `${db.name}.${f.name}`);
-    const settings = this.#fieldSettings(field).filter((s) => !going?.has(s.f.id)).map((s) => `${s.t.name}.${s.f.name}`);
+    }).map((f) => ({ t: db, f }));
+    const settings = this.#fieldSettings(field).filter((s) => !going?.has(s.f.id)).map(({ t, f }) => ({ t, f }));
     return [...this.#targetFieldReaders(field.id, going), ...formulas, ...settings];
   }
 
@@ -8083,6 +8095,39 @@ export class Weave {
     return { rows: snapshot, counts };
   }
 
+  #throughRelation(db, relationId) {
+    return Object.values(db.fields).filter((f) => (f.type === 'lookup' || f.type === 'rollup') && f.config.relationField === relationId);
+  }
+
+  #deleteReaders(db, field, going) {
+    const far = field.type === 'relation' ? this.state.tables[field.config.targetDb] : null;
+    const inverse = far?.fields[field.config.inverseFieldId];
+    const along = this.#throughRelation(db, field.id);
+    const kept = going ? along.filter((f) => !going.has(f.id)) : [];
+    const leaving = [field, ...along.filter((f) => !kept.includes(f))];
+    const gone = new Set([...(going ?? []), ...leaving.map((f) => f.id), ...(inverse ? [inverse.id] : [])]);
+    const found = new Map();
+    const add = (r, through) => { if (!found.has(r.f.id)) found.set(r.f.id, { ...r, through: through === field ? null : through }); };
+    for (const f of leaving) for (const r of this.#fieldReaders(db, f, gone)) add(r, f);
+    for (const f of kept) add({ t: db, f }, field);
+    if (inverse) {
+      for (const r of this.#fieldReaders(far, inverse, gone)) add(r, inverse);
+      for (const f of this.#throughRelation(far, inverse.id)) if (!gone.has(f.id)) add({ t: far, f }, inverse);
+    }
+    const trashed = (t) => !!(t.deletedAt || this.state.spaces[t.spaceId]?.deletedAt);
+    return [...found.values()].filter((r) => !r.through || !trashed(r.t));
+  }
+
+  #refuseReaders(field, readers) {
+    if (!readers.length) return;
+    const seen = readers.filter((r) => !this.#tableHidden(r.t));
+    const hidden = readers.length - seen.length;
+    const names = seen.map((r) => `${r.t.name}.${r.f.name}${r.through ? ` (through ${r.through.name})` : ''}`);
+    if (hidden) names.push(`${hidden} field${hidden === 1 ? '' : 's'} in a space you cannot open`);
+    const one = readers.length === 1;
+    throw new WeaveError(`Cannot delete '${field.name}': ${names.join(', ')} read${one ? 's' : ''} it. ${hidden ? 'Ask an architect of the workspace' : `Change or delete ${one ? 'that' : 'those'} first`}`, 'invalid');
+  }
+
   deleteField(dbRef, fieldRef, { hard = false, going = null } = {}) {
     this.#mayShape(dbRef);
     const db = this.getTable(dbRef);
@@ -8095,11 +8140,7 @@ export class Weave {
     if (field.id === db.nameFieldId) throw new WeaveError('Cannot delete the Name field', 'invalid');
     if (field.type === 'view') throw new WeaveError(`Cannot delete '${field.name}': every record has a ${field.config.shape} by existing — hide it instead`, 'invalid');
     if (field.system) throw new WeaveError(`Field '${field.name}' is part of the system registry`, 'invalid');
-    const readers = this.#fieldReaders(db, field, going);
-    if (readers.length) {
-      const one = readers.length === 1;
-      throw new WeaveError(`Cannot delete '${field.name}': ${readers.join(', ')} read${one ? 's' : ''} it. Change or delete ${one ? 'that' : 'those'} first`, 'invalid');
-    }
+    this.#refuseReaders(field, this.#deleteReaders(db, field, going));
     const entry = hard || db.system ? null : this.#fieldTrashEntry(db, field);
     const touched = this.#spacesTouching(db, field);
     for (const shape of VIEW_SHAPES) {
@@ -8114,7 +8155,7 @@ export class Weave {
       const other = this.state.tables[field.config.targetDb];
       if (other) this.#removeFieldRaw(other, field.config.inverseFieldId);
     }
-    const dependents = Object.values(db.fields).filter((f) => (f.type === 'lookup' || f.type === 'rollup') && f.config.relationField === field.id).map((f) => f.id);
+    const dependents = this.#throughRelation(db, field.id).map((f) => f.id);
     for (const id of dependents) this.#removeFieldRaw(db, id);
     this.#removeFieldRaw(db, field.id);
     if (entry) {
@@ -8203,9 +8244,7 @@ export class Weave {
       const inv = far?.fields[field.config.inverseFieldId];
       if (inv) entry.inverse = { dbId: far.id, ...this.#fieldSnapshot(far, inv) };
     }
-    for (const f of Object.values(db.fields)) {
-      if ((f.type === 'lookup' || f.type === 'rollup') && f.config.relationField === field.id) entry.dependents.push(this.#fieldSnapshot(db, f));
-    }
+    for (const f of this.#throughRelation(db, field.id)) entry.dependents.push(this.#fieldSnapshot(db, f));
     return entry;
   }
 
@@ -8280,7 +8319,7 @@ export class Weave {
     const out = [];
     for (const t of Object.values(this.state.tables)) {
       for (const f of Object.values(t.fields)) {
-        if ((f.type === 'lookup' || f.type === 'rollup') && f.config.targetField === fieldId && !going?.has(f.id)) out.push(`${t.name}.${f.name}`);
+        if ((f.type === 'lookup' || f.type === 'rollup') && f.config.targetField === fieldId && !going?.has(f.id)) out.push({ t, f });
       }
     }
     return out;
