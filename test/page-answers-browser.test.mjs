@@ -409,6 +409,72 @@ if (s) {
       } finally { await x.context.close(); }
     });
 
+    for (const wait of [1100, 1400]) test(`${engine}: a pick that a busy page switches before weave can draw it is not saved by a press ${wait} ms later`, async () => {
+      const id = make(`Undrawn ${wait}`, pageOf(`
+        const freeze=(ms)=>{const stamp=()=>new Event('tick').timeStamp;for(const end=stamp()+ms;stamp()<end;);};
+        let busy;document.addEventListener('click',()=>{busy=busy||setInterval(()=>freeze(600),1000)});
+        addEventListener('blur',()=>{if(!busy||window.sprung)return;window.sprung=true;clearInterval(busy);setTimeout(()=>requestAnimationFrame(()=>{pick('tags','Build');setTimeout(()=>freeze(2200),2)}),250)});`));
+      const x = await open(id);
+      try {
+        await x.press('Skip', 0);
+        await x.page.waitForTimeout(2300);
+        const at = await centre(x.save);
+        await x.page.mouse.click(at.x, at.y);
+        await reach(async () => /stood still just before your press/.test(await x.bar.innerText()), true);
+        await x.page.waitForTimeout(wait);
+        await x.page.mouse.click(at.x, at.y);
+        await x.page.waitForTimeout(1500);
+        assert.deepEqual(saved(id), []);
+        assert.match(await x.bar.innerText(), /Build[\s\S]*was Skip/);
+        await x.settle();
+        await x.save.click();
+        await reach(() => saved(id), ['tags Build Robin']);
+      } finally { await x.context.close(); }
+    });
+
+    test(`${engine}: a read that answers during a save does not change what the save sends`, async () => {
+      const id = make('Steady save', pageOf(), 'Page');
+      const x = await open(id);
+      try {
+        await x.press('Build', 0);
+        let release;
+        const held = new Promise((done) => { release = done; });
+        let asked = 0;
+        await x.page.route(/\/page\?field=/, async (route) => { asked++; await held; await route.fulfill({ response: await route.fetch() }); });
+        await x.page.evaluate(() => dispatchEvent(new Event('visibilitychange')));
+        await reach(() => asked, 1);
+        await x.settle();
+        let sent;
+        await x.page.route(/\/answers$/, async (route) => { sent = route.request().postDataJSON(); await route.continue(); });
+        await x.page.evaluate(() => { const post = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function (...a) { setTimeout(() => post.apply(this, a), 600); }; });
+        w.setDoc(id, pageOf('', '<p>Sell the shelf</p>'), 'Page');
+        await x.save.click();
+        release();
+        await reach(() => sent?.answers, [{ ask: 'tags', choice: 'Build' }]);
+        await reach(async () => /Your picks were not saved/.test(await x.bar.innerText()), true);
+        assert.deepEqual(saved(id), []);
+      } finally { await x.context.close(); }
+    });
+
+    for (const how of ['the record scrolls', 'five seconds pass']) test(`${engine}: on a touch screen the bar that grew for a refusal steps back when ${how}`, async () => {
+      const x = await open(make(`Touch, ${how}`, pageOf('', '<div style="height:900px"></div>')), { viewport: { width: 390, height: 844 }, hasTouch: true });
+      try {
+        const covers = () => x.page.evaluate(() => document.querySelector('.attachment-intro iframe').getBoundingClientRect().bottom > document.querySelector('.page-answers').getBoundingClientRect().top + 1);
+        const scroll = (by) => x.page.evaluate((d) => { const m = document.querySelector('#main'); m.scrollTop = d ? m.scrollTop + d : m.scrollHeight; }, by);
+        await x.frame.getByRole('button', { name: 'Build' }).first().tap();
+        await x.save.waitFor();
+        await scroll(0);
+        await x.page.waitForTimeout(150);
+        await x.save.tap();
+        await reach(async () => /just before your press/.test(await x.bar.innerText()), true);
+        assert.equal(await covers(), true);
+        await x.page.waitForTimeout(1000);
+        assert.equal(await covers(), true, 'it stays while a second try is likely');
+        if (how === 'the record scrolls') { await scroll(-40); await x.page.waitForTimeout(150); await scroll(0); await reach(covers, false); } else await x.page.waitForFunction(() => document.querySelector('.attachment-intro iframe').getBoundingClientRect().bottom <= document.querySelector('.page-answers').getBoundingClientRect().top + 1, null, { timeout: 8000 });
+        assert.match(await x.bar.innerText(), /just before your press/);
+      } finally { await x.context.close(); }
+    });
+
     test(`${engine}: a zoomed view that slides over the page gets no answer from the next press`, async () => {
       const id = make('Slides', pageOf());
       const x = await open(id);

@@ -71,7 +71,7 @@ test('a broken page of 5 MB is read for its questions in one pass', () => {
 test('Save counts only a real press that began after the page stood still', () => {
   let t = 0;
   const g = Core.guard({ now: () => t, settle: 700 });
-  g.stir();
+  g.stir(); g.drawn(); g.drawn();
   t = 400; g.press();
   t = 800;
   assert.equal(g.steady({ trusted: true }), false, 'the press began before the page settled');
@@ -79,7 +79,7 @@ test('Save counts only a real press that began after the page stood still', () =
   assert.equal(g.steady({ trusted: true }), true);
   assert.equal(g.steady({ trusted: false }), false, 'a scripted click is refused');
   assert.equal(g.steady({ trusted: true, key: true }), true);
-  g.stir();
+  g.stir(); g.drawn(); g.drawn();
   assert.equal(g.steady({ trusted: true, key: true }), false);
   t = 3000;
   g.press(1700);
@@ -91,7 +91,7 @@ test('Save counts only a real press that began after the page stood still', () =
 const clocked = () => {
   const c = { t: 0 };
   c.g = Core.guard({ now: () => c.t, settle: 700 });
-  c.run = (ms, front = true) => { for (const end = c.t + ms; c.t < end;) { c.t += 50; c.g.look(front); } };
+  c.run = (ms, front = true) => { for (const end = c.t + ms; c.t < end;) { c.t += 50; c.g.look(front); c.g.drawn(); } };
   c.press = (front = true) => { c.g.look(front, true); c.g.press(); return c.g.steady({ trusted: true }) ? 'saves' : c.g.refuse(); };
   return c;
 };
@@ -136,6 +136,25 @@ test('a screen that stood still refuses one press, and a page that is always bus
   c.g.begin();
   c.t += 600;
   assert.equal(c.press(), 'still', 'the next answer starts over');
+});
+
+test('the wait starts when a change is drawn, and not when it is made', () => {
+  const c = clocked();
+  c.run(1000);
+  c.t += 600;
+  assert.equal(c.press(), 'still');
+  c.run(250);
+  c.g.stir();
+  c.t += 850;
+  assert.equal(c.press(), 'moved', 'the change is made and the screen still shows the one before');
+  c.run(700);
+  assert.equal(c.press(), 'moved', 'two frames later the wait begins');
+  c.run(100);
+  assert.equal(c.press(), 'saves');
+  c.g.press();
+  c.g.stir();
+  c.run(900);
+  assert.equal(c.g.steady({ trusted: true }), false, 'a change while the press is held down');
 });
 
 test('watching that starts late is not read as a screen that stood still', () => {

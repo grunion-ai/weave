@@ -85,9 +85,11 @@
     let excused = Infinity;
     let seen = now();
     let deaf = false;
+    let undrawn = 0;
     const past = (at, key) => now() - at >= settle && (key || down - at >= settle);
     return {
-      stir() { stirred = now(); },
+      stir() { stirred = now(); undrawn = 2; },
+      drawn() { if (undrawn) { undrawn--; stirred = now(); } },
       leave() { away = now(); },
       begin() { seen = now(); excused = Infinity; },
       look(front, pressing = false) {
@@ -99,9 +101,9 @@
         seen = at;
       },
       press(at = now()) { down = Math.min(at, now()); },
-      steady: ({ trusted, key = false }) => trusted === true && past(stirred, key) && past(away, key) && (past(blind, key) || past(excused, key)),
+      steady: ({ trusted, key = false }) => trusted === true && !undrawn && past(stirred, key) && past(away, key) && (past(blind, key) || past(excused, key)),
       refuse(key = false) {
-        if (!past(away, key) || !past(stirred, key)) return stirred - away < settle ? 'back' : 'moved';
+        if (undrawn || !past(away, key) || !past(stirred, key)) return stirred - away < settle ? 'back' : 'moved';
         excused = Math.min(excused, now());
         return 'still';
       },

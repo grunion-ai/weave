@@ -36,7 +36,12 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
   let reads = 0;
   let lift = 0;
   let keyed = false;
+  let held = false;
+  let settling;
+  let stood = 0;
+  const height = () => Math.round(bar.getBoundingClientRect().top);
   const LINE_MS = 1000;
+  const STEP_BACK_MS = 5000;
   const said = el('div', { class: 'page-answers-said', role: 'status' });
   const button = (label, cls = '', attrs = {}) => el('button', { type: 'button', class: `btn ${cls}`, ...attrs }, label);
   const clear = button('Clear', '', { onclick: () => { picks.clear(); trails.clear(); note = ''; told(); } });
@@ -60,6 +65,7 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
     watching = bar.isConnected && (picks.size > 0 || lastSave != null);
     if (!watching) return;
     look();
+    guard.drawn();
     requestAnimationFrame(watch);
   }
 
@@ -105,13 +111,20 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
     ];
   }
 
+  function stepBack() {
+    if (held) settling = setTimeout(stepBack, STEP_BACK_MS);
+    else if (lift) rest(0);
+  }
   function unsaved() {
     if (!lost && !picks.size) return '';
     return saved().size ? ' Your new picks were not saved, and the earlier answers stand.' : ' Your picks were not saved.';
   }
   function rest(px) {
+    clearTimeout(settling);
+    if (px) settling = setTimeout(stepBack, STEP_BACK_MS);
     lift = px;
     bar.style.marginTop = px ? `calc(var(--wv-space-8) - ${px}px)` : '';
+    stood = height();
   }
 
   function paint() {
@@ -186,6 +199,9 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
     wire.onmessage = () => { clearTimeout(late); done(true); };
     wire.postMessage(1);
   });
+  bar.addEventListener('pointerdown', () => { held = true; });
+  for (const type of ['pointerup', 'pointercancel']) whileConnected(bar, type, () => { held = false; });
+  whileConnected(bar, 'scroll', (e) => { if (lift && !held && !bar.contains(e.target) && height() !== stood) stepBack(); }, true);
   whileConnected(bar, 'pointerover', (e) => { if (lift && e.pointerType === 'mouse' && !bar.contains(e.target)) rest(0); });
   for (const e of early) heard(e);
   addEventListener('message', heard);
@@ -217,10 +233,14 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
         return;
       }
       busy = true;
+      reads++;
       note = '';
+      const body = {
+        ...where, page: shown, answers: [...picks].map(([ask, choice]) => ({ ask, choice })), seen: Object.fromEntries([...saved()].map(([ask, a]) => [ask, a.save])),
+      };
       paint();
       try {
-        answers = entity.answers = (await run()).answers;
+        answers = entity.answers = (await run(body)).answers;
         reads++;
         guard.begin();
       } catch (err) {
@@ -231,14 +251,12 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
       told();
     });
   };
-  pressed(save, async () => {
+  pressed(save, async (body) => {
     if (!(await alive())) {
       gone = true;
       throw new Error('This page is no longer open here, so nothing was saved. Load it again, then answer');
     }
-    const res = await api('POST', `${url}/answers`, {
-      ...where, page: shown, answers: [...picks].map(([ask, choice]) => ({ ask, choice })), seen: Object.fromEntries([...saved()].map(([ask, a]) => [ask, a.save])),
-    });
+    const res = await api('POST', `${url}/answers`, body);
     lastSave = res.save;
     picks.clear();
     trails.clear();
