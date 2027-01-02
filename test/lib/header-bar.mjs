@@ -9,7 +9,7 @@ export const bar = (page, scope) => page.evaluate(([scope, names]) => {
   const head = headerEl.querySelector(':scope > .head-bar');
   const header = (headerEl.getClientRects().length ? headerEl : head).getBoundingClientRect();
   const seen = (n) => !!n && n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden' && n.getBoundingClientRect().width > 1.5;
-  const outer = row.getBoundingClientRect(), pad = getComputedStyle(row);
+  const outer = row.getBoundingClientRect(), pad = headerEl.getClientRects().length ? { paddingTop: 0, paddingRight: 0, paddingBottom: 0 } : getComputedStyle(row);
   const rowBox = { top: outer.top + parseFloat(pad.paddingTop), right: outer.right - parseFloat(pad.paddingRight), height: outer.height - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom) };
   const barBox = head.getBoundingClientRect();
   const tools = [...head.querySelectorAll(':scope > .crumb-actions > *, :scope > .dl-wrap, :scope > .new-record-btn'), ...row.querySelectorAll(':scope > .crumb-pane > *')]
