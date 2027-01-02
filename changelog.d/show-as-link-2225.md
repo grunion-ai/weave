@@ -1,0 +1,1 @@
+- "Show as link" on a document changes the picture under the pointer when one document holds the same file twice, and it works on a picture written with a title (Issue #2225).
