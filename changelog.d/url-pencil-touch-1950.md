@@ -1,0 +1,1 @@
+- **The edit pencil of a url field shows on a touch screen** (Issue #1950): the pencil appeared on hover or keyboard focus only, so on a phone nothing showed how to edit a link. It now rests visible where the screen has no hover. One tap or click on the link still opens it, and the pencil still starts the edit.
