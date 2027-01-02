@@ -73,6 +73,8 @@ Every text in weave, on every surface and at every view density, has one role. T
 | Chips and states | 1 row in a dense row (2 at Spacious, the rest counted in +N), wrapped on tiles and record pages | A state name stays readable in full somewhere on screen |
 | Long unbroken values | `overflow-wrap: anywhere` | Never push the layout wider |
 
+Text in a document stops at `--wv-measure`, 68ch in the font of each block: paragraphs, headings, lists and quotes, on the full record page and in the docked panel, in every document editor, read-only or not (Feature #433). A heading's rule line ends with its heading. Tables, pictures, code blocks, diagrams and embedded files keep the full width, and so does a paragraph that holds a picture. A list or a quote keeps the reading width with a picture inside it, and the picture stays within that width. One that holds a table takes the full width for the table, and its own text still stops at the reading width. A column narrower than 68ch, a phone's among them, is filled. `test/doc-reading-width-browser.test.mjs` holds the app to it.
+
 A clamp always ends on a whole line: `.clamped` counts lines with `-webkit-line-clamp`, so a paragraph gap inside the fold can never slice the last one, and `max-height` never clamps text. An ellipsis or a clamp that ends on a whole line is a deliberate cut, not cut-off text (Feature #353). The same text keeps its role between densities; only its line count changes.
 
 ## Corners
