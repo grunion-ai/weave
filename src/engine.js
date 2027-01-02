@@ -13493,8 +13493,10 @@ export class Weave {
     if (db.system) throw new WeaveError(`A record of '${db.name}' cannot be duplicated`, 'invalid');
     const row = this.readEntity(e.id);
     const fields = db.fieldOrder.map((fid) => db.fields[fid]);
+    const taken = fields.find((f) => f.config?.required && this.#oneHolder(f));
+    if (taken) throw new WeaveError(`'${taken.name}' is required, and what it links to can belong to only one record, so this record cannot be duplicated`, 'invalid');
     const values = Object.fromEntries(fields
-      .filter((f) => !COMPUTED_TYPES.includes(f.type) && !isFileField(f) && (f.type !== 'document' || f.config?.required))
+      .filter((f) => !COMPUTED_TYPES.includes(f.type) && !isFileField(f) && !this.#oneHolder(f) && (f.type !== 'document' || f.config?.required))
       .map((f) => [f.name, f.type === 'document' ? e.docs[f.id] ?? '' : row.fields[f.name]]));
     return this.#attaching((made) => {
       const copy = this.getEntity(this.createEntity(db.id, { values }).id);
@@ -13505,6 +13507,11 @@ export class Weave {
       } finally { this.#undoHeld = outer; }
       return this.readEntity(copy.id);
     });
+  }
+
+  #oneHolder(field) {
+    const inverse = field.type === 'relation' && field.config.inverseFieldId ? this.state.tables[field.config.targetDb]?.fields[field.config.inverseFieldId] : null;
+    return !!inverse && !inverse.config.many;
   }
 
   #copyFiles(from, to, field, made) {
