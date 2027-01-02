@@ -14,7 +14,7 @@ const s = await launch('toast lane', (weave) => {
   for (let i = 1; i <= 30; i++) weave.createTable({ space: 'S', name: `Table ${i}` });
   scratch = new Weave();
   scratch.state.meta.name = 'scratch';
-}, { server: () => ({ workspaces: { scratch } }) });
+}, { nav: 'open', server: () => ({ workspaces: { scratch } }) });
 
 if (s) {
   const { base, browser } = s;
