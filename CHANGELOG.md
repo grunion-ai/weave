@@ -2,6 +2,21 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.282 (2027-01-01)
+
+- A daily workflow set between 1 and 2 AM runs once on the night the clocks go back. It used to run twice ([[Issue#2195]]).
+- Undo takes back the text a workflow appended to a document. It used to skip it and name the workflow as a later change ([[Issue#2193]]).
+- On the workflow page, a workflow that is On and whose saved rule broke, for example because someone deleted a field it sets, reads "On, but not running" with the reason. It used to read "On with the last complete rule", and nothing ran ([[Issue#2202]]).
+- On the workflow page, **Run again** shows on a failed run only when the workflow can run by hand: on a record trigger or a schedule. After a Run again that works, the red note about the old failure goes away without a reload ([[Issue#2200]]).
+- On the workflow page, picking a trigger that cannot run some of the steps now says which ones it removed, such as "Removed 1 step that needs a record: Add a comment". They used to go without a word ([[Issue#2201]]).
+
+## v0.4.281 (2027-01-01)
+
+- The left navigation draws spaces as a tree: a space is one row with its arrow on the left, and its tables sit one step in. Only the space you are in starts open, System starts as one closed row, and each browser remembers what you opened. One plus beside Spaces holds New space and Templates, and the space page and New table moved into the space menu (Feature #410).
+- **More room to read in a record panel** ([[Feature#423]]). When you scroll a record that is open beside its table, or on a phone, only the top row stays, with the name of the section you are in. The title and the tools scroll away whole and come back at the top. One solid backing runs the full width of the panel, so text slides under the row cleanly.
+- The View panel has one control per setting. **Layout** sits under the view picker, each section that differs from the default has its own **×** in the header, and one **Reset view** replaces the two overlapping buttons at the foot. Every clear and the reset offer **Undo** ([[Feature#415]]).
+- On a board, **Cards in** (Columns or Gallery) replaces **Start from** and **Groups**, and it changes nothing else. A single sort or group level shows only its field and a remove button. With two or more, each has a drag handle that also moves with the arrow keys ([[Feature#415]]).
+
 ## v0.4.280 (2027-01-01)
 
 - A workflow set to email on every run sends the failed email when a run breaks before it reaches a record, such as at its `where` filter. It used to say nothing. A run that succeeds and matches no record still sends nothing ([[Issue#2140]]).

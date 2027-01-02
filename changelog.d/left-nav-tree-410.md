@@ -1,1 +1,0 @@
-- The left navigation draws spaces as a tree: a space is one row with its arrow on the left, and its tables sit one step in. Only the space you are in starts open, System starts as one closed row, and each browser remembers what you opened. One plus beside Spaces holds New space and Templates, and the space page and New table moved into the space menu (Feature #410).

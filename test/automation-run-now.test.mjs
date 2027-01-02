@@ -61,6 +61,22 @@ test('a run by hand is a real run: undo, activity, Health and Last Run read as w
   assert.equal(w.readEntity(a.id).fields.Notes, null, 'the person who ran it takes it back');
 });
 
+test('undo takes back the text a workflow appended, run by hand or fired by a record (Issue #2193)', () => {
+  const { w, t, a } = demo();
+  const text = (e) => w.getDoc(e.id);
+  w.setDoc(a.id, 'Before.');
+  const auto = w.createAutomation(t.id, { name: 'Add it', trigger: { type: 'field-updated', field: 'Notes' }, actions: [{ type: 'append-doc', text: 'Added.' }] });
+  w.actor = 'sam';
+  w.runAutomation(auto.id, { record: a.id });
+  assert.equal(text(a), 'Before.\n\nAdded.');
+  assert.deepEqual(w.undo().undone.map((u) => [u.kind, u.skipped]), [['update', undefined]]);
+  assert.equal(text(a), 'Before.');
+  w.updateEntity(a.id, { Notes: 'go' });
+  assert.equal(text(a), 'Before.\n\nAdded.');
+  w.undo({ steps: 2 });
+  assert.deepEqual([text(a), w.readEntity(a.id).fields.Notes], ['Before.', null]);
+});
+
 test('a run by hand before the due minute leaves the schedule its own run (Feature #409)', () => {
   const { w, t, clock } = demo();
   const auto = w.createAutomation(t.id, sweep());
