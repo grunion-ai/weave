@@ -1,1 +1,0 @@
-- Undo takes back the text a workflow appended to a document. It used to skip it and name the workflow as a later change ([[Issue#2193]]).
