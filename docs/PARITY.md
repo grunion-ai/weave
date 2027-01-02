@@ -89,7 +89,7 @@ Legend: ✅ implemented & tested · 🟡 partial · ❌ not built
 | 54 | Query language w/ relation traversal | ✅ | dotted paths, and/or, select/sort/paginate |
 | 55 | Full-text search | ✅ | Substring match over names, text values, documents and comments; ranked with snippets |
 | 56 | CSV export | ✅ | display values, proper quoting |
-| 57 | CSV import | ✅ | typed coercion, atomic rows, error report |
+| 57 | CSV import | ✅ | typed coercion, the display text weave exports, atomic rows, error report |
 | 58 | JSON backup / restore | ✅ | JSON export and import, plus `weave backup`: one sealed tar of every workspace, attachments and keystore |
 | 59 | CLI | ✅ | the whole surface; Fibery itself has no official CLI |
 | 60 | MCP server for agents | ✅ | 66 tools over stdio or HTTP, 17 listed by default |
