@@ -281,7 +281,7 @@ if (s) {
     const forged = (claims) => pageOf(`addEventListener('message',(e)=>{const claim=e.data?.claim;if(!claim)return;${claims}})`);
     const claim = (x, text) => x.page.evaluate((page) => document.querySelector('iframe[data-inline-doc]').contentWindow.postMessage({ claim: page }, '*'), createHash('sha256').update(text).digest('hex'));
     const claims = {
-      'says it is the new one': "parent.postMessage({weave:'answers-shown',page:claim},'*')",
+      'says it is the new one': "Object.fromEntries=()=>{throw new Error('silent')};parent.postMessage({weave:'answers-shown',page:claim},'*')",
       'opens a line of its own for the new one': "const c=new MessageChannel();c.port1.onmessage=()=>c.port1.postMessage(1);parent.postMessage({weave:'answers-open',page:claim},'*',[c.port2])",
     };
     for (const [what, script] of Object.entries(claims)) test(`${engine}: a page replaced while open that ${what} gets no answer, and the new page can be loaded and answered`, async () => {
