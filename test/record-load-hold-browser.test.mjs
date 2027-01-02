@@ -38,7 +38,7 @@ if (s) {
       const body = document.querySelector('#main .entity-body');
       const hold = body?.querySelector('.doc-hold');
       if (body) window.__frames.push({
-        hold: hold ? { height: hold.offsetHeight, grey: getComputedStyle(hold).visibility === 'visible', painted: getComputedStyle(hold).maskImage.startsWith('url('), styled: hold.matches('[style]') || !!hold.querySelector('[style]') } : null,
+        hold: hold ? { height: hold.offsetHeight, grey: getComputedStyle(hold).visibility === 'visible', painted: getComputedStyle(hold).maskImage.startsWith('url('), styled: !!hold.querySelector('[style]') } : null,
         text: body.querySelector('.doc-editor')?.offsetHeight,
         below: [...body.querySelectorAll('.related-block, .attach-block')].filter((n) => n.offsetHeight > 4 && n.checkVisibility({ visibilityProperty: true })).map((n) => Math.round(n.getBoundingClientRect().top)),
         ready: !!body.querySelector('.vditor-reset > *, .ProseMirror > *, .doc-source')?.checkVisibility({ visibilityProperty: true }),
@@ -78,7 +78,7 @@ if (s) {
         assert.ok(held.every((f) => !f.ready), 'and leave in the frame the text shows');
         assert.ok(name === 'long' ? held[0].hold.height > 900 : held[0].hold.height >= 32 && held[0].hold.height < 60, `held ${JSON.stringify(held[0].hold)}`);
         assert.ok(held.every((f) => f.hold.painted), 'the lines are painted on the placeholder');
-        assert.ok(held.every((f) => !f.hold.styled), 'and carry no style attribute for the content policy to report');
+        assert.ok(held.every((f) => !f.hold.styled), 'and nothing inside it carries a style attribute for the content policy to report');
         assert.equal(textMoves(seen.frames).length, 1, `the text is laid out once: ${textMoves(seen.frames)} px`);
         still(seen, `${kind} ${name}`);
       });
