@@ -79,8 +79,7 @@
   "waiting": [
     { "id": "blue-sky", "name": "Blue and sky, on dark", "lead": "#2563eb", "second": "#60a5fa",
       "files": [
-        "docs/social-preview.png",
-        "docs/ui-catalog/index.html"
+        "docs/social-preview.png"
       ]
     }
   ],

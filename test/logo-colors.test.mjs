@@ -72,6 +72,12 @@ test('the applet page draws its marks where the check can see them, light and da
   assert.deepEqual(pairs('src/applet.js', marksInText(html)).map((m) => [m.ground, m.second]), [['light', '#0c1b33'], ['dark', '#2563eb']]);
 });
 
+test('the status page swaps its second strand in CSS: ink on light, brand blue on dark', () => {
+  const strands = [...readFileSync(`${ROOT}public/status.css`, 'utf8').matchAll(/(@media\s*\(prefers-color-scheme:\s*dark\)\s*\{)?:root\{[^}]*--strand:(#[0-9a-f]+)/g)].map((m) => [m[1] ? 'dark' : 'light', m[2]]);
+  assert.deepEqual(strands, [['light', '#0c1b33'], ['dark', '#2563eb']]);
+  for (const [ground, second] of strands) assert.equal(judge(LIST, 'public/status.html', { lead: '#2563eb', second, ground }), 'approved');
+});
+
 test('the animated loaders carry no strand color outside the list', () => {
   const allowed = new Set(LIST.approved.flatMap((v) => [v.lead, v.second]));
   for (const theme of ['light', 'dark']) {
