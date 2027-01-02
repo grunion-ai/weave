@@ -1,1 +1,0 @@
-- A query or stats filter that names a state or option the field does not have, or text on a number field, answers `hints` naming what the field holds, so zero rows are not read as fact. States and options match without case, as writes do, and a date such as `12/31/2026` compares as the date a write would store ([[Issue#2122]]).

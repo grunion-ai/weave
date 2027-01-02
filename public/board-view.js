@@ -140,21 +140,27 @@ function renderBoard(main, db, items, ctx) {
     } catch (err) { await settled; await reload(); toast(err.message, true); } finally { release(); }
   };
 
+  const sendCover = (table, item, field, file) => labeledEditorFor(field, item, table, () => reload(), { compact: true }).dropFiles([file]);
   const addPhotoField = async (it, file) => {
     const release = gridHold();
     try {
       const name = boardCore.photoFieldName(db);
       await api('POST', `/tables/${db.id}/fields`, { name, type: 'attachments', config: { multiple: false, preview: 'cover' } });
-      await streamUpload(`/entities/${it.id}/fields/${encodeURIComponent(name)}/files`, { entity: it.id, field: name, file });
       await loadSchema();
       await reload();
+      const now = $('#main')?.wvDraw;
+      const table = now?.db.id === db.id ? now.db : db;
+      const item = now?.items.find((x) => x.id === it.id) ?? it;
+      const got = boardCore.coverDrop(table, [file]);
+      if (got.refuse) return void toast(`${name} was added but is no cover field, so ${file.name} was not saved.`, true);
+      sendCover(table, item, got.field, got.file);
     } catch (err) { toast(err.message, true); } finally { release(); }
   };
   const dropCover = (it, files) => {
     const got = boardCore.coverDrop(db, files);
     if (got.refuse === 'not-picture') return toast(`${got.name || 'That file'} is not a picture. A cover takes a PNG, JPEG, GIF or WebP file.`, true);
     if (got.refuse === 'no-field') return toast(`${db.name} has no picture field for covers.`, false, { label: 'Add a Photo field', run: () => addPhotoField(it, got.file) }, { kind: 'info' });
-    labeledEditorFor(got.field, it, db, () => reload(), { compact: true }).dropFiles([got.file]);
+    sendCover(db, it, got.field, got.file);
   };
   const fieldsEl = (it, mode) => {
     const shown = boardCore.cardFields(fields, mode);

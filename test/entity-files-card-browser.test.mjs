@@ -11,6 +11,7 @@ let featureTable;
 let notes;
 let tasks;
 let task;
+let dropRow;
 let removing;
 let gallery;
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
@@ -46,6 +47,9 @@ const s = await launch('ledger files on the entity page', (weave) => {
   weave.updateTable(tasks, { bodyOrder: ['Brief', '@files', '@values'] });
   task = weave.createEntity(tasks, { name: 'Write the brief', values: { Owner: 'bo' } });
   weave.attachFile(task.id, { name: 'brief.pdf', mime: 'application/pdf', bytes: Buffer.from('p') });
+  dropRow = weave.createEntity(tasks, { name: 'Take a dropped file', values: { Owner: 'bo' } });
+  weave.setDoc(dropRow.id, 'A short description.\n', 'Description');
+  weave.attachFile(dropRow.id, { name: 'first.txt', mime: 'text/plain', bytes: Buffer.from('f') });
 
   removing = [];
   for (const name of ['Board deck', 'Board pack']) {
@@ -395,4 +399,55 @@ if (s) {
     assert.equal((await viewerSays(page)).name, 'second.png', 'a sideways swipe moved to another file outside the phone format');
     await page.close();
   });
+
+  const dragFile = (page, sel, types) => page.evaluate(({ sel, types }) => {
+    const node = document.querySelector(sel);
+    if (!node) throw new Error(`no node for ${sel}`);
+    const dt = new DataTransfer();
+    dt.items.add(new File(['words'], 'dropped.txt', { type: 'text/plain' }));
+    return types.map((type) => {
+      const ev = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt });
+      node.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    });
+  }, { sel, types });
+  const droppedNames = () => (weave.readEntity(dropRow.id).files ?? []).map((f) => f.name).sort();
+  const settles = async (read, { timeout = 10000 } = {}) => {
+    const end = Date.now() + timeout;
+    let got = read();
+    while (!got && Date.now() < end) { await new Promise((r) => setTimeout(r, 50)); got = read(); }
+    return got;
+  };
+
+  test('a file dropped on the Files card attaches to the record and shows in the card (Issue #2112)', async () => {
+    const page = await open(`/entity/${dropRow.id}`, null, '.entity-files-card');
+    try {
+      const before = droppedNames().length;
+      assert.deepEqual(await dragFile(page, '.entity-files-card', ['dragenter', 'dragover', 'drop']), [true, true, true], 'the Files card takes the file drag');
+      const after = await settles(() => (droppedNames().length > before ? droppedNames() : null));
+      assert.ok(after?.includes('dropped.txt'), `the record holds ${JSON.stringify(droppedNames())} after the drop`);
+      await page.waitForFunction(() => [...document.querySelectorAll('.entity-files-card .attach-item')].some((n) => n.textContent.includes('dropped.txt')));
+      assert.match(await page.locator('.entity-files-card .block-name').textContent(), /Files · 2/, 'the card count stayed behind');
+    } finally { await page.close(); }
+  });
+
+  test('the Files card carries a + file button that picks a file for the record (Issue #2112)', async () => {
+    const page = await open(`/entity/${task.id}`, null, '.entity-files-card');
+    try {
+      assert.equal(await page.locator('.entity-files-card .attach-chips > button', { hasText: '+ file' }).count(), 1, 'the Files card has no + file button');
+      assert.equal(await page.locator('.entity-files-card input[type=file]').count(), 1, 'the + file button has no file input');
+    } finally { await page.close(); }
+  });
+
+  for (const [what, sel] of [['the fields block', '.entity-fields'], ['the record body', '.entity-body'], ['the description', '[data-doc-field="Description"]']]) {
+    test(`a file dropped on ${what} is swallowed and attaches nothing (Issue #2112)`, async () => {
+      const page = await open(`/entity/${dropRow.id}`, null, '.entity-files-card');
+      try {
+        const before = droppedNames();
+        assert.deepEqual(await dragFile(page, sel, ['dragover', 'drop']), [true, true], `${what} let the browser open the file`);
+        await new Promise((r) => setTimeout(r, 500));
+        assert.deepEqual(droppedNames(), before, `${what} attached the dropped file`);
+      } finally { await page.close(); }
+    });
+  }
 }
