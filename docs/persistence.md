@@ -39,6 +39,10 @@ workspace, `addField`, `addRelation`, `duplicateTable`, `build` and
 `applySchema` run inside it, on both the member and the hub in hub mode
 (Issue #1627). A new verb that saves in a loop belongs inside it too.
 
+A hard delete of a table or a space runs inside `#oneSave` within one
+`store.batch`, so every record, document revision and file byte goes or none
+does (Issue #2061).
+
 Each save runs in `store.batch`, one `BEGIN IMMEDIATE` transaction: queued
 undo entries, file storage rows, document revisions and the state write
 commit together. If any of them throws, the transaction rolls back, the store
@@ -96,6 +100,30 @@ field value inside one `store.batch`, through `#attaching`. If the batch fails,
 the engine deletes the bytes it wrote once memory is back to the committed
 state (Issue #2034). A new verb that stores a file on a record belongs in
 `#attaching` too.
+
+Identical files share one stored copy. When an upload's bytes equal those of a
+file already in the workspace, `#shareBlob` gives `files/<id>` a hard link to
+that copy (`linkFileDurable`) and writes nothing. Each file keeps its own id,
+name, type, date and permissions, and the record holds no trace of the
+sharing, so an older release reads the same folder. Deleting a file removes its
+own name; the file system frees the bytes when the last name goes. Four rules
+follow:
+
+- Never write into a `files/<id>` in place. Another name may lead to the same
+  bytes. Write a new file and rename it over the name, as `writeFileDurable`
+  does.
+- An upload compares whole files (`sameBytes`) and looks only at files the
+  uploading account can read in its own workspace, so the time an upload takes
+  says nothing about a private space or another workspace.
+- Sizes and the workspace file limit count every file in full, shared or not.
+- A file system that refuses the link gets a full copy per file, as before.
+- A restore lands every file from the archive in full, and so does any copy tool
+  that does not keep hard links (`cp -R`, `rsync` without `-H`, a download).
+  The new folder needs room for the sum of all file sizes, which is more than
+  `du` shows for the old one.
+
+A link is made as `<path>.<uuid>.link.tmp` and renamed into place. A process
+killed between the two leaves that name behind.
 
 Before it deletes a file, the engine checks `siblingNames(id)`: if any other
 `.db` in the folder mentions the id, or a sibling cannot be read, the file
@@ -156,6 +184,9 @@ table from that statement.
 | `DOC_REVISION_CAP` | `src/store.js` | 200 |
 | `writeFileDurable` | `src/store.js` | |
 | `siblingNames` | `src/store.js` | |
+| `linkFileDurable` | `src/store.js` | |
+| `sameBytes` | `src/store.js` | |
+| `#shareBlob` | `src/engine.js` | |
 | `VACUUM INTO` | `src/backup.js` | |
 | `'weave-backup/1'` | `src/backup.js` | |
 | `.endsWith('.tmp')` | `src/backup.js` | |

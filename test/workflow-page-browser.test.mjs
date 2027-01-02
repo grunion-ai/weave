@@ -108,6 +108,20 @@ if (s) {
     await page.close();
   });
 
+  test('picking a trigger that cannot run a step says which step it took away (Issue #2201)', async () => {
+    const auto = weave.createAutomation(tasks.id, { name: 'Loses a step', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'Seen' }, { type: 'upsert-row', table: 'Work/Purchases', key: 'Name', fields: { Name: 'row.Name' } }], enabled: false });
+    const page = await open(auto.id);
+    await key(page, 'when-face').click();
+    await key(page, 'when:field-updated').click();
+    assert.equal(await page.locator('.wv-toast').count(), 0, 'nothing went, so nothing is said');
+    await key(page, 'when-face').click();
+    await key(page, 'when:webhook-inbound').click();
+    await page.locator('.wv-toast', { hasText: 'Removed 1 step that needs a record: Add a comment' }).waitFor();
+    assert.equal(await page.locator('.wf-step').count(), 1);
+    await page.close();
+    weave.deleteAutomation(auto.id);
+  });
+
   test('a rule that is On runs its last complete version while the next one is half picked (Feature #409)', async () => {
     const auto = weave.createAutomation(tasks.id, { name: 'Keep going', trigger: { type: 'entity-created' }, actions: [{ type: 'set-field', field: 'Points', value: 1 }] });
     const page = await open(auto.id);
@@ -139,6 +153,33 @@ if (s) {
     await page.close();
   });
 
+  test('a rule that broke while On says it is not running and why, and runs again once mended (Issue #2202)', async () => {
+    weave.addField(tasks.id, { name: 'Passing', type: 'text' });
+    const auto = weave.createAutomation(tasks.id, { name: 'Lost its field', trigger: { type: 'entity-created' }, actions: [{ type: 'set-field', field: 'Passing', value: 'x' }] });
+    weave.deleteField(tasks.id, 'Passing');
+    const page = await open(auto.id);
+    assert.match(await say(page), /^On, but not running\. Field 'Passing' not found in table 'Tasks'.*\.$/);
+    await page.locator('.wf-step .vp-act').click();
+    assert.equal(await eventually(() => say(page).then((t) => t.startsWith('On, but not running. Add a step')), true), true);
+    await key(page, 'adding').click();
+    await key(page, 'step:add-comment').click();
+    await key(page, 'text:0').fill('Mended');
+    assert.equal(await eventually(() => say(page), 'On.'), 'On.');
+    assert.equal(rule(auto.id).state, 'Ready');
+    await page.close();
+    weave.deleteAutomation(auto.id);
+  });
+  test('a Script that is not JSON while On is named as the reason, before anything is edited (Issue #2202)', async () => {
+    const auto = weave.createAutomation(tasks.id, { name: 'Broken text', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'x' }] });
+    weave.updateEntity(auto.id, { Script: 'not a rule' });
+    const { enabled, problem } = rule(auto.id);
+    assert.deepEqual([enabled, !!problem], [true, true]);
+    const page = await open(auto.id);
+    const words = `On, but not running. ${problem.replace(/\.$/, '')}.`;
+    assert.equal(await eventually(() => say(page), words), words);
+    await page.close();
+    weave.deleteAutomation(auto.id);
+  });
   test('what an agent wrote beyond the form is shown in words and survives a pick (Feature #409)', async () => {
     const where = [['Points', '>', 3], ['Due', 'in', ['today']]];
     const step = { type: 'http-request', method: 'PUT', url: 'https://api.example.com/v1', headers: { 'X-Team': 'ops' }, body: { name: '{{Name}}' } };
@@ -183,6 +224,21 @@ if (s) {
     await page.close();
   });
 
+  test('Try it shows the problem that stopped it under Then, and says no step only when there is none (Issue #2203)', async () => {
+    weave.addField(tasks.id, { name: 'Fleeting', type: 'text' });
+    const auto = weave.createAutomation(tasks.id, { name: 'Cannot be tried', trigger: { type: 'entity-created' }, actions: [{ type: 'set-field', field: 'Fleeting', value: 'x' }], enabled: false });
+    weave.deleteField(tasks.id, 'Fleeting');
+    const page = await open(auto.id);
+    await key(page, 'try').click();
+    await page.locator('.wf-note', { hasText: 'Dry run.' }).waitFor();
+    const lines = page.locator('.wf-card[data-part="then"] .wf-would');
+    assert.equal(await lines.count(), 1);
+    assert.match(await lines.textContent(), /^Field 'Fleeting' not found in table 'Tasks'/);
+    assert.equal(await lines.evaluate((n) => n.classList.contains('no')), true);
+    await page.close();
+    weave.deleteAutomation(auto.id);
+  });
+
   test('a failed run names the step and the reason, and Run again runs it (Feature #409)', async () => {
     const hook = await endpoint();
     try {
@@ -199,6 +255,47 @@ if (s) {
       await page.evaluate(() => window.dispatchEvent(new Event('focus')));
       assert.equal(await eventually(() => say(page), 'On.'), 'On.');
       assert.deepEqual(weave.automationRuns(auto.id).map((r) => [r.by, r.outcome]), [['manual', 'succeeded'], ['record', 'failed']]);
+      weave.deleteAutomation(auto.id);
+      await page.close();
+    } finally { await hook.close(); }
+  });
+
+  test('the note at the top follows the newest run: a Run again that works, or is still on its way, takes the old failure away (Issue #2200)', async () => {
+    const hook = await endpoint();
+    try {
+      for (const next of [200, 'hang']) {
+        hook.fail(404, next);
+        const auto = weave.createAutomation(tasks.id, { name: `Second go ${next}`, trigger: { type: 'entity-created' }, actions: [{ type: 'webhook', url: hook.url }] });
+        weave.createEntity(tasks.id, { Name: 'Sent again' });
+        await weave.automationsSettled();
+        const page = await open(auto.id);
+        assert.match(await page.locator('.wf-note.bad').textContent(), /HTTP 404/);
+        await page.locator('.wf-run .btn', { hasText: 'Run again' }).click();
+        await page.locator('.wv-toast', { hasText: 'ran again' }).waitFor();
+        assert.equal(await eventually(() => page.locator('.wf-run').count(), 2), 2);
+        assert.equal(await eventually(() => page.locator('.wf-note.bad').count(), 0), 0, `no reload was needed (${next})`);
+        weave.deleteAutomation(auto.id);
+        await page.close();
+      }
+    } finally { await hook.close(); }
+  });
+
+  test('a failed run another tool set off shows its reason and no Run again, which the server always refuses (Issue #2200)', async () => {
+    const hook = await endpoint();
+    try {
+      hook.fail(404);
+      const auto = weave.createAutomation(tasks.id, { name: 'Posted in', trigger: { type: 'webhook-inbound' }, actions: [{ type: 'http-request', method: 'POST', url: hook.url }] });
+      const { secret } = weave.revealHookSecret(auto.id);
+      await fetch(`${base}${rule(auto.id).hook.path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Weave-Secret': secret }, body: JSON.stringify({ id: 'x9' }) });
+      await weave.automationsSettled();
+      assert.throws(() => weave.runAutomation(auto.id), /cannot be run by hand/);
+      const page = await open(auto.id);
+      assert.match(await page.locator('.wf-run.no').textContent(), /HTTP 404/);
+      assert.equal(await page.locator('.wf-run .btn').count(), 0);
+      await key(page, 'when-face').click();
+      await key(page, 'when:field-updated').click();
+      assert.match(await eventually(() => say(page).then((t) => t.slice(0, 31)), 'On with the last complete rule.'), /^On with the last complete rule\.$/);
+      assert.equal(await page.locator('.wf-run .btn').count(), 0, 'the server runs the saved rule, not the one being picked');
       weave.deleteAutomation(auto.id);
       await page.close();
     } finally { await hook.close(); }
@@ -285,6 +382,24 @@ if (s) {
     await phone.close();
   });
 
+  test('a workflow saved before weave checked its steps reads Ready on the page and can be switched on (Issue #2197)', async () => {
+    const auto = weave.createAutomation(tasks.id, { name: 'From before', trigger: { type: 'entity-created' }, actions: [{ type: 'set-field', field: 'Points', value: 2 }, { type: 'webhook', url: 'https://example.com/PublicId' }], enabled: false });
+    const held = weave.state.entities[auto.id];
+    const script = weave.findField(weave.getTable('System/Workflows'), 'Script').id;
+    const older = (text) => text.replace('example.com/PublicId', 'example.com/{{PublicId}}');
+    held.docs[script] = older(held.docs[script]);
+    held.rule = { ...JSON.parse(older(JSON.stringify(held.rule))), text: held.docs[script] };
+    weave.createEntity(weave.getTable('System/Workflows').id, { Name: 'Another' });
+    const page = await open(auto.id);
+    assert.equal(await eventually(() => say(page), 'Off. Ready to turn on.'), 'Off. Ready to turn on.');
+    await key(page, 'powerbtn').click();
+    assert.equal(await eventually(() => say(page), 'On.'), 'On.');
+    assert.equal(rule(auto.id).enabled, true);
+    await key(page, 'url:1').fill('https://example.com/x/{{PublicId}}');
+    assert.equal(await eventually(() => say(page).then((t) => t.startsWith('On with the last complete rule. A webhook posts')), true), true, 'an edit is checked');
+    weave.deleteAutomation(auto.id);
+    await page.close();
+  });
   test('beside its table the page saves into the row, focus stays where the hand is, and a workflow in the trash says so (Feature #409)', async () => {
     const auto = weave.createAutomation(tasks.id, { name: 'Docked', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'x' }], enabled: false });
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
@@ -385,6 +500,19 @@ if (s) {
     await pick(page, 'field:0', 'Points');
     assert.equal(await hand(page), 'field:0');
     assert.equal(await top(), before);
+    await page.close();
+  });
+
+  test('a step keeps its remove button at the right edge and its picker bold across the line (Feature #409)', async () => {
+    const auto = weave.createAutomation(tasks.id, { name: 'Edges', trigger: { type: 'entity-created' }, actions: [{ type: 'set-field', field: 'Points', value: 1 }], enabled: false });
+    const page = await open(auto.id);
+    const got = await page.locator('.wf-step').evaluate((step) => {
+      const css = getComputedStyle(step), top = step.querySelector('.vp-level-top'), face = getComputedStyle(step.querySelector('.picker-face')), wrap = step.querySelector('.picker-wrap');
+      const inner = step.getBoundingClientRect().right - parseFloat(css.paddingRight) - parseFloat(css.borderRightWidth);
+      const act = step.querySelector('.vp-act').getBoundingClientRect();
+      return { off: Math.round(inner - act.right), act: [act.width, act.height], gap: getComputedStyle(top).columnGap, basis: getComputedStyle(wrap).flexBasis, weight: face.fontWeight, inside: wrap.getBoundingClientRect().right <= inner + 1 };
+    });
+    assert.deepEqual(got, { off: 0, act: [28, 28], gap: '8px', basis: '100%', weight: '600', inside: true });
     await page.close();
   });
 

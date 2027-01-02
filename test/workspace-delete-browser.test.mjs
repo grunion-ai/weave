@@ -16,7 +16,7 @@ const s = await launch('workspace delete', (weave) => {
   spare = new Weave();
   spare.state.meta.name = 'spare';
   spare.markOnboarded();
-}, { server: () => ({ workspaces: { scratch, spare } }) });
+}, { nav: 'open', server: () => ({ workspaces: { scratch, spare } }) });
 
 if (s) {
   const { base, browser } = s;

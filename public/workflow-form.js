@@ -25,7 +25,8 @@ const workflowPage = (() => {
 
     const table = () => allTables().find((t) => t.qualified === S.spec.table || t.id === S.spec.table) ?? null;
     const tables = () => allTables().filter((t) => !t.system);
-    const mails = () => 'email' in S.rule;
+    const mailPart = () => 'email' in S.rule;
+    const mails = () => mailPart() && W.mailAlone(S.spec.trigger) && (S.people.some((p) => p.email) || recipients().length > 0);
     const gap = () => W.missing(S.spec, table(), { mail: mails() });
     const blocked = () => gap() || (S.count ? S.count.problem ?? '' : S.saved === edits ? S.rule.problem ?? '' : '');
     const recipients = () => S.spec.email?.to ?? S.people.filter((p) => p.me && p.email).map((p) => p.name);
@@ -59,10 +60,10 @@ const workflowPage = (() => {
         if (S.saved === at) return;
         if (S.rule.enabled && gap()) return;
         const part = (k) => S.spec[k] ?? null;
-        const body = { table: part('table'), trigger: part('trigger'), actions: S.spec.actions, ...(mails() ? { email: part('email') } : {}), base: S.rule.base, ...(S.rule.enabled ? {} : { draft: true }) };
+        const body = { table: part('table'), trigger: part('trigger'), actions: S.spec.actions, ...(mailPart() ? { email: part('email') } : {}), base: S.rule.base, ...(S.rule.enabled ? {} : { draft: true }) };
         try {
           const rule = await api('PATCH', `/automations/${id}`, body);
-          const addressed = !!rule.hook !== !!S.rule.hook;
+          const addressed = !!rule.hook !== !!S.rule.hook || W.byHand(rule.trigger) !== W.byHand(S.rule.trigger);
           S.saved = at;
           take(rule, { keep: edits !== at });
           changed();
@@ -87,7 +88,8 @@ const workflowPage = (() => {
       if (!S.spec.table || !S.spec.trigger?.type) { S.count = null; refresh(); return null; }
       const { email, ...rest } = W.partsOf(S.spec);
       const spec = { ...rest, actions: S.spec.actions, ...(email ? { email, name: title() } : {}) };
-      const got = await api('POST', '/automations/try', { spec }, { quiet: true, gesture: false }).catch(() => null);
+      const held = S.saved === edits && S.rule.state === 'Ready';
+      const got = await api('POST', held ? `/automations/${id}/try` : '/automations/try', held ? {} : { spec }, { quiet: true, gesture: false }).catch(() => null);
       if (seq !== trySeq || !page.isConnected) return null;
       S.count = got;
       refresh();
@@ -165,8 +167,10 @@ const workflowPage = (() => {
       S.picking = false;
       if (type === S.spec.trigger?.type) { draw(); return; }
       const at = table();
-      const first = mails() && !S.rule.script.trim() && !S.spec.email && recipients().length;
+      const first = mailPart() && !S.rule.script.trim() && !S.spec.email && recipients().length;
       const next = W.pickTrigger(S.spec, type, at, { zone: LOCAL_ZONE });
+      const dropped = W.droppedSay(S.spec.actions, next.actions);
+      if (dropped) toast(dropped);
       S.open = new Set(type === 'schedule' ? W.openGroups(at) : []);
       change(first ? W.setMail(next, 'failed', true, recipients()) : next);
     }
@@ -364,7 +368,8 @@ const workflowPage = (() => {
     function emailBody() {
       const to = recipients();
       const reach = S.people.filter((p) => p.email);
-      if (!reach.length && !to.length) return [hint('No account here has an email address yet.')];
+      if (!to.length && S.unread) return [hint('This workflow emails no one.')];
+      if (!reach.length && !to.length) return [hint('No account here has an email address yet. To add one, open Users under System and invite a person by email. weave keeps the address once they sign in.')];
       const people = el('button', {
         type: 'button', class: 'wf-people', title: 'Choose who gets it', disabled: locked ? '' : null, dataset: { k: 'people' },
         onclick: () => searchPicker({
@@ -392,6 +397,7 @@ const workflowPage = (() => {
       if (part === 'when') return [t.type === 'schedule' ? would('check', got?.trigger?.next ? `Would run ${W.momentSay(got.trigger.next, t.zone)}` : 'Would run on its schedule') : W.outside(t) ? would('check', 'Waits for the first delivery') : recs[0] ? would('check', `Tried on #${recs[0].publicId} ${recs[0].name}`) : would('chevron-right', 'No record to try it on yet', 'off')];
       if (part === 'records') return [W.outside(t) ? would('check', 'No record to match') : would('check', [`Would match ${W.perRecord(t) ? recs.length : got?.records?.matched ?? 0}`, chips])];
       if (part === 'then') {
+        if (got?.problem && S.spec.actions.length) return [would('circle-alert', got.problem, 'no')];
         if (!got?.steps?.length) return [would('chevron-right', 'No step to run', 'off')];
         const stop = got.failed;
         return got.steps.filter((x) => !stop || x.step <= stop.step).map((x) => (x.step === stop?.step ? would('circle-alert', `Step ${x.step} would fail: ${stop.error}`, 'no') : would('check', `Would ${lower(x.say)}`)));
@@ -426,7 +432,8 @@ const workflowPage = (() => {
     }
     function notes() {
       if (S.tried) return [el('div', { class: 'wf-note' }, lucideEl('info'), el('span', {}, 'Dry run. Nothing saved, nothing sent.'), el('button', { type: 'button', class: 'btn btn-sm btn-ghost-primary tiny', dataset: { k: 'untry' }, onclick: () => { S.tried = false; draw(); } }, 'Clear'))];
-      const ill = S.rule.state === 'Ready' && ['Failed', 'Warning'].includes(S.rule.health) ? S.rule.healthReason : null;
+      const running = S.runs?.[0]?.outcome === 'waiting' && S.rule.health === 'Failed';
+      const ill = S.rule.state === 'Ready' && !running && ['Failed', 'Warning'].includes(S.rule.health) ? S.rule.healthReason : null;
       const health = W.healthSay(ill);
       const failed = lastFailed();
       const skipped = failed?.type === 'email' ? '' : W.unsentSay(health.unsent ?? S.runs?.[0]?.unsent);
@@ -444,7 +451,7 @@ const workflowPage = (() => {
         const bad = s.icon === 'circle-alert';
         return el('div', { class: `wf-run ${bad ? 'no' : s.icon === 'clock' ? 'wait' : ''}`.trim() }, lucideEl(s.icon), el('span', {}, s.at),
           one ? el('a', { class: 'wf-run-what', href: `#/entity/${one.id}` }, s.what) : el('small', {}, s.what), s.more ? el('small', {}, s.more) : null,
-          !bad || locked ? null : el('button', { type: 'button', class: 'btn btn-sm', onclick: (e) => again(r, e.currentTarget) }, 'Run again'));
+          !bad || locked || !W.byHand(S.rule.trigger) ? null : el('button', { type: 'button', class: 'btn btn-sm', onclick: (e) => again(r, e.currentTarget) }, 'Run again'));
       });
     }
     function scriptBody() {
@@ -475,8 +482,9 @@ const workflowPage = (() => {
       const missing = gap();
       const stop = blocked();
       const next = S.count?.trigger?.next ?? null;
+      const broken = on ? S.rule.problem : null;
       for (const [part, say] of Object.entries(says())) if (ui[`${part}Value`]) ui[`${part}Value`].textContent = say;
-      if (ui.say) ui.say.textContent = W.statusSay({ enabled: on, missing: stop, trigger: S.spec.trigger, next, failed: lastFailed() });
+      if (ui.say) ui.say.textContent = W.statusSay({ enabled: on, missing: broken && S.saved === edits ? '' : stop, problem: broken, trigger: S.spec.trigger, next, failed: lastFailed() });
       if (ui.try) ui.try.disabled = !!missing;
       if (ui.power) ui.power.disabled = !on && !!stop;
       if (ui.toggle) {
@@ -518,7 +526,7 @@ const workflowPage = (() => {
           card('when', icons.when, 'When', say.when, whenBody()),
           card('records', 'list-filter', 'Records', say.records, recordsBody()),
           card('then', icons.then, 'Then', say.then, thenBody()),
-          mails() ? card('email', 'mail', 'Email', say.email, emailBody()) : null),
+          mailPart() ? card('email', 'mail', 'Email', say.email, emailBody()) : null),
       ].filter(Boolean));
       side.replaceChildren(
         el('section', { class: 'wf-runs', 'aria-label': 'Runs' }, el('h3', {}, 'Runs'), ...runsBody()),
@@ -565,10 +573,12 @@ const workflowPage = (() => {
     }
     async function again(run, btn) {
       btn.disabled = true;
-      const one = W.perRecord(S.spec.trigger) ? run.records?.sample?.[0]?.id : null;
+      const one = W.perRecord(S.rule.trigger) ? run.records?.sample?.[0]?.id : null;
       try {
         await api('POST', `/automations/${id}/run`, one ? { record: one } : {});
         await loadRuns();
+        const { health, healthReason } = await api('GET', `/automations/${id}`);
+        S.rule = { ...S.rule, health, healthReason };
         const s = W.runSay(S.runs[0], table(), { zone: LOCAL_ZONE });
         const bad = s.icon === 'circle-alert';
         toast(bad ? s.more : `${title()} ran again. ${s.more || s.what}`, bad);
@@ -581,11 +591,12 @@ const workflowPage = (() => {
     const links = allTables().find((t) => t.system === 'integrations');
     const around = Promise.all([
       accountNow().catch(() => null),
-      locked ? [] : api('GET', '/accounts', undefined, { quiet: true }).catch(() => []),
+      locked ? null : api('GET', '/accounts', undefined, { quiet: true }).catch(() => null),
       links ? api('POST', `/tables/${links.id}/query`, { limit: 200, fields: ['Name'] }).catch(() => ({ items: [] })) : { items: [] },
     ]).then(([me, accounts, found]) => {
       locked ||= !!me && !['architect', 'admin'].includes(me.role);
-      S.people = accounts.map((a) => ({ name: a.name, email: (a.identities ?? []).map((i) => i.verifiedEmail).find(Boolean) ?? null, me: me?.account?.id === a.id }));
+      S.unread = !accounts;
+      S.people = (accounts ?? []).map((a) => ({ name: a.name, email: (a.identities ?? []).map((i) => i.verifiedEmail).find(Boolean) ?? null, me: me?.account?.id === a.id }));
       S.links = found.items.map((x) => x.name).filter(Boolean);
     });
     around.then(load).catch((err) => { page.replaceChildren(hint(entity.deletedAt ? 'This workflow is in the trash. Restore it to change it or turn it on.' : err.message)); });

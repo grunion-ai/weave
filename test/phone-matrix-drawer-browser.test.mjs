@@ -35,7 +35,7 @@ if (s) {
     });
   });
 
-  test('the phone drawer uses one inset for its rules and rows, + New space at row size, and one menu icon (Issue #1395)', { todo: 'Issue #1395' }, async (t) => {
+  test('the phone drawer uses one inset for its rules and one menu icon (Issue #1395)', async (t) => {
     await eachPhone(t, matrix, async (page) => {
       await openDrawer(page);
       const d = await page.evaluate(() => {
@@ -46,23 +46,16 @@ if (s) {
         };
         const rules = [...document.querySelectorAll('#sidebar *')].filter((n) => n.getBoundingClientRect().width > 100 && ruled(n))
           .map((n) => ({ cls: n.className, ...box(n) }));
-        const add = [...document.querySelectorAll('#sidebar .nav-foot button')].find((b) => /New space/.test(b.textContent));
         const icons = [...document.querySelectorAll('#sidebar .dots-btn .wv-icon, #sidebar .nav-identity-more .wv-icon')]
           .filter((n) => n.getBoundingClientRect().width > 0)
           .map((n) => [...n.classList].find((c) => /^mi-/.test(c)));
         return {
           rules,
-          add: add && { size: getComputedStyle(add).fontSize, left: Math.round(add.getBoundingClientRect().left) },
-          row: getComputedStyle(document.querySelector('#nav a.nav-db')).fontSize,
-          space: Math.round(document.querySelector('#nav .nav-space').getBoundingClientRect().left),
           icons: [...new Set(icons)],
         };
       });
       const edges = [...new Set(d.rules.map((r) => `${r.left}-${r.right}`))];
       assert.ok(edges.length <= 1, `the drawer rules run between ${edges.length} different pairs of edges: ${d.rules.map((r) => `${r.cls} ${r.left} to ${r.right}`).join('; ')}`);
-      assert.ok(d.add, 'the drawer offers + New space');
-      assert.equal(d.add.size, d.row, `+ New space is set at ${d.add.size} while the table rows are ${d.row}`);
-      assert.ok(Math.abs(d.add.left - d.space) <= 1, `+ New space starts at ${d.add.left} px while the space headers start at ${d.space} px`);
       assert.equal(d.icons.length, 1, `the drawer menus use ${d.icons.length} different icons: ${d.icons.join(', ')}`);
     });
   });

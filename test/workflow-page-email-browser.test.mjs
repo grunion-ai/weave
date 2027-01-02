@@ -18,10 +18,10 @@ const s = await launch('workflow page email', (w) => {
 });
 
 if (s) {
-  const { weave, base, browser, kara, row } = s;
-  const visit = async (id) => {
+  const { weave, base, browser, kara, bot, row } = s;
+  const visit = async (id, who = kara) => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 1500 }, timezoneId: ZONE });
-    await ctx.addCookies([{ name: `wv_session_${weave.state.meta.id}`, value: weave.createSession(kara.id).token, url: base }]);
+    await ctx.addCookies([{ name: `wv_session_${weave.state.meta.id}`, value: weave.createSession(who.id).token, url: base }]);
     const page = await ctx.newPage();
     await page.goto(`${base}/#/entity/${id}`);
     await page.locator('.wf-cards').waitFor();
@@ -73,6 +73,44 @@ if (s) {
     await key(page, 'mail:failed').click();
     assert.equal(await eventually(() => weave.readAutomation(id).email, null), null);
     assert.equal(await page.locator('.wf-card[data-part="email"] .wf-value').textContent(), 'Off');
+    await close();
+  });
+
+  test('with no one to email, the page asks for a step, offers no email and says where an address comes from (Issue #2145)', async () => {
+    const { id } = row('Nobody to tell');
+    const { accounts } = weave.state.meta;
+    const held = accounts[kara.id].identities;
+    const hint = (page) => page.locator('.wf-hint', { hasText: 'A reminder needs no step. The email below is enough.' });
+    accounts[kara.id].identities = held.map(({ verifiedEmail, ...rest }) => rest);
+    const { page, close } = await visit(id);
+    await key(page, 'when:entity-created').click();
+    assert.equal(await eventually(() => say(page), 'Off. Add a step.'), 'Off. Add a step.');
+    assert.equal(await hint(page).count(), 0);
+    assert.equal(await page.locator('.wf-card[data-part="email"] .wf-hint').textContent(), 'No account here has an email address yet. To add one, open Users under System and invite a person by email. weave keeps the address once they sign in.');
+    accounts[kara.id].identities = held;
+    await page.reload();
+    await hint(page).waitFor();
+    assert.equal(await say(page), 'Off. Add a step, or an email on every run.');
+    await close();
+  });
+
+  test('the hint that an email is enough shows only for a trigger that can run on an email alone (Issue #2145)', async () => {
+    const { id } = row('Needs a step');
+    const { page, close } = await visit(id);
+    const hint = page.locator('.wf-hint', { hasText: 'A reminder needs no step. The email below is enough.' });
+    for (const [type, shown, words] of [['schedule', 1, 'Off. Add a step, or an email on every run.'], ['webhook-inbound', 0, 'Off. Add a step.'], ['entity-created', 1, 'Off. Add a step, or an email on every run.'], ['listener-changed', 0, 'Off. Pick the connection to read.']]) {
+      if (await key(page, 'when-face').count()) await key(page, 'when-face').click();
+      await key(page, `when:${type}`).click();
+      assert.equal(await eventually(() => say(page), words), words, type);
+      assert.equal(await hint.count(), shown, type);
+    }
+    await close();
+  });
+
+  test('an editor, who cannot read addresses, is not told that no account has one (Issue #2145)', async () => {
+    const { id } = row('Seen by an editor');
+    const { page, close } = await visit(id, bot);
+    assert.equal(await page.locator('.wf-card[data-part="email"] .wf-hint').textContent(), 'This workflow emails no one.');
     await close();
   });
 }

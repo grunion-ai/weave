@@ -6,6 +6,7 @@ import { Weave } from '../src/engine.js';
 import { startServer } from '../src/server.js';
 import { createOidc } from '../src/oidc.js';
 import { createBilling } from '../src/billing.js';
+import { createForm } from '../src/forms.js';
 import { startIdp } from './lib/idp.mjs';
 import { tempDir } from './lib/temp.mjs';
 import { hit, cookieOf, clerkAt } from './lib/host-request.mjs';
@@ -262,6 +263,48 @@ test('links: a signed-out link answers the same whether or not a private workspa
     const session = [(await s.follow(open.headers.location)).headers['set-cookie']].flat().find((c) => c.startsWith('wv_session_')).split(';')[0];
     assert.equal((await s.apex('GET', `/e/${row.id}`, { cookie: 'wv_rail=loft' })).headers.location, `http://loft.weave.test/e/${row.id}`, 'the apex asks the browser\'s own workspace');
     assert.equal((await loft('GET', `/e/${row.id}`, { cookie: session })).headers.location, `http://acme.weave.test/e/${row.id}`, 'whose session opens the workspace that holds the row');
+  } finally { s.stop(); }
+});
+
+test('links: a form link keeps its draft through sign-in and opens on the workspace that holds the form (Issue #1407)', async () => {
+  const s = await serve();
+  try {
+    const acme = new Weave({ path: join(s.dir, 'acme.db') });
+    acme.createSpace({ name: 'Inbox' });
+    acme.createTable({ space: 'Inbox', name: 'Lead' });
+    const form = createForm(acme, { name: 'New lead', table: 'Inbox/Lead', fields: ['Name'] });
+    acme.save();
+    acme.store.close?.();
+    const page = { headers: { Accept: 'text/html' } };
+    const unknown = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const doorOf = async (id) => {
+      const wall = await s.apex('GET', `/f/${id}?title=Read%20this&url=https%3A%2F%2Fexample.com%2F%3Fa%3D1`, page);
+      const start = await s.follow(wall.headers.location, page);
+      assert.deepEqual([wall.status, start.status], [302, 302]);
+      const to = new URL(start.headers.location, 'http://weave.test');
+      assert.equal(to.pathname, '/start');
+      return to.searchParams.get('next');
+    };
+    const next = await doorOf(form.id);
+    assert.equal(next, `/api/start/open/~?path=${encodeURIComponent(`/f/${form.id}?title=Read+this&url=https%3A%2F%2Fexample.com%2F%3Fa%3D1`)}`);
+    assert.equal(await doorOf(unknown), next.replaceAll(form.id, unknown), 'a form nobody holds answers the same');
+
+    const trip = await s.apex('GET', `/api/auth/oidc/start?start=1&next=${encodeURIComponent(next)}`);
+    const signed = await s.follow(s.idp.approve(trip.headers.location, { sub: 'user_eve' }).href, { cookie: cookieOf(trip, 'wv_oidc') });
+    assert.equal(signed.headers.location, next);
+    const handoff = await s.follow(signed.headers.location, { cookie: cookieOf(signed, 'wv_start') });
+    assert.equal(new URL(handoff.headers.location).host, 'acme.weave.test');
+    const landed = await s.follow(handoff.headers.location);
+    const draft = new URL(landed.headers.location, 'http://acme.weave.test');
+    assert.deepEqual([draft.pathname, draft.searchParams.get('title'), draft.searchParams.get('url')], [`/f/${form.id}`, 'Read this', 'https://example.com/?a=1']);
+
+    const stranger = await s.signInAtStart('user_nobody');
+    const refused = await Promise.all([next, next.replaceAll(form.id, unknown)].map((to) => s.follow(to, { cookie: stranger.cookie, ...page })));
+    assert.deepEqual(refused.map((r) => r.status), [403, 403]);
+    assert.equal(refused[0].text, refused[1].text, 'a sign-in with no access learns nothing about the form');
+    for (const asked of ['/f/not-an-id?title=x', `/f/${form.id}/edit`, `//evil.test/f/${form.id}`]) {
+      assert.equal((await s.apex('GET', `/auth?next=${encodeURIComponent(asked)}`, page)).headers.location, '/start', asked);
+    }
   } finally { s.stop(); }
 });
 
