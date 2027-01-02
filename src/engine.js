@@ -2663,11 +2663,13 @@ export class Weave {
       this.save();
       return s;
     }
-    for (const db of this.listTables(s.id, { includeDeleted: true })) this.deleteTable(db.id, { hard: true });
-    delete this.state.spaces[s.id];
-    this.#dropSysRow('spaces', s.id);
-    this.#audit('space-deleted', { name: s.name }, s.id);
-    this.save();
+    this.store.batch(() => this.#oneSave(() => {
+      for (const db of this.listTables(s.id, { includeDeleted: true })) this.deleteTable(db.id, { hard: true });
+      delete this.state.spaces[s.id];
+      this.#dropSysRow('spaces', s.id);
+      this.#audit('space-deleted', { name: s.name }, s.id);
+      this.save();
+    }));
   }
 
   restoreSpace(ref) {
@@ -2973,6 +2975,10 @@ export class Weave {
       this.save();
       return db;
     }
+    this.store.batch(() => this.#oneSave(() => this.#purgeTable(db)));
+  }
+
+  #purgeTable(db) {
     const touched = this.#spacesTouching(db);
     for (const e of this.listEntities(db.id, { includeDeleted: true })) {
       this.deleteEntity(e.id, { hard: true });
