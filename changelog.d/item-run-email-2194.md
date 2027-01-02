@@ -1,1 +1,0 @@
-- A workflow that emails on every run sends that email for a watched list or an inbound post too, when its steps touch no record: calling an API, starting a run or updating one. It used to say nothing. Try it shows the email ([[Issue#2194]]).

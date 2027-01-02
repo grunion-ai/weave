@@ -323,6 +323,19 @@ if (s) {
     await gone.close();
   });
 
+  test('a step keeps its remove button at the right edge and its picker bold across the line (Feature #409)', async () => {
+    const auto = weave.createAutomation(tasks.id, { name: 'Edges', trigger: { type: 'entity-created' }, actions: [{ type: 'set-field', field: 'Points', value: 1 }], enabled: false });
+    const page = await open(auto.id);
+    const got = await page.locator('.wf-step').evaluate((step) => {
+      const css = getComputedStyle(step), top = step.querySelector('.vp-level-top'), face = getComputedStyle(step.querySelector('.picker-face')), wrap = step.querySelector('.picker-wrap');
+      const inner = step.getBoundingClientRect().right - parseFloat(css.paddingRight) - parseFloat(css.borderRightWidth);
+      const act = step.querySelector('.vp-act').getBoundingClientRect();
+      return { off: Math.round(inner - act.right), act: [act.width, act.height], gap: getComputedStyle(top).columnGap, basis: getComputedStyle(wrap).flexBasis, weight: face.fontWeight, inside: wrap.getBoundingClientRect().right <= inner + 1 };
+    });
+    assert.deepEqual(got, { off: 0, act: [28, 28], gap: '8px', basis: '100%', weight: '600', inside: true });
+    await page.close();
+  });
+
   for (const colorScheme of ['light', 'dark']) {
     test(`on a phone the page is one column with full-size targets and no sideways scroll (${colorScheme}) (Feature #409)`, async () => {
       const { id } = row(`Pocket ${colorScheme}`, 'Tasks');

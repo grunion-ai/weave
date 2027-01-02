@@ -2,6 +2,14 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.280 (2027-01-01)
+
+- A workflow set to email on every run sends the failed email when a run breaks before it reaches a record, such as at its `where` filter. It used to say nothing. A run that succeeds and matches no record still sends nothing ([[Issue#2140]]).
+- A workflow that emails on every run sends that email for a watched list or an inbound post too, when its steps touch no record: calling an API, starting a run or updating one. It used to say nothing. Try it shows the email ([[Issue#2194]]).
+- A scheduled workflow that a server restart cut off goes on where it stopped. It used to start over and send some records twice, or never reach the rest. Only the request that was out at that moment is sent again, with the same delivery id. A run whose Script changed meanwhile, or that is over seven days old, ends as `failed` ([[Issue#2159]]).
+- Renaming a space keeps the workflows on its tables running. They used to stop with `Setup incomplete` until someone saved them or the server started again ([[Issue#2211]]).
+- Saving a workflow that could never work is refused with the reason. That covers a trigger that could never fire (a status move on a field that is not a status, a field change on a status, relation, document or computed field, or no field at all), and a step that would fail or do nothing on every run (a comment or an appended document with no text, a placeholder set on a computed field, a webhook with a broken url or with a placeholder in it, an `update-run` that changes nothing). A key weave does not know in a trigger, a step or a Script is refused by name, so `filter` in place of `where` no longer runs a rule on every record. A workflow saved before keeps running until its rule is edited ([[Issue#2196]], [[Issue#2197]], [[Issue#2198]], [[Issue#2126]]).
+
 ## v0.4.279 (2027-01-01)
 
 - CSV import reads the text a CSV export writes. Currency, percent, unit and thousands separators come back as the number, date ranges come back as ranges, and a hand-written `2026-12-01/2026-12-05` is one too. Dates are read in the field's own format first, so a day-first `5.12.2026` stays December 5; it used to come back as May 12. File, picture, Chip and Card columns are left out and named under `ignored` instead of refusing every row ([[Issue#2154]], [[Issue#2155]], [[Issue#2156]], [[Issue#2127]], [[Issue#2182]]).
