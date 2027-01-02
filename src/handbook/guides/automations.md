@@ -41,7 +41,7 @@ Open a workflow and its page is a form. You pick in words, and weave writes the 
 - **Then** lists the steps in order: set a field, add a comment, append to a document, create or update a record in another table, call an API, or post to a webhook. A step the trigger cannot run is greyed out with the reason.
 - **Email** picks who hears about the workflow and when: on every run, when a run fails, or when someone switches it Off. One that emails on every run needs no step, and the card shows the email as it would arrive. A new workflow starts with an email to you when it fails.
 
-Each pick is saved at once. While the workflow is Off, weave keeps an unfinished rule, and the line beside the switch says what is missing. While it is On, weave goes on running the last complete rule until the new one is complete.
+Each pick is saved at once. While the workflow is Off, weave keeps an unfinished rule, and the line beside the switch says what is missing. While it is On, weave goes on running the last complete rule until the new one is complete. A saved rule can break while it is On, for example when someone deletes a field it uses. Nothing runs then, and the line reads `On, but not running` with the reason.
 
 **Try it** is a dry run: each part says what it would do, and nothing is saved or sent. **Runs** lists the latest runs with the records they touched, the step that failed and why, and a button to run it again. **Script** shows the rule as JSON, and the button beside its name edits it as text.
 

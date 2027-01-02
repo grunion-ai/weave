@@ -469,8 +469,9 @@ const workflowPage = (() => {
       const missing = gap();
       const stop = blocked();
       const next = S.count?.trigger?.next ?? null;
+      const broken = on ? S.rule.problem : null;
       for (const [part, say] of Object.entries(says())) if (ui[`${part}Value`]) ui[`${part}Value`].textContent = say;
-      if (ui.say) ui.say.textContent = W.statusSay({ enabled: on, missing: stop, trigger: S.spec.trigger, next, failed: lastFailed() });
+      if (ui.say) ui.say.textContent = W.statusSay({ enabled: on, missing: broken && S.saved === edits ? '' : stop, problem: broken, trigger: S.spec.trigger, next, failed: lastFailed() });
       if (ui.try) ui.try.disabled = !!missing;
       if (ui.power) ui.power.disabled = !on && !!stop;
       if (ui.toggle) {
