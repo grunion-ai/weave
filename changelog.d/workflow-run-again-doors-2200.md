@@ -1,0 +1,1 @@
+- On the workflow page, **Run again** shows on a failed run only when the workflow can run by hand: on a record trigger or a schedule. After a Run again that works, the red note about the old failure goes away without a reload ([[Issue#2200]]).

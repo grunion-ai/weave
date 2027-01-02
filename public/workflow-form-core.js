@@ -45,6 +45,7 @@
   const statuses = (db) => (db?.fields ?? []).filter((f) => f.type === 'workflow');
   const outside = (trigger) => OUTSIDE.includes(trigger?.type);
   const perRecord = (trigger) => RECORD_TRIGGERS.includes(trigger?.type);
+  const byHand = (trigger) => perRecord(trigger) || trigger?.type === 'schedule';
   const fold = (v) => (typeof v === 'string' ? v.toLowerCase() : v);
   const same = (a, b) => fold(a) === fold(b);
   const blankText = (v) => !String(v ?? '').trim();
@@ -273,6 +274,11 @@
     return list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0] ?? '';
   }
   const skippedOnly = (run) => !!run?.unsent?.length && run.unsent.every((x) => Object.hasOwn(WHY, x.why));
+  function droppedSay(before, after) {
+    const gone = before.filter((a) => !after.includes(a));
+    const one = gone.length === 1;
+    return gone.length ? `Removed ${gone.length} ${one ? 'step that needs' : 'steps that need'} a record: ${namesSay(gone.map((a) => stepOf(a.type)?.[2] ?? a.type))}` : '';
+  }
   function unsentSay(unsent, { would = false } = {}) {
     return Object.entries(WHY).map(([why, words]) => {
       const names = (unsent ?? []).filter((x) => x.why === why).map((x) => x.name);
@@ -292,6 +298,7 @@
   const failedAt = (failed) => (failed.step ? `step ${failed.step}` : failed.type === 'email' ? 'Email' : 'the start');
   function statusSay({ enabled, missing: gap, problem, trigger, next, failed }) {
     if (!enabled) return gap ? `Off. ${ended(gap)}` : problem ? `Off. ${ended(problem)}` : 'Off. Ready to turn on.';
+    if (problem) return `On, but not running. ${ended(gap || problem)}`;
     if (gap) return `On with the last complete rule. ${ended(gap)}`;
     if (failed) return `On. The last run failed at ${failedAt(failed)}.`;
     return next ? `On. Next run ${momentSay(next, trigger?.zone)}.` : 'On.';
@@ -317,10 +324,10 @@
 
   root.weaveWorkflowForm = {
     TRIGGERS, STEPS, MAILS, KINDS, DAY, WEEK,
-    fieldOf, isDate, statuses, outside, perRecord, needsRecord, watchable, same, triggerOf, stepOf, docField, docFields, keyFields, upsertInto, linkedTable,
+    fieldOf, isDate, statuses, outside, perRecord, byHand, needsRecord, watchable, same, triggerOf, stepOf, docField, docFields, keyFields, upsertInto, linkedTable,
     parseSchedule, cronOf, daysSay, clockSay, zoneSay, momentSay,
     choices, conditionFields, openGroups, conditions, setChoice, dropTerm,
     settable, tokens, startValue, newStep, pickTrigger, moveTable, setMail,
-    missing, whenSay, recordsSay, valueSay, stepSay, thenSay, mailSay, unsentSay, skippedOnly, healthSay, statusSay, runSay, partsOf, scriptText,
+    missing, whenSay, recordsSay, valueSay, stepSay, thenSay, mailSay, droppedSay, unsentSay, skippedOnly, healthSay, statusSay, runSay, partsOf, scriptText,
   };
 })(globalThis);

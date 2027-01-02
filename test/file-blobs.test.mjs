@@ -363,11 +363,12 @@ test('a refused deleteFile keeps the bytes and the page storage; the next one re
 test('a refused hard deleteEntity keeps the bytes and the document history; the next one removes them (Issue #2036)', (t) => {
   const { w, stored, entity, file } = diskSeed(t);
   w.setDoc(entity, 'first draft');
-  const history = w.listDocRevisions(entity).length;
+  const history = w.listDocRevisions(entity).revisions.length;
+  assert.ok(history > 0);
   refuseSave(w);
   assert.throws(() => w.deleteEntity(entity, { hard: true }), notSavedError);
   assert.equal(w.readFile(file).bytes.toString(), '<h1>deck</h1>');
-  assert.equal(w.listDocRevisions(entity).length, history);
+  assert.equal(w.listDocRevisions(entity).revisions.length, history);
   assert.deepEqual(w.deleteEntity(entity, { hard: true }), { id: entity, purged: true });
   assert.deepEqual(stored(), []);
 });
