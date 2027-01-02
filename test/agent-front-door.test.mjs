@@ -5,7 +5,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PassThrough } from 'node:stream';
 import { Weave } from '../src/engine.js';
-import { handleMcpMessage, startMcpServer, primer } from '../src/mcp.js';
+import { handleMcpMessage, startMcpServer, primer, TOOLS } from '../src/mcp.js';
+import { FIELD_TYPE_VOCABULARY } from '../src/vocabulary.js';
 import { renderBlocks, applyBlocks } from '../scripts/agent-docs.mjs';
 import { withServer } from './lib/fixtures.mjs';
 
@@ -140,4 +141,16 @@ test('CLAUDE.md routes a tool user to AGENTS.md before the maintainer rules', ()
 test('llms.txt lists the agent quickstart first', () => {
   const first = read('llms.txt').split('\n').find((l) => l.startsWith('- ['));
   assert.match(first, /AGENTS\.md#using-weave/);
+});
+
+test('no tool description names a field type outside FIELD_TYPE_VOCABULARY (Issue #2153)', () => {
+  const types = new Set(FIELD_TYPE_VOCABULARY.map((v) => v.type));
+  const foreign = ['multistate', 'multi-state', 'singleselect', 'single-select', 'multi-select', 'status', 'state', 'boolean', 'bool', 'string', 'integer', 'datetime', 'enum', 'longtext', 'richtext'];
+  const named = [];
+  for (const tool of TOOLS) {
+    const text = JSON.stringify(tool);
+    for (const [, word] of text.matchAll(/\(([a-z][a-z-]*) fields?\)/g)) if (!types.has(word)) named.push(`${tool.name}: (${word} field)`);
+    for (const [, word] of text.matchAll(/\b([a-z][a-z-]*) fields?\b/g)) if (foreign.includes(word)) named.push(`${tool.name}: ${word} field`);
+  }
+  assert.deepEqual(named, []);
 });

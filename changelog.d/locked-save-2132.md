@@ -1,1 +1,0 @@
-- A save refused because another process holds the database lock, such as a large import from the command line beside the server, answers `not-saved` (503) with "try again", and the record keeps its old value. Before, the reply was an internal error while the change stayed on the page and was saved by the next write ([[Issue#2132]]).
