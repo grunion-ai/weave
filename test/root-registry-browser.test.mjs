@@ -15,7 +15,7 @@ const s = await launch('workspace registry', (root) => {
   studio.addField(sessions, { name: 'Cost', type: 'number' });
   for (const [n, c] of [['a', 1.5], ['b', 2.5]]) studio.createEntity('Sessions', { name: n, values: { Cost: c } });
   studio.updateTable(sessions.id, { hideRollups: false });
-}, { server: () => ({ workspaces: { studio } }) });
+}, { nav: 'open', server: () => ({ workspaces: { studio } }) });
 
 if (s) {
   const { base, browser, weave: root } = s;
