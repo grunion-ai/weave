@@ -75,13 +75,7 @@
       ]
     }
   ],
-  "waiting": [
-    { "id": "blue-sky", "name": "Blue and sky, on dark", "lead": "#2563eb", "second": "#60a5fa",
-      "files": [
-        "docs/social-preview.png"
-      ]
-    }
-  ],
+  "waiting": [],
   "dimmed": [
     { "id": "blue-ink-dimmed", "name": "Blue and ink behind an open dialog", "lead": "#1a3e87", "second": "#0d1827",
       "files": [
