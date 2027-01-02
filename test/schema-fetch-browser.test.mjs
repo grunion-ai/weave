@@ -14,7 +14,7 @@ const s = await launch('schema fetch count', (root) => {
   studio.updateWorkspace({ name: 'studio' });
   studio.createSpace({ name: 'Agent' });
   studio.createTable({ space: 'Agent', name: 'Sessions' });
-}, { server: () => ({ workspaces: { studio } }) });
+}, { nav: 'open', server: () => ({ workspaces: { studio } }) });
 
 if (s) {
   const { base, browser } = s;

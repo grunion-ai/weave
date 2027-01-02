@@ -1116,6 +1116,7 @@ the click.
 LCP, CLS and INP from PerformanceObserver (`test/lib/vitals.mjs`). After the
 page is ready it makes one real interaction for INP: desktop opens the Task
 table from the sidebar or a row's dock, the phone opens the menu or taps a row.
+The browser remembers every space as open, so the sidebar press is one press.
 CLS is the largest session window of shifts without recent input. The medians
 are judged against `test/vitals-budget.json`
 (`vitals["<journey|cell|metric>"]`) and logged as

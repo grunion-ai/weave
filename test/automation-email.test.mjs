@@ -122,7 +122,7 @@ test('a rule that emails every run needs no action, and any other still needs on
   assert.equal(row(w, make(w, t, DAILY, EVERY).id).Then, 'Email Kara');
   assert.equal(row(w, make(w, t, DAILY, { to: ['Kara', 'Sam', 'Bot'], on: ['every-run'] }).id).Then, 'Email Kara, Sam and Bot');
   for (const email of [undefined, { to: ['Kara'], on: ['failed', 'turned-off'] }]) assert.throws(() => make(w, t, DAILY, email), /at least one action, or an email on every run/);
-  assert.throws(() => make(w, t, { type: 'webhook-inbound' }, EVERY), /reaches no record/);
+  assert.throws(() => make(w, t, { type: 'webhook-inbound' }, EVERY), /needs an action: its email says that something arrived/);
   assert.equal(make(w, t, { type: 'webhook-inbound', record: 'id' }, EVERY).state, 'Ready');
 });
 
@@ -262,6 +262,26 @@ test('every-run covers a failed run with that same one email, never two (Feature
   assert.deepEqual(box.map((m) => m.subject), ['One: Failed at step 1', 'Two: Failed at step 1']);
 });
 
+test('every-run sends the failed email when a run breaks before it reaches a record, and nothing when none matched (Issue #2140)', async () => {
+  const { w, t, clock, box, send } = demo();
+  const page = w.createTable({ space: 'Ops', name: 'Page' });
+  const site = w.createTable({ space: 'Ops', name: 'Site' });
+  w.addField(page.id, { name: 'Seen', type: 'date' });
+  w.addRelation(t.id, { name: 'About', targetDbs: [page.id, site.id], cardinality: 'many-to-one' });
+  const a = task(w, t, 'A', null, { About: w.createEntity(page.id, { Name: 'Home' }).id });
+  const auto = make(w, t, { type: 'schedule', cron: '0 17 * * *', where: [['About.Seen', '=', 'today']] }, EVERY, [NOTE]);
+  fire(w, clock);
+  assert.deepEqual([w.automationRuns(auto.id)[0].outcome, await send()], ['succeeded', { sent: 0 }], 'no record matched');
+  w.updateEntity(a.id, { About: w.createEntity(site.id, { Name: 'Shop' }).id });
+  clock.t += 24 * HOUR - 40_000;
+  fire(w, clock);
+  await send();
+  const [run] = w.automationRuns(auto.id);
+  assert.deepEqual([run.outcome, run.records.count, run.email], ['failed', 0, 'sent']);
+  assert.deepEqual(box.map((m) => m.subject), ['Deadline Notification: Failed at its where filter']);
+  assert.match(box[0].text, /Seen/);
+});
+
 test('turned-off says who switched the rule Off, once, and a rule back On first says nothing (Feature #409)', async () => {
   const { w, t, sam, box, send } = demo();
   const auto = make(w, t, DAILY, { to: ['Kara'], on: ['turned-off'] }, [NOTE]);
@@ -281,7 +301,7 @@ test('turned-off says who switched the rule Off, once, and a rule back On first 
   assert.deepEqual(w.automationRuns(auto.id), [], 'a switch is not a run');
 });
 
-test('with no mail provider the run succeeds, and the run and Health say the email was not sent and why (Feature #409)', async () => {
+test('with no mail provider the steps land and the run reads failed at its email, with the reason on the run and in Health (Feature #409, Issue #2165)', async () => {
   const { w, t, clock, box, send } = demo();
   const a = task(w, t, 'A');
   const auto = make(w, t, DAILY, EVERY, [NOTE]);
@@ -289,7 +309,7 @@ test('with no mail provider the run succeeds, and the run and Health say the ema
   assert.deepEqual(await w.runMaintenance({ origin: ORIGIN }), { sent: 0 });
   assert.equal(w.readEntity(a.id).fields.Notes, 'seen');
   const [run] = w.automationRuns(auto.id);
-  assert.deepEqual([run.outcome, run.email], ['succeeded', 'failed']);
+  assert.deepEqual([run.outcome, run.email], ['failed', 'failed']);
   assert.deepEqual(run.failed, { step: null, type: 'email', error: 'this server has no mail provider: set WEAVE_MAIL_KEY and WEAVE_MAIL_FROM' });
   assert.deepEqual([row(w, auto.id).Health, row(w, auto.id)['Health Reason']], ['Warning', `Email was not sent: ${run.failed.error}`]);
   await send();
@@ -307,18 +327,19 @@ test('a provider that refuses is final, one that is down is tried again with the
   w.runAutomation(auto.id);
   await send(answer(401));
   const [refused] = w.automationRuns(auto.id);
-  assert.deepEqual([refused.outcome, refused.email, refused.failed], ['succeeded', 'failed', { step: null, type: 'email', error: 'the mail provider answered 401' }]);
+  assert.deepEqual([refused.outcome, refused.email, refused.failed], ['failed', 'failed', { step: null, type: 'email', error: 'the mail provider answered 401' }]);
 
   w.runAutomation(auto.id);
   await send(answer(500));
-  assert.deepEqual([w.automationRuns(auto.id)[0].email, w.automationRuns(auto.id)[0].failed], ['pending', null]);
+  const newest = () => { const [x] = w.automationRuns(auto.id); return [x.outcome, x.email, x.failed]; };
+  assert.deepEqual(newest(), ['succeeded', 'pending', null], 'an email still on its way has not failed');
   await send(answer(500));
   assert.equal(box.length, 2, 'it waits before the next try');
   w.updateEntity(w.listEntities(t.id)[0].id, { Name: 'Renamed since' });
   clock.t += 61_000;
   await send();
   assert.deepEqual(box[2], box[1], 'a retry is the very same email');
-  assert.equal(w.automationRuns(auto.id)[0].email, 'sent');
+  assert.deepEqual(newest(), ['succeeded', 'sent', null]);
   assert.equal(row(w, auto.id).Health, 'Healthy');
 
   w.runAutomation(auto.id);
@@ -326,6 +347,49 @@ test('a provider that refuses is final, one that is down is tried again with the
   for (let i = 0; i < 10; i++) { clock.t += HOUR; await send(answer(503)); }
   assert.equal(box.length - before, 8);
   assert.equal(w.automationRuns(auto.id)[0].email, 'failed');
+});
+
+test('a run whose email failed reads failed over MCP and on the space home, a failed step keeps its own reason, and one lost email among several counts (Issue #2165)', async () => {
+  const { w, t, send } = demo();
+  task(w, t, 'A');
+  const auto = make(w, t, DAILY, { to: ['Kara', 'Sam'], on: ['every-run', 'failed'] }, [NOTE]);
+  const refuse = (who) => send(async (m) => { if (m.to === who) throw Object.assign(new Error('no'), { status: 401 }); return { id: 'x' }; });
+  w.runAutomation(auto.id);
+  await refuse('sam@example.com');
+  const lost = { step: null, type: 'email', error: 'Sam: the mail provider answered 401' };
+  const mcp = await dispatchTool(w, 'weave_automations', { action: 'runs', automation: auto.id });
+  assert.deepEqual([mcp.runs[0].outcome, mcp.runs[0].failed], ['failed', lost]);
+  const home = w.spaceHome('Ops').runs[0];
+  assert.deepEqual([home.outcome, home.failedStep], ['attention', { step: null, error: `Email was not sent: ${lost.error}` }]);
+
+  w.updateAutomation(auto.id, { actions: [{ type: 'set-field', field: 'Due', value: '{{Name}}' }] });
+  w.runAutomation(auto.id);
+  await refuse('sam@example.com');
+  const [broken] = w.automationRuns(auto.id);
+  assert.deepEqual([broken.outcome, broken.email, broken.failed.step, broken.failed.type], ['failed', 'failed', 1, 'set-field']);
+});
+
+test('a run a replay mends reads succeeded, though the email about its failure was lost before or after (Issue #2165)', async () => {
+  const hook = await endpoint();
+  try {
+    const { w, t, send } = demo();
+    w.deliveryAttempts = 1;
+    task(w, t, 'A');
+    const auto = make(w, t, DAILY, { to: ['Kara'], on: ['failed'] }, [{ type: 'webhook', url: hook.url }]);
+    const refuse = () => send(async () => { throw Object.assign(new Error('no'), { status: 401 }); });
+    for (const first of ['email', 'replay']) {
+      hook.fail(503);
+      w.runAutomation(auto.id);
+      await w.automationsSettled();
+      const letter = w.query('System/Failed Deliveries', { where: [['Status', '=', 'Failed']] }).items[0];
+      if (first === 'email') await refuse();
+      w.replayDelivery(letter.id);
+      await w.automationsSettled();
+      if (first === 'replay') await refuse();
+      const [run] = w.automationRuns(auto.id);
+      assert.deepEqual([run.outcome, run.failed, run.email], ['succeeded', null, null], `${first} first`);
+    }
+  } finally { await hook.close(); }
 });
 
 test('a person with no address, or no account any more, is named, and the others still get theirs (Feature #409)', async () => {
@@ -338,7 +402,7 @@ test('a person with no address, or no account any more, is named, and the others
   assert.deepEqual(await send(), { sent: 1 });
   assert.deepEqual(box.map((m) => m.to), ['kara@example.com']);
   const [run] = w.automationRuns(auto.id);
-  assert.equal(run.email, 'failed');
+  assert.deepEqual([run.outcome, run.email], ['succeeded', 'failed'], 'people who cannot get it are skipped, which fails nothing');
   assert.equal(run.failed.error, 'Bot has no email address in weave; Sam has no account in this workspace any more');
   assert.throws(() => w.updateAutomation(auto.id, { email: { to: ['Nobody'], on: ['failed'] } }), /'Nobody' has no account/);
   assert.equal(w.updateAutomation(auto.id, { trigger: { ...DAILY, cron: '0 9 * * *' } }).state, 'Ready', 'another part still saves');
@@ -574,6 +638,24 @@ test('the email lays out in light and dark, keeps its subject on one line and es
     assert.doesNotMatch(m.html, /<script>|<img src=x|javascript:/);
     assert.match(m.text, /\n#2 Plain\n/);
   }
+});
+
+test('every-run goes out for an item from outside even when no step touches a record, and the dry run shows it (Issue #2194)', async () => {
+  const { w, t, box, send } = demo();
+  const auto = make(w, t, { type: 'webhook-inbound', key: 'id' }, EVERY, [{ type: 'start-run', name: 'Job {{trigger.body.id}}' }]);
+  const tried = w.tryAutomation(auto.id).email;
+  assert.deepEqual([tried.to, tried.subject, tried.count], [['Kara'], 'Deadline Notification: An event is posted', 0]);
+  const { secret } = w.revealHookSecret(auto.id);
+  const post = (id) => w.receiveHook(auto.hook.path.split('/').at(-1), { bytes: Buffer.from(JSON.stringify({ id })), header: (n) => (n === 'x-weave-secret' ? secret : undefined) });
+  assert.equal(post('a').answer.ran, 1);
+  await send();
+  const [run] = w.automationRuns(auto.id);
+  assert.deepEqual([run.outcome, run.records.count, run.email], ['succeeded', 0, 'sent']);
+  assert.deepEqual(box.map((m) => m.subject), ['Deadline Notification: An event is posted']);
+  post('b');
+  post('c');
+  await send();
+  assert.equal(box.length, 2, 'posts in one minute share an email');
 });
 
 test('the server tick sends it, through the sender that run confirmations use (Feature #409)', { timeout: 10_000 }, async () => {

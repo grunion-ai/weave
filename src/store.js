@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, existsSync, statSync, accessSync, constants, writeFileSync, renameSync, mkdirSync, rmSync, openSync, fsyncSync, closeSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync, accessSync, constants, writeFileSync, renameSync, mkdirSync, rmSync, openSync, readSync, linkSync, fsyncSync, closeSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { uuid } from './ids.js';
@@ -41,15 +41,15 @@ export async function streamToFileDurable(source, path, max) {
   return size;
 }
 
-const REAL_FS = { mkdirSync, writeFileSync, renameSync, rmSync, openSync, fsyncSync, closeSync };
+const REAL_FS = { mkdirSync, writeFileSync, linkSync, renameSync, rmSync, openSync, fsyncSync, closeSync };
 
-export function writeFileDurable(path, bytes, options = {}, io = {}) {
+function landDurable(path, stage, io, kind = '') {
   const fs = { ...REAL_FS, ...io.fs };
   const platform = io.platform ?? process.platform;
   fs.mkdirSync(dirname(path), { recursive: true });
-  const temporary = `${path}.${uuid()}.tmp`;
+  const temporary = `${path}.${uuid()}${kind}.tmp`;
   try {
-    fs.writeFileSync(temporary, bytes, { ...options, flush: true });
+    stage(fs, temporary);
     fs.renameSync(temporary, path);
     if (platform !== 'win32') {
       const directory = fs.openSync(dirname(path), 'r');
@@ -61,6 +61,41 @@ export function writeFileDurable(path, bytes, options = {}, io = {}) {
     }
   } finally {
     fs.rmSync(temporary, { force: true });
+  }
+}
+
+export function writeFileDurable(path, bytes, options = {}, io = {}) {
+  landDurable(path, (fs, temporary) => fs.writeFileSync(temporary, bytes, { ...options, flush: true }), io);
+}
+
+export function linkFileDurable(from, path, io = {}) {
+  landDurable(path, (fs, temporary) => fs.linkSync(from, temporary), io, '.link');
+}
+
+const COMPARE_CHUNK = 64 * 1024;
+
+export function sameBytes(path, other) {
+  const open = [];
+  const chunks = (source) => {
+    if (Buffer.isBuffer(source)) return (at) => source.subarray(at, at + COMPARE_CHUNK);
+    const fd = openSync(source, 'r');
+    open.push(fd);
+    const chunk = Buffer.alloc(COMPARE_CHUNK);
+    return (at) => {
+      let held = 0;
+      for (let n; held < COMPARE_CHUNK && (n = readSync(fd, chunk, held, COMPARE_CHUNK - held, at + held)) > 0;) held += n;
+      return chunk.subarray(0, held);
+    };
+  };
+  try {
+    const left = chunks(path), right = chunks(other);
+    for (let at = 0; ; at += COMPARE_CHUNK) {
+      const a = left(at), b = right(at);
+      if (!a.equals(b)) return false;
+      if (a.length < COMPARE_CHUNK) return true;
+    }
+  } finally {
+    for (const fd of open) closeSync(fd);
   }
 }
 

@@ -66,7 +66,7 @@ if (s) {
   for (const pose of ['page', 'dock']) cases.push({ pose, theme: 'light', phone: true });
 
   for (const { pose, theme, width, height, phone } of cases) {
-    test(`${pose}, ${theme}, ${phone ? PHONE : `${width}x${height}`}: the card edge, crumb row and title hold while the body scrolls`, async () => {
+    test(`${pose}, ${theme}, ${phone ? PHONE : `${width}x${height}`}: the card edge and its header hold while the body scrolls`, async () => {
       const page = await open(pose, { width, height, theme, phone });
       const rest = await frame(page, pose);
       assert.ok(rest.edgeIsFrame, `at rest the card's top edge is the frame: ${JSON.stringify(rest)}`);
@@ -75,7 +75,11 @@ if (s) {
       assert.ok(rest.body - end.body > 400, `the body really scrolled: ${rest.body} -> ${end.body}`);
       assert.equal(end.doc, 0, 'the document itself never scrolls');
       const oneRow = pose === 'page' && phone;
-      for (const what of oneRow ? ['card', 'row'] : ['card', 'head', 'crumb', 'title']) holds(rest, end, what);
+      for (const what of pose === 'dock' ? ['card'] : oneRow ? ['card', 'row'] : ['card', 'head', 'crumb', 'title']) holds(rest, end, what);
+      if (pose === 'dock') {
+        assert.ok(end.crumb <= rest.crumb && end.crumb >= rest.crumb - 12, `the row of the number and Close holds near the edge: ${rest.crumb} -> ${end.crumb}`);
+        assert.ok(end.title < end.card - 20, `the title went by with the body (Feature #423): ${end.title}`);
+      }
       if (oneRow) assert.ok(end.title < end.row, `on a phone page the one pinned row holds and the title scrolls away under it (Feature #424): ${JSON.stringify(end)}`);
       assert.ok(end.edgeIsFrame, `after the scroll the band under the card's top edge is still the header, not the body: ${JSON.stringify(end)}`);
       await page.close();
