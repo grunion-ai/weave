@@ -50,6 +50,7 @@ if (s) {
     const rows = [...group.querySelectorAll('.fieldrow')].filter(seen);
     return {
       theme: document.documentElement.dataset.bsTheme,
+      floor: Math.max(32, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--wv-hit'))),
       group: { ...px(group), radius: parseFloat(gs.borderTopLeftRadius), bg: gs.backgroundColor,
         border: gs.borderTopStyle === 'none' ? 0 : parseFloat(gs.borderTopWidth) + parseFloat(gs.borderLeftWidth) },
       heads: [...document.querySelectorAll('#dock .entity-body > .doc-section .doc-section-head')].filter(seen).map((n) => px(n)),
@@ -82,7 +83,7 @@ if (s) {
 
   for (const [engine, profile] of engines) {
     for (const theme of ['light', 'dark']) {
-      test(`on a phone the fields block is one list of 50px rows, label left and value right (${engine}, ${theme}, Issue #741)`, async () => {
+      test(`on a phone the fields block is one list of rows at the touch floor, label left and value right (${engine}, ${theme}, Issue #741)`, async () => {
         const page = await open({ ...profile, theme });
         try {
           const r = await read(page);
@@ -91,7 +92,7 @@ if (s) {
           assert.ok(r.group.left >= 8 && r.group.left <= 24, `the list sits on the pane padding, got ${r.group.left}px`);
           assert.equal(r.grips, 0, 'no drag grip shows on a phone');
           for (const row of r.rows) {
-            assert.ok(row.box.h >= 50, `${row.field} is a 50px target, got ${row.box.h}px`);
+            assert.ok(row.box.h >= r.floor, `${row.field} is a ${r.floor}px target, got ${row.box.h}px`);
           }
           for (const row of r.rows.filter((x) => !x.wide)) {
             assert.ok(Math.abs(row.label.mid - row.value.mid) <= 2,
@@ -137,7 +138,7 @@ if (s) {
             assert.ok(row.box.right - row.chev.right <= 16, `${row.field} puts its chevron at the right edge`);
           }
           const status = r.rows.find((x) => x.field === 'Status');
-          assert.ok(status.label.h >= 44, `the label itself is a real target, got ${status.label.h}px`);
+          assert.ok(status.label.h >= r.floor, `the label itself is a ${r.floor}px target, got ${status.label.h}px`);
           const fresh = async () => {
             await page.reload({ waitUntil: 'networkidle' });
             await page.waitForSelector('#dock:not([hidden]) .entity-fields .fieldrow .chip-trigger[title="Status"]');

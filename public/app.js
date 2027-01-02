@@ -10409,7 +10409,7 @@ function foldRow(openIds, id, what, sync) {
   const paint = (n) => {
     row.classList.toggle('hidden', !n);
     row.setAttribute('aria-expanded', String(openIds.has(id)));
-    label.textContent = `${n} empty ${what}${n === 1 ? '' : 's'}`;
+    label.replaceChildren(`${n} empty`, el('span', { class: 'fieldrow-fold-noun' }, ` ${what}${n === 1 ? '' : 's'}`));
   };
   return { row, paint };
 }

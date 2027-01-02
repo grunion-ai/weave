@@ -1,0 +1,3 @@
+- **Empty fields in the Fields heading on a phone** ([[Feature#427]]): the count sits at the right of the **Fields** row, as **4 empty**, and no longer takes a row of its own. A tap opens the empty fields under the filled ones, as before.
+- **Shorter field rows on a phone** ([[Feature#427]]): a field row on a record is 44 px tall, down from 56.
+- **A record's document higher on a phone's first screen** ([[Feature#427]]): the gaps under **Fields**, under **Files** and above the first line of a document are smaller.
