@@ -1172,7 +1172,7 @@ export const COMMANDS = [
     tool: {
       name: 'weave_activity',
       description: [
-        'The activity feed: every change weave recorded, newest first. Filter by entity, table, kinds, or since (ISO timestamp); pass id to read one event in full.',
+        'The activity feed: every change weave recorded, newest first. Filter by entity, table, kinds, or since (an ISO 8601 date or timestamp, such as 2026-12-26 or 2026-12-26T09:00:00Z, UTC when it names no zone; anything else is refused); pass id to read one event in full.',
         'Answers one page of 500 when you name no limit, with `total` counting every event in scope: page with offset, or pass limit -1 for the whole log.',
         'To read only what is new since a past read, pass sinceSeq instead of since: the page holds the entries after that seq, oldest first, and nextSeq is the seq to hand back next time. since compares wall-clock timestamps, which many entries share, so it cannot page without a repeat or a gap.',
         'Each entity keeps its newest 500 entries; `dropped` counts the older ones in scope that are no longer kept.',
@@ -1280,7 +1280,7 @@ export const COMMANDS = [
     writes: 'entity', minRole: 'editor', annotations: EDIT,
     tool: {
       name: 'weave_set_state',
-      description: 'Move an entity to a workflow state (multistate field).',
+      description: 'Move an entity to a workflow state (workflow field).',
       inputSchema: { type: 'object', properties: { entity: { type: 'string' }, field: { type: 'string' }, state: { type: 'string' } }, required: ['entity', 'field', 'state'] },
     },
     toolResult: withoutAffected,

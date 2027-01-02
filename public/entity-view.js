@@ -76,6 +76,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   const nameF = nameFieldOf(db);
   const computed = nameF?.type === 'formula';
   const locked = !!entity.readOnly;
+  fileDropGuard(mount);
   const nameInput = titleEdit('textarea', 'name-edit' + (computed ? ' computed' : ''), entity.name, {
     rows: '1', 'aria-label': 'Name',
     readonly: computed ? '' : undefined,
@@ -623,6 +624,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
   let filesCard = null;
   let filesKey = null;
   let placed = false;
+  const looseFiles = looseUpload(id, refresh);
   const drawFiles = () => {
     const inFields = new Set((db.fields ?? [])
       .filter((f) => f.type === 'attachments')
@@ -635,6 +637,18 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     filesCard = null;
     if (!loose.length) { old?.remove(); return; }
     const filesBody = el('div', { class: 'attach-chips' }, ...loose.map((file) => attachItemEl(file, { group: loose })));
+    const picker = locked ? null : el('input', { type: 'file', multiple: '', style: 'display:none' });
+    if (picker) {
+      picker.addEventListener('change', () => {
+        const picked = [...(picker.files ?? [])];
+        picker.value = '';
+        if (picked.length) looseFiles.upload(picked);
+      });
+      filesBody.append(picker, ghostBtn({
+        title: 'Upload a file onto this record, or drop files here',
+        onclick: () => picker.click(),
+      }, '+ file'));
+    }
     const filesStrip = attachStripEl(loose);
     const introTable = db.fields.some((f) => f.type === 'attachments' && (f.displayInline || f.preview === 'intro'));
     const pages = (introTable ? [] : loose.filter((file) => !file.missing && fileKind(file) === 'html')).map((file) => el('div', { class: 'entity-files-page' }, fileViewerEl(file)));
@@ -642,6 +656,10 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
     const filesHead = el('div', { class: 'block-head' },
       handle('the files'), filesCaret, el('span', { class: 'block-name' }, `Files · ${loose.length}`));
     filesCard = wireBlock(FILES_BLOCK, el('div', { class: 'entity-files-card' }, filesHead, filesBody, filesStrip, ...pages), [filesHead.querySelector('.opt-grip'), filesHead]);
+    if (picker) {
+      fileDropZone(filesCard, looseFiles.upload);
+      uploadHost(filesCard, looseFiles.key, { slot: filesBody, before: picker });
+    }
     if (old?.isConnected) { old.replaceWith(filesCard); return; }
     if (!placed) return;
     const next = weaveEntityView.blocksAfter(FILES_BLOCK, db.bodyBlocks, [...blocks.keys()]).map((k) => blocks.get(k)).find((n) => n.isConnected);
