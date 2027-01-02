@@ -231,6 +231,47 @@ if (s) {
     } finally { await hook.close(); }
   });
 
+  test('the note at the top follows the newest run: a Run again that works, or is still on its way, takes the old failure away (Issue #2200)', async () => {
+    const hook = await endpoint();
+    try {
+      for (const next of [200, 'hang']) {
+        hook.fail(404, next);
+        const auto = weave.createAutomation(tasks.id, { name: `Second go ${next}`, trigger: { type: 'entity-created' }, actions: [{ type: 'webhook', url: hook.url }] });
+        weave.createEntity(tasks.id, { Name: 'Sent again' });
+        await weave.automationsSettled();
+        const page = await open(auto.id);
+        assert.match(await page.locator('.wf-note.bad').textContent(), /HTTP 404/);
+        await page.locator('.wf-run .btn', { hasText: 'Run again' }).click();
+        await page.locator('.wv-toast', { hasText: 'ran again' }).waitFor();
+        assert.equal(await eventually(() => page.locator('.wf-run').count(), 2), 2);
+        assert.equal(await eventually(() => page.locator('.wf-note.bad').count(), 0), 0, `no reload was needed (${next})`);
+        weave.deleteAutomation(auto.id);
+        await page.close();
+      }
+    } finally { await hook.close(); }
+  });
+
+  test('a failed run another tool set off shows its reason and no Run again, which the server always refuses (Issue #2200)', async () => {
+    const hook = await endpoint();
+    try {
+      hook.fail(404);
+      const auto = weave.createAutomation(tasks.id, { name: 'Posted in', trigger: { type: 'webhook-inbound' }, actions: [{ type: 'http-request', method: 'POST', url: hook.url }] });
+      const { secret } = weave.revealHookSecret(auto.id);
+      await fetch(`${base}${rule(auto.id).hook.path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Weave-Secret': secret }, body: JSON.stringify({ id: 'x9' }) });
+      await weave.automationsSettled();
+      assert.throws(() => weave.runAutomation(auto.id), /cannot be run by hand/);
+      const page = await open(auto.id);
+      assert.match(await page.locator('.wf-run.no').textContent(), /HTTP 404/);
+      assert.equal(await page.locator('.wf-run .btn').count(), 0);
+      await key(page, 'when-face').click();
+      await key(page, 'when:field-updated').click();
+      assert.match(await eventually(() => say(page).then((t) => t.slice(0, 31)), 'On with the last complete rule.'), /^On with the last complete rule\.$/);
+      assert.equal(await page.locator('.wf-run .btn').count(), 0, 'the server runs the saved rule, not the one being picked');
+      weave.deleteAutomation(auto.id);
+      await page.close();
+    } finally { await hook.close(); }
+  });
+
   test('a hook shows its address when picked and its secret once, when it is turned on (Feature #409)', async () => {
     const { id } = row('From outside', 'Tasks');
     const page = await open(id);
