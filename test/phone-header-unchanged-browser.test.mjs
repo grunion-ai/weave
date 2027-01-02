@@ -37,11 +37,13 @@ const header = (page, scope, which = '.crumb-row') => page.evaluate(([scope, whi
     };
   }).sort((a, b) => a.left - b.left);
   const tools = controls.filter((c) => !['nav-menu', 'crumb-nav', 'dock-back', 'crumb-more', 'crumb-copy'].includes(c.name));
+  const pad = (side) => parseFloat(getComputedStyle(row)[`padding${side}`]);
+  const own = row.parentElement.matches('#dock .view-header');
   return {
-    row: half(row.getBoundingClientRect().height),
+    row: half(row.getBoundingClientRect().height - (own ? pad('Top') + pad('Bottom') : 0)),
     controls: controls.map((c) => `${c.name} ${c.w}x${c.h} icon ${c.icon}${c.border ? ' border' : ''}${c.fill ? ' fill' : ''}`),
     gaps: tools.slice(1).map((c, i) => half(c.left - tools[i].right)),
-    edge: half(row.getBoundingClientRect().right - (controls.at(-1)?.right ?? 0)),
+    edge: half(row.getBoundingClientRect().right - (own ? pad('Right') : 0) - (controls.at(-1)?.right ?? 0)),
     scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   };
 }, [scope, which]);

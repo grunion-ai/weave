@@ -29,14 +29,16 @@ if (s) {
 
   const read = (page, pane) => page.evaluate((pane) => {
     const root = pane === 'dock' ? document.querySelector('#dock') : document;
-    const header = root.querySelector(pane === 'dock' ? '.dock-entity > .view-header' : '#main > .view-header');
+    const held = root.querySelector(pane === 'dock' ? '.dock-entity > .view-header > .crumb-row' : '#main > .view-header');
+    const paneTop = document.querySelector(pane === 'dock' ? '#dock' : '#main').getBoundingClientRect().top;
     const r = (n) => n.getBoundingClientRect();
+    const header = { top: Math.max(r(held).top, paneTop), bottom: r(held).bottom };
     const secs = [...root.querySelectorAll('.doc-section')].map((sec) => ({
       name: sec.querySelector('.doc-section-name').textContent.trim(),
       head: r(sec.querySelector('.doc-section-head')).toJSON(),
       sec: r(sec).toJSON(),
     }));
-    return { header: r(header).toJSON(), secs, paneTop: r(document.querySelector(pane === 'dock' ? '#dock' : '#main')).top, ih: innerHeight };
+    return { header, secs, paneTop, ih: innerHeight };
   }, pane);
   const scroll = (page, pane, y) => page.evaluate(([pane, y]) => {
     document.querySelector(pane === 'dock' ? '#dock' : '#main').scrollTo({ top: y, behavior: 'instant' });
@@ -116,17 +118,18 @@ if (s) {
     const page = await open(`#/table/${notes.id}?e=${long.id}`);
     const v = await page.evaluate(() => {
       const dock = document.querySelector('#dock');
-      const h = dock.querySelector('.dock-entity > .view-header');
+      const h = dock.querySelector('.dock-entity > .view-header > .crumb-row');
+      dock.scrollTo({ top: 600, behavior: 'instant' });
       return {
         pos: getComputedStyle(h).position,
         dockV: getComputedStyle(dock).getPropertyValue('--wv-view-h').trim(),
-        measured: `${h.getBoundingClientRect().height}px`,
+        measured: `${h.getBoundingClientRect().bottom - dock.getBoundingClientRect().top}px`,
         pageV: getComputedStyle(document.documentElement).getPropertyValue('--wv-view-h').trim(),
         pageMeasured: `${document.querySelector('#main > .view-header').getBoundingClientRect().height}px`,
       };
     });
-    assert.equal(v.pos, 'sticky', 'the docked entity header is sticky');
-    assert.equal(v.dockV, v.measured, 'the dock carries its own header height');
+    assert.equal(v.pos, 'sticky', 'the top row of the docked record is sticky (Feature #423)');
+    assert.equal(v.dockV, v.measured, 'the dock carries the height that row keeps');
     assert.equal(v.pageV, v.pageMeasured, 'and the page keeps the table header\'s');
     await page.close();
   });
