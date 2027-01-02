@@ -123,7 +123,29 @@ follow:
   `du` shows for the old one.
 
 A link is made as `<path>.<uuid>.link.tmp` and renamed into place. A process
-killed between the two leaves that name behind.
+killed between the two leaves that name behind, and the next `weave compact-files
+--apply` removes it. An upload that loses its temporary name this way falls back
+to a full copy.
+
+`compactFiles` (`weave compact-files`) does the same for files stored before
+that, or restored since. It writes no database, so it runs beside a live
+server. It compares two files byte by byte, links one name to the other's
+bytes under a temporary name and renames that into place, so each name leads to
+a whole file at every moment and a pass that stops halfway is finished by the
+next one. It touches only files a record names, trash included, and leaves the
+rest. A deletion can land between the comparison and the rename, which would
+put the deleted name back; the pass reads every workspace again at the end and
+removes a name it wrote that nothing mentions any more. Two cases keep a name:
+
+- A workspace that has gone, cannot be read or is no longer the same one by then
+  keeps every file it had, because its old `.db` can still be brought back. The
+  same one means the same database file, the same workspace id and no import
+  since the pass began (`workspaceMark`), so a new workspace under an old name, a
+  restore and an import all count as a change.
+- An import lands its files before it saves the records that hold them.
+  `namedIn` finds those ids in `weave_meta`, where an earlier save of the same
+  import wrote them. An import that stops doing that save needs another way to
+  announce its files.
 
 Before it deletes a file, the engine checks `siblingNames(id)`: if any other
 `.db` in the folder mentions the id, or a sibling cannot be read, the file
@@ -185,6 +207,9 @@ table from that statement.
 | `writeFileDurable` | `src/store.js` | |
 | `siblingNames` | `src/store.js` | |
 | `linkFileDurable` | `src/store.js` | |
+| `namedIn` | `src/store.js` | |
+| `compactFiles` | `src/backup.js` | |
+| `workspaceMark` | `src/backup.js` | |
 | `sameBytes` | `src/store.js` | |
 | `#shareBlob` | `src/engine.js` | |
 | `VACUUM INTO` | `src/backup.js` | |

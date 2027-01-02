@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, createHmac, randomBytes, scryptSync, createCipheriv, createDecipheriv } from 'node:crypto';
-import { WeaveError } from './store.js';
+import { WeaveError, linkFileDurable, namedIn, sameBytes } from './store.js';
 import { openKeyStore, keystoreFilePath } from './keystore.js';
 
 let DatabaseSync = null;
@@ -237,11 +237,12 @@ export function inspect(path) {
   needSqlite();
   const db = new DatabaseSync(path, { readOnly: true });
   try {
+    db.exec('PRAGMA busy_timeout = 5000');
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name);
     if (!tables.includes('entities')) return { entities: null, refs: [] };
     let entities = 0;
     const refs = [];
-    for (const { json } of db.prepare('SELECT json FROM entities').all()) {
+    for (const { json } of db.prepare('SELECT json FROM entities').iterate()) {
       let e;
       try { e = JSON.parse(json); } catch { continue; }
       if (!e.deletedAt) entities += 1;
@@ -252,6 +253,92 @@ export function inspect(path) {
     }
     return { entities, refs };
   } finally { db.close(); }
+}
+
+const LEFTOVER = /^[^.]+\.[0-9a-f-]{36}\.link\.tmp$/;
+const blobRefs = (dataDir, name) => new Set(inspect(join(dataDir, `${name}.db`)).refs.map((r) => r.id));
+
+function workspaceMark(dataDir, name) {
+  const path = join(dataDir, `${name}.db`);
+  let db;
+  try {
+    const { ino } = statSync(path);
+    db = new DatabaseSync(path, { readOnly: true });
+    db.exec('PRAGMA busy_timeout = 5000');
+    const { id } = db.prepare("SELECT json_extract(json, '$.meta.id') AS id FROM weave_meta").get();
+    const { at } = db.prepare("SELECT MAX(seq) AS at FROM audit_log WHERE action = 'workspace-imported'").get();
+    return JSON.stringify([ino, id, at]);
+  } catch { return null; } finally { db?.close(); }
+}
+
+export function compactFiles({ dataDir, apply = false, together = [], onShare = () => {} }) {
+  dataDir = resolve(dataDir);
+  const names = classify(readdirSync(dataDir, { withFileTypes: true })).databases.map((n) => n.slice(0, -3));
+  const unknown = together.find((n) => !names.includes(n));
+  if (unknown) throw new WeaveError(`No workspace '${unknown}' in ${dataDir}`, 'not-found');
+  if (together.length && new Set(together).size < 2) throw new WeaveError('together takes two or more workspaces', 'invalid');
+  const marks = new Map(names.map((n) => [n, workspaceMark(dataDir, n)]));
+  const refs = new Map(names.map((n) => [n, blobRefs(dataDir, n)]));
+  const groups = [...(together.length ? [names.filter((n) => together.includes(n))] : []), ...names.filter((n) => !together.includes(n)).map((n) => [n])];
+
+  const filesDir = join(dataDir, 'files');
+  const stored = new Map();
+  const uses = new Map();
+  if (existsSync(filesDir)) for (const id of readdirSync(filesDir)) {
+    const st = statSync(join(filesDir, id), { throwIfNoEntry: false });
+    if (!st?.isFile()) continue;
+    stored.set(id, { id, path: join(filesDir, id), ino: st.ino, size: st.size });
+    uses.set(st.ino, st.nlink);
+  }
+
+  const result = { applied: apply, files: 0, shared: 0, bytes: 0, failed: 0, leftovers: 0, groups: [] };
+  for (const { id, path, ino, size } of [...stored.values()].filter((f) => LEFTOVER.test(f.id))) {
+    try { if (apply) rmSync(path, { force: true }); } catch { result.failed += 1; continue; }
+    result.leftovers += 1;
+    uses.set(ino, uses.get(ino) - 1);
+    if (!uses.get(ino)) result.bytes += size;
+  }
+  const linked = [];
+  for (const workspaces of groups) {
+    const files = [...new Set(workspaces.flatMap((n) => [...refs.get(n)]))].map((id) => stored.get(id)).filter(Boolean);
+    const group = { workspaces, files: files.length, shared: 0, bytes: 0 };
+    for (const [size, same] of Map.groupBy(files, (f) => f.size)) {
+      if (!size) continue;
+      same.sort((a, b) => uses.get(b.ino) - uses.get(a.ino) || (a.id < b.id ? -1 : 1));
+      const keepers = [];
+      for (const file of same) {
+        if (keepers.some((k) => k.ino === file.ino)) continue;
+        try {
+          const keeper = keepers.find((k) => sameBytes(k.path, file.path));
+          if (!keeper) { keepers.push(file); continue; }
+          if (apply) {
+            linked.push(file.id);
+            linkFileDurable(keeper.path, file.path);
+          }
+          const left = uses.get(file.ino) - 1;
+          uses.set(file.ino, left);
+          uses.set(keeper.ino, uses.get(keeper.ino) + 1);
+          file.ino = keeper.ino;
+          group.shared += 1;
+          if (!left) group.bytes += size;
+        } catch { result.failed += 1; continue; }
+        onShare(file);
+      }
+    }
+    result.groups.push(group);
+    for (const k of ['files', 'shared', 'bytes']) result[k] += group[k];
+  }
+
+  if (linked.length) {
+    const now = new Set(names.flatMap((n) => {
+      let held = null;
+      try { held = blobRefs(dataDir, n); } catch {}
+      const mark = workspaceMark(dataDir, n);
+      return held && mark && mark === marks.get(n) ? [...held] : [...held ?? [], ...refs.get(n)];
+    }));
+    for (const id of linked) if (!now.has(id) && !namedIn(dataDir, id)) rmSync(join(filesDir, id), { force: true });
+  }
+  return result;
 }
 
 const stamp = (d) => d.toISOString().replace(/\.\d{3}Z$/, 'Z').replace(/:/g, '-');

@@ -99,6 +99,28 @@ export function sameBytes(path, other) {
   }
 }
 
+export function namedIn(dir, blobId, except = null) {
+  let names;
+  try { names = readdirSync(dir); } catch { return true; }
+  for (const n of names) {
+    const p = join(dir, n);
+    if (!n.endsWith('.db') || p === except) continue;
+    let db;
+    try {
+      db = new DatabaseSync(p, { readOnly: true });
+      db.exec('PRAGMA busy_timeout = 5000');
+      const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name));
+      if (tables.has('entities') && db.prepare('SELECT 1 FROM entities WHERE instr(json, ?) > 0 LIMIT 1').get(blobId)) return true;
+      if (tables.has('weave_meta') && db.prepare('SELECT 1 FROM weave_meta WHERE instr(json, ?) > 0 LIMIT 1').get(blobId)) return true;
+    } catch {
+      return true;
+    } finally {
+      db?.close();
+    }
+  }
+  return false;
+}
+
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS weave_meta (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS spaces (id TEXT PRIMARY KEY, json TEXT NOT NULL);
@@ -462,26 +484,7 @@ export class Store {
   siblingNames(blobId) {
     if (!this.path || !DatabaseSync) return false;
     const own = resolve(this.path);
-    const dir = dirname(own);
-    let names;
-    try { names = readdirSync(dir); } catch { return true; }
-    for (const n of names) {
-      const p = join(dir, n);
-      if (!n.endsWith('.db') || p === own) continue;
-      let db;
-      try {
-        db = new DatabaseSync(p, { readOnly: true });
-        db.exec('PRAGMA busy_timeout = 5000');
-        const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name));
-        if (tables.has('entities') && db.prepare('SELECT 1 FROM entities WHERE instr(json, ?) > 0 LIMIT 1').get(blobId)) return true;
-        if (tables.has('weave_meta') && db.prepare('SELECT 1 FROM weave_meta WHERE instr(json, ?) > 0 LIMIT 1').get(blobId)) return true;
-      } catch {
-        return true;
-      } finally {
-        db?.close();
-      }
-    }
-    return false;
+    return namedIn(dirname(own), blobId, own);
   }
 
   auditEdits = 0;

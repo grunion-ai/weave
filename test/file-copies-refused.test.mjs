@@ -14,6 +14,7 @@ fs.renameSync = (...args) => rename(...args);
 syncBuiltinESMExports();
 const { Weave } = await import('../src/engine.js');
 const { linkFileDurable } = await import('../src/store.js');
+const { compactFiles } = await import('../src/backup.js');
 test.afterEach(() => { ({ linkSync: link, renameSync: rename } = real); });
 
 const TEXT = Buffer.from('the same words '.repeat(900));
@@ -40,6 +41,23 @@ test('an upload whose link the disk refuses lands as a full copy', async () => {
     assert.deepEqual(fs.readdirSync(join(dir, 'uploads')), []);
     link = real.linkSync;
   }
+});
+
+test('a pass on a full disk frees nothing, loses nothing and says how many files stayed', () => {
+  const dir = tempDir('weave-refused-');
+  const w = new Weave({ path: join(dir, 'ws.db') });
+  w.createSpace({ name: 'Dev' });
+  w.createTable({ space: 'Dev', name: 'Deck' });
+  link = refuse('ENOSPC');
+  const files = [1, 2, 3].map(() => w.attachFile(w.createEntity('Deck', { name: 'row' }).id, { name: 'x.txt', bytes: TEXT }));
+  const r = compactFiles({ dataDir: dir, apply: true });
+  assert.deepEqual([r.shared, r.bytes, r.failed], [0, 0, 2]);
+  for (const f of files) assert.ok(w.readFile(f.id).bytes.equals(TEXT));
+  const present = [];
+  link = (a, b) => { present.push(...files.map((f) => fs.existsSync(join(dir, 'files', f.id)))); return real.linkSync(a, b); };
+  rename = (a, b) => { present.push(...files.map((f) => fs.existsSync(join(dir, 'files', f.id)))); return real.renameSync(a, b); };
+  assert.equal(compactFiles({ dataDir: dir, apply: true }).shared, 2);
+  assert.ok(present.length && present.every(Boolean), 'a file had no name for a moment');
 });
 
 test('a link never leaves its name without a file, and a refused rename leaves no temp file', () => {
