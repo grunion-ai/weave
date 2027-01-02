@@ -2,6 +2,13 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.279 (2027-01-01)
+
+- CSV import reads the text a CSV export writes. Currency, percent, unit and thousands separators come back as the number, date ranges come back as ranges, and a hand-written `2026-12-01/2026-12-05` is one too. Dates are read in the field's own format first, so a day-first `5.12.2026` stays December 5; it used to come back as May 12. File, picture, Chip and Card columns are left out and named under `ignored` instead of refusing every row ([[Issue#2154]], [[Issue#2155]], [[Issue#2156]], [[Issue#2127]], [[Issue#2182]]).
+- A form link on the server's main address keeps its draft through sign-in: `/f/<id>?title=x` opens the form with its values filled in, on the workspace that holds it. Before, sign-in dropped the link and landed on the workspace home ([[Issue#1407]]).
+- A hard delete of a table or a space is one transaction. When the database refuses it partway, every record, its document history and its files stay and the reply says nothing was saved. Before, the records it had reached were gone for good and the rest were left behind ([[Issue#2061]]).
+- A call to the sign-in provider or to Clerk Billing whose answer stops halfway ends after ten seconds. Before, a memory cleanup at the wrong moment could drop that limit and leave the sign-in waiting for good. A billing answer that stops halfway counts as no answer; it used to read as no subscription for a minute, which told a paying editor to buy a seat. A provider that answers with a redirect is still refused, and the reply now names the address and the status ([[Issue#1952]]).
+
 ## v0.4.278 (2026-12-28)
 
 - A cover upload that fails right after Add a Photo field now shows the shared upload message naming the file and a Retry that works, and a second drop finds the new field instead of asking for it again (Issue #2108).
