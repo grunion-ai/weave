@@ -2705,6 +2705,7 @@ export class Weave {
     if (patch.access != null) { if (patch.access === 'private') s.access = 'private'; else delete s.access; }
     if (patch.position != null) this.#placeSpace(s, patch.position);
     this.#syncSpaceRow(s);
+    if (patch.name != null) this.#reg.#settleWorkflows();
     this.save();
     return s;
   }
