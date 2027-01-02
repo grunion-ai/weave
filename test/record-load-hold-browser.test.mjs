@@ -31,8 +31,6 @@ if (s) {
     localStorage.setItem('weave.editor', kind);
     window.__shift = 0;
     window.__frames = [];
-    window.__reports = 0;
-    addEventListener('securitypolicyviolation', (e) => { if (e.effectiveDirective === 'style-src-attr' && !e.sourceFile.includes('/vendor/') && document.querySelector('.doc-hold')) window.__reports++; });
     new PerformanceObserver((list) => {
       for (const e of list.getEntries()) window.__shift += e.value;
     }).observe({ type: 'layout-shift', buffered: true });
@@ -40,7 +38,7 @@ if (s) {
       const body = document.querySelector('#main .entity-body');
       const hold = body?.querySelector('.doc-hold');
       if (body) window.__frames.push({
-        hold: hold ? { height: hold.offsetHeight, grey: getComputedStyle(hold).visibility === 'visible', painted: getComputedStyle(hold).maskImage.startsWith('url(') } : null,
+        hold: hold ? { height: hold.offsetHeight, grey: getComputedStyle(hold).visibility === 'visible', painted: getComputedStyle(hold).maskImage.startsWith('url('), styled: hold.matches('[style]') || !!hold.querySelector('[style]') } : null,
         text: body.querySelector('.doc-editor')?.offsetHeight,
         below: [...body.querySelectorAll('.related-block, .attach-block')].filter((n) => n.offsetHeight > 4 && n.checkVisibility({ visibilityProperty: true })).map((n) => Math.round(n.getBoundingClientRect().top)),
         ready: !!body.querySelector('.vditor-reset > *, .ProseMirror > *, .doc-source')?.checkVisibility({ visibilityProperty: true }),
@@ -60,7 +58,7 @@ if (s) {
     });
     await page.goto(`${base}/#/entity/${rows[name].id}`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__frames.at(-1)?.below.length >= 2 && !window.__frames.at(-1).hold);
-    const seen = await page.evaluate(() => ({ shift: window.__shift, frames: window.__frames, reports: window.__reports }));
+    const seen = await page.evaluate(() => ({ shift: window.__shift, frames: window.__frames }));
     await ctx.close();
     return seen;
   };
@@ -80,7 +78,7 @@ if (s) {
         assert.ok(held.every((f) => !f.ready), 'and leave in the frame the text shows');
         assert.ok(name === 'long' ? held[0].hold.height > 900 : held[0].hold.height >= 32 && held[0].hold.height < 60, `held ${JSON.stringify(held[0].hold)}`);
         assert.ok(held.every((f) => f.hold.painted), 'the lines are painted on the placeholder');
-        assert.equal(seen.reports, 0, 'the placeholder gives the content policy nothing to report');
+        assert.ok(held.every((f) => !f.hold.styled), 'and carry no style attribute for the content policy to report');
         assert.equal(textMoves(seen.frames).length, 1, `the text is laid out once: ${textMoves(seen.frames)} px`);
         still(seen, `${kind} ${name}`);
       });
