@@ -296,6 +296,7 @@ const ATTACHMENT_LOOK_KEYS = ['preview', 'size', 'fit', 'displayInline'];
 
 const isBoolType = (t) => t === 'checkbox' || t === 'toggle';
 const COMPUTED_TYPES = ['lookup', 'rollup', 'formula', 'view'];
+const CSV_LEFT_OUT = new Set([...COMPUTED_TYPES, 'attachments', 'avatar']);
 const DERIVED_CACHE_CAP = 32;
 const FieldDialogCore = sharedGlobal('fieldDialogCore');
 export const { STATE_CATEGORIES, DEFAULT_WORKFLOW_STATES } = FieldDialogCore;
@@ -959,6 +960,63 @@ function formulaCostume(config) {
 }
 
 function dressDateRange(c, value) { return DG.formatDateRange(value, c); }
+
+function numberReader(c) {
+  const literal = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const code = c.currency ?? (c.format === 'currency' ? 'USD' : null);
+  let mark = '';
+  if (code) {
+    try { mark = new Intl.NumberFormat('en-US', { style: 'currency', currency: code }).formatToParts(0).find((p) => p.type === 'currency').value; } catch { mark = code; }
+  }
+  const tail = c.format === 'percent' ? '%' : c.unit ?? '';
+  const whole = c.separator || mark ? '[1-9]\\d{0,2}(?:,\\d{3})+|\\d+' : '\\d+';
+  const shape = new RegExp(`^(-?) ?(?:${literal(mark)})? ?((?:${whole})(?:\\.\\d+)?) ?(${literal(tail)})?$`);
+  return (cell) => {
+    const text = cell.replace(/[\u00a0\u202f]/g, ' ').trim();
+    const m = shape.exec(c.accounting ? text.replace(/^\((.+)\)$/, '-$1') : text);
+    if (!m || (c.decimals !== 3 && /^[1-9]\d{0,2}\.\d{3}$/.test(m[2]))) return cell;
+    const n = Number(m[2].replaceAll(',', ''));
+    const value = c.format === 'percent' && m[3] ? Number((n / 100).toPrecision(15)) : n;
+    return m[1] ? -value : value;
+  };
+}
+
+function shownDate(c, text, year = null) {
+  if (c.format === 'quarter' || c.format === 'relative') return null;
+  const words = text.replace(/\d{1,2}:\d{2}.*$/, '').match(/[a-z]+|\d+/gi) ?? [];
+  const month = words.map((w) => DG.MON.indexOf(w.slice(0, 3)) + 1).find(Boolean) ?? null;
+  const y = words.find((w) => /^\d{4}$/.test(w)) ?? year;
+  const rest = words.filter((w) => /^\d{1,2}$/.test(w)).map(Number);
+  const grain = DG.grainOf(c);
+  if (c.format === 'eu' && grain.includes('day')) rest.reverse();
+  const [m, d] = month ? [month, rest[0]] : grain.includes('month') ? rest : [null, rest[0]];
+  const parts = { y, m, d, t: c.time ? DG.parseClock(text) : null };
+  if (grain.some((part) => !parts[part[0]])) return null;
+  const stored = DG.storeOf(grain, parts, c.time);
+  try { DG.coerce({ ...c, time: !!parts.t }, stored); } catch { return null; }
+  return c.zone === 'instant' ? DG.toInstant(stored, c.viewerZone) : stored;
+}
+
+function showsAs(c, format, value, cell) {
+  const bare = (s) => s.replace(/\b0+(?=\d)/g, '').replace(/\s+/g, '').toLowerCase();
+  return DG.CLOCKS.some((clock) => bare(format(value, { ...c, clock })) === bare(cell));
+}
+
+function readDateCell(c, cell) {
+  const stored = shownDate(c, cell);
+  return stored && showsAs(c, DG.formatDate, stored, cell) ? stored : cell;
+}
+
+function readRangeCell(c, cell) {
+  const sides = cell.split(cell.includes(' – ') ? ' – ' : '/').map((s) => s.trim());
+  if (sides.length !== 2) return cell;
+  const end = shownDate(c, sides[1].replace(/ · [^·]*$/, ''));
+  const start = end && shownDate(c, sides[0], DG.partsOf(end).y);
+  const lentYear = DG.grainOf(c).includes('year') && !/\d{4}/.test(sides[0]);
+  if (start && !(lentYear && start > end) && showsAs(c, DG.formatDateRange, { start, end }, cell)) return { start, end };
+  const [from, to] = sides.map((s) => s.replace(/^(\d{4}-\d{2}-\d{2}) /, '$1T'));
+  return DG.partsOf(from) && DG.partsOf(to) ? { start: from, end: to } : cell;
+}
 
 function numberConfig(config, { formula = false } = {}) {
   const out = {};
@@ -2664,11 +2722,13 @@ export class Weave {
       this.save();
       return s;
     }
-    for (const db of this.listTables(s.id, { includeDeleted: true })) this.deleteTable(db.id, { hard: true });
-    delete this.state.spaces[s.id];
-    this.#dropSysRow('spaces', s.id);
-    this.#audit('space-deleted', { name: s.name }, s.id);
-    this.save();
+    this.store.batch(() => this.#oneSave(() => {
+      for (const db of this.listTables(s.id, { includeDeleted: true })) this.deleteTable(db.id, { hard: true });
+      delete this.state.spaces[s.id];
+      this.#dropSysRow('spaces', s.id);
+      this.#audit('space-deleted', { name: s.name }, s.id);
+      this.save();
+    }));
   }
 
   restoreSpace(ref) {
@@ -2974,6 +3034,10 @@ export class Weave {
       this.save();
       return db;
     }
+    this.store.batch(() => this.#oneSave(() => this.#purgeTable(db)));
+  }
+
+  #purgeTable(db) {
     const touched = this.#spacesTouching(db);
     for (const e of this.listEntities(db.id, { includeDeleted: true })) {
       this.deleteEntity(e.id, { hard: true });
@@ -13663,7 +13727,7 @@ export class Weave {
     const writable = header.map((name) => {
       if (skip.has(name)) return null;
       const f = this.findField(db, name);
-      if (!f || ['lookup', 'rollup', 'formula'].includes(f.type)) {
+      if (!f || CSV_LEFT_OUT.has(f.type)) {
         ignored.push(name);
         return null;
       }
@@ -13675,6 +13739,8 @@ export class Weave {
   #importRows(db, rows, writable, ignored = []) {
     let created = 0;
     const errors = [];
+    const numbers = new Map(writable.filter((f) => f?.type === 'number').map((f) => [f, numberReader(f.config)]));
+    const dated = (f) => ({ ...f.config, now: this.now(), viewerZone: this.viewerZone ?? 'UTC' });
     for (const { cells: row, line } of rows.slice(1)) {
       if (row.every((c) => c === '')) continue;
       const values = {};
@@ -13688,6 +13754,12 @@ export class Weave {
         } else if (f.type === 'toggle') {
           const s = v.trim().toLowerCase();
           v = s === f.config.on.toLowerCase() ? true : s === f.config.off.toLowerCase() ? false : ['true', '1', 'yes', '✓', 'x'].includes(s);
+        } else if (f.type === 'number') {
+          v = numbers.get(f)(v);
+        } else if (f.type === 'date') {
+          v = readDateCell(dated(f), v);
+        } else if (f.type === 'daterange') {
+          v = readRangeCell(dated(f), v);
         }
         values[f.name] = v;
       });
