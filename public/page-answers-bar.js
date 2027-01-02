@@ -19,6 +19,8 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
   const where = { field: field.name, file: file?.id ?? null };
   const guard = Core.guard();
   const top = Core.guard();
+  const end = Core.guard();
+  const stood = (part) => part.steady({ trusted: true, key: true });
   let page = null;
   let picks = new Map();
   let trails = new Map();
@@ -42,7 +44,7 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
   let keyed = false;
   let held = false;
   let settling;
-  let stood = 0;
+  let rested = 0;
   const height = () => Math.round(bar.getBoundingClientRect().top);
   const LINE_MS = 1000;
   const STEP_BACK_MS = 5000;
@@ -80,12 +82,14 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
       for (const [name, value] of [['tabindex', 0], ['aria-label', 'Answers not saved yet. Scroll to the end to turn on Save.']]) size ? said.setAttribute(name, value) : said.removeAttribute(name);
       if (size) turn();
     }
-    if (!unread) return;
+    if (!listed || !unread && stood(end)) return;
     const inView = [box.top + 1, box.bottom - 1].every((y) => said.contains(document.elementFromPoint(box.left + box.width / 2, y)));
+    const atEnd = inView && below <= 1;
     if (!inView) top.stir();
-    if (size && !top.steady({ trusted: true, key: true })) said.scrollTop = 0;
-    else if (inView && below <= 1) {
-      unread = false;
+    if (unread && size && !stood(top)) said.scrollTop = 0;
+    else if (unread === atEnd) {
+      unread = !atEnd;
+      end.stir();
       guard.stir();
       label();
     }
@@ -101,8 +105,7 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
     watching = bar.isConnected && (picks.size > 0 || lastSave != null);
     if (!watching) return;
     look();
-    guard.drawn();
-    top.drawn();
+    for (const part of [guard, top, end]) part.drawn();
     requestAnimationFrame(watch);
   }
 
@@ -162,7 +165,7 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
     if (px) settling = setTimeout(stepBack, STEP_BACK_MS);
     lift = px;
     bar.style.marginTop = px ? `calc(var(--wv-space-8) - ${px}px)` : '';
-    stood = height();
+    rested = height();
   }
 
   function paint() {
@@ -243,7 +246,7 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
   });
   bar.addEventListener('pointerdown', () => { held = true; });
   for (const type of ['pointerup', 'pointercancel']) whileConnected(bar, type, () => { held = false; });
-  whileConnected(bar, 'scroll', (e) => { if (lift && !held && !bar.contains(e.target) && height() !== stood) stepBack(); }, true);
+  whileConnected(bar, 'scroll', (e) => { if (lift && !held && !bar.contains(e.target) && height() !== rested) stepBack(); }, true);
   whileConnected(bar, 'pointerover', (e) => { if (lift && e.pointerType === 'mouse' && !bar.contains(e.target)) rest(0); });
   for (const e of early) heard(e);
   addEventListener('message', heard);

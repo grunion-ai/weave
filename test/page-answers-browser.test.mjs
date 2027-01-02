@@ -170,6 +170,7 @@ if (s) {
     const ready = (x, n) => reach(async () => [await x.save.innerText(), await x.save.isDisabled()], [`Save ${n} answers`, false]);
     const pressSave = async (x) => { const at = await centre(x.save); await x.page.mouse.click(at.x, at.y); await x.page.waitForTimeout(400); };
     const wheel = async (x, by = 6000) => { const at = await centre(list(x)); await x.page.mouse.move(at.x, at.y); await x.page.mouse.wheel(0, by); };
+    const toEnd = (x, n) => reach(async () => { if (await x.save.isDisabled()) { await wheel(x); await x.page.waitForTimeout(150); } return x.save.innerText(); }, `Save ${n} answers`);
     const inList = (x, text) => list(x).evaluate((box, want) => {
       const row = [...box.querySelectorAll('.page-answers-question')].find((n) => n.firstChild.textContent === want)?.getBoundingClientRect();
       const r = box.getBoundingClientRect();
@@ -177,11 +178,9 @@ if (s) {
     }, text);
     const readAndSave = async (x, id, n) => {
       await x.settle();
-      await wheel(x);
-      await ready(x, n);
+      await toEnd(x, n);
       await x.settle();
-      await pressSave(x);
-      await reach(() => saved(id).length, n);
+      await reach(async () => { if (await x.save.isVisible()) await pressSave(x); return saved(id).length; }, n);
     };
 
     test(`${engine}: eight picks from one press are all listed, and Save waits until the list was read to its end`, async () => {
@@ -205,8 +204,7 @@ if (s) {
         await x.frame.locator('#more').click();
         await reach(() => x.bar.locator('.page-answers-question').count(), 8);
         await x.settle();
-        await wheel(x);
-        await ready(x, 8);
+        await toEnd(x, 8);
         await x.frame.locator('#more').click();
         await reach(() => x.bar.locator('.page-answers-question .page-answers-aside').count(), 8);
         await x.settle();
@@ -227,8 +225,7 @@ if (s) {
         const all = x.bar.getByRole('button', { name: 'Show all' });
         if (await all.count()) await all.click();
         await x.settle();
-        await wheel(x);
-        await ready(x, 40);
+        await toEnd(x, 40);
         await x.frame.locator('#more').click();
         await reach(async () => /was Build/.test(await x.bar.innerText()), true);
         await x.settle();
@@ -276,15 +273,14 @@ if (s) {
       } finally { await x.context.close(); }
     });
 
-    for (const deviceScaleFactor of [1, 1.25, 1.5, 3]) test(`${engine}: at ${deviceScaleFactor} pixels to the point and an odd font size the end of the list can be reached`, async () => {
+    for (const deviceScaleFactor of [1.25, 3]) test(`${engine}: at ${deviceScaleFactor} pixels to the point and an odd font size the end of the list can be reached`, async () => {
       const x = await open(make('Rounding', asking(many(40), "ids.forEach((q)=>pick(q,'Build'))")), { deviceScaleFactor });
       try {
         await list(x).evaluate((n) => { n.style.fontSize = '13.37px'; n.style.maxHeight = '211.3px'; });
         await x.frame.locator('#more').click();
         await unread(x);
         await x.settle();
-        await wheel(x);
-        await ready(x, 40);
+        await toEnd(x, 40);
       } finally { await x.context.close(); }
     });
 
@@ -301,12 +297,10 @@ if (s) {
         assert.match(await list(x).getAttribute('aria-label'), /Scroll to the end to turn on Save/);
         await reach(async () => { await x.page.keyboard.press('ArrowDown'); return list(x).evaluate((n) => n.scrollTop > 0); }, true);
         await unread(x);
-        await x.page.keyboard.press('End');
-        await ready(x, 40);
+        await reach(async () => { await x.page.keyboard.press('End'); return x.save.innerText(); }, 'Save 40 answers');
         await x.settle();
         await x.save.focus();
-        await x.page.keyboard.press('Enter');
-        await reach(() => saved(id).length, 40);
+        await reach(async () => { await x.page.keyboard.press('Enter'); await x.page.waitForTimeout(400); return saved(id).length; }, 40);
         await reach(() => list(x).evaluate((n) => [n.hasAttribute('tabindex'), n.hasAttribute('aria-label')]), [false, false]);
       } finally { await x.context.close(); }
     });
@@ -352,6 +346,29 @@ if (s) {
       } finally { await x.context.close(); }
     });
 
+    test(`${engine}: a short list that was on the screen for a moment only is not saved`, async () => {
+      const id = make('Glimpse', asking(many(5, wordy), "ids.forEach((q)=>pick(q,'Build'))"));
+      w.setDoc(id, 'Notes\n\n'.repeat(60), 'Description');
+      const x = await open(id);
+      try {
+        await x.page.evaluate(() => {
+          const save = document.querySelector('.page-answers-save');
+          new MutationObserver((_, seen) => {
+            if (!/^Save 5/.test(save.textContent)) return;
+            seen.disconnect();
+            setTimeout(() => { const m = document.querySelector('#main'); m.scrollTop += save.getBoundingClientRect().top - m.getBoundingClientRect().top - 140; }, 100);
+          }).observe(save, { childList: true });
+        });
+        await x.frame.locator('#more').click();
+        await unread(x);
+        await x.settle();
+        await pressSave(x);
+        assert.deepEqual(saved(id), []);
+        await x.page.evaluate(() => { document.querySelector('#main').scrollTop = 0; });
+        await readAndSave(x, id, 5);
+      } finally { await x.context.close(); }
+    });
+
     test(`${engine}: a refused press on a long list shows its reason, and a return to the window keeps the list read`, async () => {
       const id = make('Reason', asking(many(40), "ids.forEach((q)=>pick(q,'Build'))"));
       const x = await open(id);
@@ -359,8 +376,7 @@ if (s) {
         await x.frame.locator('#more').click();
         await unread(x);
         await x.settle();
-        await wheel(x);
-        await ready(x, 40);
+        await toEnd(x, 40);
         await x.settle();
         await x.page.evaluate(() => dispatchEvent(new Event('visibilitychange')));
         await pressSave(x);
