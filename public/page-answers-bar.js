@@ -89,7 +89,7 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
       line('head', `Saved by ${people.join(' and ')}, `, whenEl(last.at), ` · ${rows.filter((a) => known.has(a.ask)).length} of ${length} answered`),
       ...(from.length ? [line('aside', `Some answers were ${from.join(' and ')}.`)] : []),
       ...list(rows.map((a) => ({ choice: a.choice, text: a.question, aside: !a.current && old.length < rows.length ? 'earlier page' : null }))),
-      ...(old.length ? [line('note', old.length === rows.length
+      ...(old.length && !changed() ? [line('note', old.length === rows.length
         ? 'The page changed after these answers were saved. Pick again to answer the new page.'
         : 'The page changed after the answers marked earlier page. Pick again to answer the new page.')] : []),
     ];
