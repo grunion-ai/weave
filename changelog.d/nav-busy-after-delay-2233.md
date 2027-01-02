@@ -1,1 +1,0 @@
-- **A fast load never says the navigation is busy.** Screen readers hear that the left navigation is loading only when its spaces take longer than 150 ms to arrive, the same wait every other loading state keeps. Nothing on screen changes. ([[Issue#2233]])

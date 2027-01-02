@@ -2,6 +2,17 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.284 (2027-01-02)
+
+- When the CLI or an agent saves to the same workspace file as a running server, every activity entry now gets its own number. A save that waited for the other could repeat a number, and an agent reading `weave_activity` with `sinceSeq` then missed it. A file whose counter had fallen behind its entries is put right when it opens (Issue #2189).
+- `weave csv import` saves up to 500 rows at a time, so the app keeps answering while a large file goes in. An import that stops halfway says how many records landed and which line to go on from. A server that cannot save because another weave process is writing now gives up at a lock limit of one second, down from five, and answers with a line to try again. On a busy computer the wait can be longer than the limit (Issue #2134).
+- An observer or editor who opens a record right after a field, table, view or automation change no longer waits while the whole audit history is read again. With 12,000 audit entries that read took about 75 ms and now takes under 1 ms, or about 17 ms when every entry names a different field (Issue #2136).
+- **A total in a narrow column keeps its first digits.** A total that does not fit now ends in an ellipsis, with its label still readable, and hovering shows the whole value. Totals of a group do the same, and show only as many as fit. Before, a narrow column cut the first digits off and the rest read as a smaller number. ([[Issue#2212]])
+- **A fast load never says the navigation is busy.** Screen readers hear that the left navigation is loading only when its spaces take longer than 150 ms to arrive, the same wait every other loading state keeps. Nothing on screen changes. ([[Issue#2233]])
+- The Automations guide now says to run one `weave serve` per data directory, because a second one on the same files can send a scheduled webhook twice (Issue #2119).
+- `railway.json` now names every file the supervisor runs from the image, so its watch list covers a change to the release download or the update check as well as `src/supervisor.js`, and a test fails when the supervisor gains an import the list lacks (Issue #1648).
+- On the workflow page, a pick leaves keyboard focus on what was picked: the table, the trigger, a condition, a step, a field, a value or the people an email goes to. The next Tab reaches the next step (Issue #2143).
+
 ## v0.4.283 (2027-01-01)
 
 - A workflow run whose email could not be sent reads `failed` over REST, MCP and the command line and on the space home, as the workflow page already showed. `failed.type` is `email` there, so a caller can tell it from a failed step. A run that only skipped people who cannot get the email still reads `succeeded` ([[Issue#2165]]).

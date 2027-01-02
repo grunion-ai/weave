@@ -1,1 +1,0 @@
-- `railway.json` now names every file the supervisor runs from the image, so its watch list covers a change to the release download or the update check as well as `src/supervisor.js`, and a test fails when the supervisor gains an import the list lacks (Issue #1648).

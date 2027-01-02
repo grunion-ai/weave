@@ -1,6 +1,6 @@
 {
- "version": "0.4.283",
- "generatedAt": "2027-01-02T05:56:50.289Z",
+ "version": "0.4.284",
+ "generatedAt": "2027-01-02T09:52:33.354Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -11877,7 +11877,7 @@
   },
   {
    "name": "Wrong data: Supervisor layer ships only by a hand Railway redeploy, by design (Issue #548); the 2026-11-08 free-space floor is live on neither host, and watchPatterns omits the supervisor's co-shipped",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data",
@@ -15517,7 +15517,7 @@
   },
   {
    "name": "Wrong data: no Handbook page says a second server on one data directory can repeat scheduled automations",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -15631,7 +15631,7 @@
   },
   {
    "name": "Slow: a large CLI import freezes the whole app until it ends",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Slow"
@@ -15647,7 +15647,7 @@
   },
   {
    "name": "Slow: the first non-architect read after any schema or automation edit rebuilds the whole audit history",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Slow"
@@ -15692,7 +15692,7 @@
   },
   {
    "name": "Wrong data: the workflow form calls a step complete when its address has no http(s) scheme",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -15700,7 +15700,7 @@
   },
   {
    "name": "Focus drops to the page body after picking a table or a trigger on the workflow page",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Looks broken"
@@ -15716,7 +15716,7 @@
   },
   {
    "name": "Workflow page says 'the email below is enough' when the email card can send to nobody",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -15873,7 +15873,7 @@
   },
   {
    "name": "Decision: a workflow run whose email failed reads \"succeeded\" over REST, MCP and the command line",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -16050,7 +16050,7 @@
   },
   {
    "name": "Wrong data: two weave processes on one file give two activity entries the same number, so a sinceSeq reader misses one",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -16073,9 +16073,12 @@
    ]
   },
   {
-   "name": "Issue #2192: details held until a fix ships",
+   "name": "Weave mark drawn in strand colors outside the approved list, and no check to stop it",
    "status": "Open",
-   "held": true
+   "severity": "Medium",
+   "symptom": [
+    "Looks broken"
+   ]
   },
   {
    "name": "Wrong data: undo cannot take back text a workflow appended to a document",
@@ -16159,7 +16162,7 @@
   },
   {
    "name": "Wrong data: Try it says No step to run when a step is there but wrong",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -16231,7 +16234,7 @@
   },
   {
    "name": "Wrong data: a column total loses its first digits when the column is narrow, and hovering does not show the full number",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "High",
    "symptom": [
     "Wrong data"
@@ -16286,19 +16289,25 @@
    ]
   },
   {
-   "name": "Issue #2219: details held until a fix ships",
+   "name": "Error: can't click anywhere is board block to open",
    "status": "Open",
-   "held": true
+   "severity": "High",
+   "symptom": [
+    "Error"
+   ]
   },
   {
-   "name": "Issue #2220: details held until a fix ships",
+   "name": "board view missing select tool bar pill",
    "status": "Open",
-   "held": true
+   "severity": "Medium"
   },
   {
-   "name": "Issue #2221: details held until a fix ships",
+   "name": "Looks broken: board view missing some states when routed bye Tate",
    "status": "Open",
-   "held": true
+   "severity": "Medium",
+   "symptom": [
+    "Looks broken"
+   ]
   },
   {
    "name": "Wrong data: Removed select options stay on records as ghost values",
@@ -16362,19 +16371,33 @@
    ]
   },
   {
-   "name": "Issue #2230: details held until a fix ships",
+   "name": "Wrong data: undoing a moved subtask leaves it with no parent",
    "status": "Open",
-   "held": true
+   "severity": "High",
+   "symptom": [
+    "Wrong data"
+   ]
   },
   {
-   "name": "Issue #2231: details held until a fix ships",
+   "name": "Slow: feedback open-table|phone over its budget on main",
    "status": "Open",
-   "held": true
+   "severity": "Low",
+   "symptom": [
+    "Slow"
+   ]
   },
   {
    "name": "Error: test/doc-code-copy-icon-browser.test.mjs flakes on main",
    "status": "Open",
    "severity": "Low",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Error: the budgets lane is red since the left navigation tree, because the nav says it is busy on a fast load and the vitals walk cannot reach the Task table",
+   "status": "Fixed",
+   "severity": "Medium",
    "symptom": [
     "Error"
    ]
@@ -18345,7 +18368,7 @@
   },
   {
    "name": "One stored copy of identical attached files",
-   "status": "Planned"
+   "status": "Shipped"
   },
   {
    "name": "Reading width for documents",
@@ -21797,6 +21820,7 @@
   {
    "name": "v0.4.283",
    "date": "Jan 1, 2027",
+   "commit": "15389184eb3fd1a7cd140e8284efeb62a63462d3",
    "fixes": [
     "Wrong data: the workflow form calls a step complete when its address has no http(s) scheme",
     "Workflow page says 'the email below is enough' when the email card can send to nobody",
@@ -21806,7 +21830,21 @@
    "ships": [
     "One stored copy of identical attached files"
    ],
-   "description": "## v0.4.283 (2027-01-01)\n\nFixed:\n\n- [[Issue#2142]] Wrong data: the workflow form calls a step complete when its address has no http(s) scheme (GitHub PR 1771)\n- [[Issue#2145]] Workflow page says 'the email below is enough' when the email card can send to nobody (GitHub PR 1772)\n- [[Issue#2165]] Decision: a workflow run whose email failed reads \"succeeded\" over REST, MCP and the command line (GitHub PR 1777)\n- [[Issue#2203]] Wrong data: Try it says No step to run when a step is there but wrong (GitHub PR 1770)\n\nShips:\n\n- [[Feature#432]] One stored copy of identical attached files (GitHub PR 1753)\n\n- A workflow run whose email could not be sent reads `failed` over REST, MCP and the command line and on the space home, as the workflow page already showed. `failed.type` is `email` there, so a caller can tell it from a failed step. A run that only skipped people who cannot get the email still reads `succeeded` ([[Issue#2165]]).\n- **One stored copy of identical files** (Feature #432): attaching a file whose bytes are already stored in the workspace takes no more disk space. This covers every way in: the app, the REST API, MCP, the command line and imports. Each record keeps its own file, name and permissions, and deleting one leaves the others working.\n- On the workflow page, \"A reminder needs no step. The email below is enough.\" shows only when an email can reach someone and the trigger can run on an email alone. A post from another tool or a list elsewhere still needs a step. With no one to email, the line beside the switch asks for a step, and the Email card says where an address comes from ([[Issue#2145]]).\n- On the workflow page, a webhook or API step whose address has no `http://` or `https://` is no longer called complete: the line beside the switch reads \"Add an http(s) address for step 1\". The address of a watched list needs `https://` ([[Issue#2142]]).\n- On the workflow page, **Try it** shows the problem under Then when a problem stops the dry run. It used to say \"No step to run\" under a step. A record that would be created without a name reads \"Create a record in Ops/Log\", with no gap where the name goes ([[Issue#2203]]).\n"
+   "description": "## v0.4.283 (2027-01-01)\n\nFixed:\n\n- [[Issue#2142]] Wrong data: the workflow form calls a step complete when its address has no http(s) scheme (GitHub PR 1771)\n- [[Issue#2145]] Workflow page says 'the email below is enough' when the email card can send to nobody (GitHub PR 1772)\n- [[Issue#2165]] Decision: a workflow run whose email failed reads \"succeeded\" over REST, MCP and the command line (GitHub PR 1777)\n- [[Issue#2203]] Wrong data: Try it says No step to run when a step is there but wrong (GitHub PR 1770)\n\nShips:\n\n- [[Feature#432]] One stored copy of identical attached files (GitHub PR 1753)\n\n- A workflow run whose email could not be sent reads `failed` over REST, MCP and the command line and on the space home, as the workflow page already showed. `failed.type` is `email` there, so a caller can tell it from a failed step. A run that only skipped people who cannot get the email still reads `succeeded` ([[Issue#2165]]).\n- **One stored copy of identical files** (Feature #432): attaching a file whose bytes are already stored in the workspace takes no more disk space. This covers every way in: the app, the REST API, MCP, the command line and imports. Each record keeps its own file, name and permissions, and deleting one leaves the others working.\n- On the workflow page, \"A reminder needs no step. The email below is enough.\" shows only when an email can reach someone and the trigger can run on an email alone. A post from another tool or a list elsewhere still needs a step. With no one to email, the line beside the switch asks for a step, and the Email card says where an address comes from ([[Issue#2145]]).\n- On the workflow page, a webhook or API step whose address has no `http://` or `https://` is no longer called complete: the line beside the switch reads \"Add an http(s) address for step 1\". The address of a watched list needs `https://` ([[Issue#2142]]).\n- On the workflow page, **Try it** shows the problem under Then when a problem stops the dry run. It used to say \"No step to run\" under a step. A record that would be created without a name reads \"Create a record in Ops/Log\", with no gap where the name goes ([[Issue#2203]]).\n\n\n\nLanded on main as 15389184eb3fd1a7cd140e8284efeb62a63462d3."
+  },
+  {
+   "name": "v0.4.284",
+   "date": "Jan 2, 2027",
+   "fixes": [
+    "Wrong data: Supervisor layer ships only by a hand Railway redeploy, by design (Issue #548); the 2026-11-08 free-space floor is live on neither host, and watchPatterns omits the supervisor's co-shipped",
+    "Wrong data: no Handbook page says a second server on one data directory can repeat scheduled automations",
+    "Slow: a large CLI import freezes the whole app until it ends",
+    "Slow: the first non-architect read after any schema or automation edit rebuilds the whole audit history",
+    "Focus drops to the page body after picking a table or a trigger on the workflow page",
+    "Wrong data: two weave processes on one file give two activity entries the same number, so a sinceSeq reader misses one",
+    "Error: the budgets lane is red since the left navigation tree, because the nav says it is busy on a fast load and the vitals walk cannot reach the Task table"
+   ],
+   "description": "## v0.4.284 (2027-01-02)\n\nFixed:\n\n- [[Issue#1648]] Wrong data: Supervisor layer ships only by a hand Railway redeploy, by design (Issue #548); the 2026-11-08 free-space floor is live on neither host, and watchPatterns omits the supervisor's co-shipped (GitHub PR 1744)\n- [[Issue#2119]] Wrong data: no Handbook page says a second server on one data directory can repeat scheduled automations (GitHub PR 1748)\n- [[Issue#2134]] Slow: a large CLI import freezes the whole app until it ends (GitHub PR 1745)\n- [[Issue#2136]] Slow: the first non-architect read after any schema or automation edit rebuilds the whole audit history (GitHub PR 1747)\n- [[Issue#2143]] Focus drops to the page body after picking a table or a trigger on the workflow page (GitHub PR 1746)\n- [[Issue#2189]] Wrong data: two weave processes on one file give two activity entries the same number, so a sinceSeq reader misses one (GitHub PR 1749)\n- [[Issue#2233]] Error: the budgets lane is red since the left navigation tree, because the nav says it is busy on a fast load and the vitals walk cannot reach the Task table (GitHub PR 1788)\n\n- When the CLI or an agent saves to the same workspace file as a running server, every activity entry now gets its own number. A save that waited for the other could repeat a number, and an agent reading `weave_activity` with `sinceSeq` then missed it. A file whose counter had fallen behind its entries is put right when it opens (Issue #2189).\n- `weave csv import` saves up to 500 rows at a time, so the app keeps answering while a large file goes in. An import that stops halfway says how many records landed and which line to go on from. A server that cannot save because another weave process is writing now gives up at a lock limit of one second, down from five, and answers with a line to try again. On a busy computer the wait can be longer than the limit (Issue #2134).\n- An observer or editor who opens a record right after a field, table, view or automation change no longer waits while the whole audit history is read again. With 12,000 audit entries that read took about 75 ms and now takes under 1 ms, or about 17 ms when every entry names a different field (Issue #2136).\n- **A total in a narrow column keeps its first digits.** A total that does not fit now ends in an ellipsis, with its label still readable, and hovering shows the whole value. Totals of a group do the same, and show only as many as fit. Before, a narrow column cut the first digits off and the rest read as a smaller number. ([[Issue#2212]])\n- **A fast load never says the navigation is busy.** Screen readers hear that the left navigation is loading only when its spaces take longer than 150 ms to arrive, the same wait every other loading state keeps. Nothing on screen changes. ([[Issue#2233]])\n- The Automations guide now says to run one `weave serve` per data directory, because a second one on the same files can send a scheduled webhook twice (Issue #2119).\n- `railway.json` now names every file the supervisor runs from the image, so its watch list covers a change to the release download or the update check as well as `src/supervisor.js`, and a test fails when the supervisor gains an import the list lacks (Issue #1648).\n- On the workflow page, a pick leaves keyboard focus on what was picked: the table, the trigger, a condition, a step, a field, a value or the people an email goes to. The next Tab reaches the next step (Issue #2143).\n"
   }
  ]
 }
