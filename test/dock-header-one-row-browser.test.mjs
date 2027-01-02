@@ -91,11 +91,9 @@ if (s) {
       assert.ok(r.row, 'the dock has a crumb row');
       for (const [name, ctl] of [['share', r.share], ['menu', r.menu]]) {
         assert.ok(ctl?.inBar, `${name} sits in row 2 under the crumbs (Feature #384)`);
-        assert.ok(ctl.top >= r.path.bottom, `${name} sits below the breadcrumb line: ${JSON.stringify(ctl)}`);
-        assert.ok(ctl.top >= r.pane.top - 1 && ctl.bottom <= r.pane.bottom + 1 && ctl.reachable, `${name} stays pinned and reachable: ${JSON.stringify(ctl)}`);
+        assert.ok(ctl.bottom < r.pane.top, `${name} scrolled away with the title (Feature #423): ${JSON.stringify(ctl)}`);
       }
-      near(r.header, r.pane.top, 'the header band is pinned to the top of the pane while the body scrolls');
-      near(r.row.top, r0.row.top, 'the crumb row keeps the top it had at rest');
+      near(r.row.top + 12, r0.row.top, 'the crumb row stays, tucked 12 px up from where it rests');
       visibleOneRow(r, 'expand', r.expand);
       visibleOneRow(r, 'close', r.close);
       assert.deepEqual(r.order.filter((x) => ['eye', 'share', 'menu', 'expand', 'close'].includes(x)), ['eye', 'share', 'menu', 'expand', 'close'], `share sits before the ⋮ in row 2, expand and close end row 1 (Issue #765, Feature #384): ${r.order}`);
@@ -140,11 +138,8 @@ if (s) {
     const r = await read(page);
     assert.equal(r.dockHeads, 0);
     assert.equal(await page.locator('#dock .pose-btn').isVisible(), false, 'a full-screen dock has nothing to expand to');
-    for (const [name, ctl] of [['close', r.close], ['menu', r.menu]]) {
-      assert.ok(name === 'close' ? ctl?.inRow : ctl?.inBar, `${name} sits in its header row`);
-      assert.ok(ctl.top >= r.pane.top - 1 && ctl.bottom <= r.pane.bottom + 1, `${name} is on screen: ${JSON.stringify(ctl)}`);
-      assert.ok(ctl.reachable, `${name} answers a tap`);
-    }
+    assert.ok(r.close.inRow && r.close.top >= r.pane.top - 1 && r.close.reachable, `Close is on screen and answers a tap: ${JSON.stringify(r.close)}`);
+    assert.ok(r.menu.inBar && r.menu.bottom < r.pane.top, `the menu scrolled away with the title (Feature #423): ${JSON.stringify(r.menu)}`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, 'no sideways scroll');
     await page.click('#dock .crumb-row button[aria-label="Close"]');
     await page.waitForSelector('#dock', { state: 'hidden' });

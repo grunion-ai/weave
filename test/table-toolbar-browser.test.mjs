@@ -10,7 +10,7 @@ const s = await launch('table toolbar', weave => {
   weave.createEntity(table, { name: 'Alpha' });
 });
 if (s) {
-  test('search and View precede the unchanged rightmost table menu; View opens the pane with its views, Reset view and Clear all', async () => {
+  test('search and View precede the unchanged rightmost table menu; View opens the pane with its views and Reset view', async () => {
     const page = await s.browser.newPage({ viewport: { width: 1440, height: 900 } });
     try {
       await page.goto(`${s.base}/#/table/${table.id}`, { waitUntil: 'networkidle' });
@@ -34,7 +34,7 @@ if (s) {
       assert.doesNotMatch(await page.locator('#view-pane').textContent(), /undefined/, 'every pane icon is in the vendored set');
       assert.equal(await page.locator('#view-pane .view-add').isVisible(), true);
       assert.equal(await page.locator('#view-pane .view-reset').isVisible(), true);
-      assert.equal(await page.locator('#view-pane .view-clear').isVisible(), true);
+      assert.equal(await page.locator('#view-pane .vp-foot button').count(), 1, 'one reset at the foot');
     } finally { await page.close(); }
   });
   test('View shows as an icon with the view name in its tooltip on desktop', async () => {
@@ -98,18 +98,15 @@ if (s) {
     } finally { await page.close(); }
   });
 
-  test('Clear filters, search, and sorting keeps the saved column layout', async () => {
+  test('Clear sort clears the sort alone: the columns, their widths and the frozen one stay', async () => {
     s.weave.tableView(`${table.id}/Standard`, { fields: ['Name'], sort: [{ field: 'Name', dir: 'desc' }], widths: { Name: 300 }, frozen: 1 });
     const page = await s.browser.newPage({ viewport: { width: 1440, height: 900 } });
     try {
       await page.goto(`${s.base}/#/table/${table.id}`, { waitUntil: 'networkidle' });
-      await page.fill('.table-search-input', 'no matching record');
-      await page.waitForSelector('.table-search-empty');
-      await openPane(page);
-      await page.click('.view-clear');
       await page.waitForSelector('.wv-grid tbody tr.entity-row');
-      await page.waitForLoadState('networkidle');
-      assert.equal(await page.inputValue('.table-search-input'), '');
+      await openPane(page);
+      await page.click('#view-pane [data-vp-key="clear:sort"]');
+      await page.waitForSelector('#view-pane [data-vp-key="clear:sort"]', { state: 'detached' });
       const view = s.weave.tableView(table).views[0];
       assert.deepEqual(view.sort ?? [], []);
       assert.deepEqual(view.fields, ['Name']);

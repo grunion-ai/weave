@@ -87,7 +87,8 @@ const workflowPage = (() => {
       if (!S.spec.table || !S.spec.trigger?.type) { S.count = null; refresh(); return null; }
       const { email, ...rest } = W.partsOf(S.spec);
       const spec = { ...rest, actions: S.spec.actions, ...(email ? { email, name: title() } : {}) };
-      const got = await api('POST', '/automations/try', { spec }, { quiet: true, gesture: false }).catch(() => null);
+      const held = S.saved === edits && S.rule.state === 'Ready';
+      const got = await api('POST', held ? `/automations/${id}/try` : '/automations/try', held ? {} : { spec }, { quiet: true, gesture: false }).catch(() => null);
       if (seq !== trySeq || !page.isConnected) return null;
       S.count = got;
       refresh();

@@ -1,7 +1,7 @@
 const FIELDS = [['minute', 0, 59], ['hour', 0, 23], ['day', 1, 31], ['month', 1, 12], ['weekday', 0, 7]];
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const CATCH_UP_MS = 7 * 24 * HOUR;
+export const CATCH_UP_MS = 7 * 24 * HOUR;
 const LOOK_AHEAD_MS = 1500 * 24 * HOUR;
 const LATE_HOUR = 21;
 

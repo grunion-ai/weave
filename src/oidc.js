@@ -27,6 +27,15 @@ export function oidcFromEnv(env = process.env) {
   return { issuer: raw.replace(/\/+$/, ''), clientId, clientSecret: env.WEAVE_OIDC_CLIENT_SECRET?.trim() || null, name: env.WEAVE_OIDC_NAME?.trim() || url.hostname };
 }
 
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+
+export async function askProvider(fetch, url, init = {}) {
+  const res = await fetch(url, { ...init, redirect: 'manual', signal: AbortSignal.timeout(10_000) });
+  if (!REDIRECTS.has(res.status)) return res;
+  const { host, pathname } = new URL(url);
+  throw new Error(`${host} answered ${res.status} at ${pathname}, and weave does not follow a redirect there`);
+}
+
 const refuse = (message) => new WeaveError(message, 'unauthorized');
 const sameIssuer = (named, issuer) => typeof named === 'string' && named.replace(/\/+$/, '') === issuer.replace(/\/+$/, '');
 const decodePart = (part) => JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
@@ -38,7 +47,7 @@ export function createOidc({ issuer, clientId, clientSecret = null, name = null,
   const vouched = new Map();
 
   const getJson = async (url, init) => {
-    const res = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(10_000) });
+    const res = await askProvider(fetch, url, init);
     const body = await res.json().catch(() => null);
     if (!res.ok || !body) throw Object.assign(refuse(`The identity provider answered ${res.status} at ${new URL(url).pathname}${body?.error ? `: ${body.error}` : ''}`), typeof body?.error === 'string' ? { provider: body.error } : {});
     return body;
@@ -100,7 +109,7 @@ export function createOidc({ issuer, clientId, clientSecret = null, name = null,
         const doc = await discover();
         const form = new URLSearchParams({ grant_type: 'authorization_code', code: `weave-probe-${randomBytes(18).toString('base64url')}`, code_verifier: randomBytes(48).toString('base64url') });
         if (redirectUri) form.set('redirect_uri', redirectUri);
-        res = await fetch(doc.token_endpoint, { method: 'POST', ...tokenRequest(doc, form), redirect: 'error', signal: AbortSignal.timeout(10_000) });
+        res = await askProvider(fetch, doc.token_endpoint, { method: 'POST', ...tokenRequest(doc, form) });
         body = await res.json().catch(() => null);
       } catch (err) {
         return { ok: false, checkedAt, code: err instanceof WeaveError ? 'discovery_failed' : 'unreachable', detail: err.message };
@@ -151,7 +160,7 @@ export function createOidc({ issuer, clientId, clientSecret = null, name = null,
       if (vouched.size >= TOKEN_CACHE_MAX) vouched.clear();
       const doc = await discover().catch((err) => { throw new Error(err.message); });
       if (!doc.userinfo_endpoint) throw new Error('The identity provider\'s discovery document has no userinfo_endpoint');
-      const res = await fetch(doc.userinfo_endpoint, { headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(10_000) });
+      const res = await askProvider(fetch, doc.userinfo_endpoint, { headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' } });
       if (res.status === 401 || res.status === 403) {
         const refused = 'The identity provider does not accept this token (expired, revoked or not its own)';
         vouched.set(key, { at: Date.now(), refused });
