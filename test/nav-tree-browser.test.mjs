@@ -162,6 +162,9 @@ if (s) {
       assert.ok(rows.every((h) => h >= 44), `every row takes a finger: ${rows}`);
       const over = await page.$$eval('#nav .nav-space-row', (ns) => ns.map((n) => { const name = n.querySelector('.nav-space-name'); name.textContent = 'A space with a name that is much longer than the sidebar is wide'; const first = [...n.querySelectorAll('.nav-acts button')].find((b) => b.getClientRects().length); return name.getBoundingClientRect().right - first.getBoundingClientRect().left; }));
       assert.ok(over.every((by) => by <= 0), `no name runs under a button: ${over}`);
+      await page.locator('#nav button.nav-space').nth(1).tap();
+      const tapped = await page.$eval('#nav .nav-group:nth-of-type(3) .nav-space-row, #nav .nav-space-row:focus-within', (n) => { const name = n.querySelector('.nav-space-name'); name.textContent = 'A space with a name that is much longer than the sidebar is wide'; const first = [...n.querySelectorAll('.nav-acts button')].find((b) => b.getClientRects().length); return { focused: n.matches(':focus-within'), by: name.getBoundingClientRect().right - first.getBoundingClientRect().left }; });
+      assert.ok(tapped.focused && tapped.by <= 0, `nor after a tap on the row: ${JSON.stringify(tapped)}`);
     } finally { await context.close(); }
   });
 
