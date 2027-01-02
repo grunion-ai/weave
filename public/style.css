@@ -160,7 +160,7 @@ html:has(> body > #app), body:has(> #app) { height: 100%; overflow: hidden; }
 .nav-sec { display: flex; align-items: center; height: 24px; margin: 4px 0; padding-left: 8px; }
 .nav-sec-title { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-secondary); line-height: 16px; font-weight: 600; letter-spacing: 0; color: var(--wv-canvas-muted); }
 .nav-sec .nav-new { margin-right: 4px; }
-.nav-space-row { position: relative; display: flex; align-items: center; height: 32px; border-radius: var(--wv-radius-control); }
+.nav-space-row { position: relative; display: flex; align-items: center; min-height: max(32px, var(--wv-hit)); border-radius: var(--wv-radius-control); }
 .nav-space-row.is-near .nav-space-name { font-weight: 600; }
 button.nav-space { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 8px; padding: 0; background: none; border: 0; border-radius: inherit; font: inherit; font-size: var(--fs-body); color: var(--tblr-body-color); text-align: left; cursor: pointer; }
 button.nav-space:focus-visible { outline: 2px solid var(--tblr-primary); outline-offset: -2px; }
@@ -222,7 +222,7 @@ button.nav-space[aria-expanded="true"] > .nav-chev { transform: rotate(90deg); }
 .nav-db .nav-db-menu { margin-left: auto; margin-right: 0; opacity: 0; }
 .nav-db.active .nav-db-menu, .nav-db .nav-db-menu:focus-within, .nav-db .nav-db-menu:has(.dots-btn[aria-expanded="true"]) { opacity: 1; }
 @media (hover: hover) { .nav-db:hover .nav-db-menu { opacity: 1; } }
-@media (hover: none) { #sidebar .nav-add-table, #sidebar .nav-db .nav-db-menu, #sidebar .nav-space-menu { opacity: 1; } }
+@media (hover: none) { #sidebar .nav-add-table, #sidebar .nav-db .nav-db-menu, #sidebar .nav-space-menu { opacity: 1; } .nav-space-row:has(.nav-acts) .nav-space-name { margin-right: 100px; } }
 .nav-db-menu .dots-btn, .nav-space-menu .dots-btn { padding: 0; }
 .hidden { display: none !important; }
 
@@ -308,7 +308,6 @@ body.nav-resizing { cursor: col-resize; user-select: none; }
   #sidebar .ws-wordmark { padding: 4px 0; }
   .nav-add-table, .nav-space-menu { opacity: 1; }
   #sidebar .nav-add-table { display: none; }
-  #sidebar .nav-space-row { height: auto; min-height: max(32px, var(--wv-hit)); }
   #sidebar .nav-space-row:has(.nav-acts) .nav-space-name { margin-right: 48px; }
   #sidebar .nav-sec { height: auto; min-height: max(24px, var(--wv-hit)); margin: 4px 0 0; }
   #sidebar .nav-sec .nav-new { margin-right: 0; }

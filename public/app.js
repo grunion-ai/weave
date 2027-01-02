@@ -1766,7 +1766,7 @@ function navDrag(handle, source, { items, home, save }) {
 const NAV_OPEN_KEY = 'weave-open-spaces';
 let navOpen = null;
 let navHere = null;
-let navAuto = null;
+const navAuto = new Set();
 let navUnsaved = false;
 let navUnsavedNote = null;
 function navHereSpace() {
@@ -1797,20 +1797,21 @@ function renderNav() {
   const nav = $('#nav');
   nav.replaceChildren();
   nav.removeAttribute('aria-busy');
-  if (!navOpen) {
-    navOpen = new Set(WeavePrefs.list(NAV_OPEN_KEY));
-    WeavePrefs.drop('weave-folded-spaces');
-  }
+  if (!navOpen) WeavePrefs.drop('weave-folded-spaces');
+  const readOpen = () => { if (!navUnsaved) navOpen = new Set(WeavePrefs.list(NAV_OPEN_KEY)); };
+  readOpen();
   const here = navHereSpace();
-  if (here !== navHere) navAuto = here;
+  if (here && here !== navHere) navAuto.add(here);
   navHere = here;
-  const opened = (id) => navOpen.has(id) || id === navAuto;
+  const opened = (id) => navOpen.has(id) || navAuto.has(id);
   const saveOpen = () => { navUnsaved = !WeavePrefs.write(NAV_OPEN_KEY, JSON.stringify([...navOpen])); };
   const focusRow = (id) => document.querySelector(`#sidebar button.nav-space[data-nav-row="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   const toggleOpen = (id) => {
-    if (opened(id)) {
+    const was = opened(id);
+    readOpen();
+    if (was) {
       navOpen.delete(id);
-      if (navAuto === id) navAuto = null;
+      navAuto.delete(id);
     } else navOpen.add(id);
     saveOpen();
     renderNav();
@@ -1822,7 +1823,7 @@ function renderNav() {
     nav.append(inlineNameInput('New space name', async (name) => {
       const made = await api('POST', '/spaces', { name });
       const id = made?.spaceId ?? made?.id;
-      if (id) { navOpen.add(id); saveOpen(); }
+      if (id) { readOpen(); navOpen.add(id); saveOpen(); }
       await loadSchema();
       if (id) focusRow(id);
     }));

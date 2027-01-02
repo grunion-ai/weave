@@ -124,6 +124,47 @@ if (s) {
     });
   }
 
+  test('the rows hold still when you go to a table in another space', async () => {
+    const { page } = await open(`#/table/${deals.id}`);
+    try {
+      await spaceRow(page, 'Ops').click();
+      const jobs = page.locator('#nav a.nav-db', { hasText: 'Jobs' });
+      const before = (await jobs.boundingBox()).y;
+      await jobs.click();
+      await page.waitForSelector('#nav a.nav-db[aria-current="page"]:has-text("Jobs")');
+      assert.equal((await jobs.boundingBox()).y, before, 'the row you pressed is still under the pointer');
+      assert.equal((await expanded(page)).Sales, 'true', 'the space you came from stays open');
+      assert.deepEqual(await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), OPEN_KEY).then((ids) => ids.length), 1, 'and only the space you opened is remembered');
+      await page.reload({ waitUntil: 'networkidle' });
+      assert.deepEqual(await expanded(page), { Sales: 'false', Ops: 'true', Archive: 'false' }, 'a new visit starts with the space you are in');
+    } finally { await page.close(); }
+  });
+
+  test('two tabs keep what the other one opened', async () => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    try {
+      const [one, two] = [await context.newPage(), await context.newPage()];
+      for (const page of [one, two]) { await page.goto(`${base}/#/`, { waitUntil: 'networkidle' }); await page.waitForSelector('#nav button.nav-space'); }
+      await spaceRow(one, 'Sales').click();
+      await spaceRow(two, 'Ops').click();
+      await one.reload({ waitUntil: 'networkidle' });
+      assert.deepEqual(await expanded(one), { Sales: 'true', Ops: 'true', Archive: 'false' });
+    } finally { await context.close(); }
+  });
+
+  test('on a wide touch screen a row is as tall as its buttons and a long name stops before them', async () => {
+    const context = await browser.newContext({ viewport: { width: 1366, height: 1024 }, hasTouch: true, isMobile: true });
+    try {
+      const page = await context.newPage();
+      await page.goto(`${base}/#/table/${deals.id}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('#nav a.nav-db');
+      const rows = await page.$$eval('#nav .nav-space-row, #nav .nav-db', (ns) => ns.map((n) => n.getBoundingClientRect().height));
+      assert.ok(rows.every((h) => h >= 44), `every row takes a finger: ${rows}`);
+      const over = await page.$$eval('#nav .nav-space-row', (ns) => ns.map((n) => { const name = n.querySelector('.nav-space-name'); name.textContent = 'A space with a name that is much longer than the sidebar is wide'; const first = [...n.querySelectorAll('.nav-acts button')].find((b) => b.getClientRects().length); return name.getBoundingClientRect().right - first.getBoundingClientRect().left; }));
+      assert.ok(over.every((by) => by <= 0), `no name runs under a button: ${over}`);
+    } finally { await context.close(); }
+  });
+
   test('arrow keys, Home, End, Enter and Space work the tree, and focus returns to the row that closed', async () => {
     const { page } = await open();
     try {
