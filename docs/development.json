@@ -1,6 +1,6 @@
 {
- "version": "0.4.278",
- "generatedAt": "2026-12-29T00:11:34.470Z",
+ "version": "0.4.279",
+ "generatedAt": "2027-01-02T01:16:08.068Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -11877,7 +11877,7 @@
   },
   {
    "name": "Wrong data: Supervisor layer ships only by a hand Railway redeploy, by design (Issue #548); the 2026-11-08 free-space floor is live on neither host, and watchPatterns omits the supervisor's co-shipped",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "Medium",
    "symptom": [
     "Wrong data",
@@ -15517,7 +15517,7 @@
   },
   {
    "name": "Wrong data: no Handbook page says a second server on one data directory can repeat scheduled automations",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -15573,7 +15573,7 @@
   },
   {
    "name": "Error: weave_create_automation marks trigger.field optional, then answers Field 'undefined' not found",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -15631,7 +15631,7 @@
   },
   {
    "name": "Slow: a large CLI import freezes the whole app until it ends",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "Medium",
    "symptom": [
     "Slow"
@@ -15647,7 +15647,7 @@
   },
   {
    "name": "Slow: the first non-architect read after any schema or automation edit rebuilds the whole audit history",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "Low",
    "symptom": [
     "Slow"
@@ -15692,7 +15692,7 @@
   },
   {
    "name": "Wrong data: the workflow form calls a step complete when its address has no http(s) scheme",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -15700,7 +15700,7 @@
   },
   {
    "name": "Focus drops to the page body after picking a table or a trigger on the workflow page",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "Medium",
    "symptom": [
     "Looks broken"
@@ -15716,7 +15716,7 @@
   },
   {
    "name": "Workflow page says 'the email below is enough' when the email card can send to nobody",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -15831,7 +15831,7 @@
   },
   {
    "name": "Wrong data: a server restart in the middle of a scheduled run sends some rows twice and others never",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -15873,7 +15873,7 @@
   },
   {
    "name": "Decision: a workflow run whose email failed reads \"succeeded\" over REST, MCP and the command line",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -16046,6 +16046,314 @@
    "severity": "Low",
    "symptom": [
     "Looks broken"
+   ]
+  },
+  {
+   "name": "Wrong data: two weave processes on one file give two activity entries the same number, so a sinceSeq reader misses one",
+   "status": "In Progress",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Press on another control is lost while a several-choice picker is open on the workflow page",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Looks broken"
+   ]
+  },
+  {
+   "name": "Loading placeholder stays above a record page that has already loaded",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Looks broken"
+   ]
+  },
+  {
+   "name": "Issue #2192: details held until a fix ships",
+   "status": "Open",
+   "held": true
+  },
+  {
+   "name": "Wrong data: undo cannot take back text a workflow appended to a document",
+   "status": "In Progress",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: an every-run email never goes out for a watched list or an inbound post whose steps touch no record",
+   "status": "In Progress",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: a daily workflow set between 1 and 2 AM runs twice on the night the clocks go back",
+   "status": "In Progress",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: weave saves workflow triggers that can never fire as Ready",
+   "status": "In Progress",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: weave saves workflow steps that fail or do nothing on every run as Ready",
+   "status": "In Progress",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: a misspelled key in a workflow trigger or step is dropped without a word",
+   "status": "In Progress",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Looks broken: the value box and the from box of a workflow step are 18 px wide",
+   "status": "In Progress",
+   "severity": "High",
+   "symptom": [
+    "Looks broken"
+   ]
+  },
+  {
+   "name": "Error: Run again on a failed watched-list or inbound-post run can only refuse",
+   "status": "In Progress",
+   "severity": "Medium",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Wrong data: picking another trigger removes steps of a workflow without a word",
+   "status": "In Progress",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: a workflow broken by a deleted field reads On with the last complete rule, and nothing runs",
+   "status": "In Progress",
+   "severity": "High",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: Try it says No step to run when a step is there but wrong",
+   "status": "In Progress",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Decision: a daily workflow set between 2 and 3 AM skips the night the clocks go forward",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Decision: nobody is emailed when a workflow stops because its field or table was deleted",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Decision: one bad answer stops a watched-list workflow until someone edits it",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Decision: a scheduled workflow stops at the first record that fails, so the records after it get nothing",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Decision: copying an empty field with a placeholder writes (no Field) into the record, or fails on a number or a date",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Slow: a webhook that answers 429 with Retry-After is called again after one minute",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Slow"
+   ]
+  },
+  {
+   "name": "Gap: the workflow page has no button for Start a run and Update a run, or for the record an inbound post names",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Looks broken"
+   ]
+  },
+  {
+   "name": "Wrong data: renaming a space stops every workflow on its tables",
+   "status": "In Progress",
+   "severity": "High",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: a column total loses its first digits when the column is narrow, and hovering does not show the full number",
+   "status": "Open",
+   "severity": "High",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Looks broken: a group heading set to Chip grows into a tall card and its name overlaps the next field",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Looks broken"
+   ]
+  },
+  {
+   "name": "Looks broken: the / key opens table search only after a click on a cell",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Looks broken"
+   ]
+  },
+  {
+   "name": "Looks broken: \"Wrap chips instead of +N\" still shows +N on the phone once the chips pass two lines",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Looks broken"
+   ]
+  },
+  {
+   "name": "Looks broken: slivers of scrolled columns show between the frozen # column and the next frozen column",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Looks broken"
+   ]
+  },
+  {
+   "name": "Wrong data: the Table views guide says folded groups are shared between views, but each view keeps its own",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: the Table views guide contradicts itself on the group breakdown when Σ Rollups is on",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Issue #2219: details held until a fix ships",
+   "status": "Open",
+   "held": true
+  },
+  {
+   "name": "Issue #2220: details held until a fix ships",
+   "status": "Open",
+   "held": true
+  },
+  {
+   "name": "Issue #2221: details held until a fix ships",
+   "status": "Open",
+   "held": true
+  },
+  {
+   "name": "Wrong data: Removed select options stay on records as ghost values",
+   "status": "Open",
+   "severity": "High",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: Duplicate takes linked records away from the original, and Undo does not give them back",
+   "status": "Open",
+   "severity": "High",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Error: an agent on the hosted connector cannot add a photo or PDF to a record, and the attach tool never says nothing was saved",
+   "status": "In Progress",
+   "severity": "High",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Looks broken: a picture written as /api/files/<id> in a document is broken when the record opens under /w/<name>",
+   "status": "In Progress",
+   "severity": "Medium",
+   "symptom": [
+    "Looks broken"
+   ]
+  },
+  {
+   "name": "Error: one editor can use up the server-wide pool of 1,000 upload grants and stop uploads for every workspace",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Looks broken: importing an export into another workspace keeps picture addresses that name the old workspace id",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Looks broken"
+   ]
+  },
+  {
+   "name": "Wrong data: the REST attach route answers 201 and stores a junk file for empty, missing or invalid base64",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
    ]
   }
  ],
@@ -18007,6 +18315,42 @@
   {
    "name": "Scroll cue on wide tables in a document",
    "status": "Shipped"
+  },
+  {
+   "name": "Link previews show the Weave picture by default",
+   "status": "Planned"
+  },
+  {
+   "name": "One stored copy of identical attached files",
+   "status": "Planned"
+  },
+  {
+   "name": "Reading width for documents",
+   "status": "Building"
+  },
+  {
+   "name": "A record page that holds still while its document loads",
+   "status": "Building"
+  },
+  {
+   "name": "An empty table names what is missing and offers the first record",
+   "status": "Building"
+  },
+  {
+   "name": "Board cards show the filled fields",
+   "status": "Building"
+  },
+  {
+   "name": "Phone rows grouped by name",
+   "status": "Building"
+  },
+  {
+   "name": "Actions in the command palette",
+   "status": "Building"
+  },
+  {
+   "name": "Date field settings with the rest folded",
+   "status": "Building"
   }
  ],
  "releases": [
@@ -21363,11 +21707,26 @@
   {
    "name": "v0.4.278",
    "date": "Dec 28, 2026",
+   "commit": "889d1f61",
    "fixes": [
     "Error: a failed cover upload after Add a Photo field shows a bare 502, and trying again is refused",
     "Error: a file dropped on the Files card opens in a new browser tab and is not attached"
    ],
-   "description": "## v0.4.278 (2026-12-28)\n\nFixed:\n\n- [[Issue#2108]] Error: a failed cover upload after Add a Photo field shows a bare 502, and trying again is refused (GitHub PR 1741)\n- [[Issue#2112]] Error: a file dropped on the Files card opens in a new browser tab and is not attached (GitHub PR 1742)\n\n\n- A cover upload that fails right after Add a Photo field now shows the shared upload message naming the file and a Retry that works, and a second drop finds the new field instead of asking for it again (Issue #2108).\n- The Files card on a record takes dropped files and carries its own **+ file** button on a desktop, and a file let go anywhere else on the record does nothing instead of opening in a browser tab (Issue #2112).\n"
+   "description": "## v0.4.278 (2026-12-28)\n\nFixed:\n\n- [[Issue#2108]] Error: a failed cover upload after Add a Photo field shows a bare 502, and trying again is refused (GitHub PR 1741)\n- [[Issue#2112]] Error: a file dropped on the Files card opens in a new browser tab and is not attached (GitHub PR 1742)\n\n\n- A cover upload that fails right after Add a Photo field now shows the shared upload message naming the file and a Retry that works, and a second drop finds the new field instead of asking for it again (Issue #2108).\n- The Files card on a record takes dropped files and carries its own **+ file** button on a desktop, and a file let go anywhere else on the record does nothing instead of opening in a browser tab (Issue #2112).\n\n\n\nLanded on main as 889d1f611e221d6f54fbab904be5811b989315a9."
+  },
+  {
+   "name": "v0.4.279",
+   "date": "Jan 1, 2027",
+   "fixes": [
+    "Error: test/applet-doc-conflict-browser.test.mjs flakes on main",
+    "Wrong data: a hard table or space delete that the database refuses partway leaves the table half emptied",
+    "Error: weave_import_csv fails every row over a Chip or Card column its description says is skipped",
+    "Wrong data: a CSV export of a table with a currency, percent or unit number cannot be imported back, and every row with a value in that field is lost",
+    "Error: a daterange column can never be imported from CSV, not even one weave exported itself",
+    "Wrong data: re-importing an exported CSV refuses the whole row when the attachments column holds a file name",
+    "Wrong data: a CSV round trip moves a day-first date to another day: 5.12.2026 comes back as May 12"
+   ],
+   "description": "## v0.4.279 (2027-01-01)\n\nFixed:\n\n- [[Issue#1407]] Issue #1407: details held until a fix ships (GitHub PR 1736)\n- [[Issue#1803]] Error: test/applet-doc-conflict-browser.test.mjs flakes on main (GitHub PR 1731)\n- [[Issue#1952]] Issue #1952: details held until a fix ships (GitHub PR 1735)\n- [[Issue#2061]] Wrong data: a hard table or space delete that the database refuses partway leaves the table half emptied (GitHub PR 1734)\n- [[Issue#2127]] Error: weave_import_csv fails every row over a Chip or Card column its description says is skipped (GitHub PR 1737)\n- [[Issue#2154]] Wrong data: a CSV export of a table with a currency, percent or unit number cannot be imported back, and every row with a value in that field is lost (GitHub PR 1737)\n- [[Issue#2155]] Error: a daterange column can never be imported from CSV, not even one weave exported itself (GitHub PR 1737)\n- [[Issue#2156]] Wrong data: re-importing an exported CSV refuses the whole row when the attachments column holds a file name (GitHub PR 1737)\n- [[Issue#2182]] Wrong data: a CSV round trip moves a day-first date to another day: 5.12.2026 comes back as May 12 (GitHub PR 1737)\n\n- CSV import reads the text a CSV export writes. Currency, percent, unit and thousands separators come back as the number, date ranges come back as ranges, and a hand-written `2026-12-01/2026-12-05` is one too. Dates are read in the field's own format first, so a day-first `5.12.2026` stays December 5; it used to come back as May 12. File, picture, Chip and Card columns are left out and named under `ignored` instead of refusing every row ([[Issue#2154]], [[Issue#2155]], [[Issue#2156]], [[Issue#2127]], [[Issue#2182]]).\n- A form link on the server's main address keeps its draft through sign-in: `/f/<id>?title=x` opens the form with its values filled in, on the workspace that holds it. Before, sign-in dropped the link and landed on the workspace home ([[Issue#1407]]).\n- A hard delete of a table or a space is one transaction. When the database refuses it partway, every record, its document history and its files stay and the reply says nothing was saved. Before, the records it had reached were gone for good and the rest were left behind ([[Issue#2061]]).\n- A call to the sign-in provider or to Clerk Billing whose answer stops halfway ends after ten seconds. Before, a memory cleanup at the wrong moment could drop that limit and leave the sign-in waiting for good. A billing answer that stops halfway counts as no answer; it used to read as no subscription for a minute, which told a paying editor to buy a seat. A provider that answers with a redirect is still refused, and the reply now names the address and the status ([[Issue#1952]]).\n"
   }
  ]
 }
