@@ -161,6 +161,87 @@ test('an unfinished rule is refused with its reason and nothing is saved, unless
   assert.deepEqual(w.readAutomation(auto.id).actions, stamp.actions);
 });
 
+test('a step that would fail or do nothing on every run is refused when it is saved (Issue #2197)', () => {
+  const { w, t } = demo();
+  w.addField(t.id, { name: 'Points', type: 'number' });
+  w.addField(t.id, { name: 'Twice', type: 'formula', config: { expression: '[Points] * 2' } });
+  const make = (action, trigger = { type: 'entity-created' }) => w.createAutomation(t.id, { trigger, actions: [action] });
+  const refused = (action, words, trigger) => assert.throws(() => make(action, trigger), (e) => e.code === 'invalid' && words.test(e.message), `${JSON.stringify(action)} wants ${words}`);
+  for (const type of ['add-comment', 'append-doc']) for (const text of [undefined, '', '  ']) refused({ type, text }, new RegExp(`The ${type} action needs its text`));
+  refused({ type: 'set-field', field: 'Twice', value: '{{Points}}' }, /'Twice' is computed \(formula\)/);
+  for (const url of ['https://', 'https://:80/x', 'https://e x.example/a']) refused({ type: 'webhook', url }, /is not a URL/);
+  refused({ type: 'webhook', url: 'https://example.com/{{PublicId}}' }, /fills no placeholder in it: use http-request/);
+  refused({ type: 'update-run', run: 'x' }, /changes nothing: give it a status, summary, error or sessionUrl/);
+  refused({ type: 'append-doc', text: 'x' }, /runs upsert-row, http-request, start-run and update-run, plus set-field and add-comment on the record it names: not append-doc/, { type: 'webhook-inbound' });
+  assert.deepEqual(w.listAutomations(), []);
+});
+
+test('a key weave does not know in a trigger, a step or a Script is refused by name, never dropped (Issue #2198)', () => {
+  const { w, t } = demo();
+  const note = { type: 'add-comment', text: 'x' };
+  const make = (trigger, action = note) => w.createAutomation(t.id, { trigger, actions: [action] });
+  assert.throws(() => make({ type: 'entity-created', filter: [['Resolved', '=', true]] }), /'filter' is not a part of the entity-created trigger, which takes where/);
+  assert.throws(() => make({ type: 'schedule', cron: '0 9 * * *', timezone: 'UTC' }), /'timezone' is not a part of the schedule trigger, which takes cron, zone and where/);
+  assert.throws(() => make({ type: 'entity-created' }, { ...note, txt: 'y' }), /'txt' is not a part of the add-comment action, which takes text and author/);
+  const row = blank(w);
+  const stray = { table: 'Ops/Request', trigger: { type: 'entity-created' }, where: [['Resolved', '=', true]], actions: [note] };
+  w.setDoc(row.id, JSON.stringify(stray), 'Script');
+  const got = w.readAutomation(row.id);
+  assert.deepEqual([got.state, got.problem], ['Setup incomplete', "'where' is not a part of a workflow, which takes table, trigger, actions, email and name"]);
+  assert.match(w.tryAutomation(null, { spec: stray }).problem, /'where' is not a part of a workflow/);
+});
+
+test('a workflow saved before these checks keeps running until its rule is edited, a field rename included (Issues #2197, #2198)', () => {
+  const { w, t } = demo();
+  const auto = w.createAutomation(t.id, { trigger: { type: 'entity-created' }, actions: [{ type: 'set-field', field: 'Notes', value: 'in' }, { type: 'add-comment', text: 'from {{Notes}}' }] });
+  const row = w.state.entities[auto.id];
+  const id = w.findField(w.getTable('System/Workflows'), 'Script').id;
+  const old = JSON.stringify({ table: 'Ops/Request', trigger: { type: 'entity-created', note: 'mine' }, actions: [{ type: 'set-field', field: 'Notes', value: 'in' }, { type: 'append-doc', text: '' }] });
+  row.docs[id] = old;
+  row.rule.text = old;
+  row.rule.actions = [row.rule.actions[0], { type: 'append-doc', text: '' }];
+  w.createEntity(w.getTable('System/Workflows').id, { Name: 'Another' });
+  const fires = (field) => w.readEntity(w.createEntity(t.id, { Name: 'N' }).id).fields[field];
+  assert.deepEqual([w.readAutomation(auto.id).state, fires('Notes')], ['Ready', 'in']);
+  w.updateField(t.id, 'Notes', { name: 'Remarks' });
+  assert.deepEqual([w.readAutomation(auto.id).state, fires('Remarks')], ['Ready', 'in']);
+  assert.throws(() => w.updateAutomation(auto.id, { trigger: { type: 'field-updated', field: 'Resolved' } }), /The append-doc action needs its text/);
+  assert.equal(w.updateAutomation(auto.id, { actions: [{ type: 'set-field', field: 'Remarks', value: 'new' }] }).state, 'Ready', 'the key weave never knew in the trigger does not stop an edit of the steps');
+
+  const idle = w.createAutomation(t.id, { trigger: { type: 'state-changed', field: 'Status' }, actions: [{ type: 'set-field', field: 'Remarks', value: 'by hand' }] });
+  const held = w.state.entities[idle.id];
+  held.docs[id] = held.docs[id].replace('state-changed', 'field-updated');
+  held.rule = { ...held.rule, text: held.docs[id], trigger: { ...held.rule.trigger, type: 'field-updated' } };
+  w.createEntity(w.getTable('System/Workflows').id, { Name: 'One more' });
+  const e = w.createEntity(t.id, { Name: 'By hand' });
+  assert.equal(w.runAutomation(idle.id, { record: e.id }).outcome, 'succeeded', 'a trigger that never fires still runs by hand');
+  assert.equal(w.readEntity(e.id).fields.Remarks, 'by hand');
+});
+
+test('a trigger that could never fire is refused with the reason, and every field weave reports a change on is watched (Issues #2196, #2126)', () => {
+  const { w, t, bill } = demo();
+  w.addField(t.id, { name: 'Points', type: 'number' });
+  w.addField(t.id, { name: 'Twice', type: 'formula', config: { expression: '[Points] * 2' } });
+  w.addRelation(t.id, { name: 'Bill', targetDb: bill.id, cardinality: 'many-to-one' });
+  const make = (trigger) => w.createAutomation(t.id, { trigger, actions: [{ type: 'add-comment', text: 'saw it' }] });
+  const refused = (trigger, words) => assert.throws(() => make(trigger), (e) => e.code === 'invalid' && words.test(e.message), `${JSON.stringify(trigger)} wants ${words}`);
+  refused({ type: 'state-changed', toState: 'Done' }, /^A state-changed trigger needs field: the status it watches$/);
+  refused({ type: 'field-updated' }, /^A field-updated trigger needs field: the field it watches$/);
+  refused({ type: 'state-changed', field: 'Notes' }, /'Notes' is a text field: use field-updated/);
+  refused({ type: 'field-updated', field: 'Status' }, /'Status' is a status, which moves: use state-changed/);
+  for (const field of ['Twice', 'Bill', 'Description']) refused({ type: 'field-updated', field }, new RegExp(`cannot watch '${field}'`));
+  assert.deepEqual(w.listAutomations(), []);
+  assert.throws(() => dispatchTool(w, 'weave_create_automation', { db: 'Ops/Request', trigger: { type: 'state-changed' }, actions: [{ type: 'add-comment', text: 'x' }] }), /needs field/);
+
+  const e = w.createEntity(t.id, { Name: 'Watched' });
+  for (const [field, value] of [['Points', 3], ['Resolved', true], ['Notes', 'n'], ['Name', 'Seen']]) {
+    const auto = make({ type: 'field-updated', field });
+    w.updateEntity(e.id, { [field]: value });
+    assert.equal(w.automationRuns(auto.id).length, 1, `${field} starts it`);
+    w.deleteAutomation(auto.id);
+  }
+});
+
 test('a blank workflow takes its rule and its switch in one patch (Feature #409)', () => {
   const { w, t } = demo();
   const row = blank(w);
