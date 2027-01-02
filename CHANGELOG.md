@@ -2,6 +2,14 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.283 (2027-01-01)
+
+- A workflow run whose email could not be sent reads `failed` over REST, MCP and the command line and on the space home, as the workflow page already showed. `failed.type` is `email` there, so a caller can tell it from a failed step. A run that only skipped people who cannot get the email still reads `succeeded` ([[Issue#2165]]).
+- **One stored copy of identical files** (Feature #432): attaching a file whose bytes are already stored in the workspace takes no more disk space. This covers every way in: the app, the REST API, MCP, the command line and imports. Each record keeps its own file, name and permissions, and deleting one leaves the others working.
+- On the workflow page, "A reminder needs no step. The email below is enough." shows only when an email can reach someone and the trigger can run on an email alone. A post from another tool or a list elsewhere still needs a step. With no one to email, the line beside the switch asks for a step, and the Email card says where an address comes from ([[Issue#2145]]).
+- On the workflow page, a webhook or API step whose address has no `http://` or `https://` is no longer called complete: the line beside the switch reads "Add an http(s) address for step 1". The address of a watched list needs `https://` ([[Issue#2142]]).
+- On the workflow page, **Try it** shows the problem under Then when a problem stops the dry run. It used to say "No step to run" under a step. A record that would be created without a name reads "Create a record in Ops/Log", with no gap where the name goes ([[Issue#2203]]).
+
 ## v0.4.282 (2027-01-01)
 
 - A daily workflow set between 1 and 2 AM runs once on the night the clocks go back. It used to run twice ([[Issue#2195]]).

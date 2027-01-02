@@ -23,7 +23,7 @@ import { uuid, slug } from './ids.js';
 import { stripEmptyEmbeds } from './markdown.js';
 import { sharedGlobal } from './public-globals.js';
 import { workspaceName, workspaceSlug, nameFromFile, hostSlugRefusal } from './workspace-name.js';
-import { Store, WeaveError, writeFileDurable, streamToFileDurable } from './store.js';
+import { Store, WeaveError, writeFileDurable, linkFileDurable, sameBytes, streamToFileDurable } from './store.js';
 import { notSaved } from './errors.js';
 import { FILL_TYPES, EXPLAINED_OPTIONS_MAX, fillRuleValue, resolveFill, fillProblems, fillMessage, describeFill } from './field-hints.js';
 import { CATCH_UP_MS, parseCron, dueBetween, nextDue, nextEvery, diffItems, retryAfterMs, pollPrune, POLL_SLOWEST_DEFAULT, POLL_SLOWEST_MAX } from './schedule.js';
@@ -712,6 +712,7 @@ function stepBody(text) {
 const allOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
 const thenWords = (spec) => spec.actions.map(actionWords).join(', then ') || (spec.email ? `Email ${allOf(spec.email.to)}` : '');
 const mailOf = (a) => a?.identities?.find((i) => i.verifiedEmail)?.verifiedEmail ?? null;
+const mailLost = (run) => !!run?.mailError && !(run.unsent?.length && run.unsent.every((x) => x.why !== 'error'));
 const mailOpen = (part) => part.mailStatus === 'pending' || part.mailStatus === 'sending';
 const TRIED = Symbol('tried');
 const TRIED_WRITES = ['set-field', 'append-doc', 'add-comment', 'upsert-row'];
@@ -726,7 +727,7 @@ function upsertWords(a, said) {
   const made = [...rows.values()].filter((x) => x.made).length;
   const held = rows.size - made;
   if (!rows.size) return actionWords(a);
-  if (rows.size === 1) return `${made ? 'Create' : 'Update'} ${plainWords([...rows.values()][0].name)} in ${a.table}`;
+  if (rows.size === 1) return `${made ? 'Create' : 'Update'} ${plainWords([...rows.values()][0].name) || 'a record'} in ${a.table}`;
   const count = (n) => `${n} record${n === 1 ? '' : 's'}`;
   return `${made ? `Create ${count(made)}${held ? ` and update ${held}` : ''}` : `Update ${count(held)}`} in ${a.table}`;
 }
@@ -10888,7 +10889,9 @@ export class Weave {
       if (!failedStep && !newest.has(run.workflow)) {
         const row = own(reg.state.entities, run.workflow);
         const fields = row && !row.deletedAt ? reg.#readEntityIn(row.id).fields : null;
+        const last = fields && row.runLog?.[0];
         if (fields?.Health === 'Failed') failedStep = { step: null, error: fields['Health Reason'] ?? null };
+        else if (mailLost(last)) failedStep = { step: null, error: `Email was not sent: ${last.mailError}` };
       }
       newest.add(run.workflow);
       if (!run.changed.size && !(failedStep && inHome(run.originId))) continue;
@@ -11952,7 +11955,8 @@ export class Weave {
       if (!done) return;
       row.mail = row.mail.filter((x) => x !== job);
       if (!row.mail.length) delete row.mail;
-      row.runLog = row.runLog?.map((x) => (job.runs.includes(x.id) ? { ...x, email: error ? 'failed' : 'sent', mailError: error || null, unsent } : x));
+      const moot = (x) => error && job.kind === 'failed' && x.outcome === 'succeeded';
+      row.runLog = row.runLog?.map((x) => (job.runs.includes(x.id) ? { ...x, ...(moot(x) ? { email: null } : { email: error ? 'failed' : 'sent', mailError: error || null, unsent }) } : x));
     });
     if (error && (!job.runs.length || job.runs.includes(row.runLog?.[0]?.id))) {
       const failed = reg.#wfOption(row, 'Health') === 'Failed';
@@ -12108,6 +12112,7 @@ export class Weave {
     const reached = ids.length || run.rows.filter((e) => e.item !== undefined).length;
     const kind = was?.email || outcome === 'waiting' ? null : this.#mailKind(email, failed, reached);
     const entry = { id: run.id, at: run.at, by: run.by, outcome, count: ids.length, sample, stop, ...(was?.email ? { email: was.email, mailError: was.mailError, unsent: was.unsent } : kind ? { email: 'pending' } : {}) };
+    if (outcome === 'succeeded' && entry.email === 'failed') for (const key of ['email', 'mailError', 'unsent']) delete entry[key];
     run.entry = entry;
     reg.#stamp(row, () => {
       if (kind) this.#queueMail(row, email, { kind, by: run.by, run: run.id, at: run.at, ids: failed ? ids.slice(-1) : ids, count: ids.length, stop });
@@ -12123,7 +12128,7 @@ export class Weave {
   #runItem({ id, at, by, outcome, count, sample, stop, email = null, mailError = null, unsent = null }) {
     const seen = sample.map((rid) => own(this.state.entities, rid)).filter((e) => e && !this.#rowHidden(e));
     return {
-      id, at, by, outcome,
+      id, at, by, outcome: outcome === 'succeeded' && mailLost({ mailError, unsent }) ? 'failed' : outcome,
       records: { count, sample: seen.map((e) => ({ id: e.id, publicId: e.publicId, name: this.entityName(e) })) },
       failed: outcome === 'failed' ? stop : mailError ? { step: null, type: 'email', error: mailError } : null, email, ...(unsent?.length ? { unsent } : {}),
     };
@@ -13612,16 +13617,50 @@ export class Weave {
     rmSync(this.#stagePath(id), { force: true });
   }
 
-  #adoptBlob(id) {
-    const blob = this.#blobPath(id);
-    mkdirSync(dirname(blob), { recursive: true });
-    renameSync(this.#stagePath(id), blob);
+  *#seenBlobs() {
+    const hidden = this.#hiddenSpaces();
+    for (const e of Object.values(this.state.entities)) {
+      if (!e.files?.length || this.#rowHidden(e, hidden)) continue;
+      for (const f of e.files) {
+        yield f;
+        if (f.preview) yield f.preview;
+      }
+    }
   }
 
-  #writeBlob(id, buf) {
+  #shareBlob(id, source, size, twins = this.#seenBlobs()) {
+    if (!size) return false;
+    const compared = new Set();
+    for (const twin of twins) {
+      if (twin.size !== size || twin.id === id) continue;
+      try {
+        const from = this.#blobPath(twin.id);
+        const { ino } = statSync(from);
+        if (compared.has(ino)) continue;
+        compared.add(ino);
+        if (!sameBytes(from, source)) continue;
+        linkFileDurable(from, this.#blobPath(id));
+        return true;
+      } catch {}
+    }
+    return false;
+  }
+
+  #adoptBlob(id) {
+    const staged = this.#stagePath(id);
+    if (this.#shareBlob(id, staged, statSync(staged).size)) {
+      rmSync(staged, { force: true });
+      return;
+    }
+    const blob = this.#blobPath(id);
+    mkdirSync(dirname(blob), { recursive: true });
+    renameSync(staged, blob);
+  }
+
+  #writeBlob(id, buf, twins) {
     const p = this.#blobPath(id);
     if (p) {
-      writeFileDurable(p, buf);
+      if (!this.#shareBlob(id, buf, buf.length, twins)) writeFileDurable(p, buf);
       return;
     }
     this.state.fileBlobs = this.state.fileBlobs ?? {};
@@ -14240,7 +14279,11 @@ export class Weave {
   #landBlobs() {
     const blobs = this.state.fileBlobs;
     if (!blobs || !this.store.path) return false;
-    for (const [id, b64] of Object.entries(blobs)) this.#writeBlob(id, Buffer.from(b64, 'base64'));
+    const bySize = Map.groupBy(this.#seenBlobs(), (f) => f.size);
+    for (const [id, b64] of Object.entries(blobs)) {
+      const bytes = Buffer.from(b64, 'base64');
+      this.#writeBlob(id, bytes, bySize.get(bytes.length) ?? []);
+    }
     delete this.state.fileBlobs;
     return true;
   }

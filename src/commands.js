@@ -381,7 +381,7 @@ const AUTOMATIONS_TOOL = {
     'draft: true keeps an unfinished one while the workflow is Off, base from get refuses a write over a newer edit) | delete (to the trash)',
     '| try (a dry run of a saved workflow, or of spec {table, trigger, actions, email} before it is saved: the problem if unfinished, when a schedule runs next, the records it matches, what each step would write, the email it would send; it writes, sends and logs nothing)',
     '| run (runs a saved workflow now, On or Off, as a real run with undo: a schedule on the records it matches, a record trigger on the record you name; answers the run)',
-    '| runs (the newest 50 runs: when, by schedule, record, manual, delivery or listener, outcome succeeded, failed or waiting, the records and the step that failed) | replay (delivery: a System/Failed Deliveries record;',
+    '| runs (the newest 50 runs: when, by schedule, record, manual, delivery or listener, outcome succeeded, failed or waiting, the records and the step that failed; failed.type email: the steps worked, only the email was lost) | replay (delivery: a System/Failed Deliveries record;',
     'sends its stored request again and runs the steps after it) | secret (a webhook-inbound hook secret, shown once: CLI or app only). Create one with weave_create_automation.',
   ].join(' '),
   inputSchema: {
