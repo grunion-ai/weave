@@ -18,7 +18,7 @@ test('the document editor is not render-blocking: index.html names its files in 
 
 test('the editor mounts only after its files load (Issue #989)', () => {
   assert.match(APP, /function loadVditor\(\)/);
-  assert.match(APP, /loadDocEditor\(\)\.then\(mount, /, 'the editor waits for its assets');
+  assert.match(APP, /loadDocEditor\(\)\.then\(mount\)\.catch\(fail\)/, 'the editor waits for its assets, and a failed load or mount shows the source');
   assert.match(APP, /function loadTiptap\(\)/);
   assert.match(APP, /import\(`\$\{editorBase\('tiptap'\)\}\/tiptap\.js`\)[\s\S]{0,80}lazyScript\('\/doc-editor\.js'\)/, 'Tiptap mounts after its module and doc-editor.js');
   assert.match(APP, /function loadCrepe\(\)/);
@@ -110,7 +110,7 @@ for (const kind of ['vditor', 'crepe', 'tiptap']) for (const fail of [false, tru
       const pending = new Promise((ok, no) => { resolve = ok; reject = no; });
       const calls = [];
       const context = createContext({
-        window: {}, host: { isConnected: true }, entity: { docs: {} }, f: { name: 'Body' }, id: 'row', editors: [], pendingDocSaves: new Map(),
+        window: {}, console: { error() {} }, host: { isConnected: true, replaceChildren() {}, after() {} }, sourceBox: {}, entity: { docs: {} }, f: { name: 'Body' }, id: 'row', editors: [], pendingDocSaves: new Map(),
         docEditorKind: () => kind,
         loadVditor: () => (kind === 'vditor' ? pending : Promise.reject(new Error('wrong loader'))),
         loadCrepe: () => (kind === 'crepe' ? pending : Promise.reject(new Error('wrong loader'))),
@@ -126,7 +126,7 @@ for (const kind of ['vditor', 'crepe', 'tiptap']) for (const fail of [false, tru
       runInContext(`${loader}\n${APP.slice(start, end)}\nmountEditor();`, context);
       context.host.isConnected = !dismissed;
       if (fail) reject(new Error('asset failed')); else resolve();
-      await pending.catch(() => {});
+      await new Promise((tick) => setTimeout(tick, 0));
       assert.deepEqual(calls, dismissed ? [] : fail ? ['source', 'toast'] : ['editor']);
       assert.equal(context.editors.length, !dismissed && !fail ? 1 : 0);
     });
