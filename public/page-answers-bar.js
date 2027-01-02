@@ -18,6 +18,7 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
   const Core = globalThis.weavePageAnswers;
   const where = { field: field.name, file: file?.id ?? null };
   const guard = Core.guard();
+  const top = Core.guard();
   let page = null;
   let picks = new Map();
   let trails = new Map();
@@ -27,6 +28,9 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
   let busy = false;
   let drawn = false;
   let open = false;
+  let listed = '';
+  let long = '';
+  let unread = false;
   let shown = null;
   let spot = '';
   let watching = false;
@@ -55,8 +59,40 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
   const closed = () => ANSWERING_CLOSED[locked ? 'reader' : page.answering];
   const changed = () => gone || (page != null && shown != null && shown !== page.page);
 
+  function label() {
+    save.textContent = unread ? 'Scroll to read all' : `Save ${counted(picks.size)}`;
+    save.disabled = busy || unread;
+  }
+  function turn() {
+    unread = listed !== '';
+    said.scrollTop = 0;
+    top.stir();
+    guard.stir();
+    label();
+  }
+  function reading() {
+    const box = said.getBoundingClientRect();
+    const rows = listed ? said.querySelector('.page-answers-list').getBoundingClientRect() : box;
+    const below = rows.bottom - box.bottom;
+    const size = listed && below + said.scrollTop > 1 ? [box.height, rows.height].map(Math.round).join() : '';
+    if (size !== long) {
+      long = size;
+      for (const [name, value] of [['tabindex', 0], ['aria-label', 'Answers not saved yet. Scroll to the end to turn on Save.']]) size ? said.setAttribute(name, value) : said.removeAttribute(name);
+      if (size) turn();
+    }
+    if (!unread) return;
+    const inView = [box.top + 1, box.bottom - 1].every((y) => said.contains(document.elementFromPoint(box.left + box.width / 2, y)));
+    if (!inView) top.stir();
+    if (size && !top.steady({ trusted: true, key: true })) said.scrollTop = 0;
+    else if (inView && below <= 1) {
+      unread = false;
+      guard.stir();
+      label();
+    }
+  }
   function look(pressing = false) {
     guard.look(document.hasFocus() && !document.hidden, pressing);
+    reading();
     const now = [save, undo].map((n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); }).join(' ');
     const view = ['offsetLeft', 'offsetTop', 'scale'].map((k) => Math.round((visualViewport?.[k] ?? 0) * 100)).join();
     if (`${now} ${view}` !== spot) { spot = `${now} ${view}`; guard.stir(); }
@@ -66,6 +102,7 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
     if (!watching) return;
     look();
     guard.drawn();
+    top.drawn();
     requestAnimationFrame(watch);
   }
 
@@ -76,18 +113,19 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
       el('dt', {}, choice),
       el('dd', {}, ...list.map(({ text, aside }) => el('span', { class: 'page-answers-question' }, text, aside ? el('span', { class: 'page-answers-aside' }, aside) : null)))));
   };
+  const listOf = (rows) => el('dl', { class: 'page-answers-list' }, ...lines(rows));
   const list = (rows) => {
     const first = [...rows.filter((r) => r.aside), ...rows.filter((r) => !r.aside)];
     const more = rows.length - PAGE_ANSWERS_SHOWN;
     return [
-      el('dl', { class: 'page-answers-list' }, ...lines(open || more < 2 ? rows : first.slice(0, PAGE_ANSWERS_SHOWN))),
+      listOf(open || more < 2 ? rows : first.slice(0, PAGE_ANSWERS_SHOWN)),
       ...(more < 2 ? [] : [button(open ? 'Show fewer' : `Show all ${rows.length}`, 'page-answers-more', { 'aria-expanded': String(open), onclick: () => { open = !open; guard.stir(); paint(); } })]),
     ];
   };
 
   function waiting() {
     const now = saved();
-    return [line('head', 'Not saved yet'), ...list([...picks].reverse().map(([ask, choice]) => {
+    return [line('head', 'Not saved yet'), listOf([...picks].reverse().map(([ask, choice]) => {
       const was = [...new Set([now.get(ask)?.choice, ...(trails.get(ask) ?? [])])].filter((c) => c && c !== choice);
       return { choice, text: page.questions.find((q) => q.id === ask).question, aside: was.length ? `was ${was.join(', ')}` : null };
     }))];
@@ -136,12 +174,16 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
     clear.hidden = save.hidden = !picking;
     undo.hidden = picking || changed() || !lastSave;
     fresh.hidden = !changed();
-    save.textContent = `Save ${counted(picks.size)}`;
-    save.disabled = undo.disabled = clear.disabled = busy;
+    undo.disabled = clear.disabled = busy;
     const extra = changed() ? `This page was replaced while you had it open.${unsaved()} Load the new page to read it and answer.` : note;
     said.replaceChildren(...(page.problem
       ? [line('note', `Weave can't read this page's questions: ${page.problem}.`)]
       : [...(picking ? waiting() : standing()), ...(closed() ? [line('aside', closed())] : []), ...(extra ? [line('note', extra)] : [])]));
+    const now = picking ? said.querySelector('.page-answers-list').innerHTML : '';
+    if (now !== listed) { listed = now; turn(); }
+    reading();
+    label();
+    if (extra && !unread) said.scrollTop = said.scrollHeight;
     if (!watching) { guard.begin(); watch(); }
   }
 

@@ -3615,6 +3615,7 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
 .page-answers-actions { display: flex; flex: none; gap: var(--wv-space-8); }
 .page-answers-actions:not(:has(> :not([hidden]))) { display: none; }
 .page-answers-actions .btn { --wv-btn-h: var(--wv-btn-lg-h); --wv-btn-fs: var(--wv-btn-lg-fs); }
+.page-answers-said[tabindex] + .page-answers-actions .page-answers-save { min-width: 11em; }
 @media (max-width: 719px), (pointer: coarse) {
   .page-answers .btn { --wv-btn-h: var(--wv-btn-touch-h); --wv-btn-fs: var(--wv-btn-touch-fs); min-height: var(--wv-btn-touch-h); }
 }
