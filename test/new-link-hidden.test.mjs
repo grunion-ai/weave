@@ -87,6 +87,22 @@ test('the new link mark goes once any view shows the field, and hiding it again 
   assert.equal(fieldOf(w, 'Task', 'Rooms').newLink, undefined);
 });
 
+test('a view names the links somebody took off it, and never one that arrived hidden (Feature #436)', () => {
+  const { w, tasks, rooms } = backlog();
+  const parked = (name) => w.tableView(`Task/${name}`).parked;
+  linkRooms(w, tasks, rooms);
+  w.tableView('Task/Extra', { from: 'blank' });
+  assert.equal(fieldOf(w, 'Task', 'Rooms').newLink, undefined, 'the new view shows it');
+  assert.equal(parked('Standard'), undefined);
+  w.tableView('Task/Extra', { hide: ['Rooms'] });
+  assert.deepEqual(parked('Extra'), ['Rooms']);
+  w.tableView('Task/Copy', { from: 'Extra' });
+  assert.deepEqual(parked('Copy'), ['Rooms'], 'a copied view keeps the choice');
+  assert.deepEqual(w.applySchema(w.describeSchema()), [], 'the document still applies back unchanged');
+  w.tableView('Task/Extra', { show: ['Rooms'] });
+  assert.equal(parked('Extra'), undefined);
+});
+
 test('a text field turned relation and a duplicated table keep their inverse out of the views they land on (Feature #413)', () => {
   const { w, tasks, rooms } = backlog();
   w.addField(rooms, { name: 'Chore', type: 'text' });

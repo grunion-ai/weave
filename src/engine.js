@@ -3281,6 +3281,8 @@ export class Weave {
     for (const [id, px] of Object.entries(v.widths ?? {})) { const n = viewEntryName(db, id); if (n) widths[n] = px; }
     if (Object.keys(widths).length) out.widths = widths;
     if (v.frozen) out.frozen = v.frozen;
+    const parked = Object.keys(v.parked ?? {}).map((id) => db.fields[id]?.name).filter(Boolean);
+    if (parked.length) out.parked = parked;
     if (v.density) out.density = v.density;
     if (v.deleted) out.deleted = true;
     if (typeof v.rollups === 'boolean') out.rollups = v.rollups;

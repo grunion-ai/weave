@@ -14,6 +14,7 @@ const s = await launch('board layout on a phone', (weave) => {
   weave.addField(list.id, { name: 'Best Price', type: 'number', config: { format: 'currency', currency: 'USD' } });
   weave.addField(list.id, { name: 'Researched', type: 'date' });
   weave.addField(list.id, { name: 'Photo', type: 'attachments', config: { multiple: false, preview: 'cover', size: 'medium' } });
+  weave.addField(list.id, { name: 'Unpicked', type: 'text' });
 });
 
 if (s) {

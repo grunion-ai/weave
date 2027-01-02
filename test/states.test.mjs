@@ -149,7 +149,7 @@ test('each probe keeps the surfaces it walked before the catalog, and adds the b
   assert.equal(JOURNEYS.length, 16);
   assert.equal(SWEEP_JOURNEYS.length, 16);
   assert.equal(OVERLAYS.length, 42);
-  assert.deepEqual(rests('cutoff'), ['board-view', 'sink-board', 'sink-row', 'sink-table']);
+  assert.deepEqual(rests('cutoff'), ['board-view', 'sink-board', 'sink-filled', 'sink-row', 'sink-table']);
   assert.deepEqual(rests('flicker'), ['board-view', 'sink-board', 'sink-row', 'sink-table']);
   assert.deepEqual(rests('a11y'), ['Issue table', 'Task table', 'activity', 'billing', 'board-view', 'entity page', 'forms builder', 'map', 'published form', 'settings', 'sink-board', 'sink-row', 'sink-table', 'start', 'trash']);
   assert.deepEqual(overlays('a11y'), ['chip state picker', 'command palette', 'editor open', 'field dialog', 'filter popover', 'row menu', 'share pane', 'sort popover']);
