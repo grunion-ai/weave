@@ -1,1 +1,0 @@
-- `weave csv import` saves up to 500 rows at a time, so the app keeps answering while a large file goes in. An import that stops halfway says how many records landed and which line to go on from. A server that cannot save because another weave process is writing now answers after about one second, down from five, with a line to try again (Issue #2134).

@@ -1,1 +1,0 @@
-- An observer or editor who opens a record right after a field, table, view or automation change no longer waits while the whole audit history is read again. With 12,000 audit entries that read took about 75 ms and now takes under 1 ms, or about 17 ms when every entry names a different field (Issue #2136).
