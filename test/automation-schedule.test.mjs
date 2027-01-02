@@ -102,6 +102,26 @@ test('nextDue agrees with a scan of every minute, across both clock changes and 
   }
 });
 
+test('a rule that names its hours runs once on the night the clocks go back, and one that runs every hour runs through both (Issue #2195)', () => {
+  const fired = (text, zone, from, to) => {
+    const cron = parseCron(text);
+    const out = [];
+    for (let t = Date.parse(from); t < Date.parse(to); t += 60_000) {
+      const due = dueBetween(cron, zone, new Date(t), new Date(t + 60_000));
+      if (due) out.push(due.toISOString().slice(11, 16));
+    }
+    return out;
+  };
+  const night = [LA, '2027-11-07T07:00:00Z', '2027-11-07T11:00:00Z'];
+  assert.deepEqual(fired('30 1 * * *', ...night), ['08:30']);
+  assert.deepEqual(fired('0,30 1,2 * * *', ...night), ['08:00', '08:30', '10:00', '10:30']);
+  assert.deepEqual(fired('15 * * * *', ...night), ['07:15', '08:15', '09:15', '10:15']);
+  assert.deepEqual(fired('30 */1 * * *', ...night), ['07:30', '08:30', '09:30', '10:30']);
+  assert.deepEqual(fired('45 1 * * *', 'Australia/Lord_Howe', '2027-04-03T12:00:00Z', '2027-04-03T17:00:00Z'), ['14:45'], 'a half-hour shift');
+  assert.deepEqual(fired('30 1 * * *', LA, '2027-11-06T07:00:00Z', '2027-11-08T10:00:00Z'), ['08:30', '08:30', '09:30'], 'the nights around it are as before');
+  assert.equal(nextDue(parseCron('30 1 * * *'), LA, T('2027-11-07T08:45:00Z')).toISOString(), '2027-11-08T09:30:00.000Z', 'the page names the next night');
+});
+
 test('a schedule rule compiles: the Script round-trips cron, zone and where, State is Ready and describe names them', () => {
   const { w, t } = demo();
   const auto = w.createAutomation(t.id, nudge);
