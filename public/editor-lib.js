@@ -285,6 +285,10 @@ globalThis.WeaveEditorLib = {
   },
 
   TASK_BOX_RE: /^(\s*(?:[-*+]|\d+[.)]) )\[([ xX])\] {1,2}(?=\S)/,
+  homeFiles(html, root) {
+    return html.replace(/(<\w+\b[^<>]*?\s(?:src|href)=["'])\/api\/files\//gi, `$1${root}`);
+  },
+
   normalizeTaskBoxes(md) {
     const src = String(md ?? '');
     if (!src) return src;

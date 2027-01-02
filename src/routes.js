@@ -7,7 +7,7 @@ import { HOOK_BODY_MAX } from './delivery.js';
 export { storageFull, statusFor, errorBody };
 import { shareDoor, shareGate, sharePage, scopedMention, sharedRead, withinScope } from './shares.js';
 import { vocabularyView } from './vocabulary.js';
-import { renderDocumentPage, renderMarkdown, isHtmlDocument, escapeHtml } from './markdown.js';
+import { renderDocumentPage, renderMarkdown, homeFiles, isHtmlDocument, escapeHtml } from './markdown.js';
 import { markdownToPdf } from './pdf.js';
 const deckModule = () => import('./deck.js');
 import { handleMcpMessage, mayAdminister, toolTable, QUERY_PAGE, toolWrites } from './mcp.js';
@@ -805,6 +805,7 @@ async function buildAccessHelpers(c, fromRequest) {
   }
   return { next: { actorForRequest, requestActor, cap, roleOn, actorOn, resolveMention } };
 }
+const filesAt = (wsPrefix, share) => `${wsPrefix}${share ? `/s/${share.token}` : ''}/api/files/`;
 async function entityExportRoutes(c, fromRequest) {
   const { out, resolveMention, rx, serveStatic, share } = c;
   const { linkPreview, path, shellMarker, stampRail, stampRecent, weave, wsPrefix } = fromRequest;
@@ -824,7 +825,7 @@ async function entityExportRoutes(c, fromRequest) {
     }
     if (m[3] === 'html') {
       if (isHtmlDocument(markdown)) return out(200, rx.searchParams.get('inline') === '1' ? viewHtml(Buffer.from(markdown), frameLinkBase(Buffer.from(markdown)) + FRAME_HEIGHT_SCRIPT) : markdown, sandboxedHtmlHeaders());
-      const page = renderDocumentPage({ title: entity.name || `#${entity.publicId}`, subtitle, markdown, resolveMention, origin });
+      const page = renderDocumentPage({ title: entity.name || `#${entity.publicId}`, subtitle, markdown, resolveMention, origin, files: filesAt(wsPrefix, share) });
       return out(200, page, sandboxedHtmlHeaders({}, HTML_PAGE_POLICY));
     }
     const pdf = markdownToPdf(markdown, { title: entity.name || `#${entity.publicId}`, subtitle });
@@ -847,7 +848,7 @@ async function entityExportRoutes(c, fromRequest) {
     if (m[2] === 'md') return out(200, md, { 'Content-Type': 'text/markdown; charset=utf-8' });
     if (m[2] === 'mmd') return out(200, md, { 'Content-Type': 'text/vnd.mermaid; charset=utf-8' });
     if (m[2] === 'html') {
-      return out(200, renderDocumentPage({ title: entity.name || `#${entity.publicId}`, subtitle, markdown: md, resolveMention, origin }), sandboxedHtmlHeaders({}, HTML_PAGE_POLICY));
+      return out(200, renderDocumentPage({ title: entity.name || `#${entity.publicId}`, subtitle, markdown: md, resolveMention, origin, files: filesAt(wsPrefix, share) }), sandboxedHtmlHeaders({}, HTML_PAGE_POLICY));
     }
     const pdf = markdownToPdf(md, { title: entity.name || `#${entity.publicId}`, subtitle });
     return out(200, pdf, fileHeaders({ name: `${entity.name || 'entity'}.pdf`, mime: 'application/pdf' }, pdf));
@@ -1628,7 +1629,7 @@ async function mailKeyAndIntegrationRoutes(c, fromRequest) {
     }
   }
   if (route === 'POST /api/markdown') {
-    return out(200, { html: renderMarkdown(String(body.md ?? ''), { resolveMention, rawHtml: false }) });
+    return out(200, { html: homeFiles(renderMarkdown(String(body.md ?? ''), { resolveMention, rawHtml: false }), filesAt(wsPrefix)) });
   }
 
   if (route === 'GET /api/forms/manage' || route === 'POST /api/forms' || (rx.method === 'PATCH' && /^\/api\/forms\/[^/]+$/.test(path))) {
