@@ -1,0 +1,1 @@
+- When the CLI or an agent saves to the same workspace file as a running server, every activity entry now gets its own number. A save that waited for the other could repeat a number, and an agent reading `weave_activity` with `sinceSeq` then missed it. A file whose counter had fallen behind its entries is put right when it opens (Issue #2189).

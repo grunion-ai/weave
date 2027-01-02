@@ -2053,6 +2053,7 @@ export class Weave {
     this.store = store ?? new Store(path);
     this.store.onRollback = (err, loaded) => this.#rolledBack(err, loaded);
     this.store.onCommit = () => this.#dropFreedBlobs();
+    this.store.onBegin = () => this.#raiseSeqs();
     const workspaceOf = (loaded) => {
       if (loaded && (!loaded.meta || (loaded.tables == null && loaded.databases == null))) {
         throw new WeaveError(`'${path}' is not a Weave workspace file`, 'invalid');
@@ -2110,14 +2111,17 @@ export class Weave {
     {
       const pending = [];
       const touched = new Set();
+      let used = s.meta.activitySeq;
       for (const e of Object.values(s.entities ?? {})) {
         let high = '';
         (e.activity ?? []).forEach((a, i) => {
+          if (a.seq > used) used = a.seq;
           const ts = String(a.ts ?? '');
           if (ts > high) high = ts;
           if (a.seq == null) { pending.push({ e, a, i, key: high }); touched.add(e); }
         });
       }
+      if (used > s.meta.activitySeq) { s.meta.activitySeq = used; changed = true; }
       if (pending.length) {
         pending.sort((x, y) => (x.key === y.key
           ? (x.e.id === y.e.id ? x.i - y.i : (x.e.id < y.e.id ? -1 : 1))
@@ -2579,6 +2583,7 @@ export class Weave {
     this.#detachedStorage = null;
     this.#dirty.clear();
     this.#dirtyAll = false;
+    this.#seqCopies.clear();
   }
 
   #touching = null;
@@ -7801,11 +7806,11 @@ export class Weave {
     const recipe = recipeMoved ? { before: recipeBefore, after: this.#ontologyComputed(db, field, () => '') } : null;
     const broken = recipeMoved ? this.#formulasBroken(healthBefore, this.#formulaHealth(db, field)) : [];
     const logged = !db.system && !this.#fieldLogQuiet && changed.length
-      ? { table: this.qualifiedName(db), tableId: db.id, fieldId: field.id, field: field.name, changed, before, after, seq: this.#nextSeq(),
+      ? this.#copiesSeq({ table: this.qualifiedName(db), tableId: db.id, fieldId: field.id, field: field.name, changed, before, after, seq: this.#nextSeq(),
         ...(recipe ? { recipe } : {}), ...(broken.length ? { formulas: broken } : {}),
         ...(rewritten.length || settings.length || rules.length ? { rewritten: [...rewritten.map(({ f, before, after }) => ({ field: f.name, before, after })), ...settings.map(({ t, f, setting, before, after }) => ({ field: `${t.name}.${f.name}`, setting, before, after })), ...rules.filter((r) => r.script).map(({ name, before, script }) => ({ automation: name, setting: 'Script', before, after: script }))] } : {}),
         ...(before.type !== after.type ? { lossy: true } : {}), ...(orphaned ? { orphaned } : {}), ...(migrated ? { snapshot: migrated.rows } : {}),
-        ...(undo ?? {}), ...(restore && migrated ? migrated.counts : {}) }
+        ...(undo ?? {}), ...(restore && migrated ? migrated.counts : {}) })
       : null;
     this.save();
     if (logged) {
@@ -8918,7 +8923,7 @@ export class Weave {
       db.publicIdCounter--;
       throw err;
     }
-    const own = { seq: e.activity[0].seq };
+    const own = this.#copiesSeq({ seq: e.activity[0].seq });
     this.#holdUndo(() => {
       this.#recordUndo('create', e, own);
       for (const [fid, text] of Object.entries(e.docs)) {
@@ -9575,7 +9580,7 @@ export class Weave {
     e.modifiedBy = this.actor;
     this.#logActivity(e, 'restored', {}, { ts: e.updatedAt });
     const seq = e.activity.at(-1).seq;
-    this.#recordUndo('restore', e, { seq, actors: this.#writersSince(e, seq) });
+    this.#recordUndo('restore', e, this.#copiesSeq({ seq, actors: this.#writersSince(e, seq) }));
     this.#mark(e);
     this.save();
     return this.readEntity(id);
@@ -10949,6 +10954,22 @@ export class Weave {
   #nextSeq() {
     this.state.meta.activitySeq = (this.state.meta.activitySeq ?? 0) + 1;
     return this.state.meta.activitySeq;
+  }
+
+  #seqCopies = new Set();
+
+  #copiesSeq(holder) {
+    this.#seqCopies.add(holder);
+    return holder;
+  }
+
+  #raiseSeqs() {
+    const { after, by } = this.store.seqDrift();
+    if (!by) return;
+    const raise = (x) => { if (x.seq > after) x.seq += by; };
+    for (const id of this.#dirtyAll ? Object.keys(this.state.entities) : this.#dirty) own(this.state.entities, id)?.activity?.forEach(raise);
+    this.#seqCopies.forEach(raise);
+    this.state.meta.activitySeq = (this.state.meta.activitySeq ?? 0) + by;
   }
 
   #logActivity(e, kind, detail, { ts = null } = {}) {
