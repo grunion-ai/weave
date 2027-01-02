@@ -1,6 +1,6 @@
 {
  "version": "0.4.279",
- "generatedAt": "2027-01-02T01:16:08.068Z",
+ "generatedAt": "2027-01-02T01:24:32.388Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -16333,12 +16333,9 @@
    ]
   },
   {
-   "name": "Error: one editor can use up the server-wide pool of 1,000 upload grants and stop uploads for every workspace",
+   "name": "Issue #2226: details held until a fix ships",
    "status": "Open",
-   "severity": "Medium",
-   "symptom": [
-    "Error"
-   ]
+   "held": true
   },
   {
    "name": "Looks broken: importing an export into another workspace keeps picture addresses that name the old workspace id",
