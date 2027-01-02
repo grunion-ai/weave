@@ -319,3 +319,8 @@ test('a Health Reason gives up the people an email skipped and keeps every other
 test('the Script shown is the rule with its parts in order and no empty ones', () => {
   assert.equal(W.scriptText({ actions: [], email: undefined, trigger: { type: 'entity-created' }, table: 'Backlog/Tasks' }), JSON.stringify({ table: 'Backlog/Tasks', trigger: { type: 'entity-created' }, actions: [] }, null, 2));
 });
+
+test('an email alone is enough for a record trigger, a schedule, or a post that names a record (Issue #2145)', () => {
+  assert.deepEqual(W.TRIGGERS.map(([type]) => type).filter((type) => W.mailAlone({ type })), ['entity-created', 'field-updated', 'state-changed', 'schedule']);
+  assert.equal(W.mailAlone({ type: 'webhook-inbound', record: 'id' }), true);
+});

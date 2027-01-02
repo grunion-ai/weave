@@ -521,7 +521,7 @@ weave emails people about workflows only where a rule asks for it. The `email` p
   "email": { "to": ["Ann", "sam@example.com"], "on": ["every-run", "failed"] } }
 ```
 
-`to` names people with an account in this workspace, by account name or by the address they sign in with. weave keeps the account name in the Script and follows it when the account is renamed. Any other address is refused by name. An Editor uses the account name, because only Architects see addresses.
+`to` names people with an account in this workspace, by account name or by the address they sign in with. weave keeps the account name in the Script and follows it when the account is renamed. Any other address is refused by name. An Editor uses the account name, because only Architects see addresses. An account gets its address when the person signs in. In a workspace where no account has one yet, open **Users** under System and invite a person by email.
 
 | `on` | Sends |
 | --- | --- |

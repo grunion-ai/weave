@@ -1,0 +1,1 @@
+- On the workflow page, "A reminder needs no step. The email below is enough." shows only when an email can reach someone and the trigger can run on an email alone. A post from another tool or a list elsewhere still needs a step. With no one to email, the line beside the switch asks for a step, and the Email card says where an address comes from ([[Issue#2145]]).

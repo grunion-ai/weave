@@ -54,6 +54,8 @@
 
   const needsRecord = (trigger, type) => outside(trigger) && RECORD_STEPS.includes(type) && !(trigger.record && NAMED_RECORD_STEPS.includes(type));
 
+  const mailAlone = (trigger) => !outside(trigger) || !!trigger.record;
+
   function linkedTable(tables, names) {
     const hits = tables.filter((t) => names.includes(t.name));
     return hits.length === 1 ? hits[0].qualified : null;
@@ -218,7 +220,7 @@
       if (blankText(t.key)) return 'Name the id in each item';
     }
     const actions = spec.actions ?? [];
-    const alone = mail && !(outside(t) && !t.record);
+    const alone = mail && mailAlone(t);
     if (!actions.length && !(alone && spec.email?.on?.includes('every-run'))) return alone ? 'Add a step, or an email on every run' : 'Add a step';
     return actions.map((a, i) => stepGap(a, i + 1)).find(Boolean) ?? '';
   }
@@ -326,7 +328,7 @@
     TRIGGERS, STEPS, MAILS, KINDS, DAY, WEEK,
     fieldOf, isDate, statuses, outside, perRecord, byHand, needsRecord, watchable, same, triggerOf, stepOf, docField, docFields, keyFields, upsertInto, linkedTable,
     parseSchedule, cronOf, daysSay, clockSay, zoneSay, momentSay,
-    choices, conditionFields, openGroups, conditions, setChoice, dropTerm,
+    choices, conditionFields, openGroups, conditions, setChoice, dropTerm, mailAlone,
     settable, tokens, startValue, newStep, pickTrigger, moveTable, setMail,
     missing, whenSay, recordsSay, valueSay, stepSay, thenSay, mailSay, droppedSay, unsentSay, skippedOnly, healthSay, statusSay, runSay, partsOf, scriptText,
   };
