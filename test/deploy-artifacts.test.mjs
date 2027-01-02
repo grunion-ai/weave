@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { ROOT, read } from './lib/source.mjs';
 import { GUIDES } from '../src/handbook.js';
 
@@ -82,9 +82,40 @@ test('railway.json is valid config-as-code: /api/health, restart on failure, one
   assert.match(cfg.deploy.startCommand, /node bin\/weave\.js serve/);
 });
 
-test('railway.json rebuilds the container only for a change the image itself carries, never for every push to main (Issue #548)', () => {
-  const cfg = JSON.parse(RAILWAY);
-  assert.deepEqual(cfg.build.watchPatterns, ['/Dockerfile', '/railway.json', '/src/supervisor.js'], 'workers reach production through the supervisor swap; only the image, its manifest and the supervisor redeploy the one-volume container');
+const IMPORT = /^\s*(?:import|export)\b[^'"();]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/gm;
+function importClosure(entry, source = read) {
+  const seen = new Set();
+  const walk = (file) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    for (const m of source(file).matchAll(IMPORT)) {
+      const target = m[1] ?? m[2] ?? m[3];
+      if (target.startsWith('.')) walk(posix.join(posix.dirname(file), target));
+    }
+  };
+  walk(entry);
+  return [...seen].sort();
+}
+
+test('the import walk follows static, side-effect, re-exported, multi-line and dynamic imports, through every level', () => {
+  const tree = {
+    'src/a.js': "import {\n  b,\n} from './b.js';\nimport './c.js';\nimport { join } from 'node:path';",
+    'src/b.js': "export { d } from './deep/d.mjs';",
+    'src/c.js': "const e = await import('./e.js');",
+    'src/deep/d.mjs': "import a from '../a.js';",
+    'src/e.js': '',
+  };
+  assert.deepEqual(importClosure('src/a.js', (file) => tree[file]), Object.keys(tree).sort());
+});
+
+test('railway.json watches exactly the files the supervisor process runs from the image, never every push to main (Issue #548, Issue #1648)', () => {
+  const branch = read('bin/weave.js').split("if (command === 'supervise') {")[1]?.split("if (command === 'serve'")[0] ?? '';
+  const entries = [...branch.matchAll(IMPORT)].map((m) => posix.join('bin', m[3] ?? ''));
+  assert.deepEqual(entries, ['src/supervisor.js'], 'the supervise branch of bin/weave.js loads the supervisor and nothing else');
+  const files = importClosure('src/supervisor.js');
+  assert.ok(files.includes('src/backup.js') && files.includes('src/update-check.js'), 'the walk reaches the supervisor\'s own imports');
+  const { watchPatterns } = JSON.parse(RAILWAY).build;
+  assert.deepEqual([...watchPatterns].sort(), ['Dockerfile', 'railway.json', 'bin/weave.js', ...files].map((file) => `/${file}`).sort(), 'workers reach production through the supervisor swap; only the image, its manifest and the files the supervisor runs redeploy the one-volume container');
 });
 
 test('the Railway guide has the operator set the health check on the service, since Railway recorded null for the railway.json deploy section (Issue #473)', () => {

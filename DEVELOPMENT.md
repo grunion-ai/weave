@@ -321,9 +321,14 @@ invented: no real person, account, workspace, host or record ID.
    tries again on the next check; the deploy-token read shows `supervisor.disk` with
    `freeMB` and `totalMB`. Grow the Railway volume when that number runs low.
 4. `railway.json` sets `build.watchPatterns` to `/Dockerfile`, `/railway.json`
-   and `/src/supervisor.js`. A push to main that touches none of them builds
-   nothing on Railway, so the one-volume container restarts only for an image
-   or supervisor change; workers move through the supervisor swap.
+   and the files the supervisor process runs from the image: `/bin/weave.js`,
+   `/src/supervisor.js` and every file it imports, at any depth. A push to main
+   that touches none of them builds nothing on Railway, so the one-volume
+   container restarts only for an image or supervisor change; workers move
+   through the supervisor swap. `test/deploy-artifacts.test.mjs` walks the
+   imports and fails until a new one is listed. The list does not deploy
+   anything while automatic deploys are off: a change to a listed file reaches
+   the supervisor with the next redeploy by hand.
 
 ### Ledgers
 
@@ -866,8 +871,9 @@ curl -fsS https://weave.grunion.ai/api/health
 Never hand-deploy Railway after a routine landing, and never wait for a release
 to reach production: releases publish tags, images and the registry entry and
 never move it. Redeploy the container only for a
-Node, `Dockerfile` or `src/supervisor.js` change. A platform redeploy restarts
-the container, drops requests for up to a minute and resets the supervisor.
+Node, `Dockerfile` or `src/supervisor.js` change, which takes in the files the
+supervisor imports and the `supervise` branch of `bin/weave.js`. A platform
+redeploy restarts the container, drops requests for up to a minute and resets the supervisor.
 
 ## Local instance
 

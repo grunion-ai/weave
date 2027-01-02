@@ -3,7 +3,19 @@
   "build": {
     "builder": "DOCKERFILE",
     "dockerfilePath": "Dockerfile",
-    "watchPatterns": ["/Dockerfile", "/railway.json", "/src/supervisor.js"]
+    "watchPatterns": [
+      "/Dockerfile",
+      "/railway.json",
+      "/bin/weave.js",
+      "/src/supervisor.js",
+      "/src/backup.js",
+      "/src/ids.js",
+      "/src/keystore.js",
+      "/src/store.js",
+      "/src/update-check.js",
+      "/src/vendor/decklet/lib/update/check.mjs",
+      "/src/vendor/decklet/lib/update/rules.js"
+    ]
   },
   "deploy": {
     "startCommand": "node bin/weave.js serve",
