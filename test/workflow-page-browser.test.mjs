@@ -312,6 +312,24 @@ if (s) {
     await phone.close();
   });
 
+  test('a workflow saved before weave checked its steps reads Ready on the page and can be switched on (Issue #2197)', async () => {
+    const auto = weave.createAutomation(tasks.id, { name: 'From before', trigger: { type: 'entity-created' }, actions: [{ type: 'set-field', field: 'Points', value: 2 }, { type: 'webhook', url: 'https://example.com/PublicId' }], enabled: false });
+    const held = weave.state.entities[auto.id];
+    const script = weave.findField(weave.getTable('System/Workflows'), 'Script').id;
+    const older = (text) => text.replace('example.com/PublicId', 'example.com/{{PublicId}}');
+    held.docs[script] = older(held.docs[script]);
+    held.rule = { ...JSON.parse(older(JSON.stringify(held.rule))), text: held.docs[script] };
+    weave.createEntity(weave.getTable('System/Workflows').id, { Name: 'Another' });
+    const page = await open(auto.id);
+    assert.equal(await eventually(() => say(page), 'Off. Ready to turn on.'), 'Off. Ready to turn on.');
+    await key(page, 'powerbtn').click();
+    assert.equal(await eventually(() => say(page), 'On.'), 'On.');
+    assert.equal(rule(auto.id).enabled, true);
+    await key(page, 'url:1').fill('https://example.com/x/{{PublicId}}');
+    assert.equal(await eventually(() => say(page).then((t) => t.startsWith('On with the last complete rule. A webhook posts')), true), true, 'an edit is checked');
+    weave.deleteAutomation(auto.id);
+    await page.close();
+  });
   test('beside its table the page saves into the row, focus stays where the hand is, and a workflow in the trash says so (Feature #409)', async () => {
     const auto = weave.createAutomation(tasks.id, { name: 'Docked', trigger: { type: 'entity-created' }, actions: [{ type: 'add-comment', text: 'x' }], enabled: false });
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
