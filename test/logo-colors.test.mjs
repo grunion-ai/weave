@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { UNREADABLE, filesUnder, judge, marksIn, marksInFile, marksInText } from '../brand/logo-colors.mjs';
+import { UNREADABLE, filesUnder, judge, lookedAt, marksIn, marksInFile, marksInText } from '../brand/logo-colors.mjs';
 import { weaveSvg } from '../brand/build-logos.mjs';
 import { H3, markPair } from '../src/mark.js';
 import { renderAuthPage } from '../src/auth-page.js';
@@ -30,8 +30,8 @@ test('an exception leaves the list once its file is clean, so the lists only shr
   assert.deepEqual(stale, []);
 });
 
-test('a file of a kind the check cannot read is named in the list after someone has looked at it', () => {
-  assert.deepEqual(filesUnder(...SCAN, UNREADABLE), [...LIST.cannotRead].sort(), 'look at the logo in a new file, then name it under cannotRead in brand/approved-colors.json');
+test('a file the check cannot read carries the fingerprint of the version someone has looked at', () => {
+  assert.deepEqual(lookedAt(...SCAN), LIST.cannotRead, 'look at the logo in each new or changed file, then write its fingerprint under cannotRead');
   for (const kind of ['.webp', '.jpg', '.jpeg', '.gif', '.pdf', '.ico', '.mp4']) assert.ok(UNREADABLE.has(kind), kind);
 });
 
