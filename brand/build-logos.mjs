@@ -271,7 +271,7 @@ export function loaderRopeHtml({ c1 = PALETTE.blue, sw = 3.5 } = {}) {
       strand("rope-a", svg(p.maskA, p.a)) + `</span>`;
   };
   return `<style>\n${loaderRopeCss({ sw })}</style>` +
-    mark("mark-light", PALETTE.ink, "rl") + mark("mark-dark", PALETTE.sky, "rd");
+    mark("mark-light", PALETTE.ink, "rl") + mark("mark-dark", PALETTE.blue, "rd");
 }
 
 export const LOADER_STATUS_TEXT = "Loading the page";
@@ -279,7 +279,7 @@ export const LOADER_STATUS_TEXT = "Loading the page";
 export function loaderBootHtml({ c1 = PALETTE.blue, sw = 3.5 } = {}) {
   const mark = (cls, c2, id) => `<span class="${cls}">${loaderStill({ c1, c2, sw, id })}</span>`;
   return `<span class="loader-mark" aria-hidden="true">` +
-    mark("mark-light", PALETTE.ink, "bl") + mark("mark-dark", PALETTE.sky, "bd") + `</span>` +
+    mark("mark-light", PALETTE.ink, "bl") + mark("mark-dark", PALETTE.blue, "bd") + `</span>` +
     `<span class="loader-status visually-hidden">${LOADER_STATUS_TEXT}</span>`;
 }
 
@@ -307,13 +307,13 @@ export const LOADERS = {
 export function loaderSvg(variant, opts = {}) {
   const l = LOADERS[variant];
   if (!l) throw new Error(`unknown loader variant: ${variant}`);
-  return l.fn({ c1: PALETTE.blue, c2: PALETTE.sky, id: variant, ...opts });
+  return l.fn({ c1: PALETTE.blue, c2: PALETTE.blue, id: variant, ...opts });
 }
 
 function appIconSvg() {
-  const { defs, body } = markParts({ c1: PALETTE.cream, c2: PALETTE.ice, sw: 4 });
+  const { defs, body } = markParts({ c1: PALETTE.blue, c2: PALETTE.ink, sw: 4 });
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs>${defs}</defs>` +
-    `<rect width="512" height="512" rx="115" fill="${PALETTE.blue}"/>` +
+    `<rect width="512" height="512" rx="115" fill="${PALETTE.white}"/>` +
     `<g transform="translate(256,256) scale(7.6) translate(-24,-24)">${body}</g></svg>`;
 }
 
@@ -345,7 +345,7 @@ export function lockupLayout(layout = "inline") {
   return { s, k, mark, word, viewBox };
 }
 
-export function lockupSvg(textColor, { c1 = PALETTE.blue, c2 = PALETTE.sky, layout = "inline", id = "w" } = {}) {
+export function lockupSvg(textColor, { c1 = PALETTE.blue, c2 = PALETTE.blue, layout = "inline", id = "w" } = {}) {
   const { s, k, mark, word, viewBox } = lockupLayout(layout);
   const { defs, body } = markParts({ c1, c2, sw: 3.5, id });
   const [, , vw, vh] = viewBox;
@@ -357,21 +357,20 @@ export function lockupSvg(textColor, { c1 = PALETTE.blue, c2 = PALETTE.sky, layo
 }
 
 export const VARIANTS = [
-  { file: "weave-mark-dark.svg",       svg: weaveSvg({ c1: PALETTE.blue, c2: PALETTE.sky }), served: true },
+  { file: "weave-mark-dark.svg",       svg: weaveSvg({ c1: PALETTE.blue, c2: PALETTE.blue }), served: true },
   { file: "weave-mark-light.svg",      svg: weaveSvg({ c1: PALETTE.blue, c2: PALETTE.ink }), served: true },
   { file: "weave-mark-mono-blue.svg",  svg: weaveSvg({ c1: PALETTE.blue, c2: PALETTE.blue }) },
-  { file: "weave-mark-mono-cream.svg", svg: weaveSvg({ c1: PALETTE.cream, c2: PALETTE.cream }) },
   { file: "weave-mark-white.svg",      svg: weaveSvg({ c1: PALETTE.white, c2: PALETTE.white }) },
   { file: "weave-favicon.svg",         svg: weaveSvg({ c1: PALETTE.blue, c2: PALETTE.blue, sw: 4.5, viewBox: FAVICON_VIEWBOX }), served: true },
   { file: "weave-app-icon.svg",        svg: appIconSvg() },
-  { file: "weave-loader-dark.svg",     svg: loaderSvg("draw", { c1: PALETTE.blue, c2: PALETTE.sky, id: "ld" }) },
+  { file: "weave-loader-dark.svg",     svg: loaderSvg("draw", { c1: PALETTE.blue, c2: PALETTE.blue, id: "ld" }) },
   { file: "weave-loader-light.svg",    svg: loaderSvg("draw", { c1: PALETTE.blue, c2: PALETTE.ink, id: "ll" }) },
   { file: "weave-lockup-dark.svg",     svg: lockupSvg(PALETTE.cream) },
   { file: "weave-lockup-light.svg",    svg: lockupSvg(PALETTE.ink, { c2: PALETTE.ink }) },
   { file: "weave-lockup-stacked-dark.svg",  svg: lockupSvg(PALETTE.cream, { layout: "stacked" }) },
   { file: "weave-lockup-stacked-light.svg", svg: lockupSvg(PALETTE.ink, { c2: PALETTE.ink, layout: "stacked" }) },
   { file: "weave-lockup-email-light.svg", svg: lockupSvg(PALETTE.ink, { c2: PALETTE.ink }) },
-  { file: "weave-lockup-email-dark.svg",  svg: lockupSvg("#eef2f8", { c1: "#3b82f6" }) },
+  { file: "weave-lockup-email-dark.svg",  svg: lockupSvg("#eef2f8") },
 ];
 
 export function build(assetsDir, servedDir = assetsDir, shellFile = "") {

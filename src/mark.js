@@ -57,5 +57,5 @@ export function markSvg({ cls, id, c2, viewBox = "0 0 48 48", attrs = 'aria-hidd
 export function markPair(prefix, { cls = "", ...opts } = {}) {
   const named = (theme) => [cls, `mark-${theme}`].filter(Boolean).join(" ");
   return markSvg({ cls: named("light"), id: `${prefix}L`, c2: PALETTE.ink, ...opts }) +
-    markSvg({ cls: named("dark"), id: `${prefix}D`, c2: PALETTE.sky, ...opts });
+    markSvg({ cls: named("dark"), id: `${prefix}D`, c2: PALETTE.blue, ...opts });
 }

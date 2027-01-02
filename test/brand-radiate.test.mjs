@@ -81,7 +81,7 @@ test("rings fill the page to every edge", () => {
   assert.ok(crossingsAt(pitch, () => true).length > 0, "no ring reaches the left edge");
 });
 
-test("dark sits on the slate canvas with blue and sky strands; light on white with blue and ink", () => {
+test("dark sits on the slate canvas with blue strands and sky rings; light on white with blue and ink", () => {
   const dark = radiateSvg("dark"), light = radiateSvg("light");
   assert.match(dark, /fill="#0f1115"/);
   assert.match(dark, /stroke="#2563eb"/);
@@ -172,5 +172,15 @@ test("buildStage writes the setup page copies, and public/brand matches the gene
     const svg = readFileSync(join(dir, file), "utf8");
     assert.ok(svg.length < 600_000, `${file} is ${svg.length} bytes`);
     assert.equal(readFileSync(new URL(`../public/brand/${file}`, import.meta.url), "utf8"), svg, `public/brand/${file} is stale; run node brand/build-radiate.mjs`);
+  }
+});
+
+test("the print PDFs draw the gaps as shapes, since Apple's PDF engine ignores soft masks", () => {
+  for (const theme of ["dark", "light"]) {
+    const print = radiateSvg(theme, undefined, { print: true });
+    assert.ok(!/<mask|mask=/.test(print), `${theme}: the drawing sent to the PDF has no mask`);
+    assert.equal(print.match(/stroke-width="6"/g).length, 2, `${theme}: one gap for each strand that passes under`);
+    const pdf = readFileSync(new URL(`../brand/assets/marketing/weave-radiate-half-letter-${theme}.pdf`, import.meta.url), "latin1");
+    assert.ok(!/\/SMask\s*(<<|\d)/.test(pdf), `${theme}: the PDF has no soft mask`);
   }
 });

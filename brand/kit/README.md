@@ -37,7 +37,7 @@ A sawtooth seal drawn after Peters Design Company, with the weave mark at the ce
 ## Rules
 
 - Never redraw, recolor, outline or rotate the mark. Every asset embeds the canonical mark file.
-- Strand pairs stay as in [`../README.md`](../README.md): blue with ink on light, blue with sky on dark, cream with ice on brand blue.
+- Strand pairs stay as in [`../README.md`](../README.md): blue with ink on light, both strands blue on dark. [`../approved-colors.json`](../approved-colors.json) lists them.
 - Use each badge treatment on the ground named in `manifest.json`. A badge on the wrong ground loses its ring.
 - The L lockups outline their wordmark, so they print as they are. Ring type and the other wordmarks are live Outfit 600 text. The PNGs are rendered with Outfit loaded. Before print, outline the text in the SVG.
 - Backgrounds come from the Surfaces table in [`../README.md`](../README.md).
@@ -77,7 +77,7 @@ Lockup PNGs are 3×. The lockups come from `../build-logos.mjs` (`lockupLayout()
 | B6 | <img src="svg/badge-cream.svg" width="120" alt="Cream"> | [`badge-cream`](svg/badge-cream.svg) · [png](png/badge-cream.png) | 240 × 240 | ink #0c1b33 or night #0f1115 | dark site sections; dark slides; dark email footers |
 | B7 | <img src="svg/badge-mono-blue.svg" width="120" alt="One colour, blue"> | [`badge-mono-blue`](svg/badge-mono-blue.svg) · [png](png/badge-mono-blue.png) | 240 × 240 | white or uncoated paper | one-colour print; rubber stamp; embossing die |
 | B8 | <img src="svg/badge-mono-ink.svg" width="120" alt="One colour, ink"> | [`badge-mono-ink`](svg/badge-mono-ink.svg) · [png](png/badge-mono-ink.png) | 240 × 240 | white or uncoated paper | invoices; letterhead; packing slips; single-ink print |
-| B9 | <img src="svg/badge-mono-cream.svg" width="120" alt="One colour, cream"> | [`badge-mono-cream`](svg/badge-mono-cream.svg) · [png](png/badge-mono-cream.png) | 240 × 240 | dark photography or video | video end cards; photo overlays |
+| B9 | <img src="svg/badge-mono-dark.svg" width="120" alt="One colour, for dark"> | [`badge-mono-dark`](svg/badge-mono-dark.svg) · [png](png/badge-mono-dark.png) | 240 × 240 | dark photography or video | video end cards; photo overlays |
 | B10 | <img src="svg/badge-mono-white.svg" width="120" alt="One colour, white"> | [`badge-mono-white`](svg/badge-mono-white.svg) · [png](png/badge-mono-white.png) | 240 × 240 | brand blue #2563eb | buttons and banners on blue; merch printed on blue stock |
 | B11 | <img src="svg/badge-watermark.svg" width="120" alt="Watermark"> | [`badge-watermark`](svg/badge-watermark.svg) · [png](png/badge-watermark.png) | 240 × 240 | brand blue #2563eb | tonal background behind copy; certificate ground |
 | B12 | <img src="svg/badge-small.svg" width="120" alt="Small"> | [`badge-small`](svg/badge-small.svg) · [png](png/badge-small.png) | 240 × 240 | white or light surface | favicon-size spots under 72px; avatars; chips; email signature at 48px |

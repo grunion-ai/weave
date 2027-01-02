@@ -1,0 +1,1 @@
+- The half-page poster PDFs keep the gaps between the strands of the mark in Preview and other Apple PDF viewers (Issue #2192).
