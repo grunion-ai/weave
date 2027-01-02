@@ -54,7 +54,15 @@ A delete moves its target to the trash unless it passes `hard: true`, which purg
 
 Call `weave_call {name: "weave_attach_file", args: {entity, field, name, mime, prepare: true, size}}` over authenticated HTTP. The optional `field` names an attachments or avatar field. Supply the exact byte count, up to 10 MiB. The response contains `url`, `method`, `headers`, `maxBytes` and `expiresAt`. A local script sends raw file bytes using that URL, method and headers, without putting base64 in the model context or creating a separate editor token.
 
-The grant lasts ten minutes and allows one transfer to that destination. Every transfer attempt consumes it, including a failed transfer. Prepare again after failure or server restart; check the record first after an uncertain response to avoid duplicates. Keep its authorization header private. Account deletion, a role downgrade or unlinking the OAuth identity revokes the grant. Small inline files can still use `contentBase64`, with an optional attachments `field`.
+The grant lasts ten minutes and allows one transfer to that destination. Every transfer attempt consumes it, including a failed transfer. Prepare again after failure or server restart; check the record first after an uncertain response to avoid duplicates. Keep its authorization header private. Account deletion, a role downgrade or unlinking the OAuth identity revokes the grant. Small inline files can still use `contentBase64`, with an optional attachments `field`. Send `size` with it, and bytes that were cut on the way are refused.
+
+## Upload page
+
+An agent that cannot send a file, such as a photo in a chat, calls `weave_attach_file` with `entity` and `name` alone. The answer holds `saved: false` and `uploadPage`, a link for the person to open on a phone or a computer. The page needs no sign-in and takes one file, up to 10 MiB, for that one record. It works for an hour, and a failed try does not use it up. A server restart ends it. Anyone who has the link can use it, so send it only to the person who has the file. The server checks the role of the account that asked for the link again before it stores the file.
+
+## Pictures in a document
+
+`document` names a document field on the record. weave places a stored picture at the end of that field, and any other file as a link. It works with an inline file, a prepared upload and an upload page. Browsers other than Safari cannot show HEIC pictures, so weave links to those.
 
 ## Secrets
 

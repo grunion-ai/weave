@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { escapeHtml as esc } from './markdown.js';
 import { markPair, INK_VIEWBOX } from './mark.js';
 
@@ -164,6 +165,151 @@ ${signInHref ? `    <p class="sub" style="margin-top:14px"><a href="${esc(signIn
 ` : ''}  </div>
 </main>
 <script>${COPY_JS}</script>
+</body></html>`;
+}
+
+const UPLOAD_CSS = `
+.card{overflow-wrap:anywhere}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+button.wide{display:block;width:100%;min-height:44px;margin-top:10px}
+.picked{margin:16px 0 4px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.picked img{display:block;width:100%;max-height:40vh;object-fit:contain;background:var(--ground)}
+.picked p{margin:0;padding:10px 12px;font-size:13.5px}
+progress{display:block;width:100%;height:6px;margin-top:16px;accent-color:var(--accent)}
+[hidden]{display:none!important}
+.msg.wait{display:block;background:var(--ground);color:var(--body)}
+`;
+const UPLOAD_JS = `(() => {
+  const $ = (id) => document.getElementById(id);
+  const api = document.body.dataset.mount + '/api/uploads';
+  const token = location.hash.slice(1);
+  const auth = { Authorization: 'Bearer ' + token };
+  const shown = { picture: false, maxBytes: 0 };
+  let file = null;
+  let preview = null;
+  let attempt = '';
+  const size = (n) => n < 1048576 ? Math.ceil(n / 1024) + ' KB' : (Math.ceil(n / 104857.6) / 10) + ' MB';
+  const say = (kind, text) => { $('msg').className = 'msg ' + kind; $('msg').textContent = text; };
+  const view = (name) => { for (const part of ['ready', 'sending']) $(part).hidden = part !== name; };
+  const finish = (title, text) => { view(null); $('lead').hidden = true; $('title').textContent = title; say(title === 'File saved' ? 'ok' : 'bad', text); };
+  const gone = () => finish('This link no longer works', 'It may have expired, or the server restarted. Ask for a new link where you got this one.');
+  const used = () => finish('This link was already used', 'It takes one file. Ask for a new link to add another.');
+  const saved = (placed) => finish('File saved', placed === 'link' && shown.picture ? 'You can close this page. Browsers cannot show this kind of picture, so the record links to it instead.' : 'You can close this page.');
+  const state = async () => {
+    const res = await fetch(api, { headers: { ...auth, 'X-Weave-Upload-Attempt': attempt }, cache: 'no-store' });
+    return res.ok ? res.json() : res.status === 401 || res.status === 403 || res.status === 404 ? { state: 'gone' } : Promise.reject(new Error());
+  };
+  const pick = () => {
+    const next = $('file').files[0];
+    $('file').value = '';
+    if (!next) return;
+    say('', '');
+    if (next.size > shown.maxBytes) return say('bad', next.name + ' is ' + size(next.size) + '. This link takes up to ' + size(shown.maxBytes) + ', so nothing was sent.');
+    if (!next.size) return say('bad', next.name + ' is empty, so nothing was sent.');
+    file = next;
+    attempt = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+    if (preview) URL.revokeObjectURL(preview);
+    preview = /^image\\//.test(file.type) ? URL.createObjectURL(file) : null;
+    $('image').hidden = !preview;
+    if (preview) $('image').src = preview;
+    $('about').textContent = file.name + ', ' + size(file.size);
+    $('picked').hidden = $('send').hidden = false;
+    $('choose').className = 'wide';
+    $('choose').textContent = 'Choose another';
+  };
+  const unsure = () => finish('This page cannot tell if the file was saved', 'The link ended before the server answered. Where you got the link, ask for the record to be checked before you send the file again.');
+  const pause = (ms) => new Promise((done) => { setTimeout(done, ms); addEventListener('online', done, { once: true }); });
+  const failed = async (status) => {
+    const unknown = !status || status === 409 || (status >= 500 && status !== 507);
+    for (let wait = 1000; ; wait = Math.min(wait * 2, 10000)) {
+      const now = await state().catch(() => null);
+      if (now && now.state === 'used') return now.mine ? saved(now.placed) : used();
+      if (now && now.state === 'gone') return unknown ? unsure() : gone();
+      if (status === 401 || status === 403 || status === 404) return gone();
+      if (!unknown || (now && now.state === 'ready')) break;
+      view(null);
+      say('wait', now ? 'The file is still arriving at the server. Keep this page open.' : 'The connection dropped before the server answered, so the file may already be saved. Keep this page open: it checks again by itself.');
+      await pause(wait);
+    }
+    view('ready');
+    say('bad', status === 413 ? 'That file is over ' + size(shown.maxBytes) + ', so it was not saved. Choose a smaller one.'
+      : status === 507 ? 'The server is out of storage, so the file was not saved.'
+      : status === 400 ? 'The file did not arrive whole, so it was not saved. Try again, or choose another.'
+      : 'The server has no file from this link yet. Press Save file again. It will not be saved twice.');
+  };
+  const send = () => {
+    say('', '');
+    view('sending');
+    $('bar').removeAttribute('value');
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', api);
+    xhr.setRequestHeader('Authorization', auth.Authorization);
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.setRequestHeader('X-Weave-File-Name', encodeURIComponent(file.name));
+    xhr.setRequestHeader('X-Weave-File-Type', file.type);
+    xhr.setRequestHeader('X-Weave-Upload-Attempt', attempt);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) $('bar').value = e.loaded / e.total; };
+    xhr.onload = () => {
+      if (xhr.status !== 201) return failed(xhr.status);
+      let placed = null;
+      try { placed = JSON.parse(xhr.responseText).placed; } catch {}
+      saved(placed);
+    };
+    xhr.onerror = xhr.ontimeout = () => failed(0);
+    xhr.send(file);
+  };
+  const load = async () => {
+    if (!token) return gone();
+    let now;
+    try { now = await state(); } catch { view(null); say('bad', 'Could not reach the server. Check your connection, then reload this page.'); return; }
+    if (now.state === 'gone') return gone();
+    if (now.state === 'used') return used();
+    shown.picture = now.picture;
+    shown.maxBytes = now.maxBytes;
+    if (now.picture) $('file').accept = 'image/jpeg,image/png,image/gif,image/webp';
+    $('asked').textContent = now.name;
+    $('limits').textContent = 'The link takes one file, up to ' + size(now.maxBytes) + ', until ' + new Date(now.expiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.';
+    $('lead').hidden = false;
+    view('ready');
+  };
+  $('choose').onclick = () => $('file').click();
+  $('file').onchange = pick;
+  $('send').onclick = send;
+  addEventListener('hashchange', () => location.reload());
+  load();
+})();`;
+const sourceHash = (text) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`;
+export const UPLOAD_PAGE_POLICY = `default-src 'none'; script-src ${sourceHash(UPLOAD_JS)}; style-src ${sourceHash(CSS + UPLOAD_CSS)}; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'`;
+
+export function renderUploadPage({ mount = '' } = {}) {
+  return `<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Add a file to weave</title>
+<style>${CSS + UPLOAD_CSS}</style>
+</head><body data-mount="${esc(mount)}">
+<main>
+  <div class="card">
+    ${MARK}
+    <h1 id="title">Add a file</h1>
+    <div id="lead" hidden>
+      <p>You were asked for <strong id="asked"></strong>.</p>
+      <p class="sub" id="limits"></p>
+    </div>
+    <section id="ready" hidden>
+      <input id="file" type="file" hidden>
+      <div class="picked" id="picked" hidden><img id="image" alt="" hidden><p id="about"></p></div>
+      <button class="primary wide" id="send" type="button" hidden>Save file</button>
+      <button class="primary wide" id="choose" type="button">Choose a file</button>
+    </section>
+    <section id="sending" hidden><p class="sub">Sending. Keep this page open.</p><progress id="bar" max="1" aria-label="Upload progress"></progress></section>
+    <div id="msg" class="msg" role="status"></div>
+    <noscript><p class="sub">This page needs JavaScript to send a file.</p></noscript>
+  </div>
+</main>
+<script>${UPLOAD_JS}</script>
 </body></html>`;
 }
 
