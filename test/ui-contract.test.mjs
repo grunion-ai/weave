@@ -400,7 +400,7 @@ test('the space caret is a drawn chevron, not a text glyph', () => {
   const fn = APP.slice(APP.indexOf('function renderNav'));
   const body = fn.slice(0, fn.indexOf('\n}\n') + 2);
   assert.doesNotMatch(body, /'▾'|"▾"|'▸'|'▼'/, 'no text-glyph caret — it cannot match the chrome');
-  assert.match(body, /disclosure\('nav-caret'/, 'the caret is the shared disclosure, which renders the chevron() svg');
+  assert.match(body, /lucideEl\('chevron-right', 'wv-icon nav-chev'\)/, 'the arrow is the inventory chevron, drawn inside the row');
   const at = APP.indexOf('chevron = (');
   assert.ok(at > 0, 'chevron() must be defined in app.js');
   const decl = APP.slice(at, at + 400);
@@ -410,12 +410,14 @@ test('the space caret is a drawn chevron, not a text glyph', () => {
   assert.equal(px(rulesFor(':root')['--wv-icon-md']), 16);
 });
 
-test('the caret trails the space label and rotates to open', () => {
+test('the arrow leads the space row and rotates to open', () => {
   const fn = APP.slice(APP.indexOf('function renderNav'));
   const body = fn.slice(0, fn.indexOf('\n}\n') + 2);
   const row = body.indexOf("class: 'nav-space-row'");
-  assert.ok(body.indexOf('nav-caret', row) > body.indexOf("class: 'nav-space'", row),
-    'the caret is appended after the space link — it trails the label ("Routines ›")');
+  const arrow = body.indexOf('chev()', row);
+  assert.ok(arrow > body.indexOf("class: 'nav-space'", row) && arrow < body.indexOf('navIconEl(space.icon', row),
+    'the arrow opens the row, before the icon and the name');
+  assert.equal(rulesFor('button.nav-space[aria-expanded="true"] > .nav-chev').transform, 'rotate(90deg)', 'an open space turns its arrow down');
 
   const caret = rulesFor('.wv-disclosure');
   assert.ok(!caret.transform || caret.transform === 'none',
@@ -939,13 +941,11 @@ test('horizontal overscroll is forbidden (Issue #76)', () => {
   assert.match(CSS, /html, body \{ overscroll-behavior-x: none; \}/);
 });
 
-test('clicking the open space in the nav folds it instead of navigating nowhere (Issue #72)', () => {
+test('a press on a space row opens or closes it, and the space page sits in its menu (Issue #72)', () => {
   const nav = fnBody('renderNav');
-  assert.match(nav, /state\.route\?\.page === 'space' && state\.route\.spaceId === space\.spaceId/,
-    'only the already-open space repurposes the click');
-  assert.match(nav, /e\.preventDefault\(\);\s*\n\s*toggleFold\(space\.spaceId\)/,
-    'the dead navigation becomes the fold toggle');
-  assert.match(nav, /nativeClick\(e\)/, '⌘-click still opens the space in a tab — the one shared predicate');
+  assert.match(nav, /'aria-expanded': String\(isOpen\)/, 'the row says whether it is open');
+  assert.match(nav, /onclick: \(\) => toggleOpen\(space\.spaceId\)/, 'the press toggles the space');
+  assert.match(APP, /label: 'Open space page'/, 'the space page is one menu row away');
 });
 
 test('the filter strip drives the engine where-language, not a client sort (Feature #38)', () => {

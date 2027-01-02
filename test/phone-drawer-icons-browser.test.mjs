@@ -11,7 +11,7 @@ const s = await launch('phone drawer icons', (weave) => {
   weave.createSpace({ name: 'Handbook' });
   weave.createTable({ space: 'Handbook', name: 'Guide', icon: 'lucide:file-text' });
   weave.createTable({ space: 'Handbook', name: 'Fields', icon: 'lucide:layout-grid' });
-});
+}, { nav: 'open' });
 
 if (s) {
   const { base, browser } = s;
@@ -25,11 +25,11 @@ if (s) {
         await page.waitForSelector('#main .nav-menu');
         await page.click('#main .nav-menu');
         await page.waitForFunction(() => document.querySelector('#app').classList.contains('nav-held'));
-        const rows = await page.$$eval('#sidebar a.nav-db, #sidebar a.nav-space', (els) => els.map((r) => {
+        const rows = await page.$$eval('#sidebar a.nav-db, #sidebar button.nav-space', (els) => els.map((r) => {
           const icon = r.querySelector(':scope > .nav-icon');
           const box = icon?.getBoundingClientRect();
           return {
-            kind: r.classList.contains('nav-space') ? 'space' : 'row',
+            kind: r.classList.contains('nav-space') ? 'space' : r.closest('.nav-system') ? 'system row' : 'row',
             label: r.textContent.trim(),
             icon: !!icon && box.width > 0 && !!icon.querySelector('svg'),
             left: box ? Math.round(box.left) : null,
@@ -40,7 +40,7 @@ if (s) {
           assert.ok(rows.some((r) => r.label === want), `the drawer lists ${want}`);
         }
         for (const r of rows) assert.ok(r.icon, `${r.kind} "${r.label}" shows an icon`);
-        for (const kind of ['row', 'space']) {
+        for (const kind of ['row', 'system row', 'space']) {
           const same = rows.filter((r) => r.kind === kind);
           assert.equal(new Set(same.map((r) => r.left)).size, 1, `every ${kind} icon starts at one inset: ${JSON.stringify(same)}`);
           assert.equal(new Set(same.map((r) => r.width)).size, 1, `every ${kind} icon is one size: ${JSON.stringify(same)}`);
