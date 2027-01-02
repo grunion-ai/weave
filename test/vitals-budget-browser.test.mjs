@@ -8,7 +8,7 @@ import { METRICS, RUNS, VITALS, installVitals, judgeVital, readVitals, vitalKey 
 
 const { vitals: budget } = JSON.parse(readFileSync(new URL('./vitals-budget.json', import.meta.url), 'utf8'));
 
-const s = await launch('vitals budget', seed);
+const s = await launch('vitals budget', seed, { nav: 'open' });
 
 if (s) {
   const options = { desktop: CELLS.desktop, phone: phoneProfile().page };
