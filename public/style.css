@@ -3596,3 +3596,30 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
   .document-inline-options .doc-section-head { flex-wrap: wrap; }
   .document-inline-options .doc-anchor { opacity: .7; }
 }
+
+.page-answers { position: sticky; bottom: var(--wv-space-8); z-index: var(--wv-z-raised); display: flex; align-items: flex-end; gap: var(--wv-space-16); margin-top: var(--wv-space-8); padding: var(--wv-space-12) var(--wv-space-16); background: var(--tblr-bg-surface); border: 1px solid var(--tblr-border-color); border-radius: var(--wv-radius-panel); box-shadow: var(--wv-shadow-2); font-size: var(--fs-body); line-height: 1.45; }
+.page-answers[hidden] { display: none; }
+.page-answers.has-picks { border-color: var(--tblr-primary); }
+.page-answers-said { flex: 1 1 auto; min-width: 0; max-height: min(40vh, 320px); overflow-y: auto; }
+.page-answers p { margin: 0; text-wrap: pretty; }
+.page-answers-head { font-weight: 600; }
+.page-answers-list { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr); gap: var(--wv-space-4) var(--wv-space-12); margin: var(--wv-space-4) 0 0; }
+.page-answers-line { display: contents; }
+.page-answers-line dt { font-weight: 600; color: var(--tblr-primary); overflow-wrap: anywhere; }
+.page-answers-line dd { margin: 0; overflow-wrap: anywhere; }
+.page-answers-question { display: block; }
+.page-answers-aside { color: var(--tblr-secondary); }
+.page-answers-question .page-answers-aside { margin-left: var(--wv-space-8); font-weight: 600; }
+.page-answers .page-answers-note { margin-top: var(--wv-space-4); color: var(--wv-warn-text); }
+.page-answers-more.btn { --wv-btn-h: var(--wv-btn-sm-h); --wv-btn-px: 0px; border: 0; background: none; box-shadow: none; color: var(--tblr-primary); }
+.page-answers-actions { display: flex; flex: none; gap: var(--wv-space-8); }
+.page-answers-actions:not(:has(> :not([hidden]))) { display: none; }
+.page-answers-actions .btn { --wv-btn-h: var(--wv-btn-lg-h); --wv-btn-fs: var(--wv-btn-lg-fs); }
+.page-answers-said[tabindex] + .page-answers-actions .page-answers-save { min-width: 11em; }
+@media (max-width: 719px), (pointer: coarse) {
+  .page-answers .btn { --wv-btn-h: var(--wv-btn-touch-h); --wv-btn-fs: var(--wv-btn-touch-fs); min-height: var(--wv-btn-touch-h); }
+}
+@media (max-width: 719px) {
+  .page-answers { flex-direction: column; align-items: stretch; gap: var(--wv-space-12); }
+  .page-answers-actions .btn { flex: 1 1 0; }
+}

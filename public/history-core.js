@@ -89,6 +89,8 @@
       if (a.kind === 'state-changed' || a.kind === 'field-updated') {
         acts.push({ kind: a.kind === 'state-changed' ? 'state' : 'field', id: `a${a.seq}`, at: a.ts, actor: a.actor ?? null,
           field: a.detail?.field, from: optionName(a.detail?.field, a.detail?.from), to: optionName(a.detail?.field, a.detail?.to) });
+      } else if (a.kind === 'page-answered' || a.kind === 'page-answer-undone') {
+        acts.push({ kind: 'answer', id: `a${a.seq}`, at: a.ts, actor: a.actor ?? null, field: a.detail?.field, answers: a.detail?.answers ?? [], back: a.kind === 'page-answer-undone' });
       } else if (a.kind === 'comment-added') {
         const c = comments.find((x) => near(x.createdAt, a.ts) && (!a.detail?.author || x.author === a.detail.author));
         if (c) acts.push({ kind: 'comment', id: `a${a.seq}`, at: a.ts, actor: a.actor ?? c.author ?? null, body: c.text, commentId: c.id });
@@ -108,7 +110,7 @@
   function filterFeed(items, filter) {
     if (!filter || filter === 'all') return items;
     if (filter.startsWith('doc:')) return items.filter((it) => it.kind === 'rev' && it.field === filter.slice(4));
-    if (filter === 'fields') return items.filter((it) => it.kind === 'state' || it.kind === 'field' || it.kind === 'undo');
+    if (filter === 'fields') return items.filter((it) => ['state', 'field', 'undo', 'answer'].includes(it.kind));
     return items.filter((it) => it.kind === 'comment');
   }
   function dayLabel(iso, now = new Date()) {

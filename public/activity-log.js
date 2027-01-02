@@ -13,6 +13,8 @@ function activitySummary(a) {
     case 'moved': return `moved from ${d.from} #${d.publicId}` + (d.skipped?.length ? ` — left behind: ${d.skipped.join(', ')}` : '');
     case 'comment-added': return `comment by ${commentAuthorText(d.author)}`;
     case 'file-attached': return `attached ${d.name}`;
+    case 'page-answered':
+    case 'page-answer-undone': return `${a.kind === 'page-answered' ? 'answered' : 'took back'} ${(d.answers ?? []).map((x) => `${x.question}: ${x.choice}`).join(', ')}`;
     case 'automation-ran': return `automation “${d.name}” ran`;
     case 'field-config-updated': return `${d.field}: ${(d.changed ?? []).join(', ')} changed`;
     case 'undo': if (a.scope === 'field') return `${d.field}: ${(d.changed ?? []).join(', ')} put back`; return a.kind;

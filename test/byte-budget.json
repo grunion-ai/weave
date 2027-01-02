@@ -355,6 +355,14 @@
     "/repeat-core.js": {
       "gzip": 4709,
       "br": 4302
+    },
+    "/page-answers-bar.js": {
+      "gzip": 4900,
+      "br": 4390
+    },
+    "/page-answers-core.js": {
+      "gzip": 1770,
+      "br": 1590
     }
   },
   "raised": {
@@ -393,7 +401,9 @@
     "/selection-core.js": "The bar for ticked rows takes a named state command and its own message (Feature #411)",
     "/workflow-form-core.js": "The workflow page says more when something is wrong (Issues #2142, #2145, #2197, #2200, #2201, #2202, #2203): which steps a new trigger removes, why a workflow that is On does not run, what stopped a dry run and which address is incomplete. Seven pull requests share this one raise, so they land in any order",
     "/workflow-form.js": "The workflow page says more when something is wrong (Issues #2142, #2145, #2197, #2200, #2201, #2202, #2203): which steps a new trigger removes, why a workflow that is On does not run, what stopped a dry run and which address is incomplete. Seven pull requests share this one raise, so they land in any order",
-    "/entity-view.js": "Links with nothing linked fold into one row on a record (Feature #412). Feature #424: the record page builds its one pinned phone row (navigation button, back chip, the #id as the copy-link button, the title that fades in) and hands the space and Close to the record menu: served gzip 10,024 past its 9,975 budget, br 9,013 past its 8,995. Budget set 5% above"
+    "/entity-view.js": "Links with nothing linked fold into one row on a record (Feature #412). Feature #424: the record page builds its one pinned phone row (navigation button, back chip, the #id as the copy-link button, the title that fades in) and hands the space and Close to the record menu: served gzip 10,024 past its 9,975 budget, br 9,013 past its 8,995. Budget set 5% above",
+    "/page-answers-bar.js": "Answers on a page: the bar watches where Save sits on screen, names every earlier pick, and stops when another person answered first. It also checks that the page weave sent is still in the frame, offers the new one when it was replaced, and refuses a press just after a return to the window. It watches the zoomed view, keeps every earlier pick, and holds Save in place when a refusal appears, and it starts its wait once a change has been drawn. It lists every pick and keeps Save off until the list was on screen to its end since the last change, because a press used to save picks below the fold: 4,777 gzip and 4,279 br",
+    "/page-answers-core.js": "Answers on a page: the press guard also counts the time since weave was last in front, and lets a busy page through on the second press: 1,695 gzip and 1,524 br"
   },
   "boot": {
     "gzip": 362000,

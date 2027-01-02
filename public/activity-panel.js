@@ -101,7 +101,7 @@ const activityPanelCore = (() => {
       return it.current ? (cmpSelect(it) ? el('div', { class: 'wv-act-tray' }, cmpSelect(it)) : null)
         : el('div', { class: 'wv-act-tray' }, btn('Restore', 'lucide:undo', () => restore(it), true), cmpSelect(it));
     }
-    if (it.kind === 'undo' || it.undone) return null;
+    if (it.kind === 'undo' || it.kind === 'answer' || it.undone) return null;
     return el('div', { class: 'wv-act-tray' }, btn(H().revertLabel(it.from), 'lucide:undo', () => revert(it), true));
   }
   function row(it) {
@@ -117,6 +117,9 @@ const activityPanelCore = (() => {
         it.delta ? el('span', { class: `wv-act-delta ${it.delta > 0 ? 'pos' : 'neg'}` }, it.delta > 0 ? `+${it.delta}` : `−${-it.delta}`) : null];
       if (it.current) who += ' · current'; else if (it.undo) who += ' · undo';
       if (!it.current && !on) act = { title: 'Restore this version', icon: 'lucide:undo', run: () => restore(it) };
+    } else if (it.kind === 'answer') {
+      icon = it.back ? 'lucide:undo' : 'lucide:check';
+      what = [el('span', { class: 'name' }, it.back ? 'Took back' : 'Answered'), ...it.answers.map((a) => el('span', { class: 'wv-act-answer' }, `${a.question}: `, val(a.choice, it.back ? '' : 'new')))];
     } else {
       icon = it.kind === 'undo' ? 'lucide:undo' : it.kind === 'state' ? 'lucide:workflow' : 'lucide:pencil';
       what = [el('span', { class: 'name' }, it.field), val(it.from), arrow(), val(it.to, 'new')];

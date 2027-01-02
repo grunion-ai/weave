@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Weave, WeaveError, FILE_MAX_BYTES, PREVIEW_MAX_BYTES, mbText, fileHeaders, isHtmlFile, viewHtml, frameLinkBase, frameStorageScript, FRAME_HEIGHT_SCRIPT, sandboxedHtmlHeaders, HTML_PAGE_POLICY, logoType, inviteUrl, accountActor } from './engine.js';
+import { Weave, WeaveError, FILE_MAX_BYTES, PREVIEW_MAX_BYTES, mbText, fileHeaders, isHtmlFile, viewHtml, frameLinkBase, frameStorageScript, pageAnswerScript, pageOpenScript, pageHeaders, FRAME_HEIGHT_SCRIPT, sandboxedHtmlHeaders, HTML_PAGE_POLICY, logoType, inviteUrl, accountActor } from './engine.js';
 import { handleApplet, appletOn } from './applet.js';
 import { storageFull, statusFor, errorBody, nonNegativeInteger } from './errors.js';
 import { matchRoute, httpReply, pagedLimit, previewInput } from './commands.js';
@@ -823,7 +823,7 @@ async function entityExportRoutes(c, fromRequest) {
       return out(200, markdown, { 'Content-Type': 'text/vnd.mermaid; charset=utf-8' });
     }
     if (m[3] === 'html') {
-      if (isHtmlDocument(markdown)) return out(200, rx.searchParams.get('inline') === '1' ? viewHtml(Buffer.from(markdown), frameLinkBase(Buffer.from(markdown)) + FRAME_HEIGHT_SCRIPT) : markdown, sandboxedHtmlHeaders());
+      if (isHtmlDocument(markdown)) return out(200, rx.searchParams.get('inline') === '1' ? viewHtml(Buffer.from(markdown), frameLinkBase(Buffer.from(markdown)) + pageOpenScript(Buffer.from(markdown)) + pageAnswerScript(Buffer.from(markdown)) + FRAME_HEIGHT_SCRIPT) : markdown, sandboxedHtmlHeaders(pageHeaders(Buffer.from(markdown))));
       const page = renderDocumentPage({ title: entity.name || `#${entity.publicId}`, subtitle, markdown, resolveMention, origin });
       return out(200, page, sandboxedHtmlHeaders({}, HTML_PAGE_POLICY));
     }
@@ -1658,6 +1658,12 @@ async function mailKeyAndIntegrationRoutes(c, fromRequest) {
   }
   return NEXT;
 }
+function fromOwnPage(rx) {
+  const site = rx.header('sec-fetch-site');
+  if (site) return site === 'same-origin';
+  const origin = /^https?:\/\/([^/]+)$/i.exec(rx.header('origin') ?? '')?.[1];
+  return !!origin && origin.toLowerCase() === String(rx.header('host') ?? '').toLowerCase();
+}
 async function leaveAndBugReportRoutes(c, fromRequest) {
   const { actorForRequest, authz, body, canOpen, deny, hub, origin, out, remirror, route, rx, session, stamp } = c;
   const { path, role, weave } = fromRequest;
@@ -1670,8 +1676,19 @@ async function leaveAndBugReportRoutes(c, fromRequest) {
     return out(200, left);
   }
 
+  const person = !authz && session && session.engine === weave && !session.visitor;
+  const answers = /^\/api\/entities\/([^/]+)\/(page|answers|answers\/undo)$/.exec(path);
+  if (answers && rx.method === 'GET' && answers[2] === 'page') {
+    const read = weave.readPage(answers[1], { field: rx.searchParams?.get('field'), file: rx.searchParams?.get('file') });
+    return out(200, { ...read, answering: person ? 'open' : weave.hasAccounts() ? 'signed-out' : 'no-accounts' }, { 'Cache-Control': 'no-store' });
+  }
+  if (answers && rx.method === 'POST' && answers[2] !== 'page') {
+    if (!person || !fromOwnPage(rx)) return deny(403, 'Only a person signed in to weave in a browser can save an answer; a token or an app connection cannot');
+    return out(200, answers[2] === 'answers' ? weave.answerPage(answers[1], body ?? {}) : weave.undoAnswers(answers[1], body?.save));
+  }
+
   const duplicate = rx.method === 'POST' ? /^\/api\/entities\/([^/]+)\/duplicate$/.exec(path) : null;
-  if (duplicate) return out(201, weave.duplicateEntity(duplicate[1]));
+  if (duplicate) return out(201, weave.duplicateEntity(duplicate[1], { answers: !!person && fromOwnPage(rx) }));
 
   if (route === 'POST /api/bug-report') {
     const reporter = role == null ? 'bug-report' : `reporter: ${weave.actorName(actorForRequest)}`;
@@ -1733,8 +1750,8 @@ async function registeredAndSpaceRoutes(c, fromRequest) {
       }
       const { meta, bytes } = weave.readFile(id, { preview });
       if (!isHtmlFile(meta)) return out(200, bytes, fileHeaders(meta, bytes, { view }));
-      const page = viewHtml(bytes, frameLinkBase(bytes) + frameStorageScript(weave.readFileStorage(id).items) + FRAME_HEIGHT_SCRIPT);
-      return out(200, page, { ...fileHeaders(meta, bytes, { view }), 'Cache-Control': 'no-store' });
+      const page = viewHtml(bytes, frameLinkBase(bytes) + pageOpenScript(bytes) + frameStorageScript(weave.readFileStorage(id).items) + pageAnswerScript(bytes) + FRAME_HEIGHT_SCRIPT);
+      return out(200, page, { ...fileHeaders(meta, bytes, { view }), ...(view ? pageHeaders(bytes) : {}), 'Cache-Control': 'no-store' });
     };
     const serveLogo = () => {
       const { bytes } = weave.getWorkspaceLogo();

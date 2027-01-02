@@ -4998,8 +4998,10 @@ function editorFor(f, item, db, onSaved, { compact = false, fit = false, locked 
     const single = mode === 'inline' && f.multiple === false && present[0] && !pages.includes(present[0]) ? present[0] : null;
     for (const file of single ? [single] : pages) {
       const viewer = fileViewerEl(file, look);
-      if (viewer) box.append(viewer);
-      else if (clean) box.append(attachItemEl(file, { group: files }));
+      if (viewer) {
+        box.append(viewer);
+        if (panel && fileKind(file) === 'html') pageAnswersAfter(viewer, { entity: item, field: f, file, frame: viewer.querySelector('iframe'), locked });
+      } else if (clean) box.append(attachItemEl(file, { group: files }));
     }
     if (clean) for (const file of files.filter(f => f.missing)) box.append(attachItemEl(file));
     if (sheet.length) box.append(attachSheetEl(sheet, look, { remove }));
@@ -9626,6 +9628,14 @@ const openTrash = (dbId) => settingsView(() => showTrash(dbId));
 const openSettings = () => settingsView(() => showSettings());
 const openDeleteWorkspace = (w, after) => settingsView(() => deleteWorkspaceDialog(w, after));
 const entityView = () => lazyScript('/entity-view.js').catch(() => { throw new Error('The record page did not load. Check the connection and try again.'); });
+const pageAnswersAfter = (node, page) => {
+  const early = [];
+  const hear = (e) => { if (e.source === page.frame.contentWindow) early.push(e); };
+  addEventListener('message', hear);
+  return Promise.all([lazyScript('/page-answers-core.js'), lazyScript('/page-answers-bar.js')])
+    .then(() => node.after(pageAnswerBar({ ...page, early })), () => toast('The answers to this page did not load. Check the connection and try again.', true))
+    .finally(() => removeEventListener('message', hear));
+};
 const boardView = () => lazyScript('/board-view.js').catch(() => { throw new Error('The board did not load. Check the connection and try again.'); });
 function openFieldDialog(...args) {
   lazyScript('/field-dialog.js').then(() => fieldDialog(...args), () => toast('Field settings did not load. Check the connection and try again.', true));

@@ -242,7 +242,7 @@ The face of one record, drawn first on its chip, card, crumb and header. An
 ### Activity
 An append-only entry recording one change to an entity — created, field-updated,
 state-changed, relation-updated, doc-updated, doc-appended, comment-added,
-file-attached, automation-ran, undo. Consecutive document edits in one session
+file-attached, page-answered, page-answer-undone, automation-ran, undo. Consecutive document edits in one session
 fold into a single entry, keeping the `seq` they started with.
 
 Every entry carries `seq`, a monotonic counter over the whole workspace
