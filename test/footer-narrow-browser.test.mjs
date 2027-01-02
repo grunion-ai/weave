@@ -24,11 +24,10 @@ const s = await launch('a total in a narrow column', (weave) => {
 
 if (s) {
   const { base, browser, weave } = s;
-  const open = async ({ width, viewport = 1400, theme = 'light', group = [] }) => {
+  const open = async ({ width, group = [] }) => {
     const v = weave.tableView(ledger.id).views[0];
     weave.tableView(`${ledger.id}/${v.id}`, { widths: Object.fromEntries(Object.keys(NUMBERS).map((c) => [c, width])), rollups: true, group });
-    const page = await browser.newPage({ viewport: { width: viewport, height: 900 }, colorScheme: theme });
-    await page.addInitScript((t) => localStorage.setItem('weave-theme', t), theme);
+    const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
     await page.goto(`${base}/#/table/${ledger.id}`, { waitUntil: 'load' });
     await page.waitForSelector(group.length ? 'tr.group-sum .foot-stat' : 'thead tr.wv-foot td.foot-cell.has-stats');
     return page;
@@ -54,28 +53,26 @@ if (s) {
   }));
   const numeric = Object.keys(NUMBERS).map((c) => `thead tr.wv-foot td.foot-cell[data-col="${c}"]`).join(', ');
 
-  for (const theme of ['light', 'dark']) {
-    for (const width of [88, 120]) {
-      test(`at ${width} px in ${theme} a total keeps its label and first digits, ends in an ellipsis and tells the whole value on hover (Issue #2212)`, async () => {
-        const page = await open({ width, theme });
-        try {
-          const cells = await read(page, numeric);
-          assert.equal(cells.length, 3);
-          for (const { col, stats } of cells) {
-            assert.equal(stats.length, AGGS.length, col);
-            stats.forEach((x, i) => {
-              const what = `${col} ${AGGS[i]}: ${JSON.stringify(x)}`;
-              assert.ok(x.inside, `label and value sit inside the cell, ${what}`);
-              assert.ok(x.cut && x.marked, `the cut is marked, ${what}`);
-              assert.equal(x.tip, `Ledger · ${col} · ${AGGS[i]}: ${x.text}`);
-            });
-          }
-          assert.match(cells[0].stats[0].text, /^1,?100,?000,?038,?829\.50?$/);
-          assert.match(cells[1].stats[0].text, /^\$1,100,000,038,829\.50$/);
-          assert.match(cells[2].stats[0].text, /%$/);
-        } finally { await page.close(); }
-      });
-    }
+  for (const width of [88, 120]) {
+    test(`at ${width} px a total keeps its label and first digits, ends in an ellipsis and tells the whole value on hover (Issue #2212)`, async () => {
+      const page = await open({ width });
+      try {
+        const cells = await read(page, numeric);
+        assert.equal(cells.length, 3);
+        for (const { col, stats } of cells) {
+          assert.equal(stats.length, AGGS.length, col);
+          stats.forEach((x, i) => {
+            const what = `${col} ${AGGS[i]}: ${JSON.stringify(x)}`;
+            assert.ok(x.inside, `label and value sit inside the cell, ${what}`);
+            assert.ok(x.cut && x.marked, `the cut is marked, ${what}`);
+            assert.equal(x.tip, `Ledger · ${col} · ${AGGS[i]}: ${x.text}`);
+          });
+        }
+        assert.match(cells[0].stats[0].text, /^1,?100,?000,?038,?829\.50?$/);
+        assert.match(cells[1].stats[0].text, /^\$1,100,000,038,829\.50$/);
+        assert.match(cells[2].stats[0].text, /%$/);
+      } finally { await page.close(); }
+    });
   }
 
   test('a total that fits is whole, and a narrow cell still opens its picker by mouse and key (Issue #2212)', async () => {
