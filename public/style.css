@@ -1681,8 +1681,12 @@ body.dock-resizing { user-select: none; cursor: col-resize; }
   #main:has(~ #side-gutter:not([hidden])) { min-width: 0; margin-right: 8px; }
 }
 #dock .dock-entity .entity-grid { grid-template-columns: minmax(0, 1fr); }
-#dock .dock-entity .view-header { position: sticky; top: calc(-1 * var(--wv-pane-pad, 0px)); z-index: var(--wv-z-pane-head); background: var(--tblr-bg-surface); }
-#dock.view-header-loose .dock-entity .view-header { position: static; }
+#dock { --wv-bar-tuck: var(--wv-space-12); }
+@media (max-width: 719px) { #dock { --wv-bar-tuck: var(--wv-space-8); } }
+#dock:not(.view-header-loose) > .dock-entity > .view-header { display: contents; }
+#dock:not(.view-header-loose) > .dock-entity > .view-header > .crumb-row { position: sticky; top: calc(-1 * (var(--wv-pane-pad) + var(--wv-bar-tuck))); z-index: var(--wv-z-pane-head); margin: calc(-1 * var(--wv-pane-pad)) calc(-1 * var(--wv-pane-pad-x)) 4px; padding: var(--wv-pane-pad) var(--wv-pane-pad-x) 8px; background: var(--tblr-bg-surface); }
+#dock:not(.view-header-loose) > .dock-entity > .view-header > .entity-head { margin-bottom: 16px; }
+#dock.bar-lifted > .dock-entity > .view-header::before { content: ''; display: block; position: sticky; top: calc(-1 * var(--wv-pane-pad)); z-index: var(--wv-z-head); height: var(--wv-back-h); margin: calc(-1 * var(--wv-pane-pad)) calc(-1 * var(--wv-pane-pad-x)) calc(-1 * var(--wv-back-h)); background: var(--tblr-bg-surface); --wv-head-lift: inset 0 -1px 0 var(--tblr-border-color), 0 5px 6px -5px var(--wv-head-shadow); box-shadow: var(--wv-head-lift); pointer-events: none; }
 .wv-grid tbody tr.entity-row.row-docked { --wv-open-row: color-mix(in srgb, var(--tblr-primary) 14%, var(--tblr-bg-surface)); }
 .wv-grid tbody tr.entity-row.row-docked > td, .wv-grid tbody tr.entity-row.row-docked:hover > :is(td.sel-cell, td.pid-cell) { background: var(--wv-open-row); --tblr-table-bg-state: transparent; }
 .wv-grid tbody tr.entity-row.row-docked > td.wv-in-range { background: color-mix(in srgb, var(--tblr-primary) 13%, var(--wv-open-row)); }
