@@ -600,6 +600,76 @@ export function isHtmlDocument(text) {
   return typeof text === 'string' && /^\s*(?:<!doctype\s+html|<html[\s>])/i.test(text);
 }
 
+export const PAGE_WORDS_MAX = 4000;
+const UNSEEN = new Set(['script', 'style', 'template', 'noscript', 'svg', 'title']);
+const BREAKS = new Set(['address', 'article', 'aside', 'blockquote', 'br', 'dd', 'details', 'div', 'dl', 'dt', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'li', 'main', 'nav', 'ol', 'p', 'pre', 'section', 'summary', 'table', 'tr', 'ul']);
+const GAPS = new Set(['td', 'th', 'button']);
+const READ_AS = { nbsp: ' ', ensp: ' ', emsp: ' ', thinsp: ' ', lt: '&#60;', gt: '&#62;', quot: '"', apos: "'" };
+const readable = (text) => decodeEntities(text.replace(/&(nbsp|ensp|emsp|thinsp|lt|gt|quot|apos);/gi, (m, name) => READ_AS[name.toLowerCase()]));
+const oneLine = (text) => readable(text).replace(/\s+/g, ' ').trim();
+
+function readTag(text, open) {
+  let last = '';
+  let alt = null;
+  for (let i = open + 1; i < text.length; i++) {
+    const c = text[i];
+    if (c === '>') return { close: i, alt };
+    if ((c === '"' || c === "'") && last === '=') {
+      const end = text.indexOf(c, i + 1);
+      if (end < 0) return null;
+      if (alt == null && /[\s"'/]alt\s*=\s*$/i.test(text.slice(Math.max(open, i - 24), i))) alt = text.slice(i + 1, end);
+      i = end;
+    }
+    if (!/\s/.test(c)) last = c;
+  }
+  return null;
+}
+
+function cutWords(words) {
+  const space = Math.max(words.lastIndexOf(' ', PAGE_WORDS_MAX), words.lastIndexOf('\n', PAGE_WORDS_MAX));
+  const cut = words.slice(0, space > PAGE_WORDS_MAX - 200 ? space : PAGE_WORDS_MAX);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut.trimEnd();
+}
+
+export function pageWords(html) {
+  const text = String(html ?? '');
+  const low = text.replace(/\u0130/g, 'I').toLowerCase();
+  const lines = [''];
+  const add = (piece) => { lines[lines.length - 1] += piece; };
+  let title = null;
+  let at = 0;
+  while (at < text.length) {
+    const open = text.indexOf('<', at);
+    if (open < 0) { add(text.slice(at)); break; }
+    add(text.slice(at, open));
+    if (/[!?]/.test(text[open + 1] ?? '') || /^<\/[^a-z]/i.test(text.slice(open, open + 3))) {
+      const mark = text.startsWith('<!--', open) ? '-->' : '>';
+      const end = text.indexOf(mark, open + 2);
+      if (end < 0) break;
+      at = end + mark.length;
+      continue;
+    }
+    const [, ending, name] = /^<(\/?)([a-z][a-z0-9]*)/.exec(low.slice(open, open + 40)) ?? [];
+    if (!name) { add('<'); at = open + 1; continue; }
+    const tag = readTag(text, open);
+    if (!tag) break;
+    at = tag.close + 1;
+    if (!ending && UNSEEN.has(name)) {
+      const end = low.indexOf(`</${name}`, at);
+      const past = end < 0 ? -1 : text.indexOf('>', end);
+      if (past < 0) break;
+      if (name === 'title') title ??= oneLine(text.slice(at, end)) || null;
+      at = past + 1;
+      continue;
+    }
+    if (BREAKS.has(name)) lines.push('');
+    else if (GAPS.has(name)) add(' ');
+    else if (name === 'img' && tag.alt) lines.push(`[${tag.alt}]`, '');
+  }
+  const words = lines.map(oneLine).filter(Boolean).join('\n');
+  return words.length <= PAGE_WORDS_MAX ? { title, words } : { title, words: cutWords(words), more: true };
+}
+
 export function renderDocumentPage({ title, subtitle = '', markdown, resolveMention = null, origin = null }) {
   const body = renderMarkdown(markdown, { resolveMention });
   const diagrams = body.includes('class="mermaid"');
