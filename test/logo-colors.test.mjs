@@ -131,9 +131,10 @@ test('an approved version passes on its own surfaces and fails on the other one'
   }
 });
 
-test('on dark, all blue and blue and white pass and every other pair fails', () => {
-  assert.deepEqual(LIST.approved.filter((v) => v.on.includes('dark')).map((v) => [v.lead, v.second]), [['#2563eb', '#2563eb'], ['#2563eb', '#ffffff']]);
-  for (const [lead, second] of [['#e0dcd4', '#e0dcd4'], ['#ffffff', '#ffffff'], ['#2563eb', '#e0dcd4'], ['#2563eb', '#bcd3ff'], ['#2563eb', '#60a5fa'], ['#3b82f6', '#60a5fa'], ['#2563eb', '#eef2f8'], ['#ffffff', '#2563eb'], ['#2563eb', '#0c1b33']]) {
+test('on dark, only all blue passes, and blue and white fails everywhere', () => {
+  assert.deepEqual(LIST.approved.filter((v) => v.on.includes('dark')).map((v) => [v.lead, v.second]), [['#2563eb', '#2563eb']]);
+  for (const ground of Object.values(GROUNDS).flat().filter((g) => g !== '#ffffff')) assert.deepEqual(verdicts('#2563eb', '#ffffff', ground), ['not approved', 'not approved', 'not approved'], `blue and white on ${ground}`);
+  for (const [lead, second] of [['#2563eb', '#ffffff'], ['#2563eb', '#fefefe'], ['#e0dcd4', '#e0dcd4'], ['#ffffff', '#ffffff'], ['#2563eb', '#e0dcd4'], ['#2563eb', '#bcd3ff'], ['#2563eb', '#60a5fa'], ['#3b82f6', '#60a5fa'], ['#2563eb', '#eef2f8'], ['#ffffff', '#2563eb'], ['#2563eb', '#0c1b33']]) {
     assert.deepEqual(verdicts(lead, second, '#0f1115'), ['not approved', 'not approved', 'not approved'], `${lead} + ${second}`);
   }
 });
@@ -146,11 +147,12 @@ test('the ground is the last filled shape of the whole drawing, never a mask', (
 });
 
 test('a ground the check cannot read counts as light, unless the list names the file as dark', () => {
-  const [bare] = marksInText(weaveSvg({ c1: '#2563eb', c2: '#ffffff' }));
-  assert.equal(bare.ground, undefined);
+  const [ink] = marksInText(weaveSvg({ c1: '#2563eb', c2: '#0c1b33' })), [white] = marksInText(weaveSvg({ c1: '#2563eb', c2: '#ffffff' }));
+  assert.equal(ink.ground, undefined);
   for (const ground of [undefined, 'transparent']) {
-    assert.equal(judge(LIST, 'public/brand/weave-mark-dark.svg', { ...bare, ground }), 'approved');
-    assert.equal(judge(LIST, 'public/brand/weave-mark-light.svg', { ...bare, ground }), 'not approved');
+    assert.equal(judge(LIST, 'public/brand/weave-mark-light.svg', { ...ink, ground }), 'approved');
+    assert.equal(judge(LIST, 'public/brand/weave-mark-dark.svg', { ...ink, ground }), 'not approved');
+    for (const file of ['public/brand/weave-mark-light.svg', 'public/brand/weave-mark-dark.svg']) assert.equal(judge(LIST, file, { ...white, ground }), 'not approved');
   }
-  assert.equal(judge(LIST, 'public/brand/weave-mark-dark.svg', { ...bare, ground: '#ffffff' }), 'not approved');
+  assert.equal(judge(LIST, 'public/brand/weave-mark-dark.svg', { ...ink, ground: '#ffffff' }), 'approved');
 });

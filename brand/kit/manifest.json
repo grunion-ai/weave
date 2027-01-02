@@ -565,12 +565,12 @@
     },
     {
       "code": "B9",
-      "id": "badge-mono-cream",
-      "name": "One colour, cream",
+      "id": "badge-mono-dark",
+      "name": "One colour, for dark",
       "family": "badge",
       "theme": null,
-      "svg": "svg/badge-mono-cream.svg",
-      "png": "png/badge-mono-cream.png",
+      "svg": "svg/badge-mono-dark.svg",
+      "png": "png/badge-mono-dark.png",
       "width": 240,
       "height": 240,
       "scale": 2,
@@ -579,7 +579,7 @@
         "video end cards",
         "photo overlays"
       ],
-      "note": "Over dark photography or video."
+      "note": "Over dark photography or video, in brand blue."
     },
     {
       "code": "B10",
@@ -767,7 +767,7 @@
         "dark slide footer",
         "dark email header (png)"
       ],
-      "note": "Same lockup on dark surfaces: sky second strand, cream word."
+      "note": "Same lockup on dark surfaces: both strands blue, cream word."
     },
     {
       "code": "L3",
