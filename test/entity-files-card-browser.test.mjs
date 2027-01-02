@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, styleOf, eventually } from './lib/browser.mjs';
+import { launch, styleOf, eventually, phonePage } from './lib/browser.mjs';
 
 let bare;
 let mixed;
@@ -11,7 +11,10 @@ let featureTable;
 let notes;
 let tasks;
 let task;
+let dropRow;
 let removing;
+let gallery;
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
 const s = await launch('ledger files on the entity page', (weave) => {
   weave.createSpace({ name: 'Development' });
@@ -44,6 +47,9 @@ const s = await launch('ledger files on the entity page', (weave) => {
   weave.updateTable(tasks, { bodyOrder: ['Brief', '@files', '@values'] });
   task = weave.createEntity(tasks, { name: 'Write the brief', values: { Owner: 'bo' } });
   weave.attachFile(task.id, { name: 'brief.pdf', mime: 'application/pdf', bytes: Buffer.from('p') });
+  dropRow = weave.createEntity(tasks, { name: 'Take a dropped file', values: { Owner: 'bo' } });
+  weave.setDoc(dropRow.id, 'A short description.\n', 'Description');
+  weave.attachFile(dropRow.id, { name: 'first.txt', mime: 'text/plain', bytes: Buffer.from('f') });
 
   removing = [];
   for (const name of ['Board deck', 'Board pack']) {
@@ -52,6 +58,12 @@ const s = await launch('ledger files on the entity page', (weave) => {
     weave.attachToField(row.id, 'Slides', { name: 'second.txt', mime: 'text/plain', bytes: Buffer.from('s') });
     removing.push(row);
   }
+
+  gallery = weave.createEntity(issues, { name: 'Slide builder pictures' });
+  for (const name of ['first-picture-with-a-very-long-file-name.png', 'second.png', 'third.png']) weave.attachFile(gallery.id, { name, mime: 'image/png', bytes: PIXEL });
+  weave.attachFile(gallery.id, { name: 'bundle.zip', mime: 'application/zip', bytes: Buffer.from('PK') });
+  const lostPicture = weave.attachFile(gallery.id, { name: 'lost.png', mime: 'image/png', bytes: PIXEL });
+  delete weave.state.fileBlobs[lostPicture.id];
 });
 
 if (s) {
@@ -245,6 +257,197 @@ if (s) {
       const plus = await page.evaluate(() => document.activeElement?.textContent.trim());
       assert.equal(plus, '+ file', 'focus did not land on + file once the field emptied');
       await page.close();
+    });
+  }
+
+  async function openPhone(hash, theme, ready) {
+    const page = await phonePage(browser, { viewport: { width: 393, height: 760 } });
+    await page.goto(`${base}/#${hash}`, { waitUntil: 'networkidle' });
+    if (theme) await page.evaluate((t) => document.documentElement.setAttribute('data-bs-theme', t), theme);
+    await page.waitForSelector(ready);
+    return page;
+  }
+  const strip = '.entity-files-card > .attach-strip';
+  const swipe = (page, dx) => page.evaluate((dx) => {
+    const body = document.querySelector('.wv-file-panel .wv-file-body');
+    const fire = (type, x, down) => {
+      const e = new Event(type, { bubbles: true });
+      const touch = { clientX: x, clientY: 300 };
+      Object.defineProperty(e, 'touches', { value: down ? [touch] : [] });
+      Object.defineProperty(e, 'changedTouches', { value: [touch] });
+      body.dispatchEvent(e);
+    };
+    fire('touchstart', 200, true);
+    fire('touchend', 200 + dx, false);
+  }, dx);
+  const viewerSays = (page) => page.evaluate(() => ({
+    name: document.querySelector('.wv-file-panel .wv-file-name')?.textContent ?? null,
+    count: document.querySelector('.wv-file-panel .wv-file-count')?.textContent ?? null,
+    countShown: !!document.querySelector('.wv-file-panel .wv-file-count')?.getClientRects().length,
+  }));
+  const viewerBar = (page) => page.evaluate(() => {
+    const head = document.querySelector('.wv-file-panel .wv-file-head');
+    const box = (n) => n.getBoundingClientRect();
+    const name = box(head.querySelector('.wv-file-name'));
+    const count = box(head.querySelector('.wv-file-count'));
+    return {
+      nameWidth: Math.round(name.width), sameEdge: Math.abs(name.left - count.left) < 1, under: count.top >= name.bottom - 1,
+      small: [...head.querySelectorAll('.wv-act-icon')].filter((n) => box(n).width < 44 || box(n).height < 44).length,
+      spills: head.scrollWidth > head.clientWidth,
+    };
+  });
+
+  for (const theme of ['light', 'dark']) {
+    test(`on a phone the Files card draws one sideways row of thumbnails (${theme}, Feature #425)`, async () => {
+      const page = await openPhone(`/entity/${gallery.id}`, theme, strip);
+      const got = await page.evaluate((strip) => {
+        const row = document.querySelector(strip);
+        const tiles = [...row.children];
+        const box = (n) => { const r = n.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width), height: Math.round(r.height) }; };
+        const face = (t) => t.querySelector('.attach-thumb-face');
+        const name = (t) => t.querySelector('.attach-thumb-name');
+        const text = (t) => t.querySelector('.attach-thumb-text');
+        const rowStyle = getComputedStyle(row);
+        const faceStyle = getComputedStyle(face(tiles[0]));
+        const nameStyle = getComputedStyle(text(tiles[0]));
+        return {
+          chips: document.querySelector('.entity-files-card > .attach-chips').getClientRects().length,
+          row: box(row), pane: box(row.closest('#main, #dock')), scrolls: row.scrollWidth > row.clientWidth, overflowX: rowStyle.overflowX, snap: rowStyle.scrollSnapType,
+          wraps: rowStyle.flexWrap,
+          tops: [...new Set(tiles.map((t) => Math.round(t.getBoundingClientRect().top)))].length,
+          faces: tiles.map((t) => ({ ...box(face(t)), tag: face(t).tagName, icon: !!face(t).querySelector('svg, .wv-icon') })),
+          tiles: tiles.map((t) => ({ ...box(t), tag: t.tagName, missing: t.classList.contains('is-missing'), text: name(t).textContent, href: t.getAttribute('href') })),
+          first: box(tiles[0]).left, label: box(document.querySelector('.entity-files-card .block-name')).left,
+          fit: faceStyle.objectFit, radius: faceStyle.borderTopLeftRadius, border: faceStyle.borderTopWidth, lazy: face(tiles[0]).getAttribute('loading'),
+          oneLine: nameStyle.whiteSpace, cut: nameStyle.textOverflow, clipped: text(tiles[0]).scrollWidth > text(tiles[0]).clientWidth,
+          lostMark: (() => { const m = tiles[4].querySelector('.attach-thumb-gone'); const r = m.getBoundingClientRect(); const t = tiles[4].getBoundingClientRect(); return m.textContent === '(missing)' && r.width > 0 && r.right <= t.right + 1; })(),
+          nameColor: getComputedStyle(name(tiles[0])).color, ground: getComputedStyle(document.querySelector('#main')).backgroundColor,
+          control: getComputedStyle(document.documentElement).getPropertyValue('--wv-radius-control').trim(),
+        };
+      }, strip);
+      assert.equal(got.chips, 0, 'the file name chips still draw beside the thumbnails');
+      assert.equal(got.tiles.length, 5, 'every loose file has a tile');
+      assert.equal(got.tops, 1, 'the tiles do not sit on one row');
+      assert.equal(got.wraps, 'nowrap');
+      assert.ok(got.scrolls && got.overflowX === 'auto', 'the row does not scroll sideways');
+      assert.match(got.snap, /^x\b/, 'the row does not snap');
+      assert.equal(got.row.left, got.pane.left, 'the row stops short of the left edge of the page');
+      assert.equal(got.row.right, got.pane.right, 'the row stops short of the right edge of the page');
+      assert.ok(got.first > got.row.left, 'the first thumbnail sits on the page edge');
+      assert.equal(got.first, got.label, 'the first thumbnail does not line up with the card text');
+      for (const f of got.faces) assert.deepEqual([f.width, f.height], [112, 84], 'a tile face is not 112 by 84');
+      for (const t of got.tiles) assert.ok(t.height >= 44, 'a tile is under the 44 px tap floor');
+      assert.deepEqual(got.faces.map((f) => f.tag), ['IMG', 'IMG', 'IMG', 'SPAN', 'SPAN'], 'pictures draw as images and other files as a tile');
+      assert.ok(got.faces[3].icon && got.faces[4].icon, 'a file that is not a picture shows no file icon');
+      assert.equal(got.fit, 'cover');
+      assert.equal(got.radius, got.control, 'the thumbnail does not use the control radius');
+      assert.equal(got.border, '1px');
+      assert.equal(got.lazy, 'lazy');
+      assert.equal(got.oneLine, 'nowrap');
+      assert.equal(got.cut, 'ellipsis');
+      assert.ok(got.clipped, 'the long file name is not cut');
+      assert.equal(got.tiles[3].text, 'bundle.zip');
+      assert.ok(got.tiles[3].href?.includes('/api/files/'), 'a file with no viewer is not downloadable');
+      assert.ok(got.tiles[4].missing && got.tiles[4].href === null, 'a lost file still offers a link');
+      assert.match(got.tiles[4].text, /missing/i, 'the lost file does not say it is gone');
+      assert.ok(got.lostMark, 'the missing mark of a lost file is cut off');
+      assert.notEqual(got.nameColor, got.ground, 'the file name has the colour of the page');
+      await page.close();
+    });
+  }
+
+  test('a tap on a thumbnail opens the viewer, which counts the pictures and takes a sideways swipe (Feature #425)', async () => {
+    const page = await openPhone(`/entity/${gallery.id}`, null, strip);
+    await page.locator(`${strip} > .attach-thumb`).nth(1).click();
+    await page.waitForSelector('.wv-file-panel');
+    assert.deepEqual(await viewerSays(page), { name: 'second.png', count: '2 of 3', countShown: true });
+    const buttons = await page.$$eval('.wv-file-panel .wv-file-head .wv-act-icon', (ns) => ns.map((n) => n.getAttribute('aria-label')));
+    for (const label of ['Previous', 'Next', 'Full screen', 'Open in a browser tab', 'Close (Esc)']) assert.ok(buttons.includes(label), `the viewer lost its ${label} button`);
+    const bar = await viewerBar(page);
+    assert.ok(bar.nameWidth >= 56, `the count squeezed the file name to ${bar.nameWidth} px`);
+    assert.ok(bar.sameEdge && bar.under, 'the count does not sit under the file name');
+    assert.equal(bar.small, 0, 'a viewer button is under the 44 px tap floor');
+    assert.equal(bar.spills, false, 'the viewer bar is wider than the screen');
+    await swipe(page, -120);
+    assert.deepEqual(await viewerSays(page), { name: 'third.png', count: '3 of 3', countShown: true }, 'a swipe to the left did not show the next picture');
+    await swipe(page, -120);
+    assert.equal((await viewerSays(page)).name, 'third.png', 'a swipe past the last picture left it');
+    await swipe(page, 120);
+    assert.equal((await viewerSays(page)).count, '2 of 3', 'a swipe to the right did not show the previous picture');
+    await swipe(page, 20);
+    assert.equal((await viewerSays(page)).count, '2 of 3', 'a short drag moved to another picture');
+    await page.close();
+  });
+
+  test('folding the Files card on a phone hides the thumbnails (Feature #425)', async () => {
+    const page = await openPhone(`/entity/${gallery.id}`, null, strip);
+    await page.locator('.entity-files-card .block-head .doc-caret').click();
+    assert.equal(await page.$eval(strip, (n) => n.getClientRects().length), 0, 'the folded card still shows its thumbnails');
+    await page.locator('.entity-files-card .block-head .doc-caret').click();
+    assert.equal(await page.$eval(strip, (n) => n.getClientRects().length), 1, 'the open card shows no thumbnails');
+    await page.close();
+  });
+
+  test('on a desktop the Files card keeps its file name chips and the viewer shows no count and takes no swipe (Feature #425)', async () => {
+    const page = await open(`/entity/${gallery.id}`, null, '.entity-files-card .attach-item');
+    assert.equal(await page.$eval(strip, (n) => n.getClientRects().length), 0, 'the thumbnail row draws on a desktop');
+    assert.equal((await itemsOn(page)).length, 5, 'the chips are gone on a desktop');
+    await page.locator('.entity-files-card .attach-item a', { hasText: 'second.png' }).click();
+    await page.waitForSelector('.wv-file-panel');
+    assert.deepEqual(await viewerSays(page), { name: 'second.png', count: '2 of 3', countShown: false });
+    await swipe(page, -120);
+    assert.equal((await viewerSays(page)).name, 'second.png', 'a sideways swipe moved to another file outside the phone format');
+    await page.close();
+  });
+
+  const dragFile = (page, sel, types) => page.evaluate(({ sel, types }) => {
+    const node = document.querySelector(sel);
+    if (!node) throw new Error(`no node for ${sel}`);
+    const dt = new DataTransfer();
+    dt.items.add(new File(['words'], 'dropped.txt', { type: 'text/plain' }));
+    return types.map((type) => {
+      const ev = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt });
+      node.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    });
+  }, { sel, types });
+  const droppedNames = () => (weave.readEntity(dropRow.id).files ?? []).map((f) => f.name).sort();
+  const settles = async (read, { timeout = 10000 } = {}) => {
+    const end = Date.now() + timeout;
+    let got = read();
+    while (!got && Date.now() < end) { await new Promise((r) => setTimeout(r, 50)); got = read(); }
+    return got;
+  };
+
+  test('a file dropped on the Files card attaches to the record and shows in the card (Issue #2112)', async () => {
+    const page = await open(`/entity/${dropRow.id}`, null, '.entity-files-card');
+    try {
+      const before = droppedNames().length;
+      assert.deepEqual(await dragFile(page, '.entity-files-card', ['dragenter', 'dragover', 'drop']), [true, true, true], 'the Files card takes the file drag');
+      const after = await settles(() => (droppedNames().length > before ? droppedNames() : null));
+      assert.ok(after?.includes('dropped.txt'), `the record holds ${JSON.stringify(droppedNames())} after the drop`);
+      await page.waitForFunction(() => [...document.querySelectorAll('.entity-files-card .attach-item')].some((n) => n.textContent.includes('dropped.txt')));
+      assert.match(await page.locator('.entity-files-card .block-name').textContent(), /Files · 2/, 'the card count stayed behind');
+    } finally { await page.close(); }
+  });
+
+  test('the Files card carries a + file button that picks a file for the record (Issue #2112)', async () => {
+    const page = await open(`/entity/${task.id}`, null, '.entity-files-card');
+    try {
+      assert.equal(await page.locator('.entity-files-card .attach-chips > button', { hasText: '+ file' }).count(), 1, 'the Files card has no + file button');
+      assert.equal(await page.locator('.entity-files-card input[type=file]').count(), 1, 'the + file button has no file input');
+    } finally { await page.close(); }
+  });
+
+  for (const [what, sel] of [['the fields block', '.entity-fields'], ['the record body', '.entity-body'], ['the description', '[data-doc-field="Description"]']]) {
+    test(`a file dropped on ${what} is swallowed and attaches nothing (Issue #2112)`, async () => {
+      const page = await open(`/entity/${dropRow.id}`, null, '.entity-files-card');
+      try {
+        const before = droppedNames();
+        assert.deepEqual(await dragFile(page, sel, ['dragover', 'drop']), [true, true], `${what} let the browser open the file`);
+        await new Promise((r) => setTimeout(r, 500));
+        assert.deepEqual(droppedNames(), before, `${what} attached the dropped file`);
+      } finally { await page.close(); }
     });
   }
 }

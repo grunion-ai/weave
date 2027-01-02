@@ -127,7 +127,7 @@ A step is a class: `.wv-btn-xs` to `.wv-btn-xl`, with `.btn` as `lg` and `.btn-s
 
 A record panel keeps one bar while you read (Feature #423): the top row with the path, the steps, Expand and Close, and the name of the section you are in under it. The title and the tools row scroll away whole. The bar sits on one solid backing in the panel's own surface colour, as wide as the panel, with a hairline and the grid header's soft shadow at its lower edge. The backing shows as soon as something slides under it and takes no room of its own. A record page keeps its whole header, and a record with a banner keeps none.
 
-The next-state button (Feature #413) is a setting of the state field, off until someone turns it on. On a desktop it is an `md` button, 8 px after the state chip, at the left of the record header's second row; two state fields give two pairs. Where the panel is too narrow the row wraps, and a label still too long for its line ends in an ellipsis. `NEXT_STATE_BUTTON` in `public/field-dialog-core.js` holds the default.
+The next-state button (Feature #413) is a setting of the state field, off until someone turns it on. On a desktop it is an `md` button, 8 px after the state chip, at the left of the record header's second row; two state fields give two pairs, and a done or canceled record keeps its chip alone. Where the panel is too narrow the row wraps, and a label still too long for its line ends in an ellipsis. `NEXT_STATE_BUTTON` in `public/field-dialog-core.js` holds the default.
 
 The update button in the account row (Feature #408) is decklet's, served from `public/vendor/update/`. Its styles read `--update-*` properties, and `.update-slot` in `public/style.css` fills them from the `md` step on desktop, the `sm` step in a narrow sidebar and the `touch` step in phone format. A fill and an icon carry its state, every state has a word, and no state draws an accent edge. It sits between the account's name and the menu, and nothing else in the row moves. In a sidebar narrower than its default 264 px it stands in the role's place under the name, so the name still reads in full (Feature #414). While the navigation is closed, the button that opens it carries an 8 px dot instead.
 
@@ -172,12 +172,16 @@ The grid carries its density as `data-density`, written by `public/app.js`, and 
 
 In phone format a table page draws each row as a name line with a line of chips under it. The markup is the desktop grid's own cells. `public/phone-row.js` decides which fields show from the view's phone row setting, `public/app.js` writes the marks below, and `style.css` only reads them. A view with no saved setting has no lead field: its first state field opens the chip line, so every name starts at the same left edge (Feature #413).
 
+A record's linked table follows the same row in phone format (Feature #428): `relatedGrid` adds the name, the state and select chips and the first text field with a value to each row's number cell, drawn by `phoneLeadEl` from `phoneRowCore.defaults` over the fields the eye button shows. A tap opens the record, the chips are not editable there, and the unlink x keeps its own 44 px column at the right end of the row.
+
 | Mark | On | Meaning |
 | --- | --- | --- |
 | `.list-name` | A span in the ID cell | The record's name; hidden on desktop |
 | `.phone-lead` | A span in the ID cell | The lead field's chip, beside the name, in a view that saved a lead |
 | `data-phone-chip` | A field cell | The cell shows as a chip; the value is its place in the line, from 1 |
 | `.phone-only` | A field cell | A chip whose field is not a visible column, so desktop hides it |
+| `.phone-chips` | A span in a linked table's ID cell | The row's state and select chips, on up to two lines |
+| `.phone-text` | A span in a linked table's ID cell | The first text field with a value, on one line |
 | `data-phone-labels` | The grid | Each chip carries its field's name |
 | `data-phone-wrap` | The grid | Chips wrap onto a second line, and the name keeps to one line except at Spacious |
 | `.list-hide` | A chip cell | The chip did not fit the row |

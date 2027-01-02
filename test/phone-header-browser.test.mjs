@@ -60,7 +60,7 @@ if (s) {
     await page.waitForSelector('.doc-section .vditor-reset > p');
   };
 
-  const unpins = async (pane, header, url, { tuck = 0, drop = 60 } = {}) => {
+  const unpins = async (pane, header, url, { tuck = 0 } = {}) => {
     const page = await phonePage(await phoneBrowser());
     try {
       await openRow(page, url);
@@ -81,15 +81,16 @@ if (s) {
 
       const after = await chromeDepth(page, pane);
       assert.ok(after.reach <= 72, `the first readable line sits ${after.reach}px below the top of the pane, was ${before.reach}px`);
-      assert.ok(after.reach < before.reach - drop, `that is a real drop: ${before.reach}px to ${after.reach}px`);
+      const drop = Math.min(61, m.header - tuck - 1);
+      assert.ok(after.reach <= before.reach - drop, `that is a real drop, the height of the header that let go: ${before.reach}px to ${after.reach}px`);
     } finally { await page.close(); }
   };
 
   test('on a phone the keyboard un-pins the row header opened by permalink (Issue #708)', () =>
-    unpins('#main', '#main > .view-header', `${base}/#/entity/${row.id}`));
+    unpins('#main', '#main > .view-header > .record-bar', `${base}/#/entity/${row.id}`));
 
   test('on a phone the keyboard un-pins the row header opened from a table (Issue #708)', () =>
-    unpins('#dock', '#dock .dock-entity > .view-header > .crumb-row', `${base}/#/table/${notes.id}?e=${row.id}`, { tuck: 8, drop: 40 }));
+    unpins('#dock', '#dock .dock-entity > .view-header > .crumb-row', `${base}/#/table/${notes.id}?e=${row.id}`, { tuck: 8 }));
 
   test('a desktop keeps its sticky row header, keyboard or not (Issue #411)', async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });

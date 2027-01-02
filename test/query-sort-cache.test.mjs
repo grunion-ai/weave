@@ -189,3 +189,30 @@ test('a detached member leaves no cached registry order behind it (Issue #2030)'
     'the detached member reads its own registry',
   );
 });
+
+function barTable(amounts) {
+  const w = new Weave();
+  w.createSpace({ name: 'Sales' });
+  const deal = w.createTable({ space: 'Sales', name: 'Deal' });
+  const field = w.addField(deal.id, { name: 'Amount', type: 'number', config: { display: 'bar' } });
+  const rows = amounts.map((Amount, i) => w.createEntity(deal.id, { name: `Deal ${i}`, values: { Amount } }));
+  const plant = (value) => { w.state.entities[rows[0].id].values[field.id] = value; };
+  const scale = (viewerZone) => w.query(deal.id, { viewerZone, limit: 1 }).items[0].scales?.Amount ?? null;
+  return { plant, scale };
+}
+
+test('bar scales from more viewer zones than the cache cap drop the oldest zone (Issue #2121)', () => {
+  const { plant, scale } = barTable([50, 10, 70]);
+  const zones = Intl.supportedValuesOf('timeZone').slice(0, 40);
+  for (const zone of zones) assert.equal(scale(zone), 70);
+  plant(999);
+  assert.equal(scale(zones.at(-1)), 70);
+  assert.equal(scale(zones[0]), 999);
+});
+
+test('an all-empty bar field keeps its empty scale cached (Issue #2121)', () => {
+  const { plant, scale } = barTable([null, null]);
+  assert.equal(scale('Asia/Tokyo'), null);
+  plant(5);
+  assert.equal(scale('Asia/Tokyo'), null);
+});

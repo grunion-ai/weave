@@ -472,15 +472,15 @@ export class Store {
   batch(fn) {
     if (!this.path || this.#batch) return fn();
     if (!this.#db) this.#open();
-    this.#db.exec('BEGIN IMMEDIATE');
-    this.#batch = true;
     let result;
     try {
+      this.#db.exec('BEGIN IMMEDIATE');
+      this.#batch = true;
       result = fn();
       this.#db.exec('COMMIT');
     } catch (err) {
       if (this.#db.isTransaction) this.#db.exec('ROLLBACK');
-      throw this.onRollback?.(err, this.#loadState()) ?? err;
+      throw this.onRollback?.(err, this.#snapshot(() => this.#loadState())) ?? err;
     } finally { this.#batch = false; }
     this.onCommit?.();
     return result;

@@ -39,11 +39,17 @@ workspace, `addField`, `addRelation`, `duplicateTable`, `build` and
 `applySchema` run inside it, on both the member and the hub in hub mode
 (Issue #1627). A new verb that saves in a loop belongs inside it too.
 
+A hard delete of a table or a space runs inside `#oneSave` within one
+`store.batch`, so every record, document revision and file byte goes or none
+does (Issue #2061).
+
 Each save runs in `store.batch`, one `BEGIN IMMEDIATE` transaction: queued
 undo entries, file storage rows, document revisions and the state write
 commit together. If any of them throws, the transaction rolls back, the store
 reloads the file, and the engine adopts what was loaded, so memory never
-holds a change the file lost.
+holds a change the file lost. A write lock another process holds past the
+busy timeout ends the same way: the save answers `not-saved` and the change
+leaves memory (Issue #2132).
 
 ## Another process may have written
 

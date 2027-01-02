@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { parseBlocks, hideEscapes, showEscapes, stripIcons } from './markdown.js';
+import { parseBlocks, hideEscapes, showEscapes, stripIcons, forwardSearch } from './markdown.js';
 
 const HELV = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
 const HELV_BOLD = [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584];
@@ -249,6 +249,59 @@ function textWidth(font, text, size) {
 const MATH_RUN = /\$(?!\d)([^$\n]+)\$/g;
 const CODE_RUN = /`([^`]+)`/g;
 
+function replaceEach(src, opener, matcher) {
+  const match = matcher(src, closers(src));
+  let out = '';
+  let from = 0;
+  let i = src.indexOf(opener);
+  while (i >= 0) {
+    const m = match(i);
+    if (m) {
+      out += src.slice(from, i) + m.text;
+      from = m.end;
+    }
+    i = src.indexOf(opener, m ? m.end : i + 1);
+  }
+  return out + src.slice(from);
+}
+
+const BAR_OR_CLOSE = /[\]|]/g;
+
+function closers(src) {
+  return {
+    close: forwardSearch((f) => src.indexOf(']', f)),
+    paren: forwardSearch((f) => src.indexOf(')', f)),
+    bar: forwardSearch((f) => {
+      BAR_OR_CLOSE.lastIndex = f;
+      return BAR_OR_CLOSE.exec(src)?.index ?? -1;
+    }),
+  };
+}
+
+const labelledRef = (src, { bar, close }) => (i) => {
+  const b = bar(i + 2);
+  if (b <= i + 2 || src[b] !== '|') return null;
+  const e = close(b + 1);
+  return e > b + 1 && src[e + 1] === ']' ? { text: src.slice(b + 1, e), end: e + 2 } : null;
+};
+
+const bareRef = (src, { close }) => (i) => {
+  const e = close(i + 2);
+  return e > i + 2 && src[e + 1] === ']' ? { text: src.slice(i + 2, e), end: e + 2 } : null;
+};
+
+const linked = (skip, min) => (src, { close, paren }) => (i) => {
+  const e = close(i + skip);
+  if (e < i + skip + min || src[e + 1] !== '(') return null;
+  const p = paren(e + 2);
+  return p < 0 ? null : { text: src.slice(i + skip, e), end: p + 1 };
+};
+
+function linkLabels(text) {
+  const refs = replaceEach(replaceEach(text, '[[', labelledRef), '[[', bareRef);
+  return replaceEach(replaceEach(refs, '![', linked(2, 0)), '[', linked(1, 1));
+}
+
 export function stripInline(text) {
   const maths = [];
   const held = String(text ?? '').replace(MATH_RUN, (_, tex) => {
@@ -260,11 +313,7 @@ export function stripInline(text) {
     codes.push(code);
     return `\u0002${codes.length - 1}\u0002`;
   });
-  const plain = stripIcons(bare)
-    .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
-    .replace(/\[\[([^\]]+)\]\]/g, '$1')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]+)\]\(([^)]*)\)/g, '$1')
+  const plain = linkLabels(stripIcons(bare))
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/~~([^~]+)~~/g, '$1')
     .replace(/\*([^*]+)\*/g, '$1')

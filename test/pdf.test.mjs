@@ -57,6 +57,36 @@ test('stripInline removes markdown syntax', () => {
   assert.equal(stripInline('[[Task#3|label]] then [[Task#4]]'), 'label then Task#4');
 });
 
+function fastestMs(run) {
+  let best = Infinity;
+  for (let k = 0; k < 3; k++) {
+    const started = performance.now();
+    run();
+    best = Math.min(best, performance.now() - started);
+  }
+  return best;
+}
+
+for (const [shape, unit] of [['link openers', '['], ['image openers', '!['], ['double-bracket openers', '[['], ['links with an unclosed address', '[a](b']]) {
+  test(`a PDF of unclosed ${shape} exports in time linear in its length (Issue #2101)`, () => {
+    const small = fastestMs(() => markdownToPdf(unit.repeat(5000)));
+    const large = fastestMs(() => markdownToPdf(unit.repeat(20000)));
+    assert.ok(large <= small * 8 + 10, `four times the text took ${(large / small).toFixed(1)} times as long (${small.toFixed(1)} ms then ${large.toFixed(1)} ms)`);
+  });
+}
+
+test('stripInline prints links, images and references exactly as it did before the linear scan (Issue #2101)', () => {
+  const edge = [
+    '[[a|b]] [[a]] [[|b]] [[a|]] [[a|b] [[a|b|c]] [[a]b]] [[ ]] [[]] [[[a]]]',
+    '![](x) ![alt](y.png "t") ![a](b ![c](d) ![e]( ![f]g) !![h](i)',
+    '[](x) [a]( b ) [a](b) [a] (b) [a](b)c) [a [b](c) d](e) [x]((y)) [a](<b>)',
+    '[[a|[b](c)]] [[[x](y)]] ![[a]](b) [![i](u)](l) [[a|b]](c) [a](b]) [a]\n(b) [a\nb](c\nd)',
+    '**[a](b)** *[c](d)* `[e](f)` ~~[g](h)~~ _[i](j)_ $[k](l)$ \\[m](n) [o\\](p)',
+    '[[a|b]]]] [[[[a]]]] ]] [[ ]( [ ] ( ) ![ [[ |',
+  ];
+  assert.deepEqual(edge.map(stripInline), ["b a |b a| [[a|b] b|c [[a]b]]   [[]] [a]"," alt a e !h","[](x) a a [a] (b) ac) a [b d](e) x) a","[a|[b]] [[x]] !a(b) i b(c) a [a]\n(b) a\nb","a c [e](f) g i [k](l) [m](n) [o](p)","b]] [[a]] ]] [  ![ [[ |"]);
+});
+
 test('generates structurally valid PDF', () => {
   const buf = markdownToPdf(SAMPLE, { title: 'Test Doc', subtitle: 'Weave • Task #1' });
   const s = buf.toString('latin1');

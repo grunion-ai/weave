@@ -374,3 +374,16 @@ test('the CLI refuses --enabled with a word it does not know instead of making t
   assert.equal(on.status, 0, on.stderr);
   assert.equal(JSON.parse(on.stdout).enabled, true);
 });
+
+test('the CLI reads --enabled=false as --enabled false (Issue #2167)', () => {
+  const dir = tempDir('weave-rule-enabled-eq-');
+  const data = join(dir, 'ws.db');
+  const { w } = demo({ path: data });
+  w.store.close();
+  const env = { ...process.env, WEAVE_KEYSTORE: join(dir, 'keystore.json') };
+  const r = spawnSync(process.execPath, ['--no-warnings', BIN, 'automation', 'create', 'Request', `--trigger=${JSON.stringify(stamp.trigger)}`, '--actions', JSON.stringify(stamp.actions), '--name=Off=quiet', '--enabled=false', '--data', data], { encoding: 'utf8', env, timeout: 120_000 });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.enabled, false);
+  assert.equal(out.name, 'Off=quiet', 'a value holding = stays whole');
+});

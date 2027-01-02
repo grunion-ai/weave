@@ -114,7 +114,7 @@ A `schedule` trigger fires on a timer instead of a row change:
 
 `cron` is the five-field expression: minute, hour, day, month, weekday, with `*`, lists, ranges and `*/n` steps. It is read on the wall clock of `zone`, an IANA name, UTC when you leave it out. At each due minute the rule runs its actions on every live row of its table, or on the rows its `where` clause admits, as in [Which records a rule runs on](#which-records-a-rule-runs-on). `{{Today}}` reads the clock of the run and `event.type` is `schedule`.
 
-The server checks every minute, and a due minute fires once. A box that slept through several due minutes does one catch-up pass when it wakes, reaching back seven days at most. A run still waiting on a webhook or http-request step, or on a retry of one, holds its rule: no tick starts another run of it, and a minute that came due meanwhile fires once when the run ends. A new rule starts at the moment it is saved, so a rule saved a few seconds before its minute fires on that minute. A rule switched On after its minute waits for the next one, and a never-run rule the server first sees after a restart starts at that tick.
+The server checks every minute, and a due minute fires once. Only a running `weave serve` runs the minute tick. `weave mcp` over stdio saves a rule as `Ready`, but the file's schedules, polled sources and delivery retries wait until a `weave serve` runs on it. A box that slept through several due minutes does one catch-up pass when it wakes, reaching back seven days at most. A run still waiting on a webhook or http-request step, or on a retry of one, holds its rule: no tick starts another run of it, and a minute that came due meanwhile fires once when the run ends. A new rule starts at the moment it is saved, so a rule saved a few seconds before its minute fires on that minute. A rule switched On after its minute waits for the next one, and a never-run rule the server first sees after a restart starts at that tick.
 
 ## When a polled source changes
 
@@ -378,7 +378,7 @@ A rule switched Off keeps sending the deliveries already waiting. Deleting the r
 | `Attempts` | each attempt's time and outcome, one per line |
 | `Last Error`, `Last Attempt` | the most recent failure and when it happened |
 
-Replay a record to send it again: set its `Status` to `Replay` in the grid, or run one of these. weave sends the stored request, with a fresh signature for a signed webhook, and on success runs the steps after it, so the rule reads `Healthy` and the record `Delivered`. A replay that fails again is retried on the same schedule and returns the same record to `Failed`, its new attempts added. A record already `Delivered` is not sent twice.
+Replay a record to send it again: set its `Status` to `Replay` in the grid, or run one of these. weave sends the stored request, with a fresh signature for a signed webhook, and on success runs the steps after it, so the rule reads `Healthy` and the record `Delivered`. A replay that fails again is retried on the same schedule and returns the same record to `Failed`, its new attempts added. A record already `Delivered` is not sent twice. A replay sets the rule's `Health` but never moves `Last Run` back: replaying a delivery from an older run leaves `Last Run` at the newer run, so a schedule slot that already ran does not come due again.
 
 | Door | Call |
 | --- | --- |
@@ -478,7 +478,7 @@ weave automation run 'Weekday nudge'
 weave automation run 'Open the account' --record 'Request#12'
 ```
 
-Running takes an Editor of the space the table is in, and an Architect for a system table. A `webhook-inbound` or `listener-changed` rule is refused, because it runs on what another tool sends. The answer is the run as the run log holds it; one that waits on an outside answer reads `waiting`, and the log shows how it ended.
+Running takes an Editor of the space the table is in, and an Architect for a system table. A `webhook-inbound` or `listener-changed` rule is refused, because it runs on what another tool sends. The answer is the run as the run log holds it; one that waits on an outside answer reads `waiting`, and the log shows how it ended. A run over 200 records goes through them in batches of 200 and reads `waiting` until the last batch lands, with no request out. A second `run` of that rule sent meanwhile is refused with 409, `still running through the records of its last run`.
 
 ## The run log
 
@@ -497,7 +497,7 @@ weave automation runs 'Weekday nudge' --limit 5
 | Key | What it holds |
 | --- | --- |
 | `by` | what started the run: `schedule`, `record`, `delivery` for a posted event, `listener` for a polled change, or `manual` for `run` |
-| `outcome` | `succeeded`, `failed`, or `waiting` while a request is out or waits to be sent again |
+| `outcome` | `succeeded`, `failed`, or `waiting` while a request is out or waits to be sent again, or while a run over 200 records still goes through them in batches of 200 |
 | `records` | the count of records the run reached and up to ten of them. The last record of a failed run is the one it stopped on. A run on a posted or polled item lists the records its `upsert-row` steps wrote |
 | `failed` | the step that stopped the run, its type and the reason. `step` is `null` when the `where` filter itself failed |
 | `email` | `pending`, `sent` or `failed` for the email about the run, or `null` when it sends none |
@@ -525,7 +525,7 @@ weave emails people about workflows only where a rule asks for it. The `email` p
 | `failed` | the step that failed and the reason, once for each run that fails, even when you replay its delivery and it fails again |
 | `turned-off` | who switched the workflow Off. Switched back On before the email leaves, it is not sent |
 
-A rule with `every-run` needs no action, so a reminder is a schedule, a filter and an `email`. It touches no record.
+A rule with `every-run` needs no action, so a reminder is a schedule, a filter and an `email`. It touches no record. A `listener-changed` rule, or a `webhook-inbound` rule without `record`, needs an action even so: with none it reaches no record, so its email would never go out, and saving it is refused.
 
 The email opens with the workflow's Name and a line such as `5 tasks matched`, or what happened, such as `Status moves to Done`. Each record follows with one detail: the first date the `where` filter names, or without one the first date field of the table, or else its status. Runs of one workflow in the same minute share an email, so editing 40 records at once sends one. Everyone in `to` who can open the workflow's table gets their own copy. weave checks that as each email leaves, so a person who lost access gets none, and the run says so: `Olive cannot open the table this workflow runs on`. A record in another table that they cannot open is counted in the email and not named.
 

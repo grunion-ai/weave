@@ -1158,7 +1158,7 @@ export const COMMANDS = [
     writes: 'entity', minRole: 'editor', annotations: ADD,
     tool: {
       name: 'weave_import_csv',
-      description: 'Import entities from CSV text. The header row maps to field names; multiselect and to-many relation cells use "; " separators. Unknown, computed and Public Id/Created At/Updated At headers are skipped; ignored names the first two.',
+      description: 'Import entities from CSV text. Headers map to field names; multiselect and to-many relation cells use "; " separators. Unknown, computed, file and Public Id/Created At/Updated At headers are skipped; ignored names the first three.',
       inputSchema: { type: 'object', properties: { db: { type: 'string' }, csv: { type: 'string' } }, required: ['db', 'csv'] },
     },
     cli: { command: 'csv', sub: 'import', positional: ['db'], flags: ['file'], args: (a, flags, { stdin, file }) => ({ db: a.db, csv: a.file ? file(a.file) : stdin() }) },
@@ -1172,7 +1172,7 @@ export const COMMANDS = [
     tool: {
       name: 'weave_activity',
       description: [
-        'The activity feed: every change weave recorded, newest first. Filter by entity, table, kinds, or since (ISO timestamp); pass id to read one event in full.',
+        'The activity feed: every change weave recorded, newest first. Filter by entity, table, kinds, or since (an ISO 8601 date or timestamp, such as 2026-12-26 or 2026-12-26T09:00:00Z, UTC when it names no zone; anything else is refused); pass id to read one event in full.',
         'Answers one page of 500 when you name no limit, with `total` counting every event in scope: page with offset, or pass limit -1 for the whole log.',
         'To read only what is new since a past read, pass sinceSeq instead of since: the page holds the entries after that seq, oldest first, and nextSeq is the seq to hand back next time. since compares wall-clock timestamps, which many entries share, so it cannot page without a repeat or a gap.',
         'Each entity keeps its newest 500 entries; `dropped` counts the older ones in scope that are no longer kept.',
@@ -1280,7 +1280,7 @@ export const COMMANDS = [
     writes: 'entity', minRole: 'editor', annotations: EDIT,
     tool: {
       name: 'weave_set_state',
-      description: 'Move an entity to a workflow state (multistate field).',
+      description: 'Move an entity to a workflow state (workflow field).',
       inputSchema: { type: 'object', properties: { entity: { type: 'string' }, field: { type: 'string' }, state: { type: 'string' } }, required: ['entity', 'field', 'state'] },
     },
     toolResult: withoutAffected,
@@ -1297,7 +1297,7 @@ export const COMMANDS = [
     writes: 'entity', minRole: 'editor', annotations: EDIT,
     tool: {
       name: 'weave_link',
-      description: 'Link entities through a relation field (bidirectional; inverse side updates automatically).',
+      description: 'Link entities through a relation field (bidirectional; inverse side updates automatically). A to-one field takes one target, which replaces the current one.',
       inputSchema: { type: 'object', properties: { entity: { type: 'string' }, field: { type: 'string' }, targets: { type: 'array', items: { type: 'string' } } }, required: ['entity', 'field', 'targets'] },
     },
     toolResult: withoutAffected,
