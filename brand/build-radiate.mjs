@@ -2,14 +2,14 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PALETTE, H3, markParts } from "../src/mark.js";
+import { PALETTE, H3, markParts, stroke } from "../src/mark.js";
 
 export const SIZES = { "half-letter": { width: 816, height: 528 }, "4k": { width: 3840, height: 2160 } };
 
 export const RADIATE = { ...SIZES["half-letter"], scale: 10, pitch: 16, weight: 3.8, clear: 39 };
 
 export const THEMES = {
-  dark: { bg: "#0f1115", line: PALETTE.sky, opacity: 0.5, c1: PALETTE.blue, c2: PALETTE.sky },
+  dark: { bg: "#0f1115", line: PALETTE.sky, opacity: 0.5, c1: PALETTE.blue, c2: PALETTE.blue },
   light: { bg: PALETTE.white, line: PALETTE.blue, opacity: 0.4, c1: PALETTE.blue, c2: PALETTE.ink },
 };
 
@@ -193,8 +193,15 @@ function simplify(line, tol = 0.12) {
 
 const num = n => String(Math.round(n * 10) / 10);
 
-export function radiateSvg(theme = "dark", size = SIZES["half-letter"]) {
-  const { width, height } = size, [OX, OY] = origin(size), t = THEMES[theme], { defs, body } = markParts({ c1: t.c1, c2: t.c2, id: "r" });
+function printMark({ c1, c2, bg }, sw = 3.5) {
+  const gap = d => stroke(d, bg, sw + 2.5), over = H3.overs[0];
+  const body = stroke(H3.a, c1, sw) + gap(H3.b) + stroke(H3.b, c2, sw) +
+    gap(over).replace(' stroke-linecap="round"', ' stroke-linecap="butt"') + stroke(over, c1, sw);
+  return { defs: "", body };
+}
+
+export function radiateSvg(theme = "dark", size = SIZES["half-letter"], { print = false } = {}) {
+  const { width, height } = size, [OX, OY] = origin(size), t = THEMES[theme], { defs, body } = print ? printMark(t) : markParts({ c1: t.c1, c2: t.c2, id: "r" });
   const paths = rings(size).map(l => `<path d="M${simplify(l).map(([x, y]) => `${num(x)} ${num(y)}`).join("L")}"/>`).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">` +
     `<rect width="${width}" height="${height}" fill="${t.bg}"/>` +
@@ -222,9 +229,11 @@ async function render(dir) {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2550 / width });
   for (const [theme, file] of Object.entries(FILES)) {
-    const svg = radiateSvg(theme), base = join(dir, file.replace(/\.svg$/, ""));
-    await page.setContent(`<style>@page{size:8.5in 5.5in;margin:0}*{margin:0}svg{display:block;width:100vw;height:100vh}</style>${svg}`);
+    const base = join(dir, file.replace(/\.svg$/, ""));
+    const show = svg => page.setContent(`<style>@page{size:8.5in 5.5in;margin:0}*{margin:0}svg{display:block;width:100vw;height:100vh}</style>${svg}`);
+    await show(radiateSvg(theme));
     await page.screenshot({ path: `${base}.png` });
+    await show(radiateSvg(theme, SIZES["half-letter"], { print: true }));
     await page.pdf({ path: `${base}.pdf`, width: "8.5in", height: "5.5in", printBackground: true, pageRanges: "1" });
     console.log(`rendered ${base}.{png,pdf}`);
   }

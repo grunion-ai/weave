@@ -92,5 +92,5 @@ test('the rope keeps its strands on every surface', () => {
   const index = read('public/index.html');
   assert.ok(index.includes('stroke="#2563eb"'), 'blue lead strand');
   assert.ok(index.includes('stroke="#0c1b33"'), 'ink second strand in light');
-  assert.ok(index.includes('stroke="#60a5fa"'), 'sky second strand in dark');
+  assert.ok(!index.includes('stroke="#60a5fa"'), 'both strands blue in dark');
 });

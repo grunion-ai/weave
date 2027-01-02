@@ -68,7 +68,7 @@ function woven(base, { amp, half, w, a, b, gap, closed = false, gapScale = 0.5 }
   return out;
 }
 
-const MARKS = Object.fromEntries(['weave-mark-light', 'weave-mark-dark', 'weave-mark-white', 'weave-mark-mono-cream', 'weave-mark-mono-blue'].map((n) => [n, readFileSync(n === 'weave-mark-light' || n === 'weave-mark-dark' ? join(HERE, '..', '..', 'public', 'brand', n + '.svg') : join(HERE, '..', 'assets', n + '.svg'), 'utf8')]));
+const MARKS = Object.fromEntries(['weave-mark-light', 'weave-mark-dark', 'weave-mark-white', 'weave-mark-mono-blue'].map((n) => [n, readFileSync(n === 'weave-mark-light' || n === 'weave-mark-dark' ? join(HERE, '..', '..', 'public', 'brand', n + '.svg') : join(HERE, '..', 'assets', n + '.svg'), 'utf8')]));
 let markSeq = 0;
 const embed = (src) => {
   const id = `m${++markSeq}`;
@@ -448,7 +448,7 @@ const TREAT = [
   ['B6', 'seal-cream', 'Cream', 240, 240, 'On ink or night surfaces where blue would sink.', () => seal('cream')],
   ['B7', 'seal-mono-blue', 'One colour, blue', 240, 240, 'Print and stamps. Ring type and rays are knocked out to whatever is behind.', () => sealMono(C.blue)],
   ['B8', 'seal-mono-ink', 'One colour, ink', 240, 240, 'Single-ink print: invoices, letterhead, packing slips.', () => sealMono(C.ink)],
-  ['B9', 'seal-mono-cream', 'One colour, cream', 240, 240, 'Over dark photography or video.', () => sealMono(C.cream)],
+  ['B9', 'seal-mono-dark', 'One colour, for dark', 240, 240, 'Over dark photography or video, in brand blue.', () => sealMono(C.blue)],
   ['B10', 'seal-mono-white', 'One colour, white', 240, 240, 'Reversed out of brand blue: buttons, banners, merch on blue.', () => sealMono('#ffffff')],
   ['B11', 'seal-watermark', 'Watermark', 240, 240, 'White at 14% for tonal backgrounds and certificate grounds.', () => sealMono('#ffffff', 0.14)],
   ['B12', 'seal-small', 'Small', 240, 240, 'Below 72px: no ring type, no rays, mark enlarged. Favicons, avatars, chips.', () => sealSmall('blue')],
@@ -461,7 +461,7 @@ const TREAT = [
 for (const [code, id, name, w, h, note, fn] of TREAT) add(id, 'Badge', name, w, h, fn(), { code, note });
 const LOCKS = [
   ['L1', 'lockup-light', 'Lockup, inline, light', 480, 'Mark at 1.6x beside the outlined wordmark; the word sits on the mark\'s centre line.'],
-  ['L2', 'lockup-dark', 'Lockup, inline, dark', 480, 'Same lockup on dark surfaces: sky second strand, cream word.'],
+  ['L2', 'lockup-dark', 'Lockup, inline, dark', 480, 'Same lockup on dark surfaces: both strands blue, cream word.'],
   ['L3', 'lockup-stacked-light', 'Lockup, stacked, light', 240, 'Mark 75% of the word\'s width, half a word height above it, both centred.'],
   ['L4', 'lockup-stacked-dark', 'Lockup, stacked, dark', 240, 'Same stacked lockup on dark surfaces.'],
 ];

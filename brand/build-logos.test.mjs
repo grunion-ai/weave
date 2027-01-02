@@ -91,16 +91,18 @@ test("variant manifest covers the decided asset set with unique filenames", () =
   assert.equal(new Set(files).size, files.length);
   for (const f of [
     "weave-mark-dark.svg", "weave-mark-light.svg", "weave-mark-mono-blue.svg",
-    "weave-mark-mono-cream.svg", "weave-mark-white.svg", "weave-favicon.svg",
+    "weave-mark-white.svg", "weave-favicon.svg",
     "weave-app-icon.svg", "weave-lockup-dark.svg", "weave-lockup-light.svg",
   ]) assert.ok(files.includes(f), `missing ${f}`);
+  assert.ok(!files.includes("weave-mark-mono-cream.svg"), "all cream is not an approved version");
 });
 
-test("email lockups carry the invite emails' approved palettes (Feature #216)", () => {
+test("email lockups draw the approved strands: blue and ink on light, all blue on dark (Issue #2192)", () => {
   const light = VARIANTS.find(v => v.file === "weave-lockup-email-light.svg").svg;
   const dark = VARIANTS.find(v => v.file === "weave-lockup-email-dark.svg").svg;
   assert.ok(light.includes('stroke="#2563eb"') && light.includes('stroke="#0c1b33"') && light.includes('fill="#0c1b33" transform'));
-  assert.ok(dark.includes('stroke="#3b82f6"') && dark.includes('stroke="#60a5fa"') && dark.includes('fill="#eef2f8" transform'));
+  assert.deepEqual([...new Set([...dark.matchAll(/stroke="(#[0-9a-f]{6})"/g)].map(m => m[1]).filter(c => c !== "#000000"))], ["#2563eb"]);
+  assert.ok(dark.includes('fill="#eef2f8" transform'));
 });
 
 test("favicon variant is thickened mono blue (decision 2B)", () => {
@@ -264,7 +266,7 @@ test("the shipped loaders are the weave-on pair, matching the marks' strands", (
   for (const f of ["weave-loader-dark.svg", "weave-loader-light.svg"]) assert.ok(files.includes(f), `missing ${f}`);
   const dark = VARIANTS.find(v => v.file === "weave-loader-dark.svg").svg;
   const light = VARIANTS.find(v => v.file === "weave-loader-light.svg").svg;
-  assert.ok(dark.includes("#60a5fa"), "dark pairs blue + sky, like weave-mark-dark");
+  assert.ok(!dark.includes("#60a5fa"), "dark draws both strands blue, like weave-mark-dark");
   assert.ok(light.includes("#0c1b33"), "light pairs blue + ink, like weave-mark-light (decision 5B)");
   for (const svg of [dark, light]) {
     assert.ok(svg.includes('stroke-dashoffset'), "weave-on, not one of the morph variants");
@@ -277,7 +279,7 @@ test("the shipped loaders are the weave-on pair, matching the marks' strands", (
 test("the boot mark is both themes of the mark at rest, nothing newly drawn (Issue #391)", () => {
   const boot = loaderBootHtml();
   assert.ok(boot.includes(`<span class="mark-light">${loaderStill({ c1: PALETTE.blue, c2: PALETTE.ink, id: "bl" })}</span>`));
-  assert.ok(boot.includes(`<span class="mark-dark">${loaderStill({ c1: PALETTE.blue, c2: PALETTE.sky, id: "bd" })}</span>`));
+  assert.ok(boot.includes(`<span class="mark-dark">${loaderStill({ c1: PALETTE.blue, c2: PALETTE.blue, id: "bd" })}</span>`));
   assert.ok(!boot.includes("<style>"), "the boot mark carries no CSS: index.html pays for every byte");
   assert.ok(boot.length < 4000, `the boot mark must stay small, it is ${boot.length} bytes`);
 });
@@ -334,7 +336,7 @@ test("lockups outline the wordmark, so they draw the same with or without Outfit
   }
 });
 
-test("light lockups pair blue with ink, dark lockups pair blue with sky (decision 5B)", () => {
+test("light lockups pair blue with ink, dark lockups draw both strands blue (decision 5B)", () => {
   for (const file of ["weave-lockup-light.svg", "weave-lockup-stacked-light.svg"]) {
     const svg = VARIANTS.find(v => v.file === file).svg;
     assert.ok(svg.includes('stroke="#0c1b33"') && !svg.includes('stroke="#60a5fa"'), `${file} strands`);
@@ -342,7 +344,7 @@ test("light lockups pair blue with ink, dark lockups pair blue with sky (decisio
   }
   for (const file of ["weave-lockup-dark.svg", "weave-lockup-stacked-dark.svg"]) {
     const svg = VARIANTS.find(v => v.file === file).svg;
-    assert.ok(svg.includes('stroke="#60a5fa"') && svg.includes('fill="#e0dcd4"'), `${file} strands and word`);
+    assert.ok(!svg.includes('stroke="#60a5fa"') && svg.includes('fill="#e0dcd4"'), `${file} strands and word`);
   }
 });
 

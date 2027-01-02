@@ -30,7 +30,7 @@ const delay = Math.round((LOADER_CYCLE_MS / FRAMES) / 10); // ImageMagick ticks 
 
 // [name, second strand, page background] — backgrounds are GitHub's canvas.
 const BUILDS = [
-  ["weave-loader-dark.gif", PALETTE.sky, "#0d1117"],
+  ["weave-loader-dark.gif", PALETTE.blue, "#0d1117"],
   ["weave-loader-light.gif", PALETTE.ink, "#ffffff"],
 ];
 

@@ -100,10 +100,10 @@ const strip = (svg) => svg.replace(/ pathLength="100" stroke-dasharray="100 110"
   .replace(/<animate [^>]*\/>/g, '').replace(/(<path [^>]*)><\/path>/g, '$1/>');
 
 test('the still rope is the weave-on mark at rest: same paths, same masks', () => {
-  for (const [c2, id] of [[PALETTE.sky, 'sd'], [PALETTE.ink, 'sl']]) {
+  for (const [c2, id] of [[PALETTE.blue, 'sd'], [PALETTE.ink, 'sl']]) {
     assert.equal(loaderStill({ c1: PALETTE.blue, c2, id }), strip(loaderDraw({ c1: PALETTE.blue, c2, id })));
   }
-  for (const [c2, id] of [[PALETTE.sky, 'rd'], [PALETTE.ink, 'rl']]) {
+  for (const [c2, id] of [[PALETTE.blue, 'rd'], [PALETTE.ink, 'rl']]) {
     const drawn = strip(loaderDraw({ c1: PALETTE.blue, c2, id }));
     for (const el of drawn.match(/<mask [\s\S]*?<\/mask>|<path [^>]*mask="url[^>]*\/>/g)) {
       assert.ok(FRAGMENT.includes(el), `the fragment carries ${el.slice(0, 60)}`);
@@ -283,7 +283,7 @@ test('the boot mark ships in the first HTML byte, drawn by the generator (Issue 
 });
 
 test('the boot mark is the same drawing as the rope at rest (Issue #391)', () => {
-  for (const [c2, id] of [[PALETTE.ink, 'bl'], [PALETTE.sky, 'bd']]) {
+  for (const [c2, id] of [[PALETTE.ink, 'bl'], [PALETTE.blue, 'bd']]) {
     assert.ok(loaderBootHtml().includes(loaderStill({ c1: PALETTE.blue, c2, id })),
       'the boot mark is loaderStill, never a second drawing of the mark');
   }
