@@ -1,6 +1,6 @@
 {
- "version": "0.4.282",
- "generatedAt": "2027-01-02T04:56:20.476Z",
+ "version": "0.4.283",
+ "generatedAt": "2027-01-02T05:56:50.289Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -16079,7 +16079,7 @@
   },
   {
    "name": "Wrong data: undo cannot take back text a workflow appended to a document",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -16095,7 +16095,7 @@
   },
   {
    "name": "Wrong data: a daily workflow set between 1 and 2 AM runs twice on the night the clocks go back",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -16135,7 +16135,7 @@
   },
   {
    "name": "Error: Run again on a failed watched-list or inbound-post run can only refuse",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Error"
@@ -16143,7 +16143,7 @@
   },
   {
    "name": "Wrong data: picking another trigger removes steps of a workflow without a word",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -16151,7 +16151,7 @@
   },
   {
    "name": "Wrong data: a workflow broken by a deleted field reads On with the last complete rule, and nothing runs",
-   "status": "In Progress",
+   "status": "Fixed",
    "severity": "High",
    "symptom": [
     "Wrong data"
@@ -21784,6 +21784,7 @@
   {
    "name": "v0.4.282",
    "date": "Jan 1, 2027",
+   "commit": "5b4674e58ec42e91efa3a2fcb7ae8dc85952abec",
    "fixes": [
     "Wrong data: undo cannot take back text a workflow appended to a document",
     "Wrong data: a daily workflow set between 1 and 2 AM runs twice on the night the clocks go back",
@@ -21791,7 +21792,21 @@
     "Wrong data: picking another trigger removes steps of a workflow without a word",
     "Wrong data: a workflow broken by a deleted field reads On with the last complete rule, and nothing runs"
    ],
-   "description": "## v0.4.282 (2027-01-01)\n\nFixed:\n\n- [[Issue#2193]] Wrong data: undo cannot take back text a workflow appended to a document (GitHub PR 1755)\n- [[Issue#2195]] Wrong data: a daily workflow set between 1 and 2 AM runs twice on the night the clocks go back (GitHub PR 1756)\n- [[Issue#2200]] Error: Run again on a failed watched-list or inbound-post run can only refuse (GitHub PR 1765)\n- [[Issue#2201]] Wrong data: picking another trigger removes steps of a workflow without a word (GitHub PR 1768)\n- [[Issue#2202]] Wrong data: a workflow broken by a deleted field reads On with the last complete rule, and nothing runs (GitHub PR 1769)\n\n- A daily workflow set between 1 and 2 AM runs once on the night the clocks go back. It used to run twice ([[Issue#2195]]).\n- Undo takes back the text a workflow appended to a document. It used to skip it and name the workflow as a later change ([[Issue#2193]]).\n- On the workflow page, a workflow that is On and whose saved rule broke, for example because someone deleted a field it sets, reads \"On, but not running\" with the reason. It used to read \"On with the last complete rule\", and nothing ran ([[Issue#2202]]).\n- On the workflow page, **Run again** shows on a failed run only when the workflow can run by hand: on a record trigger or a schedule. After a Run again that works, the red note about the old failure goes away without a reload ([[Issue#2200]]).\n- On the workflow page, picking a trigger that cannot run some of the steps now says which ones it removed, such as \"Removed 1 step that needs a record: Add a comment\". They used to go without a word ([[Issue#2201]]).\n"
+   "description": "## v0.4.282 (2027-01-01)\n\nFixed:\n\n- [[Issue#2193]] Wrong data: undo cannot take back text a workflow appended to a document (GitHub PR 1755)\n- [[Issue#2195]] Wrong data: a daily workflow set between 1 and 2 AM runs twice on the night the clocks go back (GitHub PR 1756)\n- [[Issue#2200]] Error: Run again on a failed watched-list or inbound-post run can only refuse (GitHub PR 1765)\n- [[Issue#2201]] Wrong data: picking another trigger removes steps of a workflow without a word (GitHub PR 1768)\n- [[Issue#2202]] Wrong data: a workflow broken by a deleted field reads On with the last complete rule, and nothing runs (GitHub PR 1769)\n\n- A daily workflow set between 1 and 2 AM runs once on the night the clocks go back. It used to run twice ([[Issue#2195]]).\n- Undo takes back the text a workflow appended to a document. It used to skip it and name the workflow as a later change ([[Issue#2193]]).\n- On the workflow page, a workflow that is On and whose saved rule broke, for example because someone deleted a field it sets, reads \"On, but not running\" with the reason. It used to read \"On with the last complete rule\", and nothing ran ([[Issue#2202]]).\n- On the workflow page, **Run again** shows on a failed run only when the workflow can run by hand: on a record trigger or a schedule. After a Run again that works, the red note about the old failure goes away without a reload ([[Issue#2200]]).\n- On the workflow page, picking a trigger that cannot run some of the steps now says which ones it removed, such as \"Removed 1 step that needs a record: Add a comment\". They used to go without a word ([[Issue#2201]]).\n\n\n\nLanded on main as 5b4674e58ec42e91efa3a2fcb7ae8dc85952abec."
+  },
+  {
+   "name": "v0.4.283",
+   "date": "Jan 1, 2027",
+   "fixes": [
+    "Wrong data: the workflow form calls a step complete when its address has no http(s) scheme",
+    "Workflow page says 'the email below is enough' when the email card can send to nobody",
+    "Decision: a workflow run whose email failed reads \"succeeded\" over REST, MCP and the command line",
+    "Wrong data: Try it says No step to run when a step is there but wrong"
+   ],
+   "ships": [
+    "One stored copy of identical attached files"
+   ],
+   "description": "## v0.4.283 (2027-01-01)\n\nFixed:\n\n- [[Issue#2142]] Wrong data: the workflow form calls a step complete when its address has no http(s) scheme (GitHub PR 1771)\n- [[Issue#2145]] Workflow page says 'the email below is enough' when the email card can send to nobody (GitHub PR 1772)\n- [[Issue#2165]] Decision: a workflow run whose email failed reads \"succeeded\" over REST, MCP and the command line (GitHub PR 1777)\n- [[Issue#2203]] Wrong data: Try it says No step to run when a step is there but wrong (GitHub PR 1770)\n\nShips:\n\n- [[Feature#432]] One stored copy of identical attached files (GitHub PR 1753)\n\n- A workflow run whose email could not be sent reads `failed` over REST, MCP and the command line and on the space home, as the workflow page already showed. `failed.type` is `email` there, so a caller can tell it from a failed step. A run that only skipped people who cannot get the email still reads `succeeded` ([[Issue#2165]]).\n- **One stored copy of identical files** (Feature #432): attaching a file whose bytes are already stored in the workspace takes no more disk space. This covers every way in: the app, the REST API, MCP, the command line and imports. Each record keeps its own file, name and permissions, and deleting one leaves the others working.\n- On the workflow page, \"A reminder needs no step. The email below is enough.\" shows only when an email can reach someone and the trigger can run on an email alone. A post from another tool or a list elsewhere still needs a step. With no one to email, the line beside the switch asks for a step, and the Email card says where an address comes from ([[Issue#2145]]).\n- On the workflow page, a webhook or API step whose address has no `http://` or `https://` is no longer called complete: the line beside the switch reads \"Add an http(s) address for step 1\". The address of a watched list needs `https://` ([[Issue#2142]]).\n- On the workflow page, **Try it** shows the problem under Then when a problem stops the dry run. It used to say \"No step to run\" under a step. A record that would be created without a name reads \"Create a record in Ops/Log\", with no gap where the name goes ([[Issue#2203]]).\n"
   }
  ]
 }
