@@ -1,0 +1,1 @@
+- A daily workflow set between 1 and 2 AM runs once on the night the clocks go back. It used to run twice ([[Issue#2195]]).

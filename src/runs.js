@@ -8,6 +8,7 @@ export const RULE_RUNS_KEPT = 50;
 export const RULE_RUN_SAMPLE = 10;
 export const TRY_SAMPLE = 50;
 export const LOST_RUN = 'weave stopped before this step finished, and the run was cut off';
+export const LOST_ANSWER = 'weave stopped before the answer came';
 export const DROPPED_RUN = 'The workflow, or the external run this request belonged to, changed while the request waited, so it was dropped';
 export const RULE_RUN_BY = { schedule: 'schedule', 'listener-changed': 'listener', 'webhook-inbound': 'delivery' };
 export const EMAIL_EVENTS = ['every-run', 'failed', 'turned-off'];

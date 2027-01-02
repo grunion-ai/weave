@@ -224,7 +224,7 @@ if (s) {
       const m = await page.evaluate(() => ({
         slim: document.querySelectorAll('#dock :is(.record-lead, .record-where, .record-copy)').length,
         crumbs: !!document.querySelector('#dock .view-header > .crumb-row')?.getClientRects().length,
-        sticky: getComputedStyle(document.querySelector('#dock .view-header')).position,
+        sticky: getComputedStyle(document.querySelector('#dock .view-header > .crumb-row')).position,
       }));
       assert.deepEqual(m, { slim: 0, crumbs: true, sticky: 'sticky' });
     } finally { await page.close(); }

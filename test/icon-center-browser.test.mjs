@@ -101,7 +101,7 @@ if (s) {
         await page.addInitScript((t) => localStorage.setItem('weave-theme', t), theme);
         await page.goto(`${base}/`, { waitUntil: 'networkidle' });
         await page.waitForSelector('#ws-new svg');
-        await page.waitForSelector('.nav-caret svg');
+        await page.waitForSelector('#nav button.nav-space');
         assert.equal(await page.evaluate(() => document.documentElement.dataset.bsTheme), theme);
         check(await page.evaluate(probe), `home ${theme}`);
       } finally { await page.close(); }

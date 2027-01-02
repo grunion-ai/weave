@@ -63,7 +63,7 @@ const workflowPage = (() => {
         const body = { table: part('table'), trigger: part('trigger'), actions: S.spec.actions, ...(mailPart() ? { email: part('email') } : {}), base: S.rule.base, ...(S.rule.enabled ? {} : { draft: true }) };
         try {
           const rule = await api('PATCH', `/automations/${id}`, body);
-          const addressed = !!rule.hook !== !!S.rule.hook;
+          const addressed = !!rule.hook !== !!S.rule.hook || W.byHand(rule.trigger) !== W.byHand(S.rule.trigger);
           S.saved = at;
           take(rule, { keep: edits !== at });
           changed();
@@ -88,7 +88,8 @@ const workflowPage = (() => {
       if (!S.spec.table || !S.spec.trigger?.type) { S.count = null; refresh(); return null; }
       const { email, ...rest } = W.partsOf(S.spec);
       const spec = { ...rest, actions: S.spec.actions, ...(email ? { email, name: title() } : {}) };
-      const got = await api('POST', '/automations/try', { spec }, { quiet: true, gesture: false }).catch(() => null);
+      const held = S.saved === edits && S.rule.state === 'Ready';
+      const got = await api('POST', held ? `/automations/${id}/try` : '/automations/try', held ? {} : { spec }, { quiet: true, gesture: false }).catch(() => null);
       if (seq !== trySeq || !page.isConnected) return null;
       S.count = got;
       refresh();
@@ -162,6 +163,8 @@ const workflowPage = (() => {
       const at = table();
       const first = mailPart() && !S.rule.script.trim() && !S.spec.email && recipients().length;
       const next = W.pickTrigger(S.spec, type, at, { zone: LOCAL_ZONE });
+      const dropped = W.droppedSay(S.spec.actions, next.actions);
+      if (dropped) toast(dropped);
       S.open = new Set(type === 'schedule' ? W.openGroups(at) : []);
       change(first ? W.setMail(next, 'failed', true, recipients()) : next);
     }
@@ -421,7 +424,8 @@ const workflowPage = (() => {
     }
     function notes() {
       if (S.tried) return [el('div', { class: 'wf-note' }, lucideEl('info'), el('span', {}, 'Dry run. Nothing saved, nothing sent.'), el('button', { type: 'button', class: 'btn btn-sm btn-ghost-primary tiny', dataset: { k: 'untry' }, onclick: () => { S.tried = false; draw(); } }, 'Clear'))];
-      const ill = S.rule.state === 'Ready' && ['Failed', 'Warning'].includes(S.rule.health) ? S.rule.healthReason : null;
+      const running = S.runs?.[0]?.outcome === 'waiting' && S.rule.health === 'Failed';
+      const ill = S.rule.state === 'Ready' && !running && ['Failed', 'Warning'].includes(S.rule.health) ? S.rule.healthReason : null;
       const health = W.healthSay(ill);
       const failed = lastFailed();
       const skipped = failed?.type === 'email' ? '' : W.unsentSay(health.unsent ?? S.runs?.[0]?.unsent);
@@ -439,7 +443,7 @@ const workflowPage = (() => {
         const bad = s.icon === 'circle-alert';
         return el('div', { class: `wf-run ${bad ? 'no' : s.icon === 'clock' ? 'wait' : ''}`.trim() }, lucideEl(s.icon), el('span', {}, s.at),
           one ? el('a', { class: 'wf-run-what', href: `#/entity/${one.id}` }, s.what) : el('small', {}, s.what), s.more ? el('small', {}, s.more) : null,
-          !bad || locked ? null : el('button', { type: 'button', class: 'btn btn-sm', onclick: (e) => again(r, e.currentTarget) }, 'Run again'));
+          !bad || locked || !W.byHand(S.rule.trigger) ? null : el('button', { type: 'button', class: 'btn btn-sm', onclick: (e) => again(r, e.currentTarget) }, 'Run again'));
       });
     }
     function scriptBody() {
@@ -470,8 +474,9 @@ const workflowPage = (() => {
       const missing = gap();
       const stop = blocked();
       const next = S.count?.trigger?.next ?? null;
+      const broken = on ? S.rule.problem : null;
       for (const [part, say] of Object.entries(says())) if (ui[`${part}Value`]) ui[`${part}Value`].textContent = say;
-      if (ui.say) ui.say.textContent = W.statusSay({ enabled: on, missing: stop, trigger: S.spec.trigger, next, failed: lastFailed() });
+      if (ui.say) ui.say.textContent = W.statusSay({ enabled: on, missing: broken && S.saved === edits ? '' : stop, problem: broken, trigger: S.spec.trigger, next, failed: lastFailed() });
       if (ui.try) ui.try.disabled = !!missing;
       if (ui.power) ui.power.disabled = !on && !!stop;
       if (ui.toggle) {
@@ -560,10 +565,12 @@ const workflowPage = (() => {
     }
     async function again(run, btn) {
       btn.disabled = true;
-      const one = W.perRecord(S.spec.trigger) ? run.records?.sample?.[0]?.id : null;
+      const one = W.perRecord(S.rule.trigger) ? run.records?.sample?.[0]?.id : null;
       try {
         await api('POST', `/automations/${id}/run`, one ? { record: one } : {});
         await loadRuns();
+        const { health, healthReason } = await api('GET', `/automations/${id}`);
+        S.rule = { ...S.rule, health, healthReason };
         const s = W.runSay(S.runs[0], table(), { zone: LOCAL_ZONE });
         const bad = s.icon === 'circle-alert';
         toast(bad ? s.more : `${title()} ran again. ${s.more || s.what}`, bad);
