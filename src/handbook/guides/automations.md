@@ -116,6 +116,10 @@ A `schedule` trigger fires on a timer instead of a row change:
 
 The server checks every minute, and a due minute fires once. Only a running `weave serve` runs the minute tick. `weave mcp` over stdio saves a rule as `Ready`, but the file's schedules, polled sources and delivery retries wait until a `weave serve` runs on it. A box that slept through several due minutes does one catch-up pass when it wakes, reaching back seven days at most. A run still waiting on a webhook or http-request step, or on a retry of one, holds its rule: no tick starts another run of it, and a minute that came due meanwhile fires once when the run ends. A new rule starts at the moment it is saved, so a rule saved a few seconds before its minute fires on that minute. A rule switched On after its minute waits for the next one, and a never-run rule the server first sees after a restart starts at that tick.
 
+A server restart in the middle of a scheduled run does not end it. weave keeps the run's place in the workspace file, and the first tick after the restart goes on from there: records already done are not done again, and the rest get their turn. A request that was out at that moment has no answer weave knows of, so it is sent again a minute later like any [delivery that failed](#when-a-delivery-fails), with the same `X-Weave-Delivery` id. The receiver may get that one request twice. A run over many records keeps its place once per batch of 200, so a server killed inside a batch may do that batch's records a second time.
+
+A cut-off run goes on even when the rule was switched Off meanwhile, as waiting deliveries do. It ends as `failed` when its Script changed, a rename of its table or a field it uses included, when more than seven days passed, or when the rule has a `start-run` step, because [the job that step launched may be working already](#external-runs-and-completion-emails).
+
 ## When a polled source changes
 
 A `listener-changed` trigger watches a tool that sends no webhooks. On the minute tick weave reads a list endpoint with an integration's key, compares the answer with what it saw last time, and runs the rule once for each item that is new or changed:
@@ -503,7 +507,7 @@ weave automation runs 'Weekday nudge' --limit 5
 | `email` | `pending`, `sent` or `failed` for the email about the run, or `null` when it sends none |
 | `unsent` | the people who got no email, as `{name, why}`, once the email is done and only when there are any. `why` is `no-access` for a person who cannot open the table, `no-address`, `no-account` for one who left, or `error` when the email could not be sent |
 
-A schedule that matched nothing is a run of 0 records. A delivery that weave sends again, or that you replay, stays one run, and its `outcome` changes when the retry lands. A run cut off by a server restart reads `failed` once the server is back. `sample` names only the records the reader may open, and a purged record leaves it.
+A schedule that matched nothing is a run of 0 records. A delivery that weave sends again, or that you replay, stays one run, and its `outcome` changes when the retry lands. A run cut off by a server restart reads `failed` once the server is back, except a schedule, which [goes on where it stopped](#on-a-schedule). `sample` names only the records the reader may open, and a purged record leaves it.
 
 ## Email from a workflow
 
