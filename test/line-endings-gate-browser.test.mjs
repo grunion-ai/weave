@@ -58,11 +58,18 @@ if (s) {
         await section.waitFor();
         const fit = await section.evaluate((n) => {
           const card = n.querySelector('.card');
-          const value = [...n.querySelectorAll('.text-dressed')].find((e) => e.textContent.startsWith('Housing'));
-          return { client: card.clientWidth, scroll: card.scrollWidth, over: value.scrollWidth - value.clientWidth, value: value.clientWidth, cut: getComputedStyle(value).textOverflow };
+          const value = [...n.querySelectorAll('.text-dressed, .list-name')].find((e) => e.getClientRects().length && e.textContent.startsWith('Housing'));
+          const rows = value.classList.contains('list-name');
+          const style = getComputedStyle(value);
+          return {
+            client: card.clientWidth, scroll: card.scrollWidth, value: value.clientWidth, rows,
+            over: rows ? value.scrollHeight - value.clientHeight : value.scrollWidth - value.clientWidth,
+            wide: value.scrollWidth - value.clientWidth,
+            cut: rows ? (Number(style.webkitLineClamp) > 0 ? 'ellipsis' : 'none') : style.textOverflow,
+          };
         });
         if (cell === 'desktop') assert.equal(fit.scroll, fit.client, `the card scrolls sideways: ${JSON.stringify(fit)}`);
-        else assert.ok(fit.scroll < fit.client * 2, `the card stays near its width: ${JSON.stringify(fit)}`);
+        else assert.ok(fit.rows && fit.scroll <= fit.client + 1 && fit.wide <= 1, `the phone rows fit the card and the name stays inside its row: ${JSON.stringify(fit)}`);
         assert.ok(fit.over > 0 && fit.cut === 'ellipsis', `a long value ends in an ellipsis: ${JSON.stringify(fit)}`);
       } finally { await page.close(); }
     });

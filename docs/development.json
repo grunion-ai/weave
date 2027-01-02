@@ -1,6 +1,6 @@
 {
- "version": "0.4.276",
- "generatedAt": "2026-12-28T16:37:38.973Z",
+ "version": "0.4.278",
+ "generatedAt": "2026-12-29T00:11:34.470Z",
  "issues": [
   {
    "name": "Single-writer: CLI and server must not write one workspace file concurrently",
@@ -10081,7 +10081,7 @@
   },
   {
    "name": "Issue #1407: details held until a fix ships",
-   "status": "Open",
+   "status": "In Progress",
    "held": true
   },
   {
@@ -13088,7 +13088,7 @@
   },
   {
    "name": "Error: test/applet-doc-conflict-browser.test.mjs flakes on main",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -14232,7 +14232,7 @@
   },
   {
    "name": "Issue #1952: details held until a fix ships",
-   "status": "Open",
+   "status": "In Progress",
    "held": true
   },
   {
@@ -15074,7 +15074,7 @@
   },
   {
    "name": "Wrong data: a hard table or space delete that the database refuses partway leaves the table half emptied",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -15429,7 +15429,7 @@
   },
   {
    "name": "Error: a failed cover upload after Add a Photo field shows a bare 502, and trying again is refused",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -15461,7 +15461,7 @@
   },
   {
    "name": "Error: a file dropped on the Files card opens in a new browser tab and is not attached",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -15525,7 +15525,7 @@
   },
   {
    "name": "Wrong data: schedules never fire when only `weave mcp` is running, and the docs do not say so",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -15541,7 +15541,7 @@
   },
   {
    "name": "Wrong data: weave_query answers total 0 for a state, option or number value the field cannot hold",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -15581,7 +15581,7 @@
   },
   {
    "name": "Error: weave_import_csv fails every row over a Chip or Card column its description says is skipped",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -15618,7 +15618,7 @@
   },
   {
    "name": "Wrong data: a save refused because the database is locked still shows, and is saved later",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Medium",
    "symptom": [
     "Wrong data"
@@ -15676,7 +15676,7 @@
   },
   {
    "name": "Error: an every-run email goes silent when a run fails before it reaches a record",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "Low",
    "symptom": [
     "Error"
@@ -15772,7 +15772,7 @@
   },
   {
    "name": "Wrong data: weave_activity since takes any string and compares it as text, so 'yesterday' answers 0 and '12/26/2026' answers everything",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -15780,7 +15780,7 @@
   },
   {
    "name": "Wrong data: weave_set_state description says multistate field, a type weave refuses",
-   "status": "Open",
+   "status": "Fixed",
    "severity": "Low",
    "symptom": [
     "Wrong data"
@@ -15788,7 +15788,7 @@
   },
   {
    "name": "Wrong data: a CSV export of a table with a currency, percent or unit number cannot be imported back, and every row with a value in that field is lost",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "Medium",
    "symptom": [
     "Wrong data",
@@ -15797,7 +15797,7 @@
   },
   {
    "name": "Error: a daterange column can never be imported from CSV, not even one weave exported itself",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "Medium",
    "symptom": [
     "Error",
@@ -15806,7 +15806,7 @@
   },
   {
    "name": "Wrong data: re-importing an exported CSV refuses the whole row when the attachments column holds a file name",
-   "status": "Open",
+   "status": "In Progress",
    "severity": "Medium",
    "symptom": [
     "Error",
@@ -15969,6 +15969,83 @@
    "severity": "High",
    "symptom": [
     "Error"
+   ]
+  },
+  {
+   "name": "Looks broken: the Reset view tooltip and guide promise every field, while a waiting New link stays hidden",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Looks broken"
+   ]
+  },
+  {
+   "name": "Wrong data: the × on Filters says Cleared filters while the old ones stay, when the tick before it failed to save",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Error: test/grid-window-browser.test.mjs flakes on main",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Wrong data: a CSV round trip moves a day-first date to another day: 5.12.2026 comes back as May 12",
+   "status": "In Progress",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Wrong data: a CSV export writes the rounded number a cell shows, so 3.7 kg leaves as 4 kg and 1,234 as 1.2K",
+   "status": "Open",
+   "severity": "Medium",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Error: production rolled back the promotion of 9cd6a993d5",
+   "status": "Open",
+   "severity": "High",
+   "symptom": [
+    "Error"
+   ]
+  },
+  {
+   "name": "Issue #2185: details held until a fix ships",
+   "status": "Open",
+   "held": true
+  },
+  {
+   "name": "Slow: deleting a table whose records all link to one record holds the database for 6 s at 20,000 records",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Slow"
+   ]
+  },
+  {
+   "name": "Wrong data: CSV import takes Feb 29, 2027 as March 1, and 5/12/2026 as May 12 in a day-first field",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Wrong data"
+   ]
+  },
+  {
+   "name": "Looks broken: a record with no loose file has nowhere to drop one and no + file button",
+   "status": "Open",
+   "severity": "Low",
+   "symptom": [
+    "Looks broken"
    ]
   }
  ],
@@ -17905,15 +17982,15 @@
   },
   {
    "name": "Phone record header: one pinned row, and a title that scrolls away",
-   "status": "Building"
+   "status": "Shipped"
   },
   {
    "name": "Pictures in a record's Files card",
-   "status": "Building"
+   "status": "Shipped"
   },
   {
    "name": "Phone bottom bar that hides while reading",
-   "status": "Building"
+   "status": "Shipped"
   },
   {
    "name": "Phone record first screen: empty-fields fold in the Fields heading and smaller gaps",
@@ -17921,7 +17998,7 @@
   },
   {
    "name": "Linked records as phone rows on a record page",
-   "status": "Building"
+   "status": "Shipped"
   },
   {
    "name": "Phone record page edges",
@@ -17929,7 +18006,7 @@
   },
   {
    "name": "Scroll cue on wide tables in a document",
-   "status": "Building"
+   "status": "Shipped"
   }
  ],
  "releases": [
@@ -21264,12 +21341,33 @@
   {
    "name": "v0.4.276",
    "date": "Dec 28, 2026",
+   "commit": "fc87b597",
    "fixes": [
     "Wrong data: Handbook says a run reads waiting only for an outside request, but a schedule run over 200 records also reads waiting",
     "Wrong data: webhook step refuses HTTPS:// that the http-request step accepts",
     "Wrong data: Handbook says a rule that emails every run needs no action, but webhook-inbound without record and listener-changed refuse it"
    ],
-   "description": "## v0.4.276 (2026-12-28)\n\nFixed:\n\n- [[Issue#2146]] Wrong data: Handbook says a run reads waiting only for an outside request, but a schedule run over 200 records also reads waiting (GitHub PR 1726)\n- [[Issue#2141]] Wrong data: webhook step refuses HTTPS:// that the http-request step accepts (GitHub PR 1727)\n- [[Issue#2147]] Wrong data: Handbook says a rule that emails every run needs no action, but webhook-inbound without record and listener-changed refuse it (GitHub PR 1728)\n\nChangelog:\n\n- The Automations guide now says a run over 200 records goes through them in batches and reads `waiting` until the last batch lands, and that a second run sent meanwhile is refused with 409, where it named only an outside request as a cause of `waiting` (Issue #2146).\n- A webhook step now takes an http(s) address whatever the case of its scheme and with spaces around it, as the http-request step does, where `HTTPS://` left the rule Setup incomplete (Issue #2141).\n- The Automations guide now says a `listener-changed` rule, or a `webhook-inbound` rule without `record`, needs an action even when it emails every run, where it said every such rule needs none and the save was refused (Issue #2147).\n"
+   "description": "## v0.4.276 (2026-12-28)\n\nFixed:\n\n- [[Issue#2146]] Wrong data: Handbook says a run reads waiting only for an outside request, but a schedule run over 200 records also reads waiting (GitHub PR 1726)\n- [[Issue#2141]] Wrong data: webhook step refuses HTTPS:// that the http-request step accepts (GitHub PR 1727)\n- [[Issue#2147]] Wrong data: Handbook says a rule that emails every run needs no action, but webhook-inbound without record and listener-changed refuse it (GitHub PR 1728)\n\nChangelog:\n\n- The Automations guide now says a run over 200 records goes through them in batches and reads `waiting` until the last batch lands, and that a second run sent meanwhile is refused with 409, where it named only an outside request as a cause of `waiting` (Issue #2146).\n- A webhook step now takes an http(s) address whatever the case of its scheme and with spaces around it, as the http-request step does, where `HTTPS://` left the rule Setup incomplete (Issue #2141).\n- The Automations guide now says a `listener-changed` rule, or a `webhook-inbound` rule without `record`, needs an action even when it emails every run, where it said every such rule needs none and the save was refused (Issue #2147).\n\n\n\nLanded on main as fc87b5972835c233ff497989ac4cbdb19f0ccf4c."
+  },
+  {
+   "name": "v0.4.277",
+   "date": "Dec 28, 2026",
+   "commit": "bb58d30cb52d9c2ab4bb1a9013e7d8d9eecee8d7",
+   "fixes": [
+    "Wrong data: schedules never fire when only `weave mcp` is running, and the docs do not say so",
+    "Wrong data: weave_activity since takes any string and compares it as text, so 'yesterday' answers 0 and '12/26/2026' answers everything",
+    "Wrong data: weave_set_state description says multistate field, a type weave refuses"
+   ],
+   "description": "## v0.4.277 (2026-12-28)\n\nFixed:\n\n- [[Issue#2120]] Wrong data: schedules never fire when only `weave mcp` is running, and the docs do not say so (GitHub PR 1730)\n- [[Issue#2152]] Wrong data: weave_activity since takes any string and compares it as text, so 'yesterday' answers 0 and '12/26/2026' answers everything (GitHub PR 1732)\n- [[Issue#2153]] Wrong data: weave_set_state description says multistate field, a type weave refuses (GitHub PR 1739)\n\nChangelog:\n\n- `weave_activity`, `GET /api/activity` and `weave activity` now read `since` as an ISO 8601 date or timestamp, UTC when it names no zone, and refuse anything else by name, where 'yesterday' answered 0 events and '12/26/2026' answered all of them (Issue #2152).\n- The Automations, Connect an agent and Agent access guides now say that only a running `weave serve` runs the minute tick, so a rule saved over `weave mcp` alone reads Ready while its schedules, polled sources and delivery retries wait for `weave serve` (Issue #2120).\n- **Linked records read as rows on a phone** ([[Feature#428]]): a record's linked table, such as the reports on a task, used to be the desktop grid inside a card, which cut each name short and pushed the other fields off the right edge. On a phone each linked record is now a row like the ones in a table's list: its number, its name on up to two lines, its state and select fields as chips, and the first text field that has a value. The row follows the fields the eye button shows. Tap a row to open the record. The x at the right end of a row unlinks it, with **Undo** as before. **+ New** and **+ Link existing** stay under the rows.\n- A save refused because another process holds the database lock, such as a large import from the command line beside the server, answers `not-saved` (503) with \"try again\", and the record keeps its old value. Before, the reply was an internal error while the change stayed on the page and was saved by the next write ([[Issue#2132]]).\n- A query or stats filter that names a state or option the field does not have, or text on a number field, answers `hints` naming what the field holds, so zero rows are not read as fact. States and options match without case, as writes do, and a date such as `12/31/2026` compares as the date a write would store ([[Issue#2122]]).\n- The `weave_set_state` description now says it moves an entity along a workflow field, the type `weave_build` takes, where it said multistate field, a type weave refuses (Issue #2153).\n\n\n\nLanded on main as bb58d30cb52d9c2ab4bb1a9013e7d8d9eecee8d7."
+  },
+  {
+   "name": "v0.4.278",
+   "date": "Dec 28, 2026",
+   "fixes": [
+    "Error: a failed cover upload after Add a Photo field shows a bare 502, and trying again is refused",
+    "Error: a file dropped on the Files card opens in a new browser tab and is not attached"
+   ],
+   "description": "## v0.4.278 (2026-12-28)\n\nFixed:\n\n- [[Issue#2108]] Error: a failed cover upload after Add a Photo field shows a bare 502, and trying again is refused (GitHub PR 1741)\n- [[Issue#2112]] Error: a file dropped on the Files card opens in a new browser tab and is not attached (GitHub PR 1742)\n\n\n- A cover upload that fails right after Add a Photo field now shows the shared upload message naming the file and a Retry that works, and a second drop finds the new field instead of asking for it again (Issue #2108).\n- The Files card on a record takes dropped files and carries its own **+ file** button on a desktop, and a file let go anywhere else on the record does nothing instead of opening in a browser tab (Issue #2112).\n"
   }
  ]
 }

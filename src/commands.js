@@ -1280,7 +1280,7 @@ export const COMMANDS = [
     writes: 'entity', minRole: 'editor', annotations: EDIT,
     tool: {
       name: 'weave_set_state',
-      description: 'Move an entity to a workflow state (multistate field).',
+      description: 'Move an entity to a workflow state (workflow field).',
       inputSchema: { type: 'object', properties: { entity: { type: 'string' }, field: { type: 'string' }, state: { type: 'string' } }, required: ['entity', 'field', 'state'] },
     },
     toolResult: withoutAffected,
