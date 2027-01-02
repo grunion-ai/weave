@@ -36,6 +36,39 @@ if (s) {
   }, selector);
 
   for (const [engine, b, profile] of engines) {
+    for (const kind of ['sort', 'group']) {
+      test(`the ${kind} sheet keeps the remove button on the card beside a long field name, and each handle takes a 44 px touch (${engine}, Feature #415)`, async () => {
+        const long = 'Handover checklist status';
+        const field = s.weave.addField(id, { name: long, type: 'date' });
+        const levels = [{ field: long }, { field: kind === 'sort' ? 'Name' : 'Area' }];
+        s.weave.tableView(`${id}/Standard`, kind === 'sort' ? { group: [{ field: 'Severity' }], sort: levels.map((l) => ({ ...l, dir: 'asc' })) } : { group: levels, sort: [] });
+        const page = await open(b, profile, 'light');
+        try {
+          await page.click('#main .table-tools-btn');
+          await settled(page.locator('#main .crumb-actions'));
+          await page.click(`#main .crumb-actions .table-${kind}-btn`);
+          await page.waitForSelector(`.table-${kind}-popover .${kind}-level`);
+          await atRest(page.locator(`.table-${kind}-popover`));
+          const got = await page.evaluate((k) => [...document.querySelectorAll(`.table-${k}-popover .${k}-level`)].map((card) => {
+            const c = card.getBoundingClientRect(), x = card.querySelector('.vp-act').getBoundingClientRect(), grip = card.querySelector('.vp-grip'), g = grip.getBoundingClientRect();
+            const at = (px, py) => document.elementFromPoint(px, py);
+            const [cx, cy] = [g.left + g.width / 2, g.top + g.height / 2];
+            return {
+              removeInside: x.right <= c.right && x.left > c.left,
+              missed: [[-21, 0], [21, 0], [0, -21], [0, 21]].filter(([dx, dy]) => !grip.contains(at(cx + dx, cy + dy))).map(String),
+              small: g.width < 24 && g.height < 24,
+              covered: [...card.querySelectorAll('.picker-face, .seg-opt, .vp-act')].filter((n) => { const r = n.getBoundingClientRect(); return ![[r.left + 10, r.top + 2], [r.left + 10, r.bottom - 2]].every(([px, py]) => n.contains(at(px, py))); }).map((n) => n.className),
+            };
+          }), kind);
+          const want = { removeInside: true, missed: [], small: true, covered: [] };
+          assert.deepEqual(got, [want, want]);
+        } finally {
+          await page.close();
+          s.weave.tableView(`${id}/Standard`, { group: [{ field: 'Severity' }, { field: 'Area' }], sort: [] });
+          s.weave.deleteField(id, field.id ?? long, { hard: true });
+        }
+      });
+    }
     {
       const theme = 'light';
       test(`on a phone the sliders sheet holds a Group row that opens the group levels as a bottom sheet (${engine}, ${theme}, Issue #809)`, async () => {

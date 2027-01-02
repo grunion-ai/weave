@@ -183,7 +183,7 @@ function replayChord(host, key, shift = false) {
 }
 const HINT_MIN_PX = 160;
 function hintFloor(hint) {
-  const head = document.querySelector(hint.closest('#dock') ? '#dock .view-header' : '#main > .view-header');
+  const head = (hint.closest('#dock') ? dockBar() : document.querySelector('#main > .view-header'));
   return head ? head.getBoundingClientRect().bottom + 4 : 8;
 }
 const ENTER_HOLD_MS = 1000;

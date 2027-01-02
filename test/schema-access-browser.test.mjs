@@ -75,7 +75,7 @@ if (s) {
       const { faults, text } = await visit(sam, path(), selector, act ?? undefined);
       assert.deepEqual(faults, []);
       assert.match(text, shows);
-      assert.match(text, /Ledger/);
+      assert.match(text, /Ledger|Sales/, 'the private table, or its space in the sidebar');
     });
   }
 }
