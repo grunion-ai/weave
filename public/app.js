@@ -7829,9 +7829,12 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     const stat = (x) => el('span', { class: 'foot-stat' }, el('span', { class: 'foot-agg' }, FOOT_LABELS[x.agg] ?? x.agg), el('span', { class: 'foot-val' }, x.text));
     return el('tr', { class: 'group-sum' + (grand ? ' grand' : ` lv-${s.node.level}`), dataset: grand ? { sum: 'all' } : { sum: s.node.key, level: String(s.node.level) } },
       el('td', { class: 'sel-cell' }), el('td', { class: 'pid-cell foot-mark' }, 'Σ'),
-      ...cols.map((c, i) => el('td', { class: 'group-sum-cell', dataset: { col: c } },
-        i === 0 && grand ? el('span', { class: 'group-sum-label', style: '--level:0' }, `${label} · ${VP.countText(s.rows, db.term)}`) : null,
-        ...rollupCells(from?.rollups, c).filter((x) => x.agg !== 'count').map(stat))),
+      ...cols.map((c, i) => {
+        const totals = rollupCells(from?.rollups, c).filter((x) => x.agg !== 'count');
+        const head = i === 0 && grand ? el('span', { class: 'group-sum-label', style: '--level:0' }, `${label} · ${VP.countText(s.rows, db.term)}`) : null;
+        return el('td', { class: 'group-sum-cell', dataset: { col: c }, title: totals.map((x) => `${c} · ${x.agg}: ${x.text}`).join('\n') || null },
+          totals.length ? el('div', { class: 'group-totals' }, head, ...totals.map(stat)) : head);
+      }),
       ...sysTail.map(() => el('td')), ...foldCells(), el('td'));
   };
   const buildSlot = (s) => {
@@ -9826,7 +9829,7 @@ async function fillFooter(db, foot, rollups = null, { col = null } = {}) {
   for (const td of foot.querySelectorAll('td.foot-cell')) {
     if (col != null && td.dataset.col !== col) continue;
     const mine = rollups.filter((r) => colOf(r) === td.dataset.col && FOOT_LABELS[r.aggregate]);
-    td.replaceChildren(...mine.map((r) => el('span', { class: 'foot-stat', title: r.name + (r.where ? ' (filtered)' : '') },
+    td.replaceChildren(...mine.map((r) => el('span', { class: 'foot-stat', title: `${r.name}${r.where ? ' (filtered)' : ''}: ${r.display ?? '—'}` },
       el('span', { class: 'foot-agg' }, FOOT_LABELS[r.aggregate]),
       el('span', { class: 'foot-val' }, r.display ?? '—'))));
     td.classList.toggle('has-stats', mine.length > 0);

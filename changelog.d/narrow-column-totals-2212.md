@@ -1,0 +1,1 @@
+- **A total in a narrow column keeps its first digits.** A total that does not fit now ends in an ellipsis, with its label still readable, and hovering shows the whole value. Totals of a group do the same, and show only as many as fit. Before, a narrow column cut the first digits off and the rest read as a smaller number. ([[Issue#2212]])
