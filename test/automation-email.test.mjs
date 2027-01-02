@@ -262,6 +262,26 @@ test('every-run covers a failed run with that same one email, never two (Feature
   assert.deepEqual(box.map((m) => m.subject), ['One: Failed at step 1', 'Two: Failed at step 1']);
 });
 
+test('every-run sends the failed email when a run breaks before it reaches a record, and nothing when none matched (Issue #2140)', async () => {
+  const { w, t, clock, box, send } = demo();
+  const page = w.createTable({ space: 'Ops', name: 'Page' });
+  const site = w.createTable({ space: 'Ops', name: 'Site' });
+  w.addField(page.id, { name: 'Seen', type: 'date' });
+  w.addRelation(t.id, { name: 'About', targetDbs: [page.id, site.id], cardinality: 'many-to-one' });
+  const a = task(w, t, 'A', null, { About: w.createEntity(page.id, { Name: 'Home' }).id });
+  const auto = make(w, t, { type: 'schedule', cron: '0 17 * * *', where: [['About.Seen', '=', 'today']] }, EVERY, [NOTE]);
+  fire(w, clock);
+  assert.deepEqual([w.automationRuns(auto.id)[0].outcome, await send()], ['succeeded', { sent: 0 }], 'no record matched');
+  w.updateEntity(a.id, { About: w.createEntity(site.id, { Name: 'Shop' }).id });
+  clock.t += 24 * HOUR - 40_000;
+  fire(w, clock);
+  await send();
+  const [run] = w.automationRuns(auto.id);
+  assert.deepEqual([run.outcome, run.records.count, run.email], ['failed', 0, 'sent']);
+  assert.deepEqual(box.map((m) => m.subject), ['Deadline Notification: Failed at its where filter']);
+  assert.match(box[0].text, /Seen/);
+});
+
 test('turned-off says who switched the rule Off, once, and a rule back On first says nothing (Feature #409)', async () => {
   const { w, t, sam, box, send } = demo();
   const auto = make(w, t, DAILY, { to: ['Kara'], on: ['turned-off'] }, [NOTE]);
