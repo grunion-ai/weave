@@ -45,12 +45,16 @@
   const statuses = (db) => (db?.fields ?? []).filter((f) => f.type === 'workflow');
   const outside = (trigger) => OUTSIDE.includes(trigger?.type);
   const perRecord = (trigger) => RECORD_TRIGGERS.includes(trigger?.type);
+  const byHand = (trigger) => perRecord(trigger) || trigger?.type === 'schedule';
   const fold = (v) => (typeof v === 'string' ? v.toLowerCase() : v);
   const same = (a, b) => fold(a) === fold(b);
   const blankText = (v) => !String(v ?? '').trim();
-  const noAddress = (url) => /^(https?:\/\/)?$/i.test(String(url ?? '').trim());
+  const noAddress = (url, form = /^https?:\/\/[^/?#]+/i) => !form.test(String(url ?? '').trim());
+  const blankAddress = (url) => !noAddress(url, /^(https?:\/\/)?$/i);
 
   const needsRecord = (trigger, type) => outside(trigger) && RECORD_STEPS.includes(type) && !(trigger.record && NAMED_RECORD_STEPS.includes(type));
+
+  const mailAlone = (trigger) => !outside(trigger) || !!trigger.record;
 
   function linkedTable(tables, names) {
     const hits = tables.filter((t) => names.includes(t.name));
@@ -195,7 +199,10 @@
 
   function stepGap(a, n) {
     if (a.type === 'add-comment' || a.type === 'append-doc') return blankText(a.text) ? `Write the text of step ${n}` : '';
-    if (a.type === 'webhook' || a.type === 'http-request') return noAddress(a.url) ? `Add the address of step ${n}` : '';
+    if (a.type === 'webhook' || a.type === 'http-request') {
+      if (noAddress(a.url)) return blankAddress(a.url) ? `Add the address of step ${n}` : `Add an http(s) address for step ${n}`;
+      return a.type === 'http-request' && /^[^/]*\/\/[^/?#]*\{\{/.test(a.url) ? `Write out the host of step ${n}` : '';
+    }
     if (a.type === 'upsert-row') return !a.table ? `Pick the table of step ${n}` : !a.key ? `Pick what step ${n} matches on` : '';
     if (a.type === 'set-field') return a.field ? '' : `Pick the field of step ${n}`;
     return '';
@@ -209,11 +216,11 @@
     if (t.type === 'schedule' && parseSchedule(t.cron)?.days.length === 0) return 'Pick a day';
     if (t.type === 'listener-changed') {
       if (!t.integration) return 'Pick the connection to read';
-      if (noAddress(t.url)) return 'Add the address of the list';
+      if (noAddress(t.url, /^https:\/\/[^/?#{]+([/?#]|$)/i)) return blankAddress(t.url) ? 'Add the address of the list' : 'Add an https address for the list';
       if (blankText(t.key)) return 'Name the id in each item';
     }
     const actions = spec.actions ?? [];
-    const alone = mail && !(outside(t) && !t.record);
+    const alone = mail && mailAlone(t);
     if (!actions.length && !(alone && spec.email?.on?.includes('every-run'))) return alone ? 'Add a step, or an email on every run' : 'Add a step';
     return actions.map((a, i) => stepGap(a, i + 1)).find(Boolean) ?? '';
   }
@@ -269,6 +276,11 @@
     return list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0] ?? '';
   }
   const skippedOnly = (run) => !!run?.unsent?.length && run.unsent.every((x) => Object.hasOwn(WHY, x.why));
+  function droppedSay(before, after) {
+    const gone = before.filter((a) => !after.includes(a));
+    const one = gone.length === 1;
+    return gone.length ? `Removed ${gone.length} ${one ? 'step that needs' : 'steps that need'} a record: ${namesSay(gone.map((a) => stepOf(a.type)?.[2] ?? a.type))}` : '';
+  }
   function unsentSay(unsent, { would = false } = {}) {
     return Object.entries(WHY).map(([why, words]) => {
       const names = (unsent ?? []).filter((x) => x.why === why).map((x) => x.name);
@@ -288,6 +300,7 @@
   const failedAt = (failed) => (failed.step ? `step ${failed.step}` : failed.type === 'email' ? 'Email' : 'the start');
   function statusSay({ enabled, missing: gap, problem, trigger, next, failed }) {
     if (!enabled) return gap ? `Off. ${ended(gap)}` : problem ? `Off. ${ended(problem)}` : 'Off. Ready to turn on.';
+    if (problem) return `On, but not running. ${ended(gap || problem)}`;
     if (gap) return `On with the last complete rule. ${ended(gap)}`;
     if (failed) return `On. The last run failed at ${failedAt(failed)}.`;
     return next ? `On. Next run ${momentSay(next, trigger?.zone)}.` : 'On.';
@@ -313,10 +326,10 @@
 
   root.weaveWorkflowForm = {
     TRIGGERS, STEPS, MAILS, KINDS, DAY, WEEK,
-    fieldOf, isDate, statuses, outside, perRecord, needsRecord, watchable, same, triggerOf, stepOf, docField, docFields, keyFields, upsertInto, linkedTable,
+    fieldOf, isDate, statuses, outside, perRecord, byHand, needsRecord, watchable, same, triggerOf, stepOf, docField, docFields, keyFields, upsertInto, linkedTable,
     parseSchedule, cronOf, daysSay, clockSay, zoneSay, momentSay,
-    choices, conditionFields, openGroups, conditions, setChoice, dropTerm,
+    choices, conditionFields, openGroups, conditions, setChoice, dropTerm, mailAlone,
     settable, tokens, startValue, newStep, pickTrigger, moveTable, setMail,
-    missing, whenSay, recordsSay, valueSay, stepSay, thenSay, mailSay, unsentSay, skippedOnly, healthSay, statusSay, runSay, partsOf, scriptText,
+    missing, whenSay, recordsSay, valueSay, stepSay, thenSay, mailSay, droppedSay, unsentSay, skippedOnly, healthSay, statusSay, runSay, partsOf, scriptText,
   };
 })(globalThis);
