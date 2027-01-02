@@ -37,6 +37,20 @@ test('private reporting stays, and the page carries no em dash', () => {
   for (const [name, doc] of [['SECURITY.md', POLICY], ['llms.txt', LLMS]]) assert.equal(doc.includes('—'), false, `${name} carries an em dash`);
 });
 
+test('the disclosure process runs in order: confirm, private fix, release, then a published advisory with credit', () => {
+  const report = section(POLICY, 'Reporting a vulnerability');
+  assert.match(report, /git rev-parse --short HEAD/);
+  assert.match(report, /within a week/);
+  const process = section(POLICY, 'Fix and disclosure process').replace(/\s+/g, ' ');
+  assert.ok(process, 'SECURITY.md has a Fix and disclosure process section');
+  let at = -1;
+  for (const step of [/private tracker/, /temporary private fork/, /full test suite/, /release notes/i, /advisory is published/, /patched versions/, /credit/, /CVE/, /90 days/]) {
+    const next = process.slice(at + 1).search(step);
+    assert.ok(next >= 0, `the process names ${step} after the step before it`);
+    at += next + 1;
+  }
+});
+
 test('the README and llms.txt point at the same model', () => {
   const security = section(README, 'Security');
   for (const word of ['require-auth', '127.0.0.1', '0.0.0.0', 'SECURITY.md', '`html`']) assert.ok(security.includes(word), `README Security never names ${word}`);
