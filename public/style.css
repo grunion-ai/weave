@@ -3036,13 +3036,12 @@ html.wv-reordering, html.wv-reordering * { cursor: grabbing !important; user-sel
 .tile-field { display: contents; cursor: auto; }
 .tile-field dt { color: var(--tblr-secondary); font-weight: 400; }
 .tile-field dd { min-width: 0; margin: 0; overflow: hidden; }
-.tile-field:has(.range-cell) > dd { grid-column: 1 / -1; }
+.tile-field:is(:has(.range-cell), .has-time) > dd { grid-column: 1 / -1; }
 .tile-fields.is-chips { display: flex; flex-wrap: wrap; gap: var(--wv-space-2) var(--wv-space-8); }
 .tile-fields.is-chips > .tile-field { display: inline-flex; align-items: baseline; gap: var(--wv-space-4); max-width: 100%; }
 .tile-field .inline-edit { --wv-edit-fs: var(--fs-secondary); }
 .tile-field > dd > .text-dressed { padding: var(--wv-nudge) 4px; }
-.tile-fields.is-filled:not(.is-chips) > .has-time > dd { grid-column: 1 / -1; }
-.tile-fields.is-filled.is-chips > .has-time { flex-wrap: wrap; }
+.has-time { flex-wrap: wrap; }
 .tile-fields.is-filled .ms-box > .btn { display: none; }
 .tile-fields.is-filled :is(.ms-box, .k-rel) { max-width: 100%; }
 .tile-fields.is-filled .date-cell:not(.range-cell) > .date-text { --wv-edit-pad: 0; width: min(100%, var(--date-fit, 120px)); min-height: 24px; }

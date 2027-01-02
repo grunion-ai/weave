@@ -174,7 +174,7 @@ function renderBoard(main, db, items, ctx) {
   const fieldsEl = (it, mode, completed) => {
     const shown = boardCore.cardFields(chosen ? fields : filled(it, completed), mode);
     if (!shown.length) return null;
-    return el('dl', { class: 'tile-fields' + (mode === 'compact' ? ' is-chips' : '') + (chosen ? '' : ' is-filled') }, ...shown.map((f) => el('div', { class: 'tile-field' + (f.type === 'date' && f.time ? ' has-time' : ''), dataset: { field: f.name } },
+    return el('dl', { class: 'tile-fields' + (mode === 'compact' ? ' is-chips' : '') + (chosen ? '' : ' is-filled') }, ...shown.map((f) => el('div', { class: 'tile-field' + (!chosen && f.type === 'date' && f.time ? ' has-time' : ''), dataset: { field: f.name } },
       el('dt', {}, f.name), el('dd', {}, labeledEditorFor(f, it, db, edited, { compact: true })))));
   };
   const tileEl = (node, path) => {
