@@ -306,13 +306,19 @@ export function openDefaultWorkspace(dataPath, { actor } = {}) {
   return w;
 }
 
-export function createWorkspaceHub(defaultWeave, { workspaces = {}, walled = false } = {}) {
+const SERVER_LOCK_WAIT_MS = 1000;
+
+export function createWorkspaceHub(defaultWeave, { workspaces = {}, walled = false, lockWaitMs = null } = {}) {
   const instances = new Map();
   let defaultName = defaultWeave.state.meta.name || 'workspace';
   instances.set(defaultName, defaultWeave);
   for (const [name, w] of Object.entries(workspaces)) instances.set(name, w);
 
-  for (const w of instances.values()) w.localKeyAccess = false;
+  const adopt = (w) => {
+    w.localKeyAccess = false;
+    if (lockWaitMs != null) w.store.waitForLock(lockWaitMs);
+  };
+  for (const w of instances.values()) adopt(w);
 
   const dataDir = defaultWeave.store.path ? dirname(defaultWeave.store.path) : null;
   const adoptedPaths = new Set([...instances.values()].map((w) => w.store.path).filter(Boolean));
@@ -327,7 +333,7 @@ export function createWorkspaceHub(defaultWeave, { workspaces = {}, walled = fal
       if (instances.has(name) || adoptedPaths.has(dbPath) || added.some(x => x.path === dbPath)) continue;
       let w;
       try { w = new Weave({ path: join(dataDir, file) }); } catch { continue; }
-      w.localKeyAccess = false;
+      adopt(w);
       if (!w.state.meta.name || w.state.meta.name === 'Weave Workspace') {
         w.state.meta.name = name;
         w.save();
@@ -497,7 +503,7 @@ export function createWorkspaceHub(defaultWeave, { workspaces = {}, walled = fal
         copyFileSync(from, target);
       }
       const w = new Weave({ path: target });
-      w.localKeyAccess = false;
+      adopt(w);
       if (from && w.state.meta.registry === 'hub') {
         w.store.close();
         for (const suffix of ['', '-wal', '-shm']) rmSync(target + suffix, { force: true });
@@ -733,7 +739,7 @@ const accessLine = ({ method, url, status, ms, actor = null, workspace = null, i
 });
 
 export function createServer(defaultWeave, { workspaces = {}, build = () => null, backup = () => null, installer = null, updates = true, cloudBackups = cloudStore(), origin = originFromEnv(), trustProxy = trustProxyFromEnv(), limits, allowedHosts = allowedHostsFromEnv(), checkHost = true, frameAncestors = frameAncestorsFromEnv(), oidc = providerFromEnv(), mcpOrigins = mcpOriginsFromEnv(), mail = mailerFromEnv(), baseDomain = baseDomainFromEnv(), openSignup = openSignupFromEnv(), clerkKey = clerkKeyFromEnv(), deployToken = deployTokenFromEnv(), billing = billingFromEnv(), posthog = posthogFromEnv(), paintLog = origin ? (line) => console.log(line) : null, accessLog = accessLogFromEnv(), warmAssets = false, scheduleEvery = 60_000, authProbeEvery = 0, trialMailEvery = TRIAL_MAIL_EVERY } = {}) {
-  const hub = createWorkspaceHub(defaultWeave, { workspaces, walled: !!origin });
+  const hub = createWorkspaceHub(defaultWeave, { workspaces, walled: !!origin, lockWaitMs: SERVER_LOCK_WAIT_MS });
   const schedules = armSchedules(() => {
     for (const { name } of hub.list()) {
       try { hub.get(name)?.runSchedules(); }

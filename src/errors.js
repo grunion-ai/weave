@@ -37,10 +37,11 @@ export const HTTP_ONLY_CODES = Object.freeze([
 export const ERROR_CODES = Object.freeze([...Object.keys(ERROR_CONTRACT), ...HTTP_ONLY_CODES].sort());
 export const storageFull = (err) => err?.code === 'ENOSPC' || err?.code === 'SQLITE_FULL' || err?.errcode === 13 || /database or disk is full/.test(String(err?.message ?? ''));
 
+const UNCHANGED = ' Nothing changed; try again.';
 const storageFailure = (err) => err?.code === 'ERR_SQLITE_ERROR' || typeof err?.syscall === 'string';
 export const notSaved = (err) => err instanceof WeaveError || storageFull(err) || !storageFailure(err)
   ? err
-  : new WeaveError(`Not saved: the database refused the write (${err?.errstr ?? err?.message ?? err}). Nothing changed; try again.`, 'not-saved');
+  : new WeaveError(`Not saved: the database refused the write (${err?.errstr ?? err?.message ?? err}).${UNCHANGED}`, 'not-saved');
 const codeOf = (err) => {
   if (err instanceof WeaveError) return Object.hasOwn(ERROR_CONTRACT, err.code) ? err.code : 'weave-error';
   return storageFull(err) ? 'storage-full' : 'internal';
@@ -51,6 +52,12 @@ export function contractFor(err) {
   const row = ERROR_CONTRACT[code] ?? {};
   const fallback = ERROR_CONTRACT['weave-error'];
   return { code, http: row.http ?? fallback.http, mcp: row.mcp ?? fallback.mcp, exit: row.exit ?? fallback.exit };
+}
+
+export function importStopped(err, { created, errors, line }) {
+  const refused = errors.length ? ` ${errors.length} row${errors.length === 1 ? ' was' : 's were'} refused before that, the first at line ${errors[0].row}: ${errors[0].error}.` : '';
+  const why = String(err?.message ?? err).replace(/^Not saved: /, '').replace(UNCHANGED, '');
+  return new WeaveError(`Import stopped. ${created} record${created === 1 ? '' : 's'} landed.${refused} Nothing from line ${line} on was saved. Reason: ${why}${/[.!?]$/.test(why) ? '' : '.'} To finish, import the header and the lines from ${line} on.`, contractFor(err).code);
 }
 
 export const statusFor = (err) => contractFor(err).http;

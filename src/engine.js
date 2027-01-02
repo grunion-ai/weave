@@ -23,8 +23,8 @@ import { uuid, slug } from './ids.js';
 import { stripEmptyEmbeds } from './markdown.js';
 import { sharedGlobal } from './public-globals.js';
 import { workspaceName, workspaceSlug, nameFromFile, hostSlugRefusal } from './workspace-name.js';
-import { Store, WeaveError, writeFileDurable, linkFileDurable, sameBytes, streamToFileDurable } from './store.js';
-import { notSaved } from './errors.js';
+import { Store, WeaveError, writeFileDurable, linkFileDurable, sameBytes, streamToFileDurable, sleepSync } from './store.js';
+import { notSaved, importStopped } from './errors.js';
 import { FILL_TYPES, EXPLAINED_OPTIONS_MAX, fillRuleValue, resolveFill, fillProblems, fillMessage, describeFill } from './field-hints.js';
 import { CATCH_UP_MS, parseCron, dueBetween, nextDue, nextEvery, diffItems, retryAfterMs, pollPrune, POLL_SLOWEST_DEFAULT, POLL_SLOWEST_MAX } from './schedule.js';
 import { DELIVERY_ATTEMPTS, DeliveryError, retryDelayMs, waitingReason, exhaustedReason, DELIVERIES_DESCRIPTION, DELIVERY_STATUSES, deliveryName, requestText, attemptsText, INBOUND_WINDOW_MS, ECHO_WINDOW_MS, ECHO_KEEP, claimKey, matchesEcho, sentValues, utcMinute, HOOK_BODY_MAX, HOOK_LOG_KEEP, hookKeyName, hookRefusal } from './delivery.js';
@@ -52,6 +52,7 @@ const ChipCore = sharedGlobal('chipCore');
 const Term = sharedGlobal('WeaveTerm');
 const ListCore = sharedGlobal('weaveListCore');
 const RELATION_HINTS_PER_CALL = 3;
+const CSV_BATCH = { rows: 500, ms: 250, pause: 100 };
 const ViewPane = sharedGlobal('weaveViewPane');
 const BoardCore = sharedGlobal('weaveBoardCore');
 const LAYOUTS = ['table', 'board'];
@@ -13888,7 +13889,7 @@ export class Weave {
     return { id: fileId, entity: e.id, deleted: !!had };
   }
 
-  importCSV(dbRef, csvText) {
+  importCSV(dbRef, csvText, { batched = false } = {}) {
     this.#mayWriteTable(dbRef);
     const db = this.getTable(dbRef);
     const rows = csvRecords(csvText).map((r) => ({ cells: r.cells.map(unquoteCSVCell), line: r.line }));
@@ -13905,10 +13906,51 @@ export class Weave {
       }
       return f;
     });
-    return this.#withHints(RELATION_HINTS_PER_CALL, () => this.store.batch(() => this.#importRows(db, rows, writable, ignored)));
+    const { created, errors } = this.#withHints(RELATION_HINTS_PER_CALL, () => this.#importBatches(db, rows, writable, batched ? CSV_BATCH : null));
+    return ignored.length ? { created, errors, ignored } : { created, errors };
   }
 
-  #importRows(db, rows, writable, ignored = []) {
+  #importBatches({ id, name }, [header, ...rows], writable, limit) {
+    const landed = { created: 0, errors: [] };
+    let audit = null;
+    let next = 0;
+    do {
+      if (next && this.store.path) sleepSync(limit.pause);
+      try {
+        const part = this.store.batch(() => {
+          this.#refreshInLock();
+          this.#mayWriteTable(id);
+          const db = this.getTable(id);
+          const fields = writable.map((f) => f && (db.fields[f.id] ?? f));
+          const until = limit ? performance.now() + limit.ms : Infinity;
+          const out = this.#importRows(db, [header, ...rows.slice(next, next + (limit?.rows ?? rows.length))], fields, until);
+          const detail = { table: name, created: landed.created + out.created };
+          if (audit) this.store.setAuditDetail(audit, detail);
+          else {
+            this.#audit('csv-imported', detail);
+            out.audit = this.store.auditTop();
+          }
+          return out;
+        });
+        audit ??= part.audit;
+        landed.created += part.created;
+        landed.errors = landed.errors.concat(part.errors);
+        next += part.read;
+      } catch (err) {
+        if (!landed.created) throw err;
+        throw importStopped(err, { ...landed, line: rows[next].line });
+      }
+    } while (next < rows.length);
+    return landed;
+  }
+
+  #refreshInLock() {
+    const seq = this.state.meta.activitySeq ?? 0;
+    this.maybeRefresh();
+    this.state.meta.activitySeq = Math.max(seq, this.state.meta.activitySeq ?? 0);
+  }
+
+  #importRows(db, rows, writable, until) {
     let created = 0;
     const errors = [];
     const numbers = new Map(writable.filter((f) => f?.type === 'number').map((f) => [f, numberReader(f.config)]));
@@ -13939,11 +13981,12 @@ export class Weave {
         this.createEntity(db, { values });
         created++;
       } catch (err) {
+        if (!(err instanceof WeaveError)) throw err;
         errors.push({ row: line, error: err.message });
       }
+      if (performance.now() > until) return { created, errors, read: rows.findIndex((r) => r.line === line) };
     }
-    this.#audit('csv-imported', { table: db.name, created });
-    return ignored.length ? { created, errors, ignored } : { created, errors };
+    return { created, errors, read: rows.length - 1 };
   }
 
   spaceVersions() {

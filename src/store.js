@@ -218,12 +218,14 @@ const sameRow = (a, b) => a?.seq === b?.seq && a?.id === b?.id;
 
 const WAL_SWITCH_MS = 5000;
 
+export const sleepSync = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
+
 function walMode(db) {
   const until = Date.now() + WAL_SWITCH_MS;
   for (;;) {
     try { return db.exec('PRAGMA journal_mode = WAL'); } catch (err) {
       if (!/database is locked/.test(err.message) || Date.now() > until) throw err;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+      sleepSync(10);
     }
   }
 }
@@ -498,6 +500,10 @@ export class Store {
     return this.#logs().prepare(`SELECT seq, at, actor, action, detail FROM audit_log${where} ORDER BY seq DESC LIMIT ? OFFSET ?`)
       .all(after, ...(actions?.length ? actions : []), limit, offset)
       .map((r) => ({ ...r, detail: JSON.parse(r.detail ?? '{}') }));
+  }
+
+  waitForLock(ms) {
+    if (this.path && this.#db) this.#db.exec(`PRAGMA busy_timeout = ${ms}`);
   }
 
   get batching() {
