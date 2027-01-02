@@ -4,7 +4,7 @@
   "badge-cream": { "ground": "ink #0c1b33 or night #0f1115", "use": ["dark site sections", "dark slides", "dark email footers"] },
   "badge-mono-blue": { "ground": "white or uncoated paper", "use": ["one-colour print", "rubber stamp", "embossing die"] },
   "badge-mono-ink": { "ground": "white or uncoated paper", "use": ["invoices", "letterhead", "packing slips", "single-ink print"] },
-  "badge-mono-cream": { "ground": "dark photography or video", "use": ["video end cards", "photo overlays"] },
+  "badge-mono-dark": { "ground": "dark photography or video", "use": ["video end cards", "photo overlays"] },
   "badge-mono-white": { "ground": "brand blue #2563eb", "use": ["buttons and banners on blue", "merch printed on blue stock"] },
   "badge-watermark": { "ground": "brand blue #2563eb", "use": ["tonal background behind copy", "certificate ground"] },
   "badge-small": { "ground": "white or light surface", "use": ["favicon-size spots under 72px", "avatars", "chips", "email signature at 48px"] },

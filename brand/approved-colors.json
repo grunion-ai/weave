@@ -6,10 +6,6 @@
     },
     { "id": "all-blue", "name": "All blue", "lead": "#2563eb", "second": "#2563eb",
       "on": ["light", "dark"], "ground": "favicon, one-color print, dark surfaces"
-    },
-    { "id": "blue-white", "name": "Blue and white", "lead": "#2563eb", "second": "#ffffff",
-      "on": ["dark"], "ground": "dark surfaces only",
-      "source": "approved by the owner, Dec 31, 2026"
     }
   ],
   "dark": [
@@ -62,7 +58,7 @@
     { "id": "cut-out-svg", "name": "Mark cut out of a one-color badge, vector", "lead": "#000000", "second": "#000000",
       "files": [
         "brand/kit/svg/badge-mono-blue.svg",
-        "brand/kit/svg/badge-mono-cream.svg",
+        "brand/kit/svg/badge-mono-dark.svg",
         "brand/kit/svg/badge-mono-ink.svg",
         "brand/kit/svg/badge-mono-white.svg",
         "brand/kit/svg/badge-watermark.svg"
@@ -71,7 +67,7 @@
     { "id": "cut-out-png", "name": "Mark cut out of a one-color badge, picture", "lead": "transparent", "second": "transparent",
       "files": [
         "brand/kit/png/badge-mono-blue.png",
-        "brand/kit/png/badge-mono-cream.png",
+        "brand/kit/png/badge-mono-dark.png",
         "brand/kit/png/badge-mono-ink.png",
         "brand/kit/png/badge-mono-white.png",
         "brand/kit/png/badge-watermark.png"

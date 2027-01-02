@@ -151,7 +151,6 @@ the mark may be drawn in, with the surfaces each version may sit on:
 | --- | --- | --- | --- |
 | Blue and ink | `#2563eb` + `#0c1b33` | yes | no |
 | All blue | `#2563eb` + `#2563eb` | yes | yes |
-| Blue and white | `#2563eb` + `#ffffff` | no | yes |
 
 `test/logo-colors.test.mjs` finds every mark in the repo, in code, SVG and PNG,
 reads the color behind it, and fails on a pair outside the list or on the wrong
@@ -162,7 +161,8 @@ PDF, ICO or video files: look at the logo in a new one, then name it under
 `cannotRead`.
 The list also names the files still to be decided and the files on their way
 out, so neither group can grow. A new version joins the list only after the
-owner of the brand approves it.
+owner of the brand approves it. Blue and white was dropped on Jan 1, 2027: the
+check refuses it on every surface.
 
 ## Usage rules
 
