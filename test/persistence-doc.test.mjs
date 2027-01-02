@@ -46,3 +46,9 @@ test('every symbol the persistence doc cites is in the file it names, with the v
   }
   assert.deepEqual(misses, [], `${DOC} names code that moved; fix the doc or the code`);
 });
+
+test('the persistence doc offers no second server on one data directory (Issue #2119)', () => {
+  const text = read(DOC).replace(/\s+/g, ' ');
+  assert.doesNotMatch(text, /second server can (all )?open/);
+  assert.match(text, /second server on one data directory is not supported/);
+});
