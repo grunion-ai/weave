@@ -3684,14 +3684,7 @@ function renameNavSpace(space) {
   requestAnimationFrame(() => input.select());
 }
 
-async function duplicateEntity(db, id, opts = {}) {
-  const row = await api('GET', `/entities/${id}`);
-  const values = { ...row.fields };
-  for (const f of db.fields) {
-    if (READONLY_FIELD_TYPES.includes(f.type) || (f.type === 'document' && !f.required)) delete values[f.name];
-  }
-  return api('POST', `/tables/${db.id}/entities`, { values }, opts);
-}
+const duplicateEntity = (id, opts = {}) => api('POST', `/entities/${id}/duplicate`, undefined, opts);
 
 async function setLinkPreview(on) {
   try {
@@ -3815,7 +3808,7 @@ const MENU_ROWS = {
       label: 'Duplicate',
       run: async () => {
         try {
-          const copy = await duplicateEntity(db, entity.id);
+          const copy = await duplicateEntity(entity.id);
           await loadSchema();
           toast(`Duplicated ${entity.name || `#${entity.publicId}`}`, false, { label: 'Open', run: () => openEntity(copy.id) });
         } catch (err) { toast(err.message, true); }
@@ -7663,7 +7656,7 @@ function renderTable(main, db, items, onSaved, onAdd = null, pager = null) {
     link: linkTo,
     more,
     dup: async () => {
-      const done = await runOnSelection('Duplicated', (id) => duplicateEntity(db, id, { quiet: true }));
+      const done = await runOnSelection('Duplicated', (id) => duplicateEntity(id, { quiet: true }));
       if (done.length) usage('rows_duplicated', { count: done.length });
     },
     trash: trashChosen,
