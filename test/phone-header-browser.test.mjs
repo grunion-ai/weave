@@ -83,6 +83,10 @@ if (s) {
       assert.ok(after.reach <= 72, `the first readable line sits ${after.reach}px below the top of the pane, was ${before.reach}px`);
       const drop = Math.min(61, m.header - tuck - 1);
       assert.ok(after.reach <= before.reach - drop, `that is a real drop, the height of the header that let go: ${before.reach}px to ${after.reach}px`);
+
+      assert.equal(await openKeyboard(page, await page.evaluate(() => innerHeight)), 0);
+      const back = await eventually(() => readHeader(page, pane, header), { ...PINNED, viewH: held.viewH });
+      assert.deepEqual(back, { ...PINNED, viewH: held.viewH }, 'the keyboard goes and the header holds again, at the height it had');
     } finally { await page.close(); }
   };
 

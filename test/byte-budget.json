@@ -395,8 +395,8 @@
     "/entity-view.js": "Links with nothing linked fold into one row on a record (Feature #412). Feature #424: the record page builds its one pinned phone row (navigation button, back chip, the #id as the copy-link button, the title that fades in) and hands the space and Close to the record menu: served gzip 10,024 past its 9,975 budget, br 9,013 past its 8,995. Budget set 5% above"
   },
   "boot": {
-    "gzip": 359000,
-    "br": 297000,
-    "why": "Feature #430: the scroll cue on wide document tables in the stylesheet took the eager sum to 296,150 br past its 296,077 budget; budget set at 297,000. gzip unchanged"
+    "gzip": 359500,
+    "br": 297600,
+    "why": "Feature #423: the one bar of a record panel in the header code and the stylesheet took the eager sum to 359,163 gzip past 359,000 and 297,270 br past 297,000; budgets set at 359,500 and 297,600"
   }
 }

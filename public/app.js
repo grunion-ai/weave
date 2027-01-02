@@ -1372,20 +1372,23 @@ function iconButton(current, onPick) {
 function publishViewHeaderHeight() {
   publishHeaderOn(document.documentElement, document.querySelector('#main > .view-header'), document.querySelector('#main')?.clientHeight || innerHeight);
   const dock = document.querySelector('#dock');
-  publishHeaderOn(dock, dockBar(), dock?.clientHeight ?? 0, dock ? parseFloat(getComputedStyle(dock).getPropertyValue('--wv-bar-tuck')) : 0);
+  barTuck = dock ? parseFloat(getComputedStyle(dock).getPropertyValue('--wv-bar-tuck')) : 0;
+  publishHeaderOn(dock, dockBar(), dock?.clientHeight ?? 0, barTuck);
   backDockBar();
 }
+let barTuck = 0;
 const dockBar = () => document.querySelector('#dock > .dock-entity > .view-header > .crumb-row');
 function backDockBar() {
   const dock = document.querySelector('#dock'), bar = dockBar();
   if (!bar) return;
   const top = dock.getBoundingClientRect().top;
   const edge = bar.getBoundingClientRect().bottom;
-  const lifted = dock.scrollTop > 0 && !dock.classList.contains('view-header-loose');
+  const lifted = dock.scrollTop > barTuck && !dock.classList.contains('view-header-loose');
   const heads = lifted ? [...dock.querySelectorAll('.entity-body > .doc-section > .doc-section-head')].map((n) => n.getBoundingClientRect()) : [];
   const held = heads.find((r) => r.top <= edge + 1 && r.bottom > edge);
   dock.classList.toggle('bar-lifted', lifted);
-  dock.style.setProperty('--wv-back-h', `${(held?.bottom ?? edge) - top + 1}px`);
+  const head = bar.parentElement, v = `${(held?.bottom ?? edge) - top + 1}px`;
+  if (head.style.getPropertyValue('--wv-back-h') !== v) head.style.setProperty('--wv-back-h', v);
 }
 let backFrame = 0;
 const backDockBarSoon = () => { backFrame ||= requestAnimationFrame(() => { backFrame = 0; backDockBar(); }); };
@@ -1403,13 +1406,14 @@ function publishHeaderOn(holder, box, pane, tuck = 0) {
   if (!holder || !box) return;
   const row = getComputedStyle(box).display === 'contents' ? box.querySelector(':scope > .record-bar') : null;
   box.wvSeat?.(!!row);
-  const h = (row ?? box).getBoundingClientRect().height - tuck;
+  if (tuck) holder.classList.remove('view-header-loose');
+  const h = (row ?? box).getBoundingClientRect().height;
   const keyboard = keyboardInset();
   const writing = keyboard > 0 && dockCoversScreen.matches;
   const banner = !!box.closest('.view-header').querySelector(':scope > .entity-cover');
   const holds = !banner && !((row || tuck) && writing) && h <= (pane - keyboard) / (writing ? 4 : 2);
   holder.classList.toggle('view-header-loose', !holds);
-  const v = holds ? `${h}px` : '0px';
+  const v = holds ? `${h - tuck}px` : '0px';
   if (holder.style.getPropertyValue('--wv-view-h') !== v) holder.style.setProperty('--wv-view-h', v);
 }
 const hasBox = ({ contentRect: { width, height } }) => width > 0 || height > 0;

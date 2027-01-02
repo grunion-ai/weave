@@ -7,9 +7,10 @@ export const bar = (page, scope) => page.evaluate(([scope, names]) => {
   const headerEl = document.querySelector(`${scope} .view-header`);
   const row = headerEl.querySelector(':scope > .crumb-row');
   const head = headerEl.querySelector(':scope > .head-bar');
-  const header = headerEl.getBoundingClientRect();
+  const header = (headerEl.getClientRects().length ? headerEl : head).getBoundingClientRect();
   const seen = (n) => !!n && n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden' && n.getBoundingClientRect().width > 1.5;
-  const rowBox = row.getBoundingClientRect();
+  const outer = row.getBoundingClientRect(), pad = getComputedStyle(row);
+  const rowBox = { top: outer.top + parseFloat(pad.paddingTop), right: outer.right - parseFloat(pad.paddingRight), height: outer.height - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom) };
   const barBox = head.getBoundingClientRect();
   const tools = [...head.querySelectorAll(':scope > .crumb-actions > *, :scope > .dl-wrap, :scope > .new-record-btn'), ...row.querySelectorAll(':scope > .crumb-pane > *')]
     .map((n) => (n.classList.contains('dl-wrap') ? n.querySelector('button') : n)).filter(seen);

@@ -98,6 +98,33 @@ if (s) {
     }
   }
 
+  test('the backing waits until the text reaches the bar (Feature #423)', async () => {
+    const page = await open(desk);
+    try {
+      await scroll(page, 6);
+      const near0 = await read(page);
+      assert.equal(near0.back.on, false, `at 6px the bar still moves with the page: ${JSON.stringify(near0.bar)}`);
+      await scroll(page, 40);
+      assert.equal((await read(page)).back.on, true, 'and at 40px the text is under it');
+    } finally { await page.context().close(); }
+  });
+
+  test('a pane too short for the bar lets it go (Feature #423)', async () => {
+    const page = await open({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
+    try {
+      await page.evaluate(async () => {
+        const real = window.visualViewport;
+        Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => new Proxy(real, { get: (t, k) => (k === 'height' ? 100 : k === 'offsetTop' ? 0 : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) }) });
+        real.dispatchEvent(new Event('resize'));
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      });
+      await scroll(page, 900);
+      const far = await read(page);
+      assert.ok(far.bar.bottom < 0, `the row scrolls away: ${JSON.stringify(far.bar)}`);
+      assert.equal(far.heads[0].top, 0, 'and the section name takes the top, whole');
+    } finally { await page.context().close(); }
+  });
+
   test('a record with a banner still scrolls its whole header away (Feature #423)', async () => {
     const page = await open(desk, covered.id);
     try {
