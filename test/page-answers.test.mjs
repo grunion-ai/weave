@@ -88,6 +88,57 @@ test('Save counts only a real press that began after the page stood still', () =
   assert.equal(g.steady({ trusted: true }), false, 'a press counts from the moment it was made, not from when a busy page let it through');
 });
 
+test('Save refuses a press just after weave was not in front, and a browser that never reports focus is refused once', () => {
+  let t = 0;
+  const g = Core.guard({ now: () => t, settle: 700 });
+  const run = (ms, front) => { for (const end = t + ms; t < end;) { t += 50; g.look(front); } };
+  const press = (front = true) => { g.look(front, true); g.press(); return g.steady({ trusted: true }); };
+  run(1000, true);
+  assert.equal(press(), true);
+  run(300, false);
+  run(200, true);
+  assert.deepEqual([press(), g.back()], [false, true], 'a small window was in front 0.2 seconds ago');
+  run(700, true);
+  assert.equal(press(), true);
+  t += 600;
+  assert.deepEqual([press(), g.back()], [false, true], 'nothing was drawn for 0.6 seconds, as behind a dialog');
+  run(800, true);
+  g.leave();
+  assert.equal(press(), false);
+  run(200, true);
+  g.stir();
+  assert.equal(g.back(), true, 'the bar draws itself again after a return, and the return is still the reason');
+  run(800, true);
+  g.stir();
+  assert.deepEqual([press(), g.back()], [false, false], 'a move after the return is named as a move');
+  run(5000, false);
+  assert.equal(press(false), false);
+  run(800, false);
+  assert.equal(press(false), true);
+  run(100, true);
+  run(100, false);
+  run(100, true);
+  assert.equal(press(), false, 'the focus report counts again once it has worked');
+});
+
+test('every page weave shows in a frame opens with its own version, before a byte of the page runs', async () => {
+  const s = seed();
+  const { server } = await startServer(s.w, { port: 0 });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const headers = { Authorization: `Bearer ${s.owner.token}` };
+  const plain = '<!doctype html><script>plain()</script>';
+  const file = s.w.attachToField(s.id, 'Evidence', upload(plain)).id;
+  try {
+    for (const [path, text] of [[`/e/${s.id}/doc/Page.html?inline=1`, pageOf()], [`/api/files/${s.file}?view`, pageOf()], [`/api/files/${file}?view`, plain]]) {
+      const sent = await (await fetch(base + path, { headers })).text();
+      const own = text.slice('<!doctype html>'.length);
+      assert.ok(sent.endsWith(own), path);
+      const head = sent.slice(0, -own.length);
+      assert.match(head, new RegExp(`answers-open', page: '${shaOf(text)}'`), path);
+    }
+  } finally { server.close(); }
+});
+
 test('an answer keeps who, what, when and the SHA-256 of the page, for a file and for a document', () => {
   const s = seed();
   const before = Date.now();

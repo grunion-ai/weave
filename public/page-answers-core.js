@@ -2,6 +2,7 @@
   const HIDDEN = /[\p{Cc}\p{Cf}\u2028\u2029]/gu;
   const LIMITS = { questions: 60, options: 8, question: 160, option: 40, bytes: 100000 };
   const SETTLE_MS = 700;
+  const BLIND_MS = 500;
   const plain = (value) => (typeof value === 'string' ? value.replace(HIDDEN, ' ').replace(/\s+/g, ' ').trim() : '');
 
   function read(list) {
@@ -79,10 +80,22 @@
   function guard({ now = () => performance.now(), settle = SETTLE_MS } = {}) {
     let stirred = -Infinity;
     let down = -Infinity;
+    let away = -Infinity;
+    let seen = now();
+    let deaf = false;
     return {
       stir() { stirred = now(); },
+      leave() { away = now(); },
+      look(front, pressing = false) {
+        const at = now();
+        if (front) deaf = false;
+        if ((!front && !deaf) || at - seen > BLIND_MS) away = at;
+        if (pressing && !front) deaf = true;
+        seen = at;
+      },
+      back: () => stirred - away < settle,
       press(at = now()) { down = Math.min(at, now()); },
-      steady: ({ trusted, key = false }) => trusted === true && now() - stirred >= settle && (key || down - stirred >= settle),
+      steady: ({ trusted, key = false }) => trusted === true && [stirred, away].every((at) => now() - at >= settle && (key || down - at >= settle)),
     };
   }
 

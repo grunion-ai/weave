@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Weave, WeaveError, FILE_MAX_BYTES, PREVIEW_MAX_BYTES, mbText, fileHeaders, isHtmlFile, viewHtml, frameLinkBase, frameStorageScript, pageAnswerScript, FRAME_HEIGHT_SCRIPT, sandboxedHtmlHeaders, HTML_PAGE_POLICY, logoType, inviteUrl, accountActor } from './engine.js';
+import { Weave, WeaveError, FILE_MAX_BYTES, PREVIEW_MAX_BYTES, mbText, fileHeaders, isHtmlFile, viewHtml, frameLinkBase, frameStorageScript, pageAnswerScript, pageOpenScript, pagePolicy, FRAME_HEIGHT_SCRIPT, sandboxedHtmlHeaders, HTML_PAGE_POLICY, logoType, inviteUrl, accountActor } from './engine.js';
 import { handleApplet, appletOn } from './applet.js';
 import { storageFull, statusFor, errorBody, nonNegativeInteger } from './errors.js';
 import { matchRoute, httpReply, pagedLimit, previewInput } from './commands.js';
@@ -822,7 +822,7 @@ async function entityExportRoutes(c, fromRequest) {
       return out(200, markdown, { 'Content-Type': 'text/vnd.mermaid; charset=utf-8' });
     }
     if (m[3] === 'html') {
-      if (isHtmlDocument(markdown)) return out(200, rx.searchParams.get('inline') === '1' ? viewHtml(Buffer.from(markdown), frameLinkBase(Buffer.from(markdown)) + pageAnswerScript(Buffer.from(markdown)) + FRAME_HEIGHT_SCRIPT) : markdown, sandboxedHtmlHeaders());
+      if (isHtmlDocument(markdown)) return out(200, rx.searchParams.get('inline') === '1' ? viewHtml(Buffer.from(markdown), frameLinkBase(Buffer.from(markdown)) + pageOpenScript(Buffer.from(markdown)) + pageAnswerScript(Buffer.from(markdown)) + FRAME_HEIGHT_SCRIPT) : markdown, sandboxedHtmlHeaders({}, pagePolicy(Buffer.from(markdown))));
       const page = renderDocumentPage({ title: entity.name || `#${entity.publicId}`, subtitle, markdown, resolveMention, origin });
       return out(200, page, sandboxedHtmlHeaders({}, HTML_PAGE_POLICY));
     }
@@ -1749,8 +1749,8 @@ async function registeredAndSpaceRoutes(c, fromRequest) {
       }
       const { meta, bytes } = weave.readFile(id, { preview });
       if (!isHtmlFile(meta)) return out(200, bytes, fileHeaders(meta, bytes, { view }));
-      const page = viewHtml(bytes, frameLinkBase(bytes) + frameStorageScript(weave.readFileStorage(id).items) + pageAnswerScript(bytes) + FRAME_HEIGHT_SCRIPT);
-      return out(200, page, { ...fileHeaders(meta, bytes, { view }), 'Cache-Control': 'no-store' });
+      const page = viewHtml(bytes, frameLinkBase(bytes) + pageOpenScript(bytes) + frameStorageScript(weave.readFileStorage(id).items) + pageAnswerScript(bytes) + FRAME_HEIGHT_SCRIPT);
+      return out(200, page, { ...fileHeaders(meta, bytes, { view }), ...(view ? { 'Content-Security-Policy': pagePolicy(bytes) } : {}), 'Cache-Control': 'no-store' });
     };
     const serveLogo = () => {
       const { bytes } = weave.getWorkspaceLogo();

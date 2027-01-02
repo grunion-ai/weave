@@ -393,6 +393,7 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
       };
       let showingSource = false;
       let mounted = false;
+      const asks = isApp && (entity.docs?.[f.name] ?? '').includes('weave-questions');
       if (appFrame) {
         const sourceToggle = el('button', {
           type: 'button', class: 'doc-anchor', title: 'Edit source', 'aria-label': `Edit ${f.name} source`, 'aria-pressed': 'false',
@@ -406,14 +407,14 @@ async function renderEntityView(entity, { mount, refresh, refs = [[], []], inPee
             sourceToggle.title = `${verb} source`;
             sourceToggle.setAttribute('aria-label', `${verb} ${f.name} source`);
             if (showingSource && !mounted) { mounted = true; mountSourceEditor(); }
-            if (!showingSource) { if (isApp) appFrame.src = appFrame.src; else drawDiagram(); }
+            if (!showingSource) { if (asks) saves.flush().then(refresh); else if (isApp) appFrame.src = appFrame.src; else drawDiagram(); }
             if (showingSource) sourceBox?.focus(); else sourceToggle.focus();
           },
         }, iconEl('lucide:code-xml', 'wv-icon'));
         nameEl.after(sourceToggle);
         host.classList.add('hidden');
         body.prepend(appFrame);
-        if (isApp && (entity.docs?.[f.name] ?? '').includes('weave-questions')) pageAnswersAfter(appFrame, { entity, field: f, frame: appFrame, locked });
+        if (asks) pageAnswersAfter(appFrame, { entity, field: f, frame: appFrame, locked });
       }
       if (isDiagram) drawDiagram();
       if (mode === 'code') mountSourceEditor();

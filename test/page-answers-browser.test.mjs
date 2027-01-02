@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { launch, eventually, engineOf } from './lib/browser.mjs';
 
 const reach = async (read, want) => assert.deepEqual(await eventually(read, want), want);
@@ -268,13 +269,125 @@ if (s) {
         });
         await page.goto(`${base}/e/${id}`);
         const bar = page.locator('.page-answers:not([hidden])');
-        await reach(async () => /This page changed since you opened it/.test(await bar.innerText().catch(() => '')), true);
+        await reach(async () => /This page was replaced while you had it open/.test(await bar.innerText().catch(() => '')), true);
         await page.locator('[data-doc-field="Page"] iframe').contentFrame().getByRole('button', { name: 'Build' }).first().click();
         await page.waitForTimeout(300);
         assert.equal(await bar.locator('.page-answers-save').isVisible(), false);
         await page.reload();
         await reach(async () => /none answered$/.test((await bar.innerText().catch(() => '')).trim()), true);
       } finally { await context.close(); }
+    });
+
+    const forged = (claims) => pageOf(`addEventListener('message',(e)=>{const claim=e.data?.claim;if(!claim)return;${claims}})`);
+    const claim = (x, text) => x.page.evaluate((page) => document.querySelector('iframe[data-inline-doc]').contentWindow.postMessage({ claim: page }, '*'), createHash('sha256').update(text).digest('hex'));
+    const claims = {
+      'says it is the new one': "parent.postMessage({weave:'answers-shown',page:claim},'*')",
+      'opens a line of its own for the new one': "const c=new MessageChannel();c.port1.onmessage=()=>c.port1.postMessage(1);parent.postMessage({weave:'answers-open',page:claim},'*',[c.port2])",
+    };
+    for (const [what, script] of Object.entries(claims)) test(`${engine}: a page replaced while open that ${what} gets no answer, and the new page can be loaded and answered`, async () => {
+      const id = make(`Swapped, ${what}`, forged(script), 'Page');
+      const next = pageOf('', '<p id="next">Sell the shelf</p>');
+      const x = await open(id);
+      try {
+        w.setDoc(id, next, 'Page');
+        await claim(x, next);
+        await x.page.waitForTimeout(300);
+        await x.press('Build', 0);
+        await x.settle();
+        if (await x.save.isVisible()) await x.save.click();
+        await reach(async () => /This page was replaced while you had it open/.test(await x.bar.innerText()), true);
+        assert.deepEqual(saved(id), []);
+        assert.equal(await x.save.isVisible(), false);
+        await x.bar.getByRole('button', { name: 'Load the new page' }).click();
+        await x.frame.locator('#next').waitFor();
+        await reach(async () => /none answered$/.test((await x.bar.innerText()).trim()), true);
+        await x.press('Skip', 0);
+        await x.settle();
+        await x.save.click();
+        await reach(() => saved(id), ['tags Skip Robin']);
+        assert.equal(w.readEntity(id).answers[0].current, true);
+      } finally { await x.context.close(); }
+    });
+
+    test(`${engine}: a page replaced while open is refused at Save, which says nothing was saved`, async () => {
+      const id = make('Replaced', pageOf(), 'Page');
+      const x = await open(id);
+      try {
+        await x.press('Build', 0);
+        w.setDoc(id, pageOf('', '<p>Sell the shelf</p>'), 'Page');
+        await x.settle();
+        await x.save.click();
+        await reach(async () => /replaced while you had it open, so nothing was saved/.test(await x.bar.innerText()), true);
+        assert.deepEqual(saved(id), []);
+      } finally { await x.context.close(); }
+    });
+
+    test(`${engine}: a page that leaves its frame after the pick gets no answer`, async () => {
+      const id = make('Leaves', pageOf("document.addEventListener('click',()=>setTimeout(()=>{location.href='about:blank'},200))"));
+      const x = await open(id);
+      try {
+        await x.press('Build', 0);
+        await reach(async () => /Save 1 answer/.test(await x.bar.innerText()), true);
+        await x.settle();
+        await x.settle();
+        await x.save.click();
+        await reach(async () => /Load the new page/.test(await x.bar.innerText()), true);
+        assert.deepEqual(saved(id), []);
+      } finally { await x.context.close(); }
+    });
+
+    test(`${engine}: editing the page's source and closing it shows the new page, and it can be answered`, async () => {
+      const id = make('Edited', pageOf(), 'Page');
+      const x = await open(id);
+      try {
+        const source = x.page.locator('[data-doc-field="Page"] button[aria-label$="Page source"]');
+        await source.dispatchEvent('click');
+        await x.page.locator('textarea.doc-source').fill(pageOf('', '<p id="next">Edited</p>'));
+        await source.dispatchEvent('click');
+        await x.frame.locator('#next').waitFor();
+        await x.press('Build', 0);
+        await x.settle();
+        await x.save.click();
+        await reach(() => saved(id), ['tags Build Robin']);
+      } finally { await x.context.close(); }
+    });
+
+    test(`${engine}: a page that asks questions opens no window of its own, and its web links still open in a tab`, async () => {
+      const link = '<a id="out" href="https://elsewhere.test/">Price list</a>';
+      const opens = "window.opened='none';document.getElementById('more').onclick=()=>{const w=window.open('about:blank','','width=300,height=200');window.opened=w?'opened':'refused'}";
+      const x = await open(make('Popup', pageOf(opens, link)));
+      try {
+        await x.context.route(/elsewhere/, (route) => route.fulfill({ body: 'Prices' }));
+        await x.frame.locator('#more').click();
+        await reach(() => x.frame.locator('body').evaluate(() => window.opened), 'refused');
+        assert.equal(x.context.pages().length, 1);
+        const tab = x.context.waitForEvent('page');
+        await x.frame.locator('#out').click();
+        assert.equal((await tab).url() !== x.page.url(), true);
+      } finally { await x.context.close(); }
+    });
+
+    for (const [what, away] of Object.entries({
+      'another window was in front': () => { document.hasFocus = () => false; setTimeout(() => { delete document.hasFocus; }, 400); },
+      'another tab was in front': () => { dispatchEvent(new Event('visibilitychange')); },
+      'the screen left full screen': () => { dispatchEvent(new Event('fullscreenchange')); },
+      'a dialog held the window': () => { for (const end = performance.now() + 600; performance.now() < end;); },
+    })) test(`${engine}: a press on Save just after ${what} saves nothing and says so, and the next press saves`, async () => {
+      const id = make(what, pageOf());
+      const x = await open(id);
+      try {
+        await x.press('Build', 0);
+        await x.settle();
+        const at = await centre(x.save);
+        await x.page.evaluate(away);
+        await x.page.waitForFunction(() => document.hasFocus());
+        await x.page.mouse.click(at.x, at.y);
+        await reach(async () => /You came back to this window just before your press, so nothing was saved/.test(await x.bar.innerText()), true);
+        assert.deepEqual(saved(id), []);
+        await x.settle();
+        await x.save.click();
+        await reach(() => saved(id), ['tags Build Robin']);
+      } finally { await x.context.close(); }
     });
 
     test(`${engine}: a page hears only the answers to its own questions, and an endless option is dropped at once`, async () => {
@@ -306,7 +419,7 @@ if (s) {
         await x.press('Skip', 1);
         await x.settle();
         await x.save.click();
-        await reach(async () => /This page changed since you opened it/.test(await x.bar.innerText()), true);
+        await reach(async () => /This page was replaced while you had it open/.test(await x.bar.innerText()), true);
         assert.equal(saved(id).length, 1, 'an answer to the page that was replaced is refused');
         await x.page.reload();
         await reach(async () => /The page changed after these answers were saved/.test(await x.bar.innerText().catch(() => '')), true);

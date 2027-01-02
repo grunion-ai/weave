@@ -9,7 +9,7 @@ const ANSWERING_CLOSED = {
   'no-accounts': 'Add an account to this weave and sign in to answer.',
 };
 
-function pageAnswerBar({ entity, field, file = null, frame, locked = false }) {
+function pageAnswerBar({ entity, field, file = null, frame, early = [], locked = false }) {
   const Core = globalThis.weavePageAnswers;
   const where = { field: field.name, file: file?.id ?? null };
   const guard = Core.guard();
@@ -25,19 +25,24 @@ function pageAnswerBar({ entity, field, file = null, frame, locked = false }) {
   let spot = '';
   let watching = false;
   let gone = false;
+  let wire = null;
+  let refused = false;
+  const LINE_MS = 1000;
   const said = el('div', { class: 'page-answers-said', role: 'status' });
   const button = (label, cls = '', attrs = {}) => el('button', { type: 'button', class: `btn ${cls}`, ...attrs }, label);
   const clear = button('Clear', '', { onclick: () => { picks.clear(); note = ''; told(); } });
   const save = button('Save', 'btn-primary page-answers-save');
   const undo = button('Undo', 'page-answers-undo');
-  const bar = el('section', { class: 'page-answers', 'aria-label': 'Answers to this page', hidden: '' }, said, el('div', { class: 'page-answers-actions' }, clear, undo, save));
+  const fresh = button('Load the new page', 'btn-primary page-answers-fresh', { onclick: () => saves.flush().finally(() => location.reload()) });
+  const bar = el('section', { class: 'page-answers', 'aria-label': 'Answers to this page', hidden: '' }, said, el('div', { class: 'page-answers-actions' }, clear, undo, save, fresh));
   const saved = () => Core.forPage(answers, where);
   const counted = (n) => `${n} ${n === 1 ? 'answer' : 'answers'}`;
   const line = (cls, ...kids) => el('p', { class: `page-answers-${cls}` }, ...kids);
   const closed = () => ANSWERING_CLOSED[locked ? 'reader' : page.answering];
-  const changed = () => gone || (shown != null && shown !== page.page);
+  const changed = () => gone || (page != null && shown != null && shown !== page.page);
 
-  function look() {
+  function look(pressing = false) {
+    guard.look(document.hasFocus() && !document.hidden, pressing);
     const now = [save, undo].map((n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); }).join(' ');
     if (now !== spot) { spot = now; guard.stir(); }
   }
@@ -96,10 +101,11 @@ function pageAnswerBar({ entity, field, file = null, frame, locked = false }) {
     bar.hidden = false;
     bar.classList.toggle('has-picks', picking);
     clear.hidden = save.hidden = !picking;
-    undo.hidden = picking || !lastSave;
+    undo.hidden = picking || changed() || !lastSave;
+    fresh.hidden = !changed();
     save.textContent = `Save ${counted(picks.size)}`;
     save.disabled = undo.disabled = clear.disabled = busy;
-    const extra = changed() ? 'This page changed since you opened it. Reload to answer the new one.' : note;
+    const extra = changed() ? `This page was replaced while you had it open${refused ? ', so nothing was saved' : ''}. Load the new page to read it and answer.` : note;
     said.replaceChildren(...(page.problem
       ? [line('note', `Weave can't read this page's questions: ${page.problem}.`)]
       : [...(picking ? waiting() : standing()), ...(closed() ? [line('aside', closed())] : []), ...(extra ? [line('note', extra)] : [])]));
@@ -144,23 +150,34 @@ function pageAnswerBar({ entity, field, file = null, frame, locked = false }) {
     if (e.source !== frame.contentWindow || !e.data) return;
     if (e.data.weave === 'frame-height') guard.stir();
     else if (e.data.weave === 'answers-ready') tell();
-    else if (e.data.weave === 'answers-shown') {
-      if (shown === e.data.page || typeof e.data.page !== 'string') return;
-      shown = e.data.page;
-      if (page && changed()) reload(); else paint();
+    else if (e.data.weave === 'answers-open') {
+      if (wire) gone = true;
+      else [wire, shown] = [e.ports[0], e.data.page];
+      if (changed()) paint();
     } else if (e.data.weave === 'answer-pick' && !busy && navigator.userActivation?.isActive !== false) pick(e.data.ask, e.data.choice);
   }
+  const alive = () => new Promise((done) => {
+    const late = setTimeout(done, LINE_MS, false);
+    if (!wire) return;
+    wire.onmessage = () => { clearTimeout(late); done(true); };
+    wire.postMessage(1);
+  });
+  for (const e of early) heard(e);
   addEventListener('message', heard);
-  whileConnected(bar, 'visibilitychange', () => { guard.stir(); if (page && !busy && !document.hidden) reload(); });
+  for (const type of ['focus', 'blur']) whileConnected(bar, type, () => look());
+  whileConnected(bar, 'fullscreenchange', () => guard.leave());
+  whileConnected(bar, 'visibilitychange', () => { guard.leave(); if (page && !busy && !document.hidden) reload(); });
 
   const pressed = (node, run) => {
-    node.addEventListener('pointerdown', (e) => { look(); if (e.isTrusted) guard.press(e.timeStamp); });
+    node.addEventListener('pointerdown', (e) => { look(true); if (e.isTrusted) guard.press(e.timeStamp); });
     node.addEventListener('click', async (e) => {
       if (busy) return;
-      look();
+      look(true);
       if (!guard.steady({ trusted: e.isTrusted, key: e.detail === 0 })) {
         if (!e.isTrusted) return;
-        note = 'The page moved or changed just before your press. Check the answers and press again.';
+        note = guard.back()
+          ? 'You came back to this window just before your press, so nothing was saved. Check the answers and press again.'
+          : 'The page moved or changed just before your press. Check the answers and press again.';
         paint();
         return;
       }
@@ -171,6 +188,7 @@ function pageAnswerBar({ entity, field, file = null, frame, locked = false }) {
         answers = entity.answers = (await run()).answers;
       } catch (err) {
         note = err.message;
+        refused = true;
         if (['conflict', 'stale', 'not-found'].includes(err.code)) await reload();
       }
       busy = false;
@@ -178,8 +196,12 @@ function pageAnswerBar({ entity, field, file = null, frame, locked = false }) {
     });
   };
   pressed(save, async () => {
+    if (!(await alive())) {
+      gone = true;
+      throw new Error('This page is no longer open here, so nothing was saved. Load it again, then answer');
+    }
     const res = await api('POST', `${url}/answers`, {
-      ...where, page: page.page, answers: [...picks].map(([ask, { choice }]) => ({ ask, choice })), seen: Object.fromEntries([...saved()].map(([ask, a]) => [ask, a.save])),
+      ...where, page: shown, answers: [...picks].map(([ask, { choice }]) => ({ ask, choice })), seen: Object.fromEntries([...saved()].map(([ask, a]) => [ask, a.save])),
     });
     lastSave = res.save;
     picks.clear();
