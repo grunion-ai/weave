@@ -11573,6 +11573,7 @@ const LOADER_EXIT_RATE = 3;
 const LOADER_HOLD_MS = 120;
 const LOADER_FADE_MS = 160;
 const SKELETON_SHOW_AFTER_MS = 150;
+setTimeout(() => { if (!navOpen) $('#nav').setAttribute('aria-busy', 'true'); }, SKELETON_SHOW_AFTER_MS);
 const LOADER_CAPTION_AFTER_MS = 4000;
 const LOADER_RETRY_AFTER_MS = 10000;
 const LOADER_CAPTION_TEXT = 'Still loading this page';

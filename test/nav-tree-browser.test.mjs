@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launch } from './lib/browser.mjs';
+import { skeletonDelay } from './lib/feedback.mjs';
 
 const OPEN_KEY = 'weave-open-spaces';
 const OLD_KEY = 'weave-folded-spaces';
@@ -287,6 +288,23 @@ if (s) {
       await blank.locator('button', { hasText: 'New space' }).click();
       assert.equal(await page.locator('#nav input.nav-inline-add').count(), 1);
       assert.equal(await page.locator('#nav .nav-blank').count(), 0, 'the name field takes the place of the empty note');
+    } finally { await page.close(); }
+  });
+
+  test('a nav whose spaces arrive inside the skeleton delay never says it is busy (Issue #2233)', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    try {
+      await page.addInitScript(() => {
+        window.__navBusy = [];
+        new MutationObserver(() => {
+          const nav = document.querySelector('#nav');
+          if (nav?.getAttribute('aria-busy') === 'true' && window.__navBusy.length === 0) window.__navBusy.push(performance.now());
+        }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
+      });
+      await page.goto(`${base}/#/`);
+      await page.waitForSelector('#nav button.nav-space');
+      const early = (await page.evaluate(() => window.__navBusy)).filter((ms) => ms < skeletonDelay());
+      assert.deepEqual(early, []);
     } finally { await page.close(); }
   });
 
