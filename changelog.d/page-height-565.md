@@ -1,0 +1,1 @@
+- **A long HTML page that flickered in Safari holds still.** At some widths, with scroll bars always shown, a page on a record switched between two heights on every frame: its scroll bar made the text wrap, which called for a taller frame, which removed the scroll bar. Weave now hides that scroll bar once it sees the switch, and the frame ends where the page ends.
