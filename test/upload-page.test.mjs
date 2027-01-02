@@ -135,7 +135,7 @@ for (const [label, bytes, name, type] of [
         for (const f of files) assert.equal(f.mime, type);
         assert.ok(files[0].name.startsWith('paper.'), files[0].name);
         assert.deepEqual(s.w.getEntity(s.row.id).values[s.w.getField('Purchase', 'Papers').id], [files[0].id]);
-        for (const f of files) assert.equal(notes(s).includes(`${type === 'application/pdf' ? '' : '!'}[${f.name}](/w/${s.w.state.meta.id}/api/files/${f.id})`), true, notes(s));
+        for (const f of files) assert.equal(notes(s).includes(type === 'application/pdf' ? `[${f.name}](/w/${s.w.state.meta.id}/api/files/${f.id})` : `![${f.name}](/api/files/${f.id})`), true, notes(s));
       } finally { s.stop(); }
     }
   });
@@ -213,7 +213,7 @@ test('a deleted record takes no file, and one account holds twenty open pages at
   } finally { s.stop(); }
 });
 
-test('a file placed in a document takes its type from its bytes and its pointer from the workspace address', async () => {
+test('a file placed in a document takes its type from its bytes, a picture by its short address and a link by the workspace id', async () => {
   const other = new Weave();
   const row = seed(other);
   const s = await openServer({ other });
@@ -228,7 +228,7 @@ test('a file placed in a document takes its type from its bytes and its pointer 
     assert.equal((await heic.json()).placed, 'link');
     const [a, b] = other.getEntity(row.id).files;
     assert.equal(b.name, 'receipt.heic');
-    assert.equal(other.getDoc(row.id, 'Notes'), `![a b.png](/w/${other.state.meta.id}/api/files/${a.id})\n\n[receipt.heic](/w/${other.state.meta.id}/api/files/${b.id})`);
+    assert.equal(other.getDoc(row.id, 'Notes'), `![a b.png](/api/files/${a.id})\n\n[receipt.heic](/w/${other.state.meta.id}/api/files/${b.id})`);
     for (const f of [a]) assert.equal((await fetch(`${s.base}/w/other/api/files/${f.id}`)).headers.get('content-type'), 'image/jpeg');
   } finally { s.stop(); }
 });
@@ -395,15 +395,107 @@ test('on a base domain the link opens and takes its file on the host that made i
   } finally { s.stop(); }
 });
 
+const drawnIn = (html) => [...html.matchAll(/<img\b[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1]);
+
 test('a placed picture still draws at every address of the workspace after a rename', async () => {
   const s = await hostedServer();
   try {
     for (const [host, mount] of [['other.weave.test', ''], ['weave.test', '/w/other']]) await s.attach(host, mount, { contentBase64: JPEG.toString('base64') });
-    const pointers = [...s.other.getDoc(s.row.id, 'Notes').matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]);
-    assert.equal(pointers.length, 2);
-    const everywhere = async (hosts) => { for (const pointer of pointers) for (const host of hosts) assert.equal((await s.at(host, 'GET', pointer, { token: s.token })).status, 200, `${host}${pointer}`); };
-    await everywhere(['other.weave.test', 'weave.test']);
+    const everywhere = async (places) => {
+      for (const [host, mount] of places) {
+        const page = await s.at(host, 'GET', `${mount}/e/${s.row.id}/entity.html`, { token: s.token });
+        const pictures = drawnIn(page.text);
+        assert.equal(pictures.length, 2, `${host}${mount}: ${page.status}`);
+        for (const picture of pictures) assert.equal((await s.at(host, 'GET', picture, { token: s.token })).text, JPEG.toString(), `${host}${picture}`);
+      }
+    };
+    const id = `/w/${s.other.state.meta.id}`;
+    await everywhere([['other.weave.test', ''], ['weave.test', '/w/other'], ['weave.test', id]]);
     assert.equal((await s.at('weave.test', 'PATCH', '/w/other/api/workspace', { token: s.token, body: { name: 'Renamed' } })).status, 200);
-    await everywhere(['renamed.weave.test', 'weave.test']);
+    await everywhere([['renamed.weave.test', ''], ['weave.test', '/w/renamed'], ['weave.test', id]]);
+  } finally { s.stop(); }
+});
+
+const PLACE = {
+  'the upload page': async (attach, bytes) => send(await attach({ document: 'Notes' }, '/w/other'), bytes),
+  'the direct address': async (attach, bytes) => {
+    const grant = await attach({ document: 'Notes', prepare: true, size: bytes.length }, '/w/other');
+    return fetch(grant.url, { method: grant.method, headers: grant.headers, body: bytes });
+  },
+  'inline bytes': async (attach, bytes) => {
+    const answer = await attach({ document: 'Notes', contentBase64: bytes.toString('base64') }, '/w/other');
+    return { status: answer.isError ? 400 : 201 };
+  },
+};
+
+async function besideOther({ locked = true, ...more } = {}) {
+  const other = new Weave();
+  other.state.meta.name = 'other';
+  const row = seed(other);
+  const auth = locked ? { Authorization: `Bearer ${other.createAccount({ name: 'owner', role: 'architect' }).token}` } : {};
+  if (locked) other.setRequireAuth(true);
+  const s = await openServer({ other, ...more });
+  const bytesAt = async (path, headers = {}) => {
+    const res = await fetch(s.base + path, { headers });
+    return res.status === 200 ? sha256(Buffer.from(await res.arrayBuffer())) : res.status;
+  };
+  return { ...s, other, row, auth, attach: caller(s.base, row.id, auth), bytesAt };
+}
+
+for (const [way, place] of Object.entries(PLACE)) {
+  test(`a picture placed through ${way} shows for a signed-out visitor on a share page (Issue #2225)`, async () => {
+    const s = await besideOther();
+    try {
+      assert.equal((await place(s.attach, JPEG)).status, 201);
+      const [file] = s.other.getEntity(s.row.id).files;
+      const { token } = s.other.mintShare({ scope: { kind: 'entity', id: s.row.id }, mode: 'read' });
+      for (const page of ['entity.html', 'doc/Notes.html']) {
+        const [picture, ...rest] = drawnIn(await (await fetch(`${s.base}/w/other/s/${token}/e/${s.row.id}/${page}`)).text());
+        assert.deepEqual(rest, []);
+        assert.equal(await s.bytesAt(picture), sha256(JPEG), `${page} draws ${picture}`);
+      }
+      assert.equal(await s.bytesAt(`/w/other/api/files/${file.id}`), 401, 'the file itself stays behind the sign-in');
+      assert.equal(await s.bytesAt(`/api/files/${file.id}`), 404, 'the open workspace beside it does not have the file');
+      assert.equal(s.other.getDoc(s.row.id, 'Notes'), `![${file.name}](/api/files/${file.id})`);
+      const apart = s.other.createEntity('Purchase', { Name: 'Kept back' });
+      const secret = s.other.attachFile(apart.id, { name: 'b.jpg', mime: 'image/jpeg', bytes: JPEG });
+      s.other.appendDoc(s.row.id, `![b](/api/files/${secret.id})`, 'Notes');
+      const [, kept] = drawnIn(await (await fetch(`${s.base}/w/other/s/${token}/e/${s.row.id}/entity.html`)).text());
+      assert.equal(typeof await s.bytesAt(kept), 'number', 'a share never shows a file of a record it does not reach');
+    } finally { s.stop(); }
+  });
+
+  test(`a picture placed through ${way} points at the copy's own file in an imported workspace`, async () => {
+    const copy = new Weave();
+    copy.state.meta.name = 'copy';
+    const s = await besideOther({ locked: false, copy });
+    try {
+      assert.equal((await place(s.attach, JPEG)).status, 201);
+      const dump = await (await fetch(`${s.base}/w/other/api/export`, { headers: s.auth })).json();
+      const [file] = s.other.getEntity(s.row.id).files;
+      const changed = Buffer.concat([JPEG, Buffer.from('copy')]);
+      dump.fileBlobs[file.id] = changed.toString('base64');
+      const landed = await fetch(`${s.base}/w/copy/api/import`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dump) });
+      assert.equal(landed.status, 200, await landed.clone().text());
+      const draw = async (name) => drawnIn(await (await fetch(`${s.base}/w/${name}/e/${s.row.id}/entity.html`, { headers: s.auth })).text())[0];
+      const [ours, theirs] = [await draw('other'), await draw('copy')];
+      assert.ok(theirs.startsWith('/w/copy/'), `the copy draws ${theirs}`);
+      assert.equal(await s.bytesAt(theirs, s.auth), sha256(changed));
+      assert.equal(await s.bytesAt(ours, s.auth), sha256(JPEG));
+    } finally { s.stop(); }
+  });
+}
+
+test('a document that already holds the longer address keeps it, and a new picture is placed after it', async () => {
+  const s = await besideOther();
+  try {
+    const old = s.other.attachFile(s.row.id, { name: 'old.jpg', mime: 'image/jpeg', bytes: JPEG });
+    const written = `![old](/w/${s.other.state.meta.id}/api/files/${old.id})`;
+    s.other.setDoc(s.row.id, written, 'Notes');
+    const added = await s.attach({ document: 'Notes', contentBase64: JPEG.toString('base64') }, '/w/other');
+    assert.equal(s.other.getDoc(s.row.id, 'Notes'), `${written}\n\n![${added.name}](/api/files/${added.id})`);
+    const pictures = drawnIn(await (await fetch(`${s.base}/w/other/e/${s.row.id}/entity.html`, { headers: s.auth })).text());
+    assert.deepEqual(pictures, [`/w/${s.other.state.meta.id}/api/files/${old.id}`, `/w/other/api/files/${added.id}`]);
+    for (const picture of pictures) assert.equal(await s.bytesAt(picture, s.auth), sha256(JPEG));
   } finally { s.stop(); }
 });

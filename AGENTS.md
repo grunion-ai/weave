@@ -210,9 +210,11 @@ can use it, and it reads nothing from the workspace. Nothing is saved until the
 file is on the record, so read the record before you report it there.
 
 `document` names a document field and works with all three ways. A picture is
-placed at the end of that field, any other file as a link. The pointer is
-`/w/<workspace id>/api/files/<file id>`, so it still draws after a rename and at
-every address of the workspace.
+placed at the end of that field as `/api/files/<file id>`, and weave draws it
+from the workspace that holds the document: after a rename, in an imported copy
+and on a share page. Any other file becomes a link,
+`/w/<workspace id>/api/files/<file id>`, which a signed-out visitor to a share
+page cannot open.
 
 ### Tool list and replies
 

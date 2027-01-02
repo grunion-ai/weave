@@ -13520,7 +13520,7 @@ export class Weave {
       const file = field == null ? this.attachFile(entityId, input) : this.attachToField(entityId, field, input);
       made.push(file);
       const label = file.name.replace(/[[\]\\\s]+/g, ' ').trim();
-      this.appendDoc(entityId, `${picture ? '!' : ''}[${label}](${base}/api/files/${file.id})`, target.name);
+      this.appendDoc(entityId, `${picture ? '!' : ''}[${label}](${picture ? '' : base}/api/files/${file.id})`, target.name);
       return { ...file, document: target.name, placed: picture ? 'picture' : 'link' };
     });
   }

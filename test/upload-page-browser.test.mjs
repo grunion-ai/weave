@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Weave } from '../src/engine.js';
 import { launch } from './lib/browser.mjs';
 import { paddedPdf, sha256 } from './lib/synthetic-files.mjs';
+import { OURS, THEIRS } from './lib/picture-world.mjs';
 
 const KB = 1000;
 const MB = 1000 * KB;
@@ -14,11 +15,12 @@ const seed = (w) => {
   return w.createEntity('Purchase', { Name: 'Private dinner' });
 };
 const other = new Weave();
+const copy = new Weave();
 const rows = {};
 const s = await launch('upload page', (w) => {
   rows[''] = [w, seed(w)];
   rows['/w/other'] = [other, seed(other)];
-  return { workspaces: { other } };
+  return { workspaces: { other, copy } };
 });
 
 const ask = async (prefix, args) => {
@@ -206,5 +208,35 @@ if (s) {
       await tabs[1].locator('#send').click();
       await tabs[1].locator('h1', { hasText: 'already used' }).waitFor({ timeout: 20000 });
     } finally { await Promise.all(tabs.map((t) => t.close())); }
+  });
+
+  test('a placed picture draws in a copy, after a rename, and on a share page for a signed-out visitor (Issue #2225)', async () => {
+    const row = other.createEntity('Purchase', { Name: 'Lunch' });
+    rows['/w/other'] = [other, row];
+    const { id } = await ask('/w/other', { name: 'lunch.png', mime: 'image/png', document: 'Notes', contentBase64: OURS.toString('base64') });
+    const state = other.exportJSON();
+    state.fileBlobs[id] = THEIRS.toString('base64');
+    const landed = await fetch(`${s.base}/w/copy/api/import`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state) });
+    assert.equal(landed.status, 200);
+    const renamed = await fetch(`${s.base}/w/other/api/workspace`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'moved' }) });
+    assert.equal(renamed.status, 200);
+    const { url } = await renamed.json();
+    const draws = async (path, side) => {
+      for (const viewport of Object.values(SIZES)) {
+        const context = await s.browser.newContext({ viewport });
+        try {
+          const page = await context.newPage();
+          await page.goto(s.base + path);
+          await page.waitForFunction((file) => [...document.querySelectorAll('img')].some((i) => i.src.includes(file) && i.naturalWidth), id, { timeout: 20000 });
+          assert.equal(await page.locator(`img[src*="${id}"]`).first().evaluate((i) => i.naturalWidth), side, `${path} at ${viewport.width}`);
+        } finally { await context.close(); }
+      }
+    };
+    await draws(`${url}e/${row.id}`, 40);
+    await draws(`/w/copy/e/${row.id}`, 60);
+    other.createAccount({ name: 'owner', role: 'architect' });
+    other.setRequireAuth(true);
+    assert.equal((await fetch(`${s.base}${url}api/files/${id}`)).status, 401);
+    await draws(`${url}s/${other.mintShare({ scope: { kind: 'entity', id: row.id }, mode: 'read' }).token}`, 40);
   });
 }
