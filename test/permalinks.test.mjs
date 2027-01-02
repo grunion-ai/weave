@@ -187,8 +187,11 @@ test('an entity permalink answers 200 with the shell and the exact preview head'
     assert.equal(metaOf(html, 'og:site_name'), 'Acme Docs');
     assert.equal(metaOf(html, 'og:url'), `${s.base}/e/${s.row.id}`);
     assert.equal(metaOf(html, 'og:type'), 'article');
-    assert.equal(metaOf(html, 'og:image'), `${s.base}/brand/weave-mark-512.png`, 'no logo: the bundled raster mark');
-    assert.equal(metaOf(html, 'twitter:card'), 'summary');
+    assert.equal(metaOf(html, 'og:image'), `${s.base}/brand/weave-share-1.png`, 'no logo: the weave picture');
+    assert.deepEqual(['og:image:width', 'og:image:height'].map((k) => metaOf(html, k)), ['1200', '630']);
+    assert.ok(metaOf(html, 'og:image:alt'));
+    assert.equal(metaOf(html, 'twitter:card'), 'summary_large_image');
+    for (const key of ['og:image', 'og:image:alt']) assert.ok(!metaOf(html, key).includes('Totals'), 'the picture names no record');
     assert.deepEqual([1, 2, 3].map((i) => [metaOf(html, `twitter:label${i}`), metaOf(html, `twitter:data${i}`)]),
       [['Status', 'Fixed'], ['Severity', 'Medium'], ['Symptom', 'Wrong data']]);
     assert.equal(metaOf(html, 'twitter:label4'), null, 'the preview fields stop at three');
@@ -303,21 +306,36 @@ test('an unknown or deleted ref still renders the branded 404', async () => {
   } finally { s.srv.close(); }
 });
 
-test('og:image is the workspace logo when it is raster, the bundled mark otherwise', async () => {
+test('og:image is the workspace logo when it is raster, the weave picture otherwise', async () => {
   const s = await previewServer();
   try {
-    assert.equal((await s.get('/brand/weave-mark-512.png')).status, 200, 'the fallback mark is served');
+    assert.equal((await s.get('/brand/weave-share-1.png')).status, 200, 'the fallback picture is served');
     s.w.setWorkspaceLogo({ name: 'logo.svg', bytes: SVG_LOGO });
-    assert.equal(metaOf((await s.get(`/w/acme-docs/e/${s.row.id}`)).text, 'og:image'), `${s.base}/brand/weave-mark-512.png`,
+    assert.equal(metaOf((await s.get(`/w/acme-docs/e/${s.row.id}`)).text, 'og:image'), `${s.base}/brand/weave-share-1.png`,
       'Messages and Slack ignore SVG');
     s.w.setWorkspaceLogo({ name: 'logo.png', bytes: PNG_1PX });
     const img = metaOf((await s.get(`/w/acme-docs/e/${s.row.id}`)).text, 'og:image');
     assert.match(img, new RegExp(`^${s.base}/w/acme-docs/api/workspace/logo\\?v=[0-9a-f]{8}$`));
-    assert.equal(metaOf((await s.get('/w/acme-docs/')).text, 'og:image'), img, 'the root wears the logo too');
+    const root = (await s.get('/w/acme-docs/')).text;
+    assert.equal(metaOf(root, 'og:image'), img, 'the root wears the logo too');
+    assert.equal(metaOf(root, 'twitter:card'), 'summary', 'a logo is square, so it keeps the small card');
+    assert.equal(metaOf(root, 'og:image:width'), null);
   } finally { s.srv.close(); }
 });
 
 const PROVIDER = { name: 'TestID', issuer: 'https://id.example.com' };
+
+test('the sign-in page carries the weave picture and names no record', async () => {
+  const s = await previewServer({ requireAuth: true });
+  try {
+    const page = await s.get(`/w/acme-docs/auth?next=${encodeURIComponent(`/w/acme-docs/e/${s.row.id}`)}`);
+    assert.equal(page.status, 200);
+    assert.match(metaOf(page.text, 'og:image'), /^http:\/\/[^/]+\/brand\/weave-share-1\.png$/);
+    assert.equal(metaOf(page.text, 'twitter:card'), 'summary_large_image');
+    assert.equal(metaOf(page.text, 'og:title'), null);
+    assert.ok(!page.text.includes('Totals') && !page.text.includes('classified-detail'));
+  } finally { s.srv.close(); }
+});
 
 test('the wall: with the setting off an anonymous permalink is a 302 to sign-in and no meta', async () => {
   const s = await previewServer({ requireAuth: true }, { oidc: PROVIDER });

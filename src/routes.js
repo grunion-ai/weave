@@ -91,6 +91,13 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const metaAttr = (s) => escapeHtml(s).replace(/\r?\n/g, '&#10;');
+const sharePicture = (base) => [
+  `<meta property="og:image" content="${metaAttr(`${base}/brand/weave-share-1.png`)}">`,
+  '<meta property="og:image:width" content="1200">',
+  '<meta property="og:image:height" content="630">',
+  '<meta property="og:image:alt" content="The weave mark inside spreading blue rings">',
+  '<meta name="twitter:card" content="summary_large_image">',
+];
 const PREFILL_SKIP = new Set(['lookup', 'rollup', 'formula', 'view', 'attachments', 'avatar', 'field']);
 const pickOption = (options, ref) => options.find((o) => o.id === ref)
   ?? options.find((o) => o.name === ref)
@@ -329,11 +336,11 @@ async function buildPagePreviews(c, fromRequest) {
     const canonical = baseDomain && ws.name ? `${scheme}//${String(ws.name).toLowerCase()}${hostSuffix}` : null;
     const base = canonical ?? origin ?? `http://${rx.header('host')}`;
     const home = canonical ? '' : `/w/${ws.name || hub.defaultName}`;
-    let image = `${base}/brand/weave-mark-512.png`;
+    let picture = sharePicture(base);
     if (ws.logo) {
       try {
         const { meta: logo, bytes } = weave.getWorkspaceLogo();
-        if (RASTER.has(logoType(bytes))) image = `${base}${home}/api/workspace/logo?v=${logo.id.slice(0, 8)}`;
+        if (RASTER.has(logoType(bytes))) picture = [`<meta property="og:image" content="${metaAttr(`${base}${home}/api/workspace/logo?v=${logo.id.slice(0, 8)}`)}">`, '<meta name="twitter:card" content="summary">'];
       } catch {}
     }
     const live = (tables) => tables.reduce((n, d) => n + weave.listEntities(d.id).length, 0);
@@ -390,8 +397,7 @@ async function buildPagePreviews(c, fromRequest) {
       tag('property', 'og:site_name', site),
       tag('property', 'og:url', base + url),
       tag('property', 'og:type', m?.[1] === 'e' ? 'article' : 'website'),
-      tag('property', 'og:image', image),
-      tag('name', 'twitter:card', 'summary'),
+      ...picture,
       ...fields.flatMap((f, i) => [tag('name', `twitter:label${i + 1}`, f.label), tag('name', `twitter:data${i + 1}`, String(f.value))]),
     ].join('\n');
     return { head, route };
@@ -960,7 +966,7 @@ async function formAndStatusRoutes(c, fromRequest) {
       const next = n ? `?next=${encodeURIComponent(n)}` : '';
       return { status: 302, headers: { Location: `${wsPrefix}/api/auth/oidc/start${next}`, 'Cache-Control': 'no-store' }, body: '' };
     }
-    return out(200, renderAuthPage({ mount: wsPrefix, workspace: weave.state.meta.name, provider: oidc?.name ?? null, analyticsKey: posthog?.key ?? null, signInPath: clerkPane ? `${wsPrefix}/auth` : null, signUpHref: oidc && openSignup.on ? `${startRoot}/start?mode=signup` : null }), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    return out(200, renderAuthPage({ head: sharePicture(originFor(rx)).join('\n'), mount: wsPrefix, workspace: weave.state.meta.name, provider: oidc?.name ?? null, analyticsKey: posthog?.key ?? null, signInPath: clerkPane ? `${wsPrefix}/auth` : null, signUpHref: oidc && openSignup.on ? `${startRoot}/start?mode=signup` : null }), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
   }
 
   if (path === '/start' && ['GET', 'HEAD'].includes(rx.method)) {
@@ -983,6 +989,11 @@ async function formAndStatusRoutes(c, fromRequest) {
       if (!workspaceReturn) q.delete('next');
       if (!providerReturn) q.delete('redirect_url');
       return { status: 302, headers: { Location: `/start${q.size ? `?${q}` : ''}`, 'Cache-Control': 'no-store' }, body: '' };
+    }
+    if (page?.status === 200) {
+      const { ETag, 'Last-Modified': modified, ...headers } = page.headers;
+      const body = String(page.body).replace('</title>', () => `</title>\n${sharePicture(originFor(rx)).join('\n')}`);
+      return { ...page, headers: { ...headers, 'Cache-Control': 'no-store' }, body };
     }
     if (page) return { ...page, headers: { ...page.headers, 'Cache-Control': 'no-store' } };
     return notFound({ error: 'Not found', code: 'not-found' });
