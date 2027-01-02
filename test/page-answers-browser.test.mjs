@@ -371,7 +371,7 @@ if (s) {
       'another window was in front': () => { document.hasFocus = () => false; setTimeout(() => { delete document.hasFocus; }, 400); },
       'another tab was in front': () => { dispatchEvent(new Event('visibilitychange')); },
       'the screen left full screen': () => { dispatchEvent(new Event('fullscreenchange')); },
-      'a dialog held the window': () => { for (const end = performance.now() + 600; performance.now() < end;); },
+      'a dialog held the window': () => { const stamp = () => new Event('tick').timeStamp; for (const end = stamp() + 600; stamp() < end;); },
     })) test(`${engine}: a press on Save just after ${what} saves nothing and says so, and the next press saves`, async () => {
       const id = make(what, pageOf());
       const x = await open(id);
