@@ -1,1 +1,0 @@
-- On the workflow page, picking a trigger that cannot run some of the steps now says which ones it removed, such as "Removed 1 step that needs a record: Add a comment". They used to go without a word ([[Issue#2201]]).
