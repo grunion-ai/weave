@@ -1,1 +1,0 @@
-- **More room to read in a record panel** ([[Feature#423]]). When you scroll a record that is open beside its table, or on a phone, only the top row stays, with the name of the section you are in. The title and the tools scroll away whole and come back at the top. One solid backing runs the full width of the panel, so text slides under the row cleanly.

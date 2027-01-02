@@ -2,6 +2,13 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.281 (2027-01-01)
+
+- The left navigation draws spaces as a tree: a space is one row with its arrow on the left, and its tables sit one step in. Only the space you are in starts open, System starts as one closed row, and each browser remembers what you opened. One plus beside Spaces holds New space and Templates, and the space page and New table moved into the space menu (Feature #410).
+- **More room to read in a record panel** ([[Feature#423]]). When you scroll a record that is open beside its table, or on a phone, only the top row stays, with the name of the section you are in. The title and the tools scroll away whole and come back at the top. One solid backing runs the full width of the panel, so text slides under the row cleanly.
+- The View panel has one control per setting. **Layout** sits under the view picker, each section that differs from the default has its own **×** in the header, and one **Reset view** replaces the two overlapping buttons at the foot. Every clear and the reset offer **Undo** ([[Feature#415]]).
+- On a board, **Cards in** (Columns or Gallery) replaces **Start from** and **Groups**, and it changes nothing else. A single sort or group level shows only its field and a remove button. With two or more, each has a drag handle that also moves with the arrow keys ([[Feature#415]]).
+
 ## v0.4.280 (2027-01-01)
 
 - A workflow set to email on every run sends the failed email when a run breaks before it reaches a record, such as at its `where` filter. It used to say nothing. A run that succeeds and matches no record still sends nothing ([[Issue#2140]]).
