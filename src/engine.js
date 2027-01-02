@@ -13140,11 +13140,11 @@ export class Weave {
         const text = stripEmptyEmbeds(this.#template(action.text, e, db, steps, event.trigger, zone));
         const after = appended(before, text);
         const prior = { at: e.updatedAt, by: e.modifiedBy };
-        this.#recordUndo('update', e, { before: { values: {}, docs: { [docField.id]: before } } });
         e.docs[docField.id] = after;
         e.updatedAt = nowISO();
         e.modifiedBy = this.actor;
         this.#logActivity(e, 'doc-appended', docChange(docField.name, before, after));
+        this.#recordUndo('update', e, { before: { values: {}, docs: { [docField.id]: before } } });
         this.#recordDocRevision(e, docField, before, after, { prior });
         return { field: docField.name, text };
       }
