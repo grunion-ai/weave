@@ -71,6 +71,7 @@ if (s) {
     });
     assert.equal(await eventually(stored, 'LEAVING_EDIT'), 'LEAVING_EDIT', 'the leaving write lands on the text whose answer is still out');
     release();
+    await page.unrouteAll({ behavior: 'wait' });
     assert.deepEqual(sent.map((b) => b.base), [hash('OPENED_TEXT'), hash('FIRST_EDIT')], 'the first base came from the server, the second was hashed on the phone');
     await ctx.close();
   });
