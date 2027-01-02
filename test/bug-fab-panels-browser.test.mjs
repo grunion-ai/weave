@@ -29,7 +29,7 @@ if (s) {
   };
 
   for (const width of [1440, 1024]) {
-    test(`at ${width} px the Report a problem button stays clear of the open View panel, and Clear all takes every click (Issue #1861)`, async () => {
+    test(`at ${width} px the Report a problem button stays clear of the open View panel, and Reset view takes every click (Issue #1861)`, async () => {
       const page = await open(width);
       try {
         await openPane(page);
@@ -37,12 +37,12 @@ if (s) {
         const m = await read(page, '#view-pane');
         assert.ok(m.panel, 'the View panel is open');
         assert.ok(apart(m.fab, m.panel), `the bug button sits outside the View panel: ${JSON.stringify(m)}`);
-        const clear = await page.locator('#view-pane .vp-foot button', { hasText: 'Clear all' }).evaluate((b) => {
+        const clear = await page.locator('#view-pane .vp-foot button', { hasText: 'Reset view' }).evaluate((b) => {
           const r = b.getBoundingClientRect();
           const at = document.elementFromPoint(r.right - 4, r.bottom - 4);
           return b.contains(at);
         });
-        assert.ok(clear, 'the bottom right corner of Clear all answers to Clear all');
+        assert.ok(clear, 'the bottom right corner of Reset view answers to Reset view');
         await closePane(page);
         await settle(page);
         const back = await read(page, '#view-pane');
