@@ -3,6 +3,11 @@
 const heldPicks = new Map();
 const PAGE_ANSWERS_SHOWN = 4;
 const PICK_MAX = 200;
+const PRESS_REFUSED = {
+  back: 'You came back to this window just before your press, so nothing was saved. Check the answers and press again.',
+  still: 'The screen stood still just before your press, so nothing was saved. Check the answers and press again.',
+  moved: 'The page moved or changed just before your press. Check the answers and press again.',
+};
 const ANSWERING_CLOSED = {
   reader: 'Your role can read answers here, not give them.',
   'signed-out': 'Sign in to answer.',
@@ -15,6 +20,7 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
   const guard = Core.guard();
   let page = null;
   let picks = new Map();
+  let trails = new Map();
   let answers = [];
   let lastSave = null;
   let note = '';
@@ -26,11 +32,14 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
   let watching = false;
   let gone = false;
   let wire = null;
-  let refused = false;
+  let lost = false;
+  let reads = 0;
+  let lift = 0;
+  let keyed = false;
   const LINE_MS = 1000;
   const said = el('div', { class: 'page-answers-said', role: 'status' });
   const button = (label, cls = '', attrs = {}) => el('button', { type: 'button', class: `btn ${cls}`, ...attrs }, label);
-  const clear = button('Clear', '', { onclick: () => { picks.clear(); note = ''; told(); } });
+  const clear = button('Clear', '', { onclick: () => { picks.clear(); trails.clear(); note = ''; told(); } });
   const save = button('Save', 'btn-primary page-answers-save');
   const undo = button('Undo', 'page-answers-undo');
   const fresh = button('Load the new page', 'btn-primary page-answers-fresh', { onclick: () => saves.flush().finally(() => location.reload()) });
@@ -44,7 +53,8 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
   function look(pressing = false) {
     guard.look(document.hasFocus() && !document.hidden, pressing);
     const now = [save, undo].map((n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); }).join(' ');
-    if (now !== spot) { spot = now; guard.stir(); }
+    const view = ['offsetLeft', 'offsetTop', 'scale'].map((k) => Math.round((visualViewport?.[k] ?? 0) * 100)).join();
+    if (`${now} ${view}` !== spot) { spot = `${now} ${view}`; guard.stir(); }
   }
   function watch() {
     watching = bar.isConnected && (picks.size > 0 || lastSave != null);
@@ -71,8 +81,8 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
 
   function waiting() {
     const now = saved();
-    return [line('head', 'Not saved yet'), ...list([...picks].reverse().map(([ask, { choice, trail }]) => {
-      const was = [...new Set([now.get(ask)?.choice, ...trail])].filter((c) => c && c !== choice);
+    return [line('head', 'Not saved yet'), ...list([...picks].reverse().map(([ask, choice]) => {
+      const was = [...new Set([now.get(ask)?.choice, ...(trails.get(ask) ?? [])])].filter((c) => c && c !== choice);
       return { choice, text: page.questions.find((q) => q.id === ask).question, aside: was.length ? `was ${was.join(', ')}` : null };
     }))];
   }
@@ -95,25 +105,35 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
     ];
   }
 
+  function unsaved() {
+    if (!lost && !picks.size) return '';
+    return saved().size ? ' Your new picks were not saved, and the earlier answers stand.' : ' Your picks were not saved.';
+  }
+  function rest(px) {
+    lift = px;
+    bar.style.marginTop = px ? `calc(var(--wv-space-8) - ${px}px)` : '';
+  }
+
   function paint() {
     if (!page) return;
     const picking = picks.size > 0 && !changed() && !page.problem;
     bar.hidden = false;
+    if (!note || changed()) rest(0);
     bar.classList.toggle('has-picks', picking);
     clear.hidden = save.hidden = !picking;
     undo.hidden = picking || changed() || !lastSave;
     fresh.hidden = !changed();
     save.textContent = `Save ${counted(picks.size)}`;
     save.disabled = undo.disabled = clear.disabled = busy;
-    const extra = changed() ? `This page was replaced while you had it open${refused ? ', so nothing was saved' : ''}. Load the new page to read it and answer.` : note;
+    const extra = changed() ? `This page was replaced while you had it open.${unsaved()} Load the new page to read it and answer.` : note;
     said.replaceChildren(...(page.problem
       ? [line('note', `Weave can't read this page's questions: ${page.problem}.`)]
       : [...(picking ? waiting() : standing()), ...(closed() ? [line('aside', closed())] : []), ...(extra ? [line('note', extra)] : [])]));
-    if (!watching) watch();
+    if (!watching) { guard.begin(); watch(); }
   }
 
   const tell = () => frame.contentWindow?.postMessage({ weave: 'answers', answers: page ? page.questions
-    .map((q) => ({ ask: q.id, choice: picks.get(q.id)?.choice ?? saved().get(q.id)?.choice })).filter((a) => a.choice) : [] }, '*');
+    .map((q) => ({ ask: q.id, choice: picks.get(q.id) ?? saved().get(q.id)?.choice })).filter((a) => a.choice) : [] }, '*');
   const told = () => { guard.stir(); tell(); paint(); };
 
   function pick(ask, sent) {
@@ -122,9 +142,10 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
     if (!q || closed() || changed() || !q.options.includes(choice)) return;
     const stands = saved().get(ask);
     const held = picks.get(ask);
-    if (held ? held.choice === choice : stands?.current && stands.choice === choice) return;
+    if (held ? held === choice : stands?.current && stands.choice === choice) return;
+    if (held) trails.set(ask, [...new Set([...(trails.get(ask) ?? []), held])]);
     picks.delete(ask);
-    if (!stands?.current || stands.choice !== choice) picks.set(ask, { choice, trail: held ? [...held.trail, held.choice] : [] });
+    if (!stands?.current || stands.choice !== choice) picks.set(ask, choice);
     note = '';
     told();
   }
@@ -132,14 +153,17 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
   const url = `/entities/${entity.id}`;
   function quit() { bar.remove(); removeEventListener('message', heard); }
   async function load() {
+    const turn = ++reads;
     const read = await api('GET', `${url}/page?field=${encodeURIComponent(field.name)}${file ? `&file=${file.id}` : ''}`);
+    if (turn !== reads) return;
     if (!read.questions.length && !read.problem) return quit();
+    lost = lost || picks.size > 0 && read.page !== page.page;
     page = read;
     answers = entity.answers = read.answers;
     const key = `${entity.id}\n${field.name}\n${where.file ?? ''}\n${read.page}`;
-    if (!heldPicks.has(key)) heldPicks.set(key, new Map());
-    picks = heldPicks.get(key);
-    for (const [ask, a] of saved()) if (a.current && picks.get(ask)?.choice === a.choice) picks.delete(ask);
+    if (!heldPicks.has(key)) heldPicks.set(key, [new Map(), new Map()]);
+    [picks, trails] = heldPicks.get(key);
+    for (const [ask, a] of saved()) if (a.current && picks.get(ask) === a.choice) picks.delete(ask);
     return told();
   }
   const reload = () => load().catch((err) => { gone = gone || err.code === 'not-found'; paint(); });
@@ -165,20 +189,30 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
   for (const e of early) heard(e);
   addEventListener('message', heard);
   for (const type of ['focus', 'blur']) whileConnected(bar, type, () => look());
+  if (globalThis.visualViewport) for (const type of ['scroll', 'resize']) visualViewport.addEventListener(type, () => { if (watching) look(); });
   whileConnected(bar, 'fullscreenchange', () => guard.leave());
   whileConnected(bar, 'visibilitychange', () => { guard.leave(); if (page && !busy && !document.hidden) reload(); });
 
   const pressed = (node, run) => {
     node.addEventListener('pointerdown', (e) => { look(true); if (e.isTrusted) guard.press(e.timeStamp); });
+    node.addEventListener('keydown', (e) => {
+      if (!['Enter', ' '].includes(e.key)) return;
+      if (e.repeat) return e.preventDefault();
+      look(true);
+      keyed = true;
+      if (e.isTrusted) guard.press(e.timeStamp);
+    });
     node.addEventListener('click', async (e) => {
+      const key = e.detail === 0 && !keyed;
+      keyed = false;
       if (busy) return;
       look(true);
-      if (!guard.steady({ trusted: e.isTrusted, key: e.detail === 0 })) {
+      if (!guard.steady({ trusted: e.isTrusted, key })) {
         if (!e.isTrusted) return;
-        note = guard.back()
-          ? 'You came back to this window just before your press, so nothing was saved. Check the answers and press again.'
-          : 'The page moved or changed just before your press. Check the answers and press again.';
+        const top = node.getBoundingClientRect().top;
+        note = PRESS_REFUSED[guard.refuse(key)];
         paint();
+        rest(lift + node.getBoundingClientRect().top - top);
         return;
       }
       busy = true;
@@ -186,9 +220,10 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
       paint();
       try {
         answers = entity.answers = (await run()).answers;
+        reads++;
+        guard.begin();
       } catch (err) {
         note = err.message;
-        refused = true;
         if (['conflict', 'stale', 'not-found'].includes(err.code)) await reload();
       }
       busy = false;
@@ -201,10 +236,11 @@ function pageAnswerBar({ entity, field, file = null, frame, early = [], locked =
       throw new Error('This page is no longer open here, so nothing was saved. Load it again, then answer');
     }
     const res = await api('POST', `${url}/answers`, {
-      ...where, page: shown, answers: [...picks].map(([ask, { choice }]) => ({ ask, choice })), seen: Object.fromEntries([...saved()].map(([ask, a]) => [ask, a.save])),
+      ...where, page: shown, answers: [...picks].map(([ask, choice]) => ({ ask, choice })), seen: Object.fromEntries([...saved()].map(([ask, a]) => [ask, a.save])),
     });
     lastSave = res.save;
     picks.clear();
+    trails.clear();
     return res;
   });
   pressed(undo, async () => {

@@ -88,37 +88,65 @@ test('Save counts only a real press that began after the page stood still', () =
   assert.equal(g.steady({ trusted: true }), false, 'a press counts from the moment it was made, not from when a busy page let it through');
 });
 
+const clocked = () => {
+  const c = { t: 0 };
+  c.g = Core.guard({ now: () => c.t, settle: 700 });
+  c.run = (ms, front = true) => { for (const end = c.t + ms; c.t < end;) { c.t += 50; c.g.look(front); } };
+  c.press = (front = true) => { c.g.look(front, true); c.g.press(); return c.g.steady({ trusted: true }) ? 'saves' : c.g.refuse(); };
+  return c;
+};
+
 test('Save refuses a press just after weave was not in front, and a browser that never reports focus is refused once', () => {
-  let t = 0;
-  const g = Core.guard({ now: () => t, settle: 700 });
-  const run = (ms, front) => { for (const end = t + ms; t < end;) { t += 50; g.look(front); } };
-  const press = (front = true) => { g.look(front, true); g.press(); return g.steady({ trusted: true }); };
-  run(1000, true);
-  assert.equal(press(), true);
+  const { g, run, press } = clocked();
+  run(1000);
+  assert.equal(press(), 'saves');
   run(300, false);
-  run(200, true);
-  assert.deepEqual([press(), g.back()], [false, true], 'a small window was in front 0.2 seconds ago');
-  run(700, true);
-  assert.equal(press(), true);
-  t += 600;
-  assert.deepEqual([press(), g.back()], [false, true], 'nothing was drawn for 0.6 seconds, as behind a dialog');
-  run(800, true);
+  run(200);
+  assert.equal(press(), 'back', 'a small window was in front 0.2 seconds ago');
+  run(700);
+  assert.equal(press(), 'saves');
   g.leave();
-  assert.equal(press(), false);
-  run(200, true);
+  assert.equal(press(), 'back');
+  run(200);
   g.stir();
-  assert.equal(g.back(), true, 'the bar draws itself again after a return, and the return is still the reason');
-  run(800, true);
+  assert.equal(press(), 'back', 'the bar draws itself again after a return, and the return is still the reason');
+  run(800);
   g.stir();
-  assert.deepEqual([press(), g.back()], [false, false], 'a move after the return is named as a move');
+  assert.equal(press(), 'moved');
   run(5000, false);
-  assert.equal(press(false), false);
+  assert.equal(press(false), 'back');
   run(800, false);
-  assert.equal(press(false), true);
-  run(100, true);
+  assert.equal(press(false), 'saves');
+  run(100);
   run(100, false);
-  run(100, true);
-  assert.equal(press(), false, 'the focus report counts again once it has worked');
+  run(100);
+  assert.equal(press(), 'back', 'the focus report counts again once it has worked');
+});
+
+test('a screen that stood still refuses one press, and a page that is always busy does not block Save for good', () => {
+  const c = clocked();
+  const busy = () => { c.t += 600; c.g.look(true); c.run(400); };
+  c.run(1000);
+  c.t += 600;
+  assert.equal(c.press(), 'still', 'as behind a dialog');
+  c.run(150);
+  assert.equal(c.press(), 'still', 'the second press of a double click');
+  busy();
+  assert.equal(c.press(), 'saves');
+  c.g.begin();
+  c.t += 600;
+  assert.equal(c.press(), 'still', 'the next answer starts over');
+});
+
+test('watching that starts late is not read as a screen that stood still', () => {
+  const c = clocked();
+  c.t = 5000;
+  c.g.begin();
+  c.g.stir();
+  c.run(300);
+  assert.equal(c.press(), 'moved');
+  c.run(700);
+  assert.equal(c.press(), 'saves');
 });
 
 test('every page weave shows in a frame opens with its own version, before a byte of the page runs', async () => {

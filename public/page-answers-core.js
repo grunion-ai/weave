@@ -81,21 +81,30 @@
     let stirred = -Infinity;
     let down = -Infinity;
     let away = -Infinity;
+    let blind = -Infinity;
+    let excused = Infinity;
     let seen = now();
     let deaf = false;
+    const past = (at, key) => now() - at >= settle && (key || down - at >= settle);
     return {
       stir() { stirred = now(); },
       leave() { away = now(); },
+      begin() { seen = now(); excused = Infinity; },
       look(front, pressing = false) {
         const at = now();
         if (front) deaf = false;
-        if ((!front && !deaf) || at - seen > BLIND_MS) away = at;
+        if (!front && !deaf) away = at;
+        if (at - seen > BLIND_MS) blind = at;
         if (pressing && !front) deaf = true;
         seen = at;
       },
-      back: () => stirred - away < settle,
       press(at = now()) { down = Math.min(at, now()); },
-      steady: ({ trusted, key = false }) => trusted === true && [stirred, away].every((at) => now() - at >= settle && (key || down - at >= settle)),
+      steady: ({ trusted, key = false }) => trusted === true && past(stirred, key) && past(away, key) && (past(blind, key) || past(excused, key)),
+      refuse(key = false) {
+        if (!past(away, key) || !past(stirred, key)) return stirred - away < settle ? 'back' : 'moved';
+        excused = Math.min(excused, now());
+        return 'still';
+      },
     };
   }
 

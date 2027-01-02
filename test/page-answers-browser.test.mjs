@@ -292,6 +292,8 @@ if (s) {
         w.setDoc(id, next, 'Page');
         await claim(x, next);
         await x.page.waitForTimeout(300);
+        await x.page.evaluate(() => dispatchEvent(new Event('visibilitychange')));
+        await x.page.waitForTimeout(300);
         await x.press('Build', 0);
         await x.settle();
         if (await x.save.isVisible()) await x.save.click();
@@ -317,7 +319,7 @@ if (s) {
         w.setDoc(id, pageOf('', '<p>Sell the shelf</p>'), 'Page');
         await x.settle();
         await x.save.click();
-        await reach(async () => /replaced while you had it open, so nothing was saved/.test(await x.bar.innerText()), true);
+        await reach(async () => /replaced while you had it open. Your picks were not saved/.test(await x.bar.innerText()), true);
         assert.deepEqual(saved(id), []);
       } finally { await x.context.close(); }
     });
@@ -371,7 +373,6 @@ if (s) {
       'another window was in front': () => { document.hasFocus = () => false; setTimeout(() => { delete document.hasFocus; }, 400); },
       'another tab was in front': () => { dispatchEvent(new Event('visibilitychange')); },
       'the screen left full screen': () => { dispatchEvent(new Event('fullscreenchange')); },
-      'a dialog held the window': () => { const stamp = () => new Event('tick').timeStamp; for (const end = stamp() + 600; stamp() < end;); },
     })) test(`${engine}: a press on Save just after ${what} saves nothing and says so, and the next press saves`, async () => {
       const id = make(what, pageOf());
       const x = await open(id);
@@ -387,6 +388,185 @@ if (s) {
         await x.settle();
         await x.save.click();
         await reach(() => saved(id), ['tags Build Robin']);
+      } finally { await x.context.close(); }
+    });
+
+    const stall = () => { const stamp = () => new Event('tick').timeStamp; for (const end = stamp() + 600; stamp() < end;); };
+    test(`${engine}: a press just after the screen stood still is refused once, and on a page that is always busy the second press saves`, async () => {
+      const id = make('Busy', pageOf());
+      const x = await open(id);
+      try {
+        await x.press('Build', 0);
+        await x.settle();
+        const at = await centre(x.save);
+        await x.page.evaluate(`window.stall = ${stall}; stall(); setInterval(stall, 1000)`);
+        await x.page.mouse.click(at.x, at.y);
+        await reach(async () => /stood still just before your press, so nothing was saved/.test(await x.bar.innerText()), true);
+        assert.deepEqual(saved(id), []);
+        await x.settle();
+        await x.page.mouse.click(at.x, at.y);
+        await reach(() => saved(id), ['tags Build Robin']);
+      } finally { await x.context.close(); }
+    });
+
+    test(`${engine}: a zoomed view that slides over the page gets no answer from the next press`, async () => {
+      const id = make('Slides', pageOf());
+      const x = await open(id);
+      try {
+        await x.press('Build', 0);
+        await x.settle();
+        for (const [name, value] of [['offsetLeft', 40], ['offsetTop', 30], ['scale', 2]]) {
+          await x.settle();
+          await x.page.evaluate(([n, v]) => Object.defineProperty(visualViewport, n, { value: v, configurable: true }), [name, value]);
+          await x.save.click();
+          await reach(async () => /just before your press/.test(await x.bar.innerText()), true);
+          assert.deepEqual(saved(id), [], name);
+        }
+        await x.settle();
+        await x.save.click();
+        await reach(() => saved(id), ['tags Build Robin']);
+      } finally { await x.context.close(); }
+    });
+
+    if (engine === 'chromium') for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
+      test(`${engine}: at 2x zoom and ${viewport.width} px, a page that pans Save under the pointer gets no answer from the next press`, async () => {
+        const html = pageOf("document.getElementById('big').onclick=()=>setTimeout(()=>document.getElementById('end').scrollIntoView({block:'start',inline:'end'}),60);document.body.style.position='relative'", '<button type="button" id="big" style="display:block;width:100%;height:1200px;margin-bottom:-16px">Continue</button><i id="end" style="position:absolute;right:0;bottom:0;width:2px;height:2px"></i>');
+        const ready = async (name) => {
+          const id = make(name, html);
+          const x = await open(id, { viewport });
+          await x.press('Build', 0);
+          await x.page.evaluate(() => { const m = document.querySelector('#main'); m.scrollTop = m.scrollHeight; });
+          const cdp = await x.context.newCDPSession(x.page);
+          await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 });
+          await x.settle();
+          const save = () => x.save.evaluate((b) => { const r = b.getBoundingClientRect(); const v = visualViewport; return { x: (r.left + r.width / 2 - v.offsetLeft) * v.scale, y: (r.top + r.height / 2 - v.offsetTop) * v.scale, wide: r.width * v.scale / 2, tall: r.height * v.scale / 2, pan: v.offsetLeft + v.offsetTop, scale: v.scale }; });
+          return { ...x, id, save, mouse: (p) => cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x / 2, y: p.y / 2, button: 'left', clickCount: 1 }).then(() => cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x / 2, y: p.y / 2, button: 'left', clickCount: 1 })) };
+        };
+        const first = await ready('Pan rehearsal');
+        let spot;
+        try {
+          assert.equal((await first.save()).scale, 2);
+          await first.frame.locator('#end').evaluate((n) => n.scrollIntoView({ block: 'start', inline: 'end' }));
+          await first.page.waitForTimeout(900);
+          spot = await first.save();
+          assert.ok(spot.pan > 50 && spot.x > 0 && spot.x < viewport.width && spot.y > 0 && spot.y < viewport.height, JSON.stringify(spot));
+        } finally { await first.context.close(); }
+        const x = await ready('Pan');
+        try {
+          await x.mouse(spot);
+          await x.page.waitForTimeout(500);
+          const now = await x.save();
+          assert.ok(Math.abs(now.x - spot.x) < now.wide && Math.abs(now.y - spot.y) < now.tall, `Save came to rest under the pointer: ${JSON.stringify([spot, now])}`);
+          await x.mouse(spot);
+          await x.page.waitForTimeout(500);
+          assert.deepEqual(saved(x.id), []);
+          assert.match(await x.bar.innerText(), /just before your press/);
+        } finally { await x.context.close(); }
+      });
+    }
+
+    test(`${engine}: a read that started before a save does not hide the saved answer`, async () => {
+      const id = make('Late read', pageOf());
+      const x = await open(id);
+      try {
+        await x.press('Build', 0);
+        let release;
+        const held = new Promise((done) => { release = done; });
+        let asked = 0;
+        await x.page.route(/\/page\?field=/, async (route) => { const reply = await route.fetch(); asked++; await held; await route.fulfill({ response: reply }); });
+        await x.page.evaluate(() => dispatchEvent(new Event('visibilitychange')));
+        await reach(() => asked, 1);
+        await x.settle();
+        await x.save.click();
+        await reach(async () => /Saved by Robin/.test(await x.bar.innerText()), true);
+        release();
+        await x.page.waitForTimeout(500);
+        assert.match(await x.bar.innerText(), /Saved by Robin.*1 of 3 answered/s);
+      } finally { await x.context.close(); }
+    });
+
+    test(`${engine}: a pick that a page moves back to the saved answer and on is still named`, async () => {
+      const three = pageOf("document.addEventListener('click',(e)=>{if(e.target.dataset?.weaveOption==='Skip'){setTimeout(()=>pick('tags','Build'),100);setTimeout(()=>pick('tags','Later'),200)}})").replace('"options":["Build","Skip"]', '"options":["Build","Skip","Later"]');
+      const x = await open(make('Hidden pick', three));
+      try {
+        await x.press('Build', 0);
+        await x.settle();
+        await x.save.click();
+        await reach(async () => /Saved by Robin/.test(await x.bar.innerText()), true);
+        await x.press('Skip', 0);
+        await reach(async () => /Later[\s\S]*was Build, Skip/.test(await x.bar.innerText()), true);
+      } finally { await x.context.close(); }
+    });
+
+    test(`${engine}: a press right after the first pick is told the answer changed, and not that the person left`, async () => {
+      const x = await open(make('First pick', pageOf()));
+      try {
+        await x.settle();
+        await x.press('Build', 0);
+        await x.save.waitFor();
+        await x.save.click();
+        await reach(async () => /The page moved or changed just before your press/.test(await x.bar.innerText()), true);
+      } finally { await x.context.close(); }
+    });
+
+    for (const key of ['Enter', 'Space']) test(`${engine}: holding ${key} on Save does not turn a refused press into a save, and a new press saves`, async () => {
+      const id = make(`Held ${key}`, pageOf());
+      const x = await open(id);
+      try {
+        await x.press('Build', 0);
+        await x.save.waitFor();
+        await x.save.focus();
+        for (let n = 0; n < 12; n++) { await x.page.keyboard.down(key); await x.page.waitForTimeout(100); }
+        await x.page.keyboard.up(key);
+        await x.page.waitForTimeout(300);
+        assert.deepEqual(saved(id), []);
+        await x.settle();
+        await x.page.keyboard.press(key);
+        await reach(() => saved(id), ['tags Build Robin']);
+      } finally { await x.context.close(); }
+    });
+
+    for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 1400 }]) test(`${engine}: at ${viewport.width} px Save stays where it is when a refusal appears, and impatient presses in one spot save`, async () => {
+      const id = make('Impatient', pageOf());
+      const x = await open(id, { viewport });
+      try {
+        await x.press('Build', 0);
+        await x.save.waitFor();
+        await x.page.evaluate(() => { const m = document.querySelector('#main'); m.scrollTop = m.scrollHeight; });
+        const at = await centre(x.save);
+        await x.page.mouse.click(at.x, at.y);
+        await reach(async () => /just before your press/.test(await x.bar.innerText()), true);
+        assert.deepEqual(await centre(x.save), at);
+        for (let n = 0; n < 3; n++) { await x.page.waitForTimeout(300); await x.page.mouse.click(at.x, at.y); }
+        await reach(() => saved(id), ['tags Build Robin']);
+      } finally { await x.context.close(); }
+    });
+
+    test(`${engine}: a replaced page says the new picks were not saved and the earlier answers stand`, async () => {
+      const id = make('Stands', pageOf(), 'Page');
+      const x = await open(id);
+      try {
+        await x.press('Build', 0);
+        await x.settle();
+        await x.save.click();
+        await reach(() => saved(id).length, 1);
+        await x.press('Skip', 1);
+        w.setDoc(id, pageOf('', '<p>Sell the shelf</p>'), 'Page');
+        await x.settle();
+        await x.save.click();
+        await reach(async () => /Your new picks were not saved, and the earlier answers stand/.test(await x.bar.innerText()), true);
+        assert.deepEqual(saved(id), ['tags Build Robin']);
+      } finally { await x.context.close(); }
+    });
+
+    if (engine === 'chromium') test(`${engine}: a page that asks questions cannot put a video in a window of its own, and another page can`, async () => {
+      const id = make('Video', pageOf());
+      w.attachToField(id, 'Second', { name: 'plain.html', mime: 'text/html', bytes: Buffer.from('<!doctype html><p id="plain">Plain</p>') });
+      const x = await open(id);
+      try {
+        const can = (frame, at) => frame.locator(at).evaluate(() => document.featurePolicy.allowsFeature('picture-in-picture'));
+        assert.equal(await can(x.frame, '#more'), false);
+        assert.equal(await can(x.page.locator('iframe[sandbox]').nth(1).contentFrame(), '#plain'), true);
       } finally { await x.context.close(); }
     });
 
