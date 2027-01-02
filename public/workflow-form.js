@@ -388,6 +388,7 @@ const workflowPage = (() => {
       if (part === 'when') return [t.type === 'schedule' ? would('check', got?.trigger?.next ? `Would run ${W.momentSay(got.trigger.next, t.zone)}` : 'Would run on its schedule') : W.outside(t) ? would('check', 'Waits for the first delivery') : recs[0] ? would('check', `Tried on #${recs[0].publicId} ${recs[0].name}`) : would('chevron-right', 'No record to try it on yet', 'off')];
       if (part === 'records') return [W.outside(t) ? would('check', 'No record to match') : would('check', [`Would match ${W.perRecord(t) ? recs.length : got?.records?.matched ?? 0}`, chips])];
       if (part === 'then') {
+        if (got?.problem && S.spec.actions.length) return [would('circle-alert', got.problem, 'no')];
         if (!got?.steps?.length) return [would('chevron-right', 'No step to run', 'off')];
         const stop = got.failed;
         return got.steps.filter((x) => !stop || x.step <= stop.step).map((x) => (x.step === stop?.step ? would('circle-alert', `Step ${x.step} would fail: ${stop.error}`, 'no') : would('check', `Would ${lower(x.say)}`)));

@@ -726,7 +726,7 @@ function upsertWords(a, said) {
   const made = [...rows.values()].filter((x) => x.made).length;
   const held = rows.size - made;
   if (!rows.size) return actionWords(a);
-  if (rows.size === 1) return `${made ? 'Create' : 'Update'} ${plainWords([...rows.values()][0].name)} in ${a.table}`;
+  if (rows.size === 1) return `${made ? 'Create' : 'Update'} ${plainWords([...rows.values()][0].name) || 'a record'} in ${a.table}`;
   const count = (n) => `${n} record${n === 1 ? '' : 's'}`;
   return `${made ? `Create ${count(made)}${held ? ` and update ${held}` : ''}` : `Update ${count(held)}`} in ${a.table}`;
 }
