@@ -63,7 +63,7 @@ if (s) {
       const frame = page.locator('iframe[sandbox]').first().contentFrame();
       await frame.locator('#more').waitFor();
       const press = async (choice, n) => frame.getByRole('button', { name: choice }).nth(n).click();
-      const settle = () => page.waitForTimeout(800);
+      const settle = () => page.waitForTimeout(1500);
       const save = bar.locator('.page-answers-save');
       return { context, page, bar, frame, press, settle, save };
     };
