@@ -1294,6 +1294,11 @@ function inlineNameInput(placeholder, onCommit) {
   requestAnimationFrame(() => input.focus());
   return input;
 }
+function saveOnLeave(input, save) {
+  input.addEventListener('blur', () => queueMicrotask(() => {
+    if (!input.disabled && input.isConnected) save(input.value.trim());
+  }));
+}
 
 function navTableMenu(db) {
   const wrap = kindDots('table', db, () => ({}), { title: `${db.name} actions`, extraClass: 'nav-db-menu', head: true });
@@ -1372,8 +1377,27 @@ function iconButton(current, onPick) {
 function publishViewHeaderHeight() {
   publishHeaderOn(document.documentElement, document.querySelector('#main > .view-header'), document.querySelector('#main')?.clientHeight || innerHeight);
   const dock = document.querySelector('#dock');
-  publishHeaderOn(dock, dock?.querySelector('.dock-entity > .view-header'), dock?.clientHeight ?? 0);
+  barTuck = dock ? parseFloat(getComputedStyle(dock).getPropertyValue('--wv-bar-tuck')) : 0;
+  publishHeaderOn(dock, dockBar(), dock?.clientHeight ?? 0, barTuck);
+  backDockBar();
 }
+let barTuck = 0;
+const dockBar = () => document.querySelector('#dock > .dock-entity > .view-header > .crumb-row');
+function backDockBar() {
+  const dock = document.querySelector('#dock'), bar = dockBar();
+  if (!bar) return;
+  const top = dock.getBoundingClientRect().top;
+  const edge = bar.getBoundingClientRect().bottom;
+  const lifted = dock.scrollTop > barTuck && !dock.classList.contains('view-header-loose');
+  const heads = lifted ? [...dock.querySelectorAll('.entity-body > .doc-section > .doc-section-head')].map((n) => n.getBoundingClientRect()) : [];
+  const held = heads.find((r) => r.top <= edge + 1 && r.bottom > edge);
+  dock.classList.toggle('bar-lifted', lifted);
+  const head = bar.parentElement, v = `${(held?.bottom ?? edge) - top + 1}px`;
+  if (head.style.getPropertyValue('--wv-back-h') !== v) head.style.setProperty('--wv-back-h', v);
+}
+let backFrame = 0;
+const backDockBarSoon = () => { backFrame ||= requestAnimationFrame(() => { backFrame = 0; backDockBar(); }); };
+document.querySelector('#dock')?.addEventListener('scroll', backDockBarSoon, { passive: true });
 function keyboardInset() {
   const vv = window.visualViewport;
   return vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0;
@@ -1383,17 +1407,18 @@ function publishKeyboardInset() {
   const root = document.documentElement;
   if (root.style.getPropertyValue('--wv-keyboard') !== v) root.style.setProperty('--wv-keyboard', v);
 }
-function publishHeaderOn(holder, box, pane) {
+function publishHeaderOn(holder, box, pane, tuck = 0) {
   if (!holder || !box) return;
   const row = getComputedStyle(box).display === 'contents' ? box.querySelector(':scope > .record-bar') : null;
   box.wvSeat?.(!!row);
+  if (tuck) holder.classList.remove('view-header-loose');
   const h = (row ?? box).getBoundingClientRect().height;
   const keyboard = keyboardInset();
   const writing = keyboard > 0 && dockCoversScreen.matches;
-  const banner = !!box.querySelector(':scope > .entity-cover');
-  const holds = !banner && !(row && writing) && h <= (pane - keyboard) / (writing ? 4 : 2);
+  const banner = !!box.closest('.view-header').querySelector(':scope > .entity-cover');
+  const holds = !banner && !((row || tuck) && writing) && h <= (pane - keyboard) / (writing ? 4 : 2);
   holder.classList.toggle('view-header-loose', !holds);
-  const v = holds ? `${h}px` : '0px';
+  const v = holds ? `${h - tuck}px` : '0px';
   if (holder.style.getPropertyValue('--wv-view-h') !== v) holder.style.setProperty('--wv-view-h', v);
 }
 const hasBox = ({ contentRect: { width, height } }) => width > 0 || height > 0;
@@ -1408,6 +1433,8 @@ function sharedResize(run) {
 const watchViewHeader = sharedResize(() => publishViewHeaderHeight());
 function stickViewHeader(box) {
   watchViewHeader(box);
+  const bar = box.querySelector(':scope > .crumb-row');
+  if (bar) watchViewHeader(bar);
   return box;
 }
 addEventListener('resize', publishViewHeaderHeight);
@@ -1746,7 +1773,7 @@ function navDrag(handle, source, { items, home, save }) {
   if (!state.canManageForms) return;
   RO().guard(handle);
   handle.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.target.closest('button, input')) return;
+    if (e.button !== 0 || e.target.closest('button:not(.nav-space), input')) return;
     RO().sortable(e, {
       source, items, lock: true, scroller: $('#nav'), zone: home,
       onDrop: ({ point, settled }) => {
@@ -1758,41 +1785,99 @@ function navDrag(handle, source, { items, home, save }) {
     });
   });
 }
-const FOLDED_SPACES_KEY = 'weave-folded-spaces';
+const NAV_OPEN_KEY = 'weave-open-spaces';
+let navOpen = null;
+let navHere = null;
+const navAuto = new Set();
+let navUnsaved = false;
+let navUnsavedNote = null;
+function navHereSpace() {
+  const r = state.route;
+  if (r?.page === 'space') return r.spaceId ?? null;
+  if (!r?.dbId) return null;
+  return state.schema.find((sp) => !sp.system && sp.tables.some((t) => t.id === r.dbId))?.spaceId ?? null;
+}
+document.addEventListener('keydown', (e) => {
+  const t = e.target.closest?.('#sidebar button.nav-space, #sidebar a.nav-db');
+  if (!t || e.target !== t || e.metaKey || e.ctrlKey || e.altKey) return;
+  const rows = [...document.querySelectorAll('#sidebar button.nav-space, #sidebar a.nav-db')];
+  const i = rows.indexOf(t);
+  const open = t.getAttribute('aria-expanded');
+  const to = { ArrowDown: rows[i + 1], ArrowUp: rows[i - 1], Home: rows[0], End: rows.at(-1) }[e.key];
+  if (e.key === 'ArrowRight') {
+    if (open === 'false') t.click();
+    else if (open) rows[i + 1]?.focus();
+  } else if (e.key === 'ArrowLeft') {
+    if (open === 'true') t.click();
+    else t.closest('.nav-group, .nav-system')?.querySelector('button.nav-space')?.focus();
+  } else if (e.key === ' ' && t.matches('a')) t.click();
+  else if (to) to.focus();
+  else return;
+  e.preventDefault();
+});
 function renderNav() {
   const nav = $('#nav');
   nav.replaceChildren();
-  const folded = new Set(WeavePrefs.list(FOLDED_SPACES_KEY));
-  const toggleFold = (spaceId) => {
-    if (folded.has(spaceId)) folded.delete(spaceId);
-    else folded.add(spaceId);
-    WeavePrefs.write(FOLDED_SPACES_KEY, JSON.stringify([...folded]));
+  nav.removeAttribute('aria-busy');
+  if (!navOpen) WeavePrefs.drop('weave-folded-spaces');
+  const readOpen = () => { if (!navUnsaved) navOpen = new Set(WeavePrefs.list(NAV_OPEN_KEY)); };
+  readOpen();
+  const here = navHereSpace();
+  if (here && here !== navHere) navAuto.add(here);
+  navHere = here;
+  const opened = (id) => navOpen.has(id) || navAuto.has(id);
+  const saveOpen = () => { navUnsaved = !WeavePrefs.write(NAV_OPEN_KEY, JSON.stringify([...navOpen])); };
+  const focusRow = (id) => document.querySelector(`#sidebar button.nav-space[data-nav-row="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+  const toggleOpen = (id) => {
+    const was = opened(id);
+    readOpen();
+    if (was) {
+      navOpen.delete(id);
+      navAuto.delete(id);
+    } else navOpen.add(id);
+    saveOpen();
     renderNav();
+    focusRow(id);
   };
+  const chev = () => lucideEl('chevron-right', 'wv-icon nav-chev');
+  const newSpace = () => {
+    nav.querySelector('.nav-blank')?.remove();
+    nav.append(inlineNameInput('New space name', async (name) => {
+      const made = await api('POST', '/spaces', { name });
+      const id = made?.spaceId ?? made?.id;
+      if (id) { readOpen(); navOpen.add(id); saveOpen(); }
+      await loadSchema();
+      if (id) focusRow(id);
+    }));
+  };
+  const plus = el('button', {
+    class: 'btn btn-sm btn-icon btn-ghost-secondary wv-btn-sm nav-new', type: 'button', title: state.canManageForms ? 'New space or template' : 'Templates',
+    'aria-label': state.canManageForms ? 'New space or template' : 'Templates', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+    onclick: (e) => {
+      e.stopPropagation();
+      menu([
+        state.canManageForms ? { label: 'New space', icon: 'lucide:plus', section: 'organize', run: newSpace } : null,
+        { label: 'Templates', icon: 'lucide:copy', section: 'organize', run: () => { location.hash = '#/templates'; } },
+      ], { anchor: plus, align: 'right', label: 'New actions' });
+    },
+  }, iconEl('+', 'wv-icon'));
+  nav.append(el('div', { class: 'nav-sec' }, el('span', { class: 'nav-sec-title' }, 'Spaces'), plus));
   for (const space of state.schema) {
     if (space.system) continue;
-    const isFolded = folded.has(space.spaceId);
-    const spaceRow = el('div', { class: 'nav-space-row' },
-      el('a', {
-        class: 'nav-space', href: `#/space/${space.spaceId}`,
-        onclick: (e) => {
-          if (nativeClick(e)) return;
-          if (state.route?.page === 'space' && state.route.spaceId === space.spaceId) {
-            e.preventDefault();
-            toggleFold(space.spaceId);
-          }
-        },
-      }, navIconEl(space.icon, 'space'), el('span', { class: 'nav-space-name', title: space.space }, space.space)),
-      disclosure('nav-caret', !isFolded, {
-        title: isFolded ? `Expand ${space.space}` : `Collapse ${space.space}`,
-        onclick: () => toggleFold(space.spaceId),
-      }),
+    const isOpen = opened(space.spaceId);
+    const onPage = state.route?.page === 'space' && state.route.spaceId === space.spaceId;
+    const spaceRow = el('div', { class: 'nav-space-row' + (onPage || (!isOpen && here === space.spaceId) ? ' is-near' : '') },
       el('button', {
-        class: 'btn btn-sm btn-icon btn-ghost-secondary tiny nav-add-table',
-        title: `New table in ${space.space}`, type: 'button', ...(state.canManageForms ? {} : { hidden: '' }),
-        onclick: () => tableTray({ spaceId: space.spaceId }),
-      }, iconEl('+', 'wv-icon')),
-      kindDots('space', space, () => ({}), { title: `${space.space} actions`, extraClass: 'nav-space-menu', head: true }));
+        class: 'nav-space', type: 'button', 'aria-expanded': String(isOpen), dataset: { navRow: space.spaceId },
+        onclick: () => toggleOpen(space.spaceId),
+      }, chev(), navIconEl(space.icon, 'space'), el('span', { class: 'nav-space-name', title: space.space }, space.space)),
+      el('span', { class: 'nav-acts' },
+        el('button', {
+          class: 'btn btn-sm btn-icon btn-ghost-secondary wv-btn-sm nav-add-table',
+          title: `New table in ${space.space}`, type: 'button', ...(state.canManageForms ? {} : { hidden: '' }),
+          onclick: () => tableTray({ spaceId: space.spaceId }),
+        }, iconEl('+', 'wv-icon')),
+        kindDots('space', space, () => ({}), { title: `${space.space} actions`, extraClass: 'nav-space-menu', head: true })));
     kindContext(spaceRow, 'space', space);
     const tables = el('div', { class: 'nav-tables' });
     const group = el('div', { class: 'nav-group', dataset: { space: space.spaceId } }, spaceRow, tables);
@@ -1800,16 +1885,18 @@ function renderNav() {
     const slot = () => groups().map((g) => g.dataset.space).indexOf(space.spaceId);
     navDrag(spaceRow, group, { items: groups, home: () => nav, save: () => api('PATCH', `/spaces/${space.spaceId}`, { position: slot() }) });
     nav.append(group);
-    if (isFolded) continue;
+    if (!isOpen) continue;
     for (const db of space.tables) {
       if (db.system === 'workflows') continue;
       if (db.system === 'users') continue;
       if (db.system === 'integrations') continue;
+      const on = state.route?.dbId === db.id;
       const row = el('a', {
-        class: 'nav-db' + (state.route?.dbId === db.id ? ' active' : ''),
+        class: 'nav-db' + (on ? ' active' : ''),
         href: `#/table/${db.id}`,
         dataset: { db: db.id },
         draggable: 'false',
+        ...(on ? { 'aria-current': 'page' } : {}),
       }, navIconEl(db.icon, 'table'), el('span', { class: 'nav-db-name', title: db.name }, db.name));
       if (!db.system) {
         row.append(navTableMenu(db));
@@ -1819,42 +1906,37 @@ function renderNav() {
       }
       tables.append(row);
     }
+    if (!tables.children.length) tables.append(el('p', { class: 'nav-hint' }, 'No tables yet'));
   }
-  const foot = el('div', { class: 'nav-foot' },
-    el('button', {
-      class: 'btn btn-sm btn-ghost-secondary', type: 'button', ...(state.canManageForms ? {} : { hidden: '' }),
-      onclick: () => foot.append(inlineNameInput('New space name…', async (name) => {
-        await api('POST', '/spaces', { name });
-        await loadSchema();
-      })),
-    }, '+ New space'),
-    el('a', { class: 'btn btn-sm btn-ghost-secondary wv-gallery-link', href: '#/templates' }, 'Templates'));
-  const systemFolded = folded.has(SYSTEM_FOLD_KEY);
+  if (!nav.querySelector('.nav-group')) {
+    nav.append(el('div', { class: 'nav-blank' },
+      el('strong', { class: 'nav-blank-title' }, 'No spaces yet'),
+      el('p', {}, 'A space holds the tables for one part of your work, such as People or Money.'),
+      el('button', { class: 'btn btn-sm btn-primary', type: 'button', ...(state.canManageForms ? {} : { hidden: '' }), onclick: newSpace }, iconEl('+', 'wv-icon'), 'New space'),
+      el('a', { class: 'btn btn-sm btn-ghost-secondary', href: '#/templates' }, 'Start from a template')));
+  }
+  if (navUnsaved) nav.append(navUnsavedNote ??= el('p', { class: 'nav-hint nav-unsaved', role: 'status' }, 'This browser cannot remember open spaces.'));
+  const systemOpen = navOpen.has(SYSTEM_FOLD_KEY);
   const wf = registryTable('workflows');
   const wfHref = wf ? `#/table/${wf.id}` : '/';
   const people = registryTable('users');
   const links = registryTable('integrations');
   const runs = registryTable('runs');
-  const sysRow = (href, icon, label, on) => el('a', { class: 'nav-db' + (on ? ' active' : ''), href }, lucideEl(icon, 'wv-icon nav-icon'), label);
+  const sysRow = (href, icon, label, on) => el('a', { class: 'nav-db' + (on ? ' active' : ''), href, ...(on ? { 'aria-current': 'page' } : {}) }, lucideEl(icon, 'wv-icon nav-icon'), label);
   const system = el('div', { class: 'nav-system', role: 'group', 'aria-label': 'System' },
     el('div', { class: 'nav-space-row nav-system-head' },
       el('button', {
-        class: 'nav-space', type: 'button', 'aria-expanded': String(!systemFolded),
-        title: systemFolded ? 'Expand System' : 'Collapse System',
-        onclick: () => toggleFold(SYSTEM_FOLD_KEY),
-      }, lucideEl('settings', 'wv-icon nav-icon'), 'System'),
-      disclosure('nav-caret', !systemFolded, {
-        title: systemFolded ? 'Expand System' : 'Collapse System',
-        onclick: () => toggleFold(SYSTEM_FOLD_KEY),
-      })),
-    ...(systemFolded ? [] : [
+        class: 'nav-space', type: 'button', 'aria-expanded': String(systemOpen), dataset: { navRow: SYSTEM_FOLD_KEY },
+        onclick: () => toggleOpen(SYSTEM_FOLD_KEY),
+      }, chev(), lucideEl('settings', 'wv-icon nav-icon'), el('span', { class: 'nav-space-name' }, 'System'))),
+    ...(systemOpen ? [
       sysRow(wfHref, 'workflow', 'Workflows', !!wf && state.route?.dbId === wf.id),
       ...(runs ? [sysRow(`#/table/${runs.id}`, 'activity', 'Runs', state.route?.dbId === runs.id)] : []),
       ...(people ? [sysRow(`#/table/${people.id}`, 'users', 'Users', state.route?.dbId === people.id)] : []),
       ...(links ? [sysRow(`#/table/${links.id}`, 'link', 'Integrations', state.route?.dbId === links.id)] : []),
       sysRow('#/activity', 'activity', 'Activity', state.route?.page === 'activity'),
       sysRow('#/trash', 'trash-2', 'Trash', state.route?.page === 'trash' && !state.route.dbId),
-    ]));
+    ] : []));
   if (!state.healthChip) {
     const status = state.healthChip = el('div', { class: 'nav-health', title: 'This weave instance' });
     status.hidden = true;
@@ -1883,7 +1965,7 @@ function renderNav() {
   }
   const identity = el('div', { class: 'nav-identity' }, accountSlot(), updateSlot(), personalMenuButton());
   document.querySelector('#sidebar .nav-pinned')?.remove();
-  $('#sidebar').append(el('div', { class: 'nav-pinned' }, foot, system, state.healthChip, state.trialChip, identity));
+  $('#sidebar').append(el('div', { class: 'nav-pinned' }, system, state.healthChip, state.trialChip, identity));
   state.accountFace?.();
 }
 
@@ -3577,6 +3659,31 @@ function renameNavTable(db, row) {
   row.after(input);
 }
 
+function renameNavSpace(space) {
+  const row = document.querySelector(`#nav .nav-group[data-space="${CSS.escape(space.spaceId)}"] .nav-space-row`);
+  if (!row?.getClientRects().length) {
+    const title = document.querySelector('#main .view-header .view-title');
+    title?.focus();
+    title?.select?.();
+    return;
+  }
+  const save = async (name) => {
+    await api('PATCH', `/spaces/${space.spaceId}`, { name });
+    await loadSchema();
+    document.querySelector(`#sidebar button.nav-space[data-nav-row="${CSS.escape(space.spaceId)}"]`)?.focus({ preventScroll: true });
+  };
+  const input = inlineNameInput('Space name', save);
+  input.value = space.space;
+  saveOnLeave(input, (name) => {
+    if (!name || name === space.space) { input.remove(); renderNav(); return; }
+    input.disabled = true;
+    save(name).catch((err) => { toast(err.message, true); renderNav(); });
+  });
+  row.style.display = 'none';
+  row.after(input);
+  requestAnimationFrame(() => input.select());
+}
+
 async function duplicateEntity(db, id, opts = {}) {
   const row = await api('GET', `/entities/${id}`);
   const values = { ...row.fields };
@@ -3732,6 +3839,9 @@ const MENU_ROWS = {
     }),
   }),
   space: (space) => ({
+    table: space.system || !state.canManageForms ? null : { label: 'New table', icon: 'lucide:plus', run: () => tableTray({ spaceId: space.spaceId }) },
+    open: space.system ? null : { label: 'Open space page', icon: 'lucide:file-text', run: () => { location.hash = `#/space/${space.spaceId}`; } },
+    rename: space.system || !state.canManageForms ? null : { label: 'Rename', icon: 'lucide:pencil', run: () => renameNavSpace(space) },
     trash: space.system ? null : OPEN_TRASH,
     delete: space.system ? null : trashRow({
       remove: () => api('DELETE', `/spaces/${space.spaceId}`),
@@ -5337,7 +5447,7 @@ function filterTriples(db, active) {
 }
 const FILTER_DEBOUNCE = 250;
 let filterWrites = Promise.resolve();
-function filterStrip(db, onChange, { filters = tableFilters(db), save = null, extra = [] } = {}) {
+function filterStrip(db, onChange, { filters = tableFilters(db), save = null, extra = [], clearable = true } = {}) {
   const wfFields = db.fields.filter(isFilterField);
   if (!wfFields.length && !extra.length) return null;
   const active = Object.fromEntries(Object.entries(filters).map(([k, v]) => [k, [...v]]));
@@ -5390,6 +5500,7 @@ function filterStrip(db, onChange, { filters = tableFilters(db), save = null, ex
   strip.flushPending = flush;
   strip.busy = () => dirty || inflight > 0;
   strip.current = () => active;
+  strip.put = (next) => { for (const k of Object.keys(active)) delete active[k]; Object.assign(active, structuredClone(next)); paint(); return active; };
   const scroll = el('div', { class: 'filter-scroll' });
   for (const f of wfFields) {
     const row = el('div', { class: 'filter-group', role: 'group', 'aria-label': f.name },
@@ -5412,7 +5523,7 @@ function filterStrip(db, onChange, { filters = tableFilters(db), save = null, ex
     }
     row.append(values); scroll.append(row);
   }
-  strip.append(scroll, ...extra, el('div', { class: 'filter-footer' }, note, clear)); paint();
+  strip.append(scroll, ...extra, el('div', { class: 'filter-footer' }, note, clearable ? clear : null)); paint();
   if (!save) queueMicrotask(() => setFilterTotal(db));
   return strip;
 }
@@ -5904,6 +6015,7 @@ function tableViewButton(ref) {
     };
     const build = (current) => [
       tableControlHeader('Views', () => pop?.remove()), viewStrip(current),
+      layoutLine(current, (patch) => setView(current, patch)),
       ...displayBlock(current, (patch) => setView(current, patch)).filter((n) => !n.classList.contains('vp-density')),
       el('hr'),
       el('button', { class: 'chip-pop-row view-reset', type: 'button', onclick: () => reset(true, current) }, lucideEl('undo'), 'Reset view'),
@@ -6096,11 +6208,11 @@ const readPref = (k, d) => WeavePrefs.read(k) ?? d;
 const writePref = (k, v) => WeavePrefs.write(k, v);
 const viewPane = { open: readPref(PANE_KEY, '') === 'open', section: readPref(PANE_SECTION_KEY, 'filters'), note: null, views: false, db: null, strip: null, fields: null };
 const PANE_SECTIONS = {
-  filters: { label: 'Filters', icon: 'list-filter' },
-  sort: { label: 'Sort', icon: 'list-ordered' },
-  group: { label: 'Group', icon: 'group' },
-  fields: { label: 'Fields', icon: 'eye' },
-  display: { label: 'Display', icon: 'sliders-horizontal' },
+  filters: { label: 'Filters', icon: 'list-filter', clear: 'Clear filters', cleared: 'Cleared filters' },
+  sort: { label: 'Sort', icon: 'list-ordered', clear: 'Clear sort', cleared: 'Cleared sort' },
+  group: { label: 'Group', icon: 'group', clear: 'Clear groups', cleared: 'Cleared groups' },
+  fields: { label: 'Fields', icon: 'eye', clear: 'Reset fields', cleared: 'Reset fields' },
+  display: { label: 'Display', icon: 'sliders-horizontal', clear: 'Reset display', cleared: 'Reset display' },
 };
 const NO_SORT_TYPES = ['view', 'document', 'attachments', 'avatar', 'key', 'field'];
 function sortFieldOptions(db) {
@@ -6119,16 +6231,19 @@ function paneSwitch({ label, hint = null, on, data = {}, onChange }) {
   return wrap;
 }
 async function paneWrite(db, patch) {
-  if (!hasView(db)) { toast(BLANK_READ_ONLY, true); return; }
+  if (!hasView(db)) { toast(BLANK_READ_ONLY, true); return false; }
   const release = gridHold();
+  let saved = false;
   try {
     await filterWrites;
     await eyeWrites;
     const res = await api('PATCH', `/tables/${db.id}/views/${encodeURIComponent(db.view.id)}`, patch);
+    saved = true;
     viewPane.note = res?.notes?.length ? res.notes.join(' ') : null;
     await loadSchema();
     await keepScroll(() => showDatabase(db.id, db.view.id));
   } catch (err) { toast(err.message, true); } finally { release(); }
+  return saved;
 }
 function levelsBlock(db, kind, save) {
   const isSort = kind === 'sort';
@@ -6169,20 +6284,25 @@ function levelsBlock(db, kind, save) {
       heading.classList.add('group-heading');
       keyedSeg(heading, `group:${i}:heading`);
     }
-    const act = (cls, icon, label, run, off = false) => el('button', {
-      class: `btn btn-sm btn-icon btn-ghost-secondary vp-act ${cls}`, type: 'button', 'aria-label': label, title: label,
-      dataset: { vpKey: `${kind}:${i}:${cls}` }, ...(off ? { disabled: '' } : {}), onclick: run,
-    }, lucideEl(icon));
-    const grip = el('button', { class: `view-grip vp-grip ${kind}-grip`, type: 'button', 'aria-label': `Reorder ${l.field}`, title: 'Drag to reorder levels' }, lucideEl('grip-vertical'));
+    const grip = levels.length > 1 ? el('button', {
+      class: `view-grip vp-grip ${kind}-grip`, type: 'button', 'aria-label': `Reorder ${l.field}`, title: 'Drag to reorder; ↑ / ↓ to move',
+      dataset: { vpKey: `${kind}:grip:${l.field}` },
+      onkeydown: (e) => {
+        if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+        e.preventDefault();
+        const step = e.key === 'ArrowUp' ? -1 : 1;
+        if (levels[i + step]) move(step);
+      },
+    }, lucideEl('grip-vertical')) : null;
     const card = el('div', { class: `vp-level ${kind}-level`, dataset: { level: l.field }, style: isSort ? null : `--depth:${i}` },
-      el('div', { class: 'vp-level-top' }, grip,
-        el('span', { class: 'vp-level-n' }, String(i + 1)),
-        el('span', { class: 'vp-level-name' }, isSort ? VP.SORT_LEVELS[i] : `Level ${i + 1}`),
-        el('span', { class: 'vp-level-acts' },
-          act(`${kind}-up`, 'arrow-up', `Move ${l.field} up`, () => move(-1), i === 0),
-          act(`${kind}-down`, 'arrow-down', `Move ${l.field} down`, () => move(1), i === levels.length - 1),
-          act(`${kind}-remove`, 'x', `Remove ${l.field}`, () => write(levels.filter((_, k) => k !== i))))),
-      el('div', { class: 'vp-level-bot' }, pick, seg, grain, heading));
+      el('div', { class: 'vp-level-top' }, grip, grip ? el('span', { class: 'vp-level-n' }, String(i + 1)) : null, pick,
+        el('button', {
+          class: `btn btn-sm btn-icon btn-ghost-secondary vp-act ${kind}-remove`, type: 'button', 'aria-label': `Remove ${l.field}`, title: `Remove ${l.field}`,
+          dataset: { vpKey: `${kind}:${i}:${kind}-remove` }, onclick: () => write(levels.filter((_, k) => k !== i)),
+        }, lucideEl('x'))),
+      el('div', { class: 'vp-level-bot' }, seg, grain, heading));
+    box.append(card);
+    if (!grip) return;
     RO().guard(grip);
     grip.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
@@ -6194,7 +6314,6 @@ function levelsBlock(db, kind, save) {
         write(rest);
       }, { rows: `.${kind}-level`, key: (r) => r.dataset.level });
     });
-    box.append(card);
   });
   const left = pool.filter(free);
   const word = isSort ? 'sort' : 'group';
@@ -6202,7 +6321,7 @@ function levelsBlock(db, kind, save) {
   if (viewPane.note) out.push(el('div', { class: 'vp-note', role: 'status' }, lucideEl('info'), el('span', {}, viewPane.note)));
   out.push(box);
   if (!isSort && levels.length > 2 && isBoardLayout(db) && boardCore.groupsOf(v) === 'side') {
-    out.push(el('p', { class: 'vp-hint' }, 'Side by side shows levels 1 and 2. Level 3 and deeper group the Table layout only.'));
+    out.push(el('p', { class: 'vp-hint' }, 'Columns show levels 1 and 2. Level 3 and deeper group the Table layout only.'));
   }
   if (levels.length < cap) {
     const add = el('button', { class: `vp-add-level ${kind}-add`, type: 'button', dataset: { vpKey: `${kind}:add` }, ...(left.length ? {} : { disabled: '' }) },
@@ -6237,7 +6356,7 @@ function listRowPrefs(db, save) {
   doneSel.querySelector('.picker-face').dataset.vpKey = 'group:completed';
   doneSel.input.addEventListener('change', () => save({ completedBy: doneSel.input.value || null }));
   const hide = v.group?.length ? [paneSwitch({ label: 'Hide empty groups', on: !!v.hideEmpty, data: { hideEmpty: '' }, onChange: (on) => save({ hideEmpty: on }) })] : [];
-  return [...hide, el('div', { class: 'eye-head' }, 'Rows'),
+  return [...hide,
     el('label', { class: 'group-pref' }, el('span', {}, 'Completed by'), doneSel)];
 }
 function drawnGroupKeys(db) {
@@ -6254,15 +6373,16 @@ function keyedSeg(seg, name) {
   for (const b of seg.querySelectorAll('.seg-opt')) b.dataset.vpKey = `${name}:${b.textContent}`;
   return seg;
 }
+function layoutLine(db, save) {
+  return el('div', { class: 'view-layout vp-line vp-layout' }, el('span', { class: 'view-layout-label' }, 'Layout'),
+    keyedSeg(segCtl([{ id: 'table', label: 'Table', title: 'Records to compare' },
+      { id: 'board', label: 'Board', title: 'Things to move or pick between: kanban columns or a picture gallery' }],
+    isBoardLayout(db) ? 'board' : 'table', (next) => save({ layout: next })), 'layout'));
+}
 function displayBlock(db, save) {
   const v = db.view ?? {};
   const rollups = showsRollups(db);
-  const layout = v.layout === 'board' ? 'board' : 'table';
   const out = [
-    el('div', { class: 'view-layout vp-line' }, el('span', { class: 'view-layout-label' }, 'Layout'),
-      keyedSeg(segCtl([{ id: 'table', label: 'Table', title: 'Records to compare' },
-        { id: 'board', label: 'Board', title: 'Things to move or pick between: kanban columns or a picture gallery' }],
-      layout, (next) => save({ layout: next })), 'layout')),
     el('div', { class: 'vp-line vp-density' }, el('span', { class: 'view-layout-label' }, 'Density'),
       keyedSeg(segCtl([{ id: 'compact', label: 'Compact', title: 'Short rows, for scanning' }, { id: 'comfortable', label: 'Comfortable', title: 'Roomy rows, for reading' },
         { id: 'spacious', label: 'Spacious', title: 'Two lines per row, for long values' }], gridDensity(db), (mode) => {
@@ -6274,10 +6394,7 @@ function displayBlock(db, save) {
     ...(isBoardLayout(db) ? boardControls(db, save) : []),
   ];
   if (db.system) return out;
-  if (isBoardLayout(db)) {
-    out.push(el('hr'), el('p', { class: 'vp-hint' }, 'Σ Rollups show in the Table layout.'));
-    return out;
-  }
+  if (isBoardLayout(db)) return rollups ? [...out, el('p', { class: 'vp-hint' }, 'Σ Rollups show in the Table layout.')] : out;
   out.push(el('hr'), paneSwitch({ label: 'Σ Rollups', hint: 'Totals for every group and the whole table', on: rollups, data: { rollups: '' },
     onChange: async (on) => { if (on && !db.view?.blank) await footDefaultCount(db); save({ rollups: on }); } }));
   if (!rollups) return out;
@@ -6372,8 +6489,8 @@ function paneValue(db, key) {
   if (key === 'sort') return (gridSort(db) ?? []).map((s) => `${s.field} ${s.dir === 'desc' ? '↓' : '↑'}`).join(', ') || 'None';
   if (key === 'group') return (v.group ?? []).map((l) => l.field).join(listCore.SEP) || 'None';
   if (key === 'fields') return fieldsCount(db);
-  const layout = v.layout === 'board' ? 'Board' : 'Table';
-  return `${layout}, ${DENSITY_LABELS[gridDensity(db)]}${showsRollups(db) ? `, Σ ${({ all: 'every level', top: 'top level', none: 'grand total' })[v.subtotals ?? 'all']}` : ''}`;
+  if (isBoardLayout(db)) return `${BOARD_GROUPS[boardCore.groupsOf(v)]}, ${DENSITY_LABELS[gridDensity(db)]}`;
+  return `${DENSITY_LABELS[gridDensity(db)]}${showsRollups(db) ? `, Σ ${({ all: 'every level', top: 'top level', none: 'grand total' })[v.subtotals ?? 'all']}` : ''}`;
 }
 function fieldsCount(db) {
   const shown = visibleCols(db).length + (db.columns ? 0 : (db.systemFields ?? []).filter((n) => SYSTEM_COLS[n]).length);
@@ -6385,8 +6502,38 @@ function paneChanged(db, key) {
   if (key === 'filters') return VP.activeFilters(v) > 0;
   if (key === 'sort') return !!gridSort(db);
   if (key === 'group') return !!v.group?.length;
-  if (key === 'fields') return JSON.stringify(visibleCols(db)) !== JSON.stringify(systemDefault(db).fields.filter((n) => !colField(db, n)?.newLink));
-  return v.layout === 'board' || gridDensity(db) !== 'comfortable' || showsRollups(db);
+  if (key === 'fields') return JSON.stringify(visibleCols(db)) !== JSON.stringify(paneDefault(db, key).fields);
+  if (isBoardLayout(db)) return gridDensity(db) !== 'comfortable' || ['groups', 'picture', 'fit', 'frame', 'flow'].some((k) => v[k] != null);
+  return gridDensity(db) !== 'comfortable' || showsRollups(db);
+}
+function paneDefault(db, key) {
+  const d = systemDefault(db);
+  const pick = (...ks) => Object.fromEntries(ks.map((k) => [k, d[k]]));
+  if (key === 'filters') return pick('filters', 'deleted');
+  if (key === 'sort') return pick('sort');
+  if (key === 'group') return pick('group', 'collapsed', 'hideEmpty', 'completedBy');
+  if (key === 'fields') return { fields: d.fields.filter((n) => !colField(db, n)?.newLink) };
+  return isBoardLayout(db) ? pick('density', 'groups', 'picture', 'fit', 'frame', 'flow') : pick('density', 'rollups', 'subtotals');
+}
+async function paneClear(db, patch, done) {
+  if (!hasView(db)) { toast(BLANK_READ_ONLY, true); return; }
+  const flushed = viewPane.strip?.flushPending?.();
+  const strip = patch.filters && viewPane.strip?.wvKey === `${db.id}|${db.view.id}` && viewPane.strip.put ? viewPane.strip : null;
+  const next = strip ? { ...patch, filters: strip.put({}) } : patch;
+  await flushed;
+  const live = allTables().find((t) => t.id === db.id)?.views?.find((v) => v.id === db.view.id) ?? db.view;
+  const blank = systemDefault(db);
+  const before = Object.fromEntries(Object.keys(patch).map((k) => [k, structuredClone(live[k] ?? (k === 'rollups' ? null : blank[k] ?? null))]));
+  if (patch.widths) before.widths = { ...live.widths };
+  if (!await paneWrite(db, next)) {
+    if (strip && !strip.busy()) strip.put(before.filters);
+    return;
+  }
+  toast(done, false, { label: 'Undo', run: async () => {
+    try { await api('PATCH', `/tables/${db.id}/views/${encodeURIComponent(db.view.id)}`, before); } catch (err) { toast(err.message, true); return; }
+    await loadSchema();
+    if (state.route?.page === 'db' && state.route.dbId === db.id) await keepScroll(() => showDatabase(db.id, state.route.view));
+  } });
 }
 function paneFilters(db) {
   const same = viewPane.strip && viewPane.strip.wvKey === `${db.id}|${db.view?.id}`;
@@ -6397,7 +6544,7 @@ function paneFilters(db) {
     label: `Include deleted ${db.term.plural}`, hint: `${($('#main')?.wvDraw?.trashCount ?? 0).toLocaleString('en-US')} in the trash; struck through, never totalled`, on: showsDeleted(db), data: { deleted: '' },
     onChange: (on) => paneWrite(db, { deleted: on }),
   });
-  const strip = filterStrip(db, () => keepScroll(() => showDatabase(db.id, db.view?.id)), { extra: db.system ? [] : [deleted] })
+  const strip = filterStrip(db, () => keepScroll(() => showDatabase(db.id, db.view?.id)), { extra: db.system ? [] : [deleted], clearable: false })
     ?? el('div', { class: 'table-control-note' }, 'Workflow, toggle and select fields provide filters. This table has none.');
   strip.wvKey = `${db.id}|${db.view?.id}`;
   strip.wvFilters = structuredClone(tableFilters(db));
@@ -6499,22 +6646,27 @@ function renderViewPane(pane, db, { force = false } = {}) {
       },
     }, el('span', { class: 'vp-icon' }, lucideEl(s.icon)), el('span', { class: 'vp-name' }, s.label),
     el('span', { class: 'vp-value', title: value }, value), lucideEl('chevron-down', 'wv-icon vp-chev'));
-    return el('section', { class: 'vp-section', dataset: { section: key } }, head,
+    const clear = paneChanged(db, key) ? el('button', {
+      class: 'btn btn-sm btn-icon btn-ghost-secondary vp-act vp-clear', type: 'button', 'aria-label': s.clear, title: s.clear,
+      dataset: { vpKey: `clear:${key}` }, onclick: async () => {
+        await paneClear(db, paneDefault(db, key), s.cleared);
+        pane.querySelector(`.vp-acc[data-section="${key}"]`)?.focus({ preventScroll: true });
+      },
+    }, lucideEl('x')) : null;
+    return el('section', { class: 'vp-section', dataset: { section: key } }, el('div', { class: 'vp-acc-row' }, head, clear),
       open ? el('div', { class: 'vp-body', id: `vp-body-${key}`, role: 'region', 'aria-label': s.label }, ...paneBody(db, key)) : null);
   });
-  const resetView = async (raw) => {
+  const resetView = async () => {
     if (!hasView(db)) return toast(BLANK_READ_ONLY, true);
     stopTableSearchTimer();
     tableSearch = { ...tableSearch, text: '', focus: false, only: null };
-    await paneWrite(db, raw ? systemDefault(db, db.view) : { filters: {}, sort: [], search: '', deleted: false, group: null, collapsed: null });
+    await paneClear(db, { ...systemDefault(db, db.view), ...paneDefault(db, 'fields') }, `Reset ${db.view.name}`);
   };
   const foot = el('div', { class: 'vp-foot' },
     el('button', { class: 'btn btn-sm view-reset', type: 'button', dataset: { vpKey: 'reset' },
       title: 'Every field in schema order as a Table with no grouping; no filters, sorting, search, deleted records or Σ rollups; Comfortable density',
-      onclick: () => resetView(true) }, lucideEl('undo'), 'Reset view'),
-    el('button', { class: 'btn btn-sm view-clear', type: 'button', dataset: { vpKey: 'clear' },
-      title: 'Clear filters, deleted records, search, sorting and grouping', onclick: () => resetView(false) }, lucideEl('x'), 'Clear all'));
-  const scroll = el('div', { class: 'vp-scroll' }, el('div', { class: 'vp-picker' }, pick, views), ...sections);
+      onclick: resetView }, lucideEl('undo'), 'Reset view'));
+  const scroll = el('div', { class: 'vp-scroll' }, el('div', { class: 'vp-picker' }, pick, views, layoutLine(db, (patch) => paneWrite(db, patch))), ...sections);
   pane.replaceChildren(
     el('div', { class: 'vp-head' }, el('strong', {}, 'View'),
       el('button', { class: 'btn btn-sm btn-icon btn-ghost-secondary vp-close', type: 'button', 'aria-label': 'Close view pane', title: 'Close', onclick: () => setPaneOpen(false) }, lucideEl('x'))),
@@ -6977,6 +7129,7 @@ function boardCardFields(db) {
   const shown = new Set(db.columns ?? []);
   return db.fields.filter((f) => shown.has(f.name) && f !== name && f.role !== 'name' && f.name !== cover?.name && f.type !== 'document' && f.type !== 'view');
 }
+const BOARD_GROUPS = { side: 'Columns', stacked: 'Gallery' };
 const PICTURE_LABELS = { off: 'Off', small: 'Small', medium: 'Medium', large: 'Large' };
 const FIT_OPTIONS = [
   { id: 'crop', label: 'Crop', title: 'Fill the card shape, trimming the edges' },
@@ -6989,14 +7142,10 @@ function boardControls(db, put) {
   const cover = boardCore.coverField(db);
   const fit = boardCore.fitOf(v);
   const picture = boardCore.pictureOf(db, v);
-  const columns = { groups: 'side', picture: 'off' };
   const shaped = !!cover && picture !== 'off';
-  const row = (cls, label, ctl) => el('div', { class: `view-layout ${cls}` }, el('span', { class: 'view-layout-label' }, label), ctl);
+  const row = (cls, label, ctl) => el('div', { class: `view-layout vp-line ${cls}` }, el('span', { class: 'view-layout-label' }, label), ctl);
   return [
-    row('board-presets', 'Start from', el('span', { class: 'board-preset-row' },
-      el('button', { class: 'btn btn-sm board-preset', type: 'button', dataset: { vpKey: 'preset:Columns' }, title: 'Kanban: columns side by side, no picture', onclick: () => put(columns) }, 'Columns'),
-      el('button', { class: 'btn btn-sm board-preset', type: 'button', dataset: { vpKey: 'preset:Gallery' }, title: 'Gallery: groups stacked, each card headed by its cover picture', onclick: () => put({ groups: 'stacked', picture: cover?.size ?? 'medium' }) }, 'Gallery'))),
-    row('board-groups', 'Groups', keyedSeg(segCtl([{ id: 'stacked', label: 'Stacked' }, { id: 'side', label: 'Side by side' }], boardCore.groupsOf(v), (groups) => put({ groups })), 'board-groups')),
+    row('board-groups', 'Cards in', keyedSeg(segCtl([{ id: 'side', label: BOARD_GROUPS.side, title: 'Kanban: one column per group' }, { id: 'stacked', label: BOARD_GROUPS.stacked, title: 'Groups stacked down the page, cards side by side in each' }], boardCore.groupsOf(v), (groups) => put({ groups })), 'board-groups')),
     row('board-picture', 'Picture', keyedSeg(segCtl(boardCore.PICTURES.map((id) => ({ id, label: PICTURE_LABELS[id], ...(id !== 'off' && !cover ? { title: 'Set an attachments field to Show as cover to give cards a picture' } : {}) })),
       picture, (size) => put({ picture: size })), 'board-picture')),
     !shaped ? null : row('board-fit', 'Fit', keyedSeg(segCtl(FIT_OPTIONS, fit, (next) => put({ fit: next })), 'board-fit')),

@@ -23,7 +23,8 @@ if (s) {
   for (const theme of ['light', 'dark']) {
     test(`${theme}: the sidebar's Templates link opens a gallery of every starter, grouped by category`, async () => {
       const page = await open('#/', { theme });
-      const link = page.locator('.nav-foot a.wv-gallery-link');
+      await page.locator('#nav .nav-new').click();
+      const link = page.locator('.wv-menu [role="menuitem"]', { hasText: 'Templates' });
       assert.equal((await link.textContent()).trim(), 'Templates');
       await link.click();
       await page.waitForFunction(() => location.hash === '#/templates');

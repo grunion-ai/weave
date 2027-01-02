@@ -25,7 +25,6 @@ const s = await launch('disclosure', (weave) => {
 });
 
 const SITES = {
-  nav: '#sidebar .nav-caret',
   section: '.doc-section .doc-section-head .doc-caret',
   fields: '.block-head .doc-caret',
   heading: '.doc-fold-layer .doc-fold',
@@ -69,12 +68,11 @@ if (s) {
       await page.waitForSelector('.wv-schema[open]');
       await settle(page);
       const schemaOpen = await page.evaluate(read, SITES.schema);
-      const navOpen = await page.evaluate(read, SITES.nav);
 
       await page.goto(`${base}/#/entity/${acme.id}`, { waitUntil: 'networkidle' });
       await page.waitForSelector(SITES.heading, { timeout: 20000 });
       await page.waitForSelector(SITES.section);
-      const open = { schema: schemaOpen, nav: navOpen };
+      const open = { schema: schemaOpen };
       for (const k of ['section', 'fields', 'heading']) open[k] = await page.evaluate(read, SITES[k]);
       await page.evaluate((sel) => document.querySelector(sel).click(), SITES.heading);
       await page.waitForSelector(`${SITES.heading}.folded`);
@@ -86,10 +84,6 @@ if (s) {
       }
       await settle(page);
       for (const k of ['section', 'fields']) closed[k] = await page.evaluate(read, SITES[k]);
-      await page.locator(SITES.nav).first().click();
-      await page.waitForSelector('#sidebar .nav-caret[aria-expanded="false"]');
-      await settle(page);
-      closed.nav = await page.evaluate(read, SITES.nav);
 
       for (const [k, m] of Object.entries(open)) {
         assert.ok(m, `${k}: the disclosure is on the page`);
@@ -100,7 +94,7 @@ if (s) {
         assert.equal(closed[k].turn, 'none', `${k}: closed points it right`);
         assert.deepEqual([closed[k].w, closed[k].h], [24, 24], `${k}: closed keeps the box`);
       }
-      for (const k of ['nav', 'section', 'fields', 'heading']) {
+      for (const k of ['section', 'fields', 'heading']) {
         assert.equal(open[k].expanded, 'true', `${k}: aria-expanded reads open`);
         assert.equal(closed[k].expanded, 'false', `${k}: aria-expanded reads closed`);
       }
