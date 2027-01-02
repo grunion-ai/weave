@@ -153,6 +153,23 @@ test('what is missing is asked in order, and a rule with nothing missing is read
   assert.equal(say({ trigger: daily, actions: [{ type: 'set-field', field: 'State', value: 'Done' }] }), '');
 });
 
+test('an address counts once it has http(s) and a host, and a list needs https (Issue #2142)', () => {
+  const say = (trigger, ...actions) => W.missing({ ...blank(), trigger, actions }, TASKS);
+  for (const type of ['webhook', 'http-request']) {
+    for (const url of ['example.com/hook', 'ftp://example.com/hook', 'https:///hook', 'http://?x=1']) assert.equal(say(daily, { type, url }), 'Add an http(s) address for step 1', `${type} ${url}`);
+    for (const url of ['', ' ', 'https://', 'http://', undefined]) assert.equal(say(daily, { type, url }), 'Add the address of step 1', `${type} ${url}`);
+    for (const url of ['https://example.com/hook', ' HTTP://example.com ', 'https://example.com/{{Name}}?q={{Name}}']) assert.equal(say(daily, { type, url }), '', `${type} ${url}`);
+  }
+  for (const url of ['https://{{Host}}/x', 'https://api.{{Host}}']) {
+    assert.equal(say(daily, { type: 'http-request', url }), 'Write out the host of step 1', url);
+    assert.equal(say(daily, { type: 'webhook', url }), '', 'the server takes a placeholder there');
+  }
+  const list = (url) => say({ type: 'listener-changed', integration: 'Acme', url, key: 'id' }, { type: 'http-request', url: 'https://a.example' });
+  for (const url of ['a.example/v1', 'http://a.example/v1', 'ftp://a.example']) assert.equal(list(url), 'Add an https address for the list', url);
+  for (const url of [undefined, 'https://']) assert.equal(list(url), 'Add the address of the list', String(url));
+  assert.equal(list('https://a.example/v1'), '');
+});
+
 test('each part says itself on one line', () => {
   assert.equal(W.whenSay(null), 'Pick a trigger');
   assert.equal(W.whenSay({ type: 'entity-created' }), 'A record is created');

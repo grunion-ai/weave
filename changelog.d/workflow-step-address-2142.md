@@ -1,0 +1,1 @@
+- On the workflow page, a webhook or API step whose address has no `http://` or `https://` is no longer called complete: the line beside the switch reads "Add an http(s) address for step 1". The address of a watched list needs `https://` ([[Issue#2142]]).
