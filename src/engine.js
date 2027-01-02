@@ -1,4 +1,4 @@
-import { RUN_COLUMNS, RUN_FIELD_KEYS, RUN_STATUSES, RUN_TERMINAL, RUN_MAIL_WINDOW_MS, RUN_MAIL_ATTEMPTS, RULE_RUNS_KEPT, RULE_RUN_SAMPLE, RULE_RUN_BY, LOST_RUN, DROPPED_RUN, TRY_SAMPLE, EMAIL_EVENTS, EMAIL_ROWS, RUN_MAIL_LACKS, RULE_MAIL_LACKS, runInput, runPatch, runOut } from './runs.js';
+import { RUN_COLUMNS, RUN_FIELD_KEYS, RUN_STATUSES, RUN_TERMINAL, RUN_MAIL_WINDOW_MS, RUN_MAIL_ATTEMPTS, RULE_RUNS_KEPT, RULE_RUN_SAMPLE, RULE_RUN_BY, LOST_RUN, LOST_ANSWER, DROPPED_RUN, TRY_SAMPLE, EMAIL_EVENTS, EMAIL_ROWS, RUN_MAIL_LACKS, RULE_MAIL_LACKS, runInput, runPatch, runOut } from './runs.js';
 import { runEmail, ruleEmail, ruleSubject, art } from './mail.js';
 import '../public/chip-core.js';
 import '../public/date-grain.js';
@@ -26,7 +26,7 @@ import { workspaceName, workspaceSlug, nameFromFile, hostSlugRefusal } from './w
 import { Store, WeaveError, writeFileDurable, linkFileDurable, sameBytes, streamToFileDurable } from './store.js';
 import { notSaved } from './errors.js';
 import { FILL_TYPES, EXPLAINED_OPTIONS_MAX, fillRuleValue, resolveFill, fillProblems, fillMessage, describeFill } from './field-hints.js';
-import { parseCron, dueBetween, nextDue, nextEvery, diffItems, retryAfterMs, pollPrune, POLL_SLOWEST_DEFAULT, POLL_SLOWEST_MAX } from './schedule.js';
+import { CATCH_UP_MS, parseCron, dueBetween, nextDue, nextEvery, diffItems, retryAfterMs, pollPrune, POLL_SLOWEST_DEFAULT, POLL_SLOWEST_MAX } from './schedule.js';
 import { DELIVERY_ATTEMPTS, DeliveryError, retryDelayMs, waitingReason, exhaustedReason, DELIVERIES_DESCRIPTION, DELIVERY_STATUSES, deliveryName, requestText, attemptsText, INBOUND_WINDOW_MS, ECHO_WINDOW_MS, ECHO_KEEP, claimKey, matchesEcho, sentValues, utcMinute, HOOK_BODY_MAX, HOOK_LOG_KEEP, hookKeyName, hookRefusal } from './delivery.js';
 import * as Shares from './shares.js';
 import { ANONYMOUS, RANK, SPACE_ACCESS, viewerOf, viewerFor, spaceRole, workspaceRole, seatRole, lower, withViewers, unrestricted } from './access.js';
@@ -296,6 +296,7 @@ const ATTACHMENT_LOOK_KEYS = ['preview', 'size', 'fit', 'displayInline'];
 
 const isBoolType = (t) => t === 'checkbox' || t === 'toggle';
 const COMPUTED_TYPES = ['lookup', 'rollup', 'formula', 'view'];
+const CSV_LEFT_OUT = new Set([...COMPUTED_TYPES, 'attachments', 'avatar']);
 const DERIVED_CACHE_CAP = 32;
 const FieldDialogCore = sharedGlobal('fieldDialogCore');
 export const { STATE_CATEGORIES, DEFAULT_WORKFLOW_STATES } = FieldDialogCore;
@@ -621,8 +622,32 @@ function compileHook(trigger) {
 }
 const hookOut = (t) => Object.fromEntries(Object.keys(HOOK_PARTS).filter((k) => t[k] != null).map((k) => [k, t[k]]));
 const triggerOut = (t) => (t.type === 'schedule' ? scheduleOut(t) : t.type === 'listener-changed' ? listenerOut(t) : t.type === 'webhook-inbound' ? hookOut(t) : whereOut(t));
+const UNWATCHED_TYPES = [...COMPUTED_TYPES, 'relation', 'document'];
 const LISTENER_ACTIONS = ['upsert-row', 'http-request', 'start-run', 'update-run'];
 const HOOK_RECORD_ACTIONS = ['set-field', 'add-comment'];
+const SPEC_KEYS = ['table', 'trigger', 'actions', 'email', 'name'];
+const TRIGGER_KEYS = {
+  'entity-created': ['where'], 'field-updated': ['field', 'where'], 'state-changed': ['field', 'toState', 'where'], schedule: ['cron', 'zone', 'where'],
+  'listener-changed': ['integration', 'url', 'method', 'headers', 'items', 'key', 'cursor', 'maxInterval'], 'webhook-inbound': Object.keys(HOOK_PARTS),
+};
+const RUN_PATCH = ['status', 'summary', 'error', 'sessionUrl'];
+const ACTION_KEYS = {
+  'set-field': ['field', 'value'], 'append-doc': ['field', 'text'], 'add-comment': ['text', 'author'], webhook: ['url', 'signWith'],
+  'upsert-row': ['table', 'key', 'fields'], 'http-request': ['method', 'url', 'integration', 'signWith', 'headers', 'body', 'response'],
+  'start-run': ['name', 'recipient', 'timeoutMinutes'], 'update-run': ['run', ...RUN_PATCH],
+};
+function refuseUnknown(part, what, keys) {
+  const odd = Object.keys(part).find((k) => k !== 'type' && part[k] !== undefined && !keys.includes(k));
+  if (odd) throw new WeaveError(`'${odd}' is not a part of ${what}, which takes ${allOf(keys)}`, 'invalid');
+}
+function refuseIdle(a) {
+  if ((a.type === 'add-comment' || a.type === 'append-doc') && !String(a.text ?? '').trim()) throw new WeaveError(`The ${a.type} action needs its text`, 'invalid');
+  if (a.type === 'update-run' && !RUN_PATCH.some((k) => a[k] !== undefined)) throw new WeaveError('The update-run action changes nothing: give it a status, summary, error or sessionUrl', 'invalid');
+  if (a.type !== 'webhook') return;
+  const url = String(a.url ?? '').trim();
+  if (url.includes('{{')) throw new WeaveError('A webhook posts to one written-out url and fills no placeholder in it: use http-request for a url with placeholders', 'invalid');
+  if (HTTP_URL.test(url)) try { new URL(url); } catch { throw new WeaveError(`'${url}' is not a URL`, 'invalid'); }
+}
 const ACTION_TEXT_MAX = 200;
 const boundedText = (v) => (typeof v === 'string' && v.length > ACTION_TEXT_MAX ? `${v.slice(0, ACTION_TEXT_MAX)}…` : v);
 const workflowScript = (spec) => `${JSON.stringify(spec, null, 2)}\n`;
@@ -671,6 +696,7 @@ const HTTP_STEP_BODY_MAX = 16 * 1024;
 const itemRow = (key, item) => ({ id: `item:${key}`, key, item, publicId: null, values: {}, docs: {}, comments: [] });
 const hookPathOf = (wsId, id) => `/w/${wsId}/api/hooks/${id}`;
 const OUTBOUND = Symbol('outbound');
+const PARKED = Symbol('parked');
 const CREDENTIAL_HEADERS = new Set(['authorization', 'proxy-authorization', 'cookie']);
 const blankTemplates = (s) => s.replace(/\{\{[^}]*\}\}/g, 'x');
 function fillJson(v, fill) {
@@ -959,6 +985,63 @@ function formulaCostume(config) {
 }
 
 function dressDateRange(c, value) { return DG.formatDateRange(value, c); }
+
+function numberReader(c) {
+  const literal = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const code = c.currency ?? (c.format === 'currency' ? 'USD' : null);
+  let mark = '';
+  if (code) {
+    try { mark = new Intl.NumberFormat('en-US', { style: 'currency', currency: code }).formatToParts(0).find((p) => p.type === 'currency').value; } catch { mark = code; }
+  }
+  const tail = c.format === 'percent' ? '%' : c.unit ?? '';
+  const whole = c.separator || mark ? '[1-9]\\d{0,2}(?:,\\d{3})+|\\d+' : '\\d+';
+  const shape = new RegExp(`^(-?) ?(?:${literal(mark)})? ?((?:${whole})(?:\\.\\d+)?) ?(${literal(tail)})?$`);
+  return (cell) => {
+    const text = cell.replace(/[\u00a0\u202f]/g, ' ').trim();
+    const m = shape.exec(c.accounting ? text.replace(/^\((.+)\)$/, '-$1') : text);
+    if (!m || (c.decimals !== 3 && /^[1-9]\d{0,2}\.\d{3}$/.test(m[2]))) return cell;
+    const n = Number(m[2].replaceAll(',', ''));
+    const value = c.format === 'percent' && m[3] ? Number((n / 100).toPrecision(15)) : n;
+    return m[1] ? -value : value;
+  };
+}
+
+function shownDate(c, text, year = null) {
+  if (c.format === 'quarter' || c.format === 'relative') return null;
+  const words = text.replace(/\d{1,2}:\d{2}.*$/, '').match(/[a-z]+|\d+/gi) ?? [];
+  const month = words.map((w) => DG.MON.indexOf(w.slice(0, 3)) + 1).find(Boolean) ?? null;
+  const y = words.find((w) => /^\d{4}$/.test(w)) ?? year;
+  const rest = words.filter((w) => /^\d{1,2}$/.test(w)).map(Number);
+  const grain = DG.grainOf(c);
+  if (c.format === 'eu' && grain.includes('day')) rest.reverse();
+  const [m, d] = month ? [month, rest[0]] : grain.includes('month') ? rest : [null, rest[0]];
+  const parts = { y, m, d, t: c.time ? DG.parseClock(text) : null };
+  if (grain.some((part) => !parts[part[0]])) return null;
+  const stored = DG.storeOf(grain, parts, c.time);
+  try { DG.coerce({ ...c, time: !!parts.t }, stored); } catch { return null; }
+  return c.zone === 'instant' ? DG.toInstant(stored, c.viewerZone) : stored;
+}
+
+function showsAs(c, format, value, cell) {
+  const bare = (s) => s.replace(/\b0+(?=\d)/g, '').replace(/\s+/g, '').toLowerCase();
+  return DG.CLOCKS.some((clock) => bare(format(value, { ...c, clock })) === bare(cell));
+}
+
+function readDateCell(c, cell) {
+  const stored = shownDate(c, cell);
+  return stored && showsAs(c, DG.formatDate, stored, cell) ? stored : cell;
+}
+
+function readRangeCell(c, cell) {
+  const sides = cell.split(cell.includes(' – ') ? ' – ' : '/').map((s) => s.trim());
+  if (sides.length !== 2) return cell;
+  const end = shownDate(c, sides[1].replace(/ · [^·]*$/, ''));
+  const start = end && shownDate(c, sides[0], DG.partsOf(end).y);
+  const lentYear = DG.grainOf(c).includes('year') && !/\d{4}/.test(sides[0]);
+  if (start && !(lentYear && start > end) && showsAs(c, DG.formatDateRange, { start, end }, cell)) return { start, end };
+  const [from, to] = sides.map((s) => s.replace(/^(\d{4}-\d{2}-\d{2}) /, '$1T'));
+  return DG.partsOf(from) && DG.partsOf(to) ? { start: from, end: to } : cell;
+}
 
 function numberConfig(config, { formula = false } = {}) {
   const out = {};
@@ -2647,6 +2730,7 @@ export class Weave {
     if (patch.access != null) { if (patch.access === 'private') s.access = 'private'; else delete s.access; }
     if (patch.position != null) this.#placeSpace(s, patch.position);
     this.#syncSpaceRow(s);
+    if (patch.name != null) this.#reg.#settleWorkflows();
     this.save();
     return s;
   }
@@ -2663,11 +2747,13 @@ export class Weave {
       this.save();
       return s;
     }
-    for (const db of this.listTables(s.id, { includeDeleted: true })) this.deleteTable(db.id, { hard: true });
-    delete this.state.spaces[s.id];
-    this.#dropSysRow('spaces', s.id);
-    this.#audit('space-deleted', { name: s.name }, s.id);
-    this.save();
+    this.store.batch(() => this.#oneSave(() => {
+      for (const db of this.listTables(s.id, { includeDeleted: true })) this.deleteTable(db.id, { hard: true });
+      delete this.state.spaces[s.id];
+      this.#dropSysRow('spaces', s.id);
+      this.#audit('space-deleted', { name: s.name }, s.id);
+      this.save();
+    }));
   }
 
   restoreSpace(ref) {
@@ -2973,6 +3059,10 @@ export class Weave {
       this.save();
       return db;
     }
+    this.store.batch(() => this.#oneSave(() => this.#purgeTable(db)));
+  }
+
+  #purgeTable(db) {
     const touched = this.#spacesTouching(db);
     for (const e of this.listEntities(db.id, { includeDeleted: true })) {
       this.deleteEntity(e.id, { hard: true });
@@ -7503,7 +7593,10 @@ export class Weave {
       if (!spec) continue;
       const script = r.reg.#wfField('Script');
       r.script = workflowScript(spec);
-      r.reg.#stamp(r.row, () => { r.row.docs[script.id] = r.script; });
+      r.reg.#stamp(r.row, () => {
+        r.row.docs[script.id] = r.script;
+        if (r.row.rule) r.row.rule = { ...r.row.rule, text: r.script, trigger: r.next.trigger, actions: r.next.actions };
+      });
       r.reg.#wfRules = null;
       if (r.reg !== this) r.reg.save();
     }
@@ -10882,7 +10975,7 @@ export class Weave {
     try { return fn(); } finally { reg.actor = was; }
   }
 
-  #compileSpec(spec, { held = [], byAddress = !this.#belowArchitect() } = {}) {
+  #compileSpec(spec, { held = [], byAddress = !this.#belowArchitect(), strict = true } = {}) {
     if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw new WeaveError('The Script is not a rule: write {"table", "trigger", "actions"} as JSON', 'invalid');
     if (spec.table == null || spec.table === '') throw new WeaveError('The Script names no table', 'invalid');
     const db = this.getTable(spec.table);
@@ -10892,6 +10985,10 @@ export class Weave {
       throw new WeaveError(`Invalid automation trigger`, 'invalid');
     }
     const filter = this.#ruleWhere(db, trigger);
+    if (strict) {
+      refuseUnknown(spec, 'a workflow', SPEC_KEYS);
+      refuseUnknown(trigger, `the ${trigger.type} trigger`, TRIGGER_KEYS[trigger.type]);
+    }
     const t = { type: trigger.type };
     if (trigger.type === 'schedule') {
       if (trigger.cron == null || trigger.cron === '') throw new WeaveError('A schedule trigger needs a cron expression: minute hour day month weekday, as in "0 9 * * 1-5"', 'invalid');
@@ -10904,9 +11001,9 @@ export class Weave {
     } else if (trigger.type === 'webhook-inbound') {
       Object.assign(t, compileHook(trigger));
     } else if (trigger.type === 'field-updated' || trigger.type === 'state-changed') {
-      const f = this.getField(db.id, trigger.field);
+      const f = strict ? this.#watchedField(db, trigger) : this.getField(db.id, trigger.field);
       t.fieldId = f.id;
-      if (trigger.type === 'state-changed' && trigger.toState) {
+      if (trigger.toState && trigger.type === 'state-changed') {
         const st = f.config.states?.find((s) => s.id === trigger.toState || s.name === trigger.toState);
         if (!st) throw new WeaveError(`Unknown state '${trigger.toState}'`, 'invalid');
         t.toStateId = st.id;
@@ -10915,19 +11012,23 @@ export class Weave {
     Object.assign(t, filter);
     if (!Array.isArray(actions ?? [])) throw new WeaveError('The Script\'s actions are a list', 'invalid');
     const acts = (actions ?? []).map((a) => {
+      if (strict && Object.hasOwn(ACTION_KEYS, a?.type ?? '')) {
+        refuseUnknown(a, `the ${a.type} action`, ACTION_KEYS[a.type]);
+        refuseIdle(a);
+      }
       if (a?.type === 'start-run') {
         const input = runInput({ name: a.name ?? 'Run', ...(a.recipient != null ? { recipient: templated(a.recipient) ? 'template@example.com' : a.recipient } : {}), ...(a.timeoutMinutes != null ? { timeoutMinutes: a.timeoutMinutes } : {}) });
         return { type: a.type, name: a.name ?? 'Run', ...(a.recipient != null ? { recipient: a.recipient } : {}), timeoutMinutes: input.timeoutMinutes };
       }
       if (a?.type === 'update-run') {
         if (typeof a.run !== 'string' || !a.run) throw new WeaveError('update-run needs a run id or a step placeholder', 'invalid');
-        const patch = Object.fromEntries(['status', 'summary', 'error', 'sessionUrl'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]]));
+        const patch = Object.fromEntries(RUN_PATCH.filter((k) => a[k] !== undefined).map((k) => [k, a[k]]));
         runPatch(Object.fromEntries(Object.entries(patch).filter(([, v]) => !templated(v))));
         return { type: a.type, run: a.run, ...patch };
       }
       if (a?.type === 'set-field') {
         const f = this.getField(db.id, a.field);
-        if (!templated(a.value)) this.#checkFits(f, a.value);
+        if (!templated(a.value) || (strict && COMPUTED_TYPES.includes(f.type))) this.#checkFits(f, a.value);
         return { type: 'set-field', fieldId: f.id, value: a.value };
       }
       if (a?.type === 'append-doc') {
@@ -10951,17 +11052,26 @@ export class Weave {
     const email = this.#compileEmail(spec.email, held, byAddress);
     if (!acts.length) {
       if (!email?.on.includes('every-run')) throw new WeaveError('Automation needs at least one action, or an email on every run', 'invalid');
-      if (t.type === 'listener-changed' || (t.type === 'webhook-inbound' && !t.record)) throw new WeaveError(`A ${t.type} rule with no action reaches no record, so its email on every run would never go out: add an action`, 'invalid');
+      if (t.type === 'listener-changed' || (t.type === 'webhook-inbound' && !t.record)) throw new WeaveError(`A ${t.type} rule needs an action: its email says that something arrived and never what`, 'invalid');
     }
     if (t.type === 'listener-changed' && acts.some((a) => !LISTENER_ACTIONS.includes(a.type) || a.response)) {
-      throw new WeaveError('A listener-changed rule runs on items from the source, not on a record: its actions are upsert-row or http-request, with no response map', 'invalid');
+      throw new WeaveError('A listener-changed rule runs on items from the source, not on a record: its actions are upsert-row, http-request with no response map, start-run or update-run', 'invalid');
     }
     if (t.type === 'webhook-inbound') {
       const odd = acts.find((a) => !LISTENER_ACTIONS.includes(a.type) && !(t.record && HOOK_RECORD_ACTIONS.includes(a.type)));
-      if (odd) throw new WeaveError(HOOK_RECORD_ACTIONS.includes(odd.type) ? `A webhook-inbound rule runs on the body it is sent: ${odd.type} needs a trigger that names the record by a path, as record` : `A webhook-inbound rule runs upsert-row and http-request, or set-field and add-comment on the record it names: not ${odd.type}`, 'invalid');
+      if (odd) throw new WeaveError(HOOK_RECORD_ACTIONS.includes(odd.type) ? `A webhook-inbound rule runs on the body it is sent: ${odd.type} needs a trigger that names the record by a path, as record` : `A webhook-inbound rule runs ${allOf(LISTENER_ACTIONS)}, plus ${allOf(HOOK_RECORD_ACTIONS)} on the record it names: not ${odd.type}`, 'invalid');
       if (acts.some((a) => a.response)) throw new WeaveError('A webhook-inbound rule\'s http-request takes no response map: its answer has no record to write to', 'invalid');
     }
     return { dbId: db.id, trigger: t, actions: acts, ...(email ? { email } : {}) };
+  }
+
+  #watchedField(db, { type, field }) {
+    if (field == null || field === '') throw new WeaveError(`A ${type} trigger needs field: the ${type === 'state-changed' ? 'status' : 'field'} it watches`, 'invalid');
+    const f = this.getField(db.id, field);
+    if (type === 'state-changed' && f.type !== 'workflow') throw new WeaveError(`A state-changed trigger watches a status, and '${f.name}' is a ${f.type} field: use field-updated`, 'invalid');
+    if (type === 'field-updated' && f.type === 'workflow') throw new WeaveError(`'${f.name}' is a status, which moves: use state-changed`, 'invalid');
+    if (type === 'field-updated' && UNWATCHED_TYPES.includes(f.type)) throw new WeaveError(`A field-updated trigger cannot watch '${f.name}': a change to a ${f.type} field starts no workflow`, 'invalid');
+    return f;
   }
 
   #compileEmail(email, held, byAddress) {
@@ -11195,7 +11305,7 @@ export class Weave {
       try { spec = JSON.parse(src); } catch (err) { throw new WeaveError(`The Script is not JSON: ${err.message}`, 'invalid'); }
       let w = owner;
       if (spec?.table != null && !owner.findTable(spec.table)) w = this.#engines().find((x) => x.findTable(spec.table)) ?? owner;
-      const compiled = w.#compileSpec(spec, { held: row.rule?.email?.to, byAddress });
+      const compiled = w.#compileSpec(spec, { held: row.rule?.email?.to, byAddress, strict: row.rule?.text !== text });
       const heard = compiled.trigger.type === 'listener-changed' ? w.state.meta.listeners?.[row.id] : null;
       const problem = heard?.problem && heard.sig === JSON.stringify(compiled.trigger) ? heard.problem : null;
       return { row, owner: w, ...compiled, problem };
@@ -11258,7 +11368,10 @@ export class Weave {
     const rewrite = (spec) => {
       const next = spec && workflowScript(spec);
       if (!next || next === text) return;
-      this.#stamp(row, () => { row.docs[script.id] = next; });
+      this.#stamp(row, () => {
+        row.docs[script.id] = next;
+        if (row.rule) row.rule = { ...row.rule, text: next };
+      });
       rule = this.#workflowRule(row, undefined, byAddress);
       text = next;
     };
@@ -11491,7 +11604,7 @@ export class Weave {
     const rule = reg.#allRules().find((r) => r.row === row);
     const { trigger, actions, ...out } = rule.owner.#ruleOut(rule);
     const script = row.docs?.[this.#wfField('Script').id] ?? '';
-    const spec = (rule.trigger && rule.owner.#renderSpec(rule)) ?? specOf(script);
+    const spec = this.#storedSpec(row);
     const words = (name) => row.values[this.#wfField(name)?.id] ?? null;
     return {
       ...out,
@@ -11502,11 +11615,16 @@ export class Weave {
 
   readAutomation(ref) { return this.#wholeRule(this.#ruleRowOr404(ref)); }
 
+  #storedSpec(row) {
+    const rule = this.#reg.#allRules().find((r) => r.row === row);
+    return (rule?.trigger && rule.owner.#renderSpec(rule)) ?? specOf(row.docs?.[this.#wfField('Script').id]);
+  }
+
   #patchedScript(row, patch) {
     const parts = RULE_PARTS.filter((k) => patch[k] !== undefined);
     if (patch.script !== undefined && parts.length) throw new WeaveError(`script is the whole rule: send it, or ${parts.join(' and ')}, not both`, 'invalid');
     if (patch.script === undefined && !parts.length) return null;
-    const next = patch.script === undefined ? specOf(row.docs?.[this.#wfField('Script').id]) : patch.script;
+    const next = patch.script === undefined ? this.#storedSpec(row) : patch.script;
     if (typeof next === 'string') return next;
     for (const k of parts) {
       if (patch[k] === null) delete next[k];
@@ -11857,8 +11975,8 @@ export class Weave {
 
   #mailKind(email, failed, count) {
     if (!email) return null;
-    if (failed && email.on.includes('failed')) return 'failed';
-    return email.on.includes('every-run') && count ? (failed ? 'failed' : 'every-run') : null;
+    if (failed) return email.on.includes('failed') || email.on.includes('every-run') ? 'failed' : null;
+    return email.on.includes('every-run') && count ? 'every-run' : null;
   }
 
   #ruleMessage(row, job, part, base) {
@@ -11987,7 +12105,8 @@ export class Weave {
     const stop = outcome === 'succeeded' ? null : { step: i < 0 ? null : i + 1, type: run.rule.actions[i]?.type ?? null, error };
     const { email } = run.rule;
     const was = row.runLog?.find((x) => x.id === run.id);
-    const kind = was?.email || outcome === 'waiting' ? null : this.#mailKind(email, failed, ids.length);
+    const reached = ids.length || run.rows.filter((e) => e.item !== undefined).length;
+    const kind = was?.email || outcome === 'waiting' ? null : this.#mailKind(email, failed, reached);
     const entry = { id: run.id, at: run.at, by: run.by, outcome, count: ids.length, sample, stop, ...(was?.email ? { email: was.email, mailError: was.mailError, unsent: was.unsent } : kind ? { email: 'pending' } : {}) };
     run.entry = entry;
     reg.#stamp(row, () => {
@@ -12029,7 +12148,8 @@ export class Weave {
   #closeLostRuns() {
     const reg = this.#reg;
     const retried = new Set((this.state.meta.deliveries ?? []).map((d) => d.id));
-    const lost = (x) => x.outcome === 'waiting' && !retried.has(x.id) && !this.#openRuns.has(x.id);
+    const places = this.state.meta.openRuns ?? {};
+    const lost = (x) => x.outcome === 'waiting' && !retried.has(x.id) && !this.#openRuns.has(x.id) && !Object.hasOwn(places, x.id);
     const closed = reg.#allRules().filter((rule) => rule.owner === this && this.#giveUpRuns(rule, lost, LOST_RUN));
     if (!closed.length) return;
     this.save();
@@ -12121,7 +12241,7 @@ export class Weave {
   #halfRule(spec) {
     const half = { dbId: null, trigger: null };
     try { half.dbId = this.getTable(spec.table).id; } catch { return half; }
-    try { half.trigger = this.#compileSpec({ table: half.dbId, trigger: spec.trigger, actions: [{ type: 'start-run' }] }).trigger; } catch {}
+    try { half.trigger = this.#compileSpec({ table: half.dbId, trigger: spec.trigger, actions: [{ type: 'start-run' }] }, { strict: false }).trigger; } catch {}
     return half;
   }
 
@@ -12142,7 +12262,8 @@ export class Weave {
   }
 
   #triedEmail({ trigger, dbId, email }, name, records, rows, failed) {
-    const kind = email?.on.includes('every-run') ? this.#mailKind(email, !!failed, rows.length) : null;
+    const fromOutside = Object.hasOwn(RULE_RUN_BY, trigger.type) && trigger.type !== 'schedule';
+    const kind = email?.on.includes('every-run') ? this.#mailKind(email, !!failed, fromOutside ? 1 : rows.length) : null;
     if (!kind) return null;
     const count = trigger.type === 'schedule' ? records.matched : rows.length;
     const { notes, ...card } = this.#mailCard({ trigger, dbId }, name, { kind, by: RULE_RUN_BY[trigger.type] ?? 'record', rows, count, stop: failed });
@@ -12352,6 +12473,10 @@ export class Weave {
         }
       }
     } catch (err) {
+      if (err?.[PARKED]) {
+        console.error(`weave: '${run.name}' could not save its place and goes on with the next tick: ${err.message}`);
+        return;
+      }
       failure = err.message;
       run.failed = true;
     } finally {
@@ -12363,19 +12488,89 @@ export class Weave {
 
   #chunkedRules = new Set();
 
+  #resumable = null;
+
+  #scriptOf(rowId) {
+    const reg = this.#reg;
+    return own(reg.state.entities, rowId)?.docs?.[reg.#wfField('Script').id] ?? null;
+  }
+
+  #keepPlace(run, r, i, request = null) {
+    if (run.event.type !== 'schedule' || request?.deadLetter || run.rule.actions.some((a) => a.type === 'start-run')) return;
+    if (request && (this.state.meta.deliveries ?? []).some((d) => d.request.delivery === request.delivery)) return;
+    const workflow = run.rule.row.id;
+    const held = run.ran[r];
+    this.#placesHere().add(run.id);
+    const place = ((this.state.meta.openRuns ??= {})[run.id] ??= { id: run.id, by: run.by, workflow, dbId: run.db.id, rows: run.rows.map((e) => e.id), event: run.event, depth: run.depth, at: run.at, script: this.#scriptOf(workflow) });
+    Object.assign(place, { r, i, steps: { ...held?.steps }, outs: [...held?.outs ?? []], request });
+    if (!run.waited) return;
+    try { this.save(); } catch (err) {
+      this.#openRuns.delete(run.id);
+      this.#chunkedRules.delete(workflow);
+      throw Object.assign(err, { [PARKED]: true });
+    }
+  }
+
+  #placesHere() { return this.#resumable ??= new Set(Object.keys(this.state.meta.openRuns ?? {})); }
+
+  #dropPlace(id) {
+    const places = this.state.meta.openRuns;
+    if (!places?.[id]) return;
+    delete places[id];
+    if (!Object.keys(places).length) delete this.state.meta.openRuns;
+  }
+
+  #runAtPlace(place, now) {
+    const { r, rows, steps, outs } = place;
+    const newest = own(this.#reg.state.entities, place.workflow)?.runLog?.[0];
+    if (now.getTime() - Date.parse(place.at) > CATCH_UP_MS || this.#scriptOf(place.workflow) !== place.script) return null;
+    if (newest && newest.id !== place.id && newest.at > place.at) return null;
+    const left = place.request ? rows : rows.filter((id, k) => k < r || own(this.state.entities, id));
+    const ran = left.slice(0, r).map((id) => ({ id, steps: {}, outs: [] }));
+    if (left[r] === rows[r]) ran[r] = { id: rows[r], steps, outs };
+    return this.#reviveRun({ ...place, rows: left, ran });
+  }
+
+  #resumeRuns(now) {
+    let dropped = false;
+    for (const id of [...this.#placesHere()]) {
+      const place = this.state.meta.openRuns?.[id];
+      if (!place) this.#resumable.delete(id);
+      if (!place || this.#openRuns.has(id)) continue;
+      let run = null;
+      let lost = null;
+      try {
+        run = this.#runAtPlace(place, now);
+        if (run && place.request) lost = new DeliveryError(`${place.request.method} ${new URL(place.request.url).host}: ${LOST_ANSWER}`, { network: true });
+      } catch { run = null; }
+      if (!run) { this.#dropPlace(id); dropped = true; continue; }
+      try {
+        if (lost) this.#deliveryFailed(run, place.r, place.i, place.request, lost);
+        else {
+          this.#chunkedRules.add(place.workflow);
+          this.#stepRun(run, place.r, run.ran[place.r] ? place.i : 0);
+        }
+      } catch (err) { console.error(`weave: '${run.name}' could not go on after the restart yet: ${err?.message ?? err}`); }
+    }
+    return dropped;
+  }
+
   #yieldRun(run, r) {
+    this.#keepPlace(run, r, 0);
     run.waited = true;
     this.#chunkedRules.add(run.rule.row.id);
     this.#openRuns.add(run.id);
     this.#logRun(run, 'waiting');
     const job = new Promise((resolve) => setImmediate(() => {
       try { unrestricted(() => this.#stepRun(run, r, 0)); }
+      catch (err) { console.error(`weave: '${run.name}' stopped between two batches and goes on with the next tick: ${err?.message ?? err}`); }
       finally { resolve(); this.#pendingRuns.delete(job); }
     }));
     this.#pendingRuns.add(job);
   }
 
   #awaitStep(run, r, i, request) {
+    this.#keepPlace(run, r, i, request);
     run.waited = true;
     this.#openRuns.add(run.id);
     this.#logRun(run, 'waiting', i);
@@ -12415,6 +12610,7 @@ export class Weave {
     const note = rule.trigger?.type === 'listener-changed' ? this.#pollWords(rule.row.id) : rule.trigger?.type === 'webhook-inbound' ? this.#hookWords(rule.row.id) : null;
     this.#chunkedRules.delete(rule.row.id);
     this.#openRuns.delete(run.id);
+    this.#dropPlace(run.id);
     this.#logRun(run, failure == null ? 'succeeded' : 'failed', ran.at(-1)?.outs.length ?? 0, failure);
     reg.#stampRun(own(reg.state.entities, rule.row.id) ?? rule.row, failure, run.at, waiting, note);
     if (run.waited) this.save();
@@ -12424,6 +12620,7 @@ export class Weave {
   #inFlight = new Map();
 
   #stillRunning(ruleId) {
+    if ([...this.#placesHere()].some((id) => this.state.meta.openRuns?.[id]?.workflow === ruleId)) return true;
     return this.#chunkedRules.has(ruleId) || [...this.#inFlight.values()].includes(ruleId) || (this.state.meta.deliveries ?? []).some((d) => d.workflow === ruleId);
   }
 
@@ -12606,6 +12803,7 @@ export class Weave {
       return;
     }
     this.#openRuns.delete(run.id);
+    this.#dropPlace(run.id);
     const next = new Date(now.getTime() + retryDelayMs(attempts.length));
     const reason = waitingReason(err.message, attempts.length, cap, next);
     (this.state.meta.deliveries ??= []).push({ ...this.#runSnapshot(run, r, i, { ...request, attempts }), next: next.toISOString(), reason });
@@ -12721,7 +12919,7 @@ export class Weave {
     const rule = reg.#allRules().find((x) => x.owner === this && x.row.id === d.workflow);
     const db = own(this.state.tables, d.dbId);
     const action = rule?.actions?.[d.i];
-    if (!rule || rule.problem || rule.row.deletedAt || !db || (action?.type !== 'webhook' && action?.type !== 'http-request')) return null;
+    if (!rule || rule.problem || rule.row.deletedAt || !db || (d.request && action?.type !== 'webhook' && action?.type !== 'http-request')) return null;
     const live = (id) => own(this.state.entities, id);
     const rows = d.rows.map((id, k) => (typeof id === 'object' ? itemRow(id.key, id.item) : live(id) ?? (k <= d.r ? { id } : null))).filter(Boolean);
     const ran = d.ran.map((x) => x && { e: x.item !== undefined ? itemRow(x.key, x.item) : live(x.id) ?? { id: x.id }, steps: x.steps, outs: x.outs });
@@ -12752,10 +12950,9 @@ export class Weave {
   #ticked = false;
 
   runSchedules({ now = this.now() } = {}) {
-    if (!this.#ticked) {
-      this.#ticked = true;
-      this.#closeLostRuns();
-    }
+    const dropped = unrestricted(() => this.#resumeRuns(now));
+    if (dropped || !this.#ticked) this.#closeLostRuns();
+    this.#ticked = true;
     this.runDeliveries({ now });
     const reg = this.#reg;
     if (!reg.#sysTable('workflows')) return 0;
@@ -12943,17 +13140,18 @@ export class Weave {
         const text = stripEmptyEmbeds(this.#template(action.text, e, db, steps, event.trigger, zone));
         const after = appended(before, text);
         const prior = { at: e.updatedAt, by: e.modifiedBy };
-        this.#recordUndo('update', e, { before: { values: {}, docs: { [docField.id]: before } } });
         e.docs[docField.id] = after;
         e.updatedAt = nowISO();
         e.modifiedBy = this.actor;
         this.#logActivity(e, 'doc-appended', docChange(docField.name, before, after));
+        this.#recordUndo('update', e, { before: { values: {}, docs: { [docField.id]: before } } });
         this.#recordDocRevision(e, docField, before, after, { prior });
         return { field: docField.name, text };
       }
     } else if (action.type === 'add-comment') {
       const comment = { id: uuid(), author: action.author ?? this.actor, text: this.#template(action.text, e, db, steps, event.trigger, zone), createdAt: nowISO() };
       e.comments.push(comment);
+      this.#mark(e);
       this.#recordUndo('comment-add', e, { commentId: comment.id });
       return { id: comment.id, text: comment.text };
     } else if (action.type === 'upsert-row') {
@@ -13696,7 +13894,7 @@ export class Weave {
     const writable = header.map((name) => {
       if (skip.has(name)) return null;
       const f = this.findField(db, name);
-      if (!f || ['lookup', 'rollup', 'formula'].includes(f.type)) {
+      if (!f || CSV_LEFT_OUT.has(f.type)) {
         ignored.push(name);
         return null;
       }
@@ -13708,6 +13906,8 @@ export class Weave {
   #importRows(db, rows, writable, ignored = []) {
     let created = 0;
     const errors = [];
+    const numbers = new Map(writable.filter((f) => f?.type === 'number').map((f) => [f, numberReader(f.config)]));
+    const dated = (f) => ({ ...f.config, now: this.now(), viewerZone: this.viewerZone ?? 'UTC' });
     for (const { cells: row, line } of rows.slice(1)) {
       if (row.every((c) => c === '')) continue;
       const values = {};
@@ -13721,6 +13921,12 @@ export class Weave {
         } else if (f.type === 'toggle') {
           const s = v.trim().toLowerCase();
           v = s === f.config.on.toLowerCase() ? true : s === f.config.off.toLowerCase() ? false : ['true', '1', 'yes', '✓', 'x'].includes(s);
+        } else if (f.type === 'number') {
+          v = numbers.get(f)(v);
+        } else if (f.type === 'date') {
+          v = readDateCell(dated(f), v);
+        } else if (f.type === 'daterange') {
+          v = readRangeCell(dated(f), v);
         }
         values[f.name] = v;
       });
@@ -14006,6 +14212,7 @@ export class Weave {
     for (const v of [...Object.values(out.meta.views ?? {}), ...Object.values(out.meta.trashedViews ?? {})]) delete v.shareToken;
     Shares.redactTokens(out);
     delete out.meta.formReceipts;
+    delete out.meta.openRuns;
     delete out.meta.sessions;
     delete out.meta.invites;
     delete out.meta.identityInvites;
@@ -14066,6 +14273,7 @@ export class Weave {
       ...Object.values(tables).map((t) => t?.fields)];
     for (const m of maps) for (const k of Object.keys(m ?? {})) refuseReserved('row id', k);
     this.state = JSON.parse(JSON.stringify(state));
+    delete this.state.meta?.openRuns;
     this.#migrate();
     this.#keepSecrets(prior);
     if (this.state.meta.registry !== 'hub') this.#ensureMetaTables();
