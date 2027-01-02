@@ -1,0 +1,1 @@
+- A picture written as `/api/files/<id>` in a document draws when the record opens under `/w/<name>`, in every editor, the side panel, export pages, share pages and the applet. The stored text keeps the address as written (Issue #2225).

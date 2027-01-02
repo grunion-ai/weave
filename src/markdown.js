@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import '../public/editor-lib.js';
 import '../public/icon-registry.js';
 import '../public/vendor/lucide-moving.js';
 import '../public/mark-icons.js';
@@ -600,8 +601,11 @@ export function isHtmlDocument(text) {
   return typeof text === 'string' && /^\s*(?:<!doctype\s+html|<html[\s>])/i.test(text);
 }
 
-export function renderDocumentPage({ title, subtitle = '', markdown, resolveMention = null, origin = null }) {
-  const body = renderMarkdown(markdown, { resolveMention });
+export const homeFiles = (html, root) => sharedGlobal('WeaveEditorLib').homeFiles(html, root);
+
+export function renderDocumentPage({ title, subtitle = '', markdown, resolveMention = null, origin = null, files = null }) {
+  const drawn = renderMarkdown(markdown, { resolveMention });
+  const body = files ? homeFiles(drawn, files) : drawn;
   const diagrams = body.includes('class="mermaid"');
   const maths = body.includes('class="language-math"');
   const highlighting = body.includes('<pre><code');

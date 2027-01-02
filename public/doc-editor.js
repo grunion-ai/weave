@@ -631,6 +631,27 @@ function guardMathRender() {
   const live = globalThis.WeaveEditorLib.liveMathElements;
   if (adapter && adapter.getElements !== live) adapter.getElements = live;
 }
+const homeFile = (url) => (url?.startsWith('/api/files/') ? WS_PREFIX + url : url);
+let lute;
+function homeLuteFiles() {
+  if (!WS_PREFIX || window.Lute) return;
+  Object.defineProperty(window, 'Lute', {
+    configurable: true,
+    get: () => lute,
+    set: (kit) => {
+      const make = kit.New;
+      kit.New = () => {
+        const made = make();
+        for (const name of ['Md2VditorIRDOM', 'SpinVditorIRDOM', 'HTML2VditorIRDOM']) {
+          const draw = made[name];
+          made[name] = (text) => globalThis.WeaveEditorLib.homeFiles(draw(text), `${WS_PREFIX}/api/files/`);
+        }
+        return made;
+      };
+      lute = kit;
+    },
+  });
+}
 function skipCaretOnlyUndo(vditor) {
   const undo = vditor?.undo;
   if (!undo?.addToUndoStack || !undo.addCaret) return;
@@ -654,6 +675,7 @@ function dropStaleCaret(v) {
 
 function mountDocEditor(host, { value, placeholder, onInput: hand, onBlur, autoFocus, entityId, readOnly = false }) {
   guardMathRender();
+  homeLuteFiles();
   const t = vditorTheme();
   let handed = null;
   const stored = (v) => globalThis.WeaveEditorLib.normalizeTaskBoxes(v);
@@ -927,12 +949,14 @@ function attachFileTools(host, editor, onInput) {
   tools.addEventListener('mousedown', (e) => e.preventDefault());
   tools.querySelector('button').addEventListener('click', () => {
     if (!target) return;
-    const src = target.getAttribute('src');
-    const name = (target.tagName === 'IMG' ? target.getAttribute('alt') : target.getAttribute('title')) || 'file';
     const v = editor.getValue();
-    const next = target.tagName === 'IMG'
-      ? v.replace(new RegExp(`!\\[[^\\]]*\\]\\(${escRe(src)}\\)`), `[${name}](${src})`)
-      : v.replace(new RegExp(`<iframe[^>]*src="${escRe(src)}"[^>]*></iframe>`), `[${name}](${src})`);
+    const drawn = target.getAttribute('src');
+    const picture = target.tagName === 'IMG';
+    const name = target.getAttribute(picture ? 'alt' : 'title') || 'file';
+    const written = [drawn, ...(WS_PREFIX && drawn.startsWith(`${WS_PREFIX}/api/files/`) ? [drawn.slice(WS_PREFIX.length)] : [])].map(escRe).join('|');
+    const at = [...host.querySelectorAll(picture ? '.vditor-ir [data-type="img"] img' : 'iframe.wv-file')].filter((t) => t.getAttribute('src') === drawn).indexOf(target);
+    let n = 0;
+    const next = v.replace(new RegExp(picture ? `!\\[[^\\]]*\\]\\(((?:${written})(?:\\s+"[^"]*")?)\\)` : `<iframe[^>]*src="(${written})"[^>]*></iframe>`, 'g'), (was, address) => (n++ === at ? `[${name}](${address})` : was));
     tools.remove(); target = null;
     if (next === v) return;
     editor.setValue(next);
@@ -1619,6 +1643,7 @@ function mountCrepeEditor(host, { value, entityId, placeholder, onInput: hand, o
       [M.Crepe.Feature.Placeholder]: { text: placeholder ?? '', mode: 'doc' },
       [M.Crepe.Feature.BlockEdit]: { buildMenu: crepeReferenceMenu(M) },
       [M.Crepe.Feature.ImageBlock]: {
+        proxyDomURL: homeFile,
         onUpload: (file) => streamUpload(`/entities/${entityId}/files`, { entity: entityId, file }).then(
           (meta) => `${WS_PREFIX}/api/files/${meta.id}`,
           (err) => { toast(uploadCore.failure(file, err).message, true); throw err; },
@@ -2264,6 +2289,19 @@ function tiptapSourceKeeper(tt, source, parsed, textOf) {
   };
 }
 
+const tiptapImage = (T) => T.Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      src: {
+        default: null,
+        parseHTML: (img) => img.getAttribute('data-written-src') ?? img.getAttribute('src'),
+        renderHTML: ({ src }) => ({ src: homeFile(src), 'data-written-src': src }),
+      },
+    };
+  },
+});
+
 const TIPTAP_STOCK = {
   code: { excludes: '' },
   link: { renderMarkdown: (node, helpers) => `[${helpers.renderChildren(node)}](${tiptapTarget(node.attrs?.href ?? '', node.attrs?.title)})` },
@@ -2315,7 +2353,7 @@ function mountTiptapEditor(host, { value, entityId, placeholder, onInput: hand, 
       T.TaskList,
       T.TaskItem.configure({ nested: true }),
       T.TableKit.configure({ table: { resizable: false } }),
-      T.Image.configure({ inline: true }),
+      tiptapImage(T).configure({ inline: true }),
       T.Placeholder.configure({ placeholder: placeholder ?? '' }),
       T.Markdown,
       tiptapRawHtml(T),
