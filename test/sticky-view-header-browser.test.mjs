@@ -110,16 +110,17 @@ if (s) {
     }
   });
 
-  test('the docked entity pane pins its header too (Issue #411)', async () => {
+  test('the docked entity pane pins its top row too (Issue #411, Feature #423)', async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     await page.goto(`${base}/#/entity/${alpha.id}`, { waitUntil: 'networkidle' });
     await page.waitForSelector('#main > .view-header');
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#main > .view-header')).position), 'sticky');
     assert.equal(await page.evaluate(() => {
       const d = document.createElement('div');
-      d.innerHTML = '<div class="dock-entity"><div class="view-header"></div></div>';
+      d.className = 'dock-entity';
+      d.innerHTML = '<div class="view-header"><div class="crumb-row"></div></div>';
       document.querySelector('#dock').append(d);
-      const p = getComputedStyle(d.querySelector('.view-header')).position;
+      const p = getComputedStyle(d.querySelector('.crumb-row')).position;
       d.remove();
       return p;
     }), 'sticky');
@@ -131,7 +132,7 @@ if (s) {
     const before = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--wv-view-h'));
     await page.goto(`${base}/#/table/${tasks.id}?e=${alpha.id}`, { waitUntil: 'networkidle' });
     await page.click('.view-title-row .desc-info');
-    await page.waitForSelector('#dock .dock-entity .view-header');
+    await page.waitForSelector('#dock .dock-entity .view-header > .crumb-row');
     await page.waitForTimeout(400);
     const after = await page.evaluate(() => {
       const root = getComputedStyle(document.documentElement);
@@ -140,11 +141,11 @@ if (s) {
         v: root.getPropertyValue('--wv-view-h'),
         measured: `${page.getBoundingClientRect().height}px`,
         pos: getComputedStyle(page).position,
-        dockPos: getComputedStyle(document.querySelector('#dock .dock-entity .view-header')).position,
+        dockPos: getComputedStyle(document.querySelector('#dock .dock-entity .view-header > .crumb-row')).position,
       };
     });
     assert.equal(after.pos, 'sticky', 'the page header still holds');
-    assert.equal(after.dockPos, 'sticky', 'the dock\'s holds in its own pane (Issue #411)');
+    assert.equal(after.dockPos, 'sticky', 'the dock\'s top row holds in its own pane (Issue #411)');
     assert.equal(after.v, after.measured, 'the reading still tracks the page header, not the dock\'s');
     assert.ok(parseFloat(before) > 0 && parseFloat(after.v) > 0, `both readings are real: ${before} then ${after.v}`);
     await page.setViewportSize({ width: 900, height: 720 });

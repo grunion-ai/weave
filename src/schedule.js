@@ -1,7 +1,7 @@
 const FIELDS = [['minute', 0, 59], ['hour', 0, 23], ['day', 1, 31], ['month', 1, 12], ['weekday', 0, 7]];
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const CATCH_UP_MS = 7 * 24 * HOUR;
+export const CATCH_UP_MS = 7 * 24 * HOUR;
 const LOOK_AHEAD_MS = 1500 * 24 * HOUR;
 const LATE_HOUR = 21;
 
@@ -52,12 +52,27 @@ export function zonedParts(date, zone) {
   return at;
 }
 
+const CLOCK_SHIFTS_MIN = [30, 60, 120];
+const everyHour = (cron) => cron.hour === null || cron.hour.size === 24;
+
+function shownBefore(date, zone, at) {
+  return CLOCK_SHIFTS_MIN.some((shift) => {
+    const was = zonedParts(new Date(date.getTime() - shift * MINUTE), zone);
+    return was.minute === at.minute && was.hour === at.hour && was.day === at.day;
+  });
+}
+
+function comesDue(cron, zone, date) {
+  const at = zonedParts(date, zone);
+  return cronMatches(cron, at) && (everyHour(cron) || !shownBefore(date, zone, at));
+}
+
 export function dueBetween(cron, zone, since, until) {
   const from = Math.max(since.getTime(), until.getTime() - CATCH_UP_MS);
   const last = Math.floor(until.getTime() / MINUTE) * MINUTE;
   for (let t = last; t > from; t -= MINUTE) {
     const d = new Date(t);
-    if (cronMatches(cron, zonedParts(d, zone))) return d;
+    if (comesDue(cron, zone, d)) return d;
   }
   return null;
 }
@@ -68,7 +83,7 @@ export function nextDue(cron, zone, after) {
   let t = (Math.floor(after.getTime() / MINUTE) + 1) * MINUTE;
   for (const end = t + LOOK_AHEAD_MS; t < end;) {
     const at = zonedParts(new Date(t), zone);
-    if (cronMatches(cron, at)) return new Date(t);
+    if (comesDue(cron, zone, new Date(t))) return new Date(t);
     if (cronMatches(onHour, at)) { t += MINUTE; continue; }
     t += (60 - at.minute) * MINUTE;
     if (!cronMatches(onDay, at) && at.hour < LATE_HOUR) t += (LATE_HOUR - 1 - at.hour) * HOUR;

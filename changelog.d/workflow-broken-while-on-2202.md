@@ -1,0 +1,1 @@
+- On the workflow page, a workflow that is On and whose saved rule broke, for example because someone deleted a field it sets, reads "On, but not running" with the reason. It used to read "On with the last complete rule", and nothing ran ([[Issue#2202]]).

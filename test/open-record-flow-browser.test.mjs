@@ -276,11 +276,11 @@ if (s) {
       const now = await page.evaluate(() => {
         const shown = (n) => !!n?.getClientRects().length;
         const row = document.querySelector('#dock .crumb-row');
-        const bar = document.querySelector('#dock .view-header').getBoundingClientRect();
+        const bar = row.getBoundingClientRect();
         return {
           steps: shown(row.querySelector('.dock-step-count')) ? 'count and arrows' : shown(row.querySelector('.dock-step')) ? 'arrows' : 'none',
           path: [...row.querySelectorAll('.crumb-path .crumb-item')].filter(shown).length, folded: shown(row.querySelector('.crumb-more')),
-          inside: [...row.querySelectorAll('button')].filter(shown).every((b) => b.getBoundingClientRect().right <= bar.right + 0.5),
+          inside: [...row.querySelectorAll('button')].filter(shown).every((b) => b.getBoundingClientRect().right <= bar.right - parseFloat(getComputedStyle(row).paddingRight) + 0.5),
         };
       });
       assert.deepEqual([now.path, now.folded, now.inside], [3, false, true], `space, table and number stay whole at ${px} px`);

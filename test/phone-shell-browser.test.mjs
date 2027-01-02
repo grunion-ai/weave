@@ -22,7 +22,7 @@ const s = await launch('phone shell', (weave) => {
   const guide = weave.createEntity(guides, { name: 'Quickstart', values: { Audience: 'Everyone' } });
   weave.setDoc(guide.id, '# Quickstart\n\nThe sidebar lists every space and table. A sentence long enough to wrap twice on a phone screen, so the body is measured with text in it.', 'Description');
   return { dockHash: `#/table/${tasks.id}?e=${task.id}`, views: { 'Task table': `#/table/${tasks.id}`, 'Task record': `#/entity/${task.id}`, 'Guide table': `#/table/${guides.id}`, 'Guide record': `#/entity/${guide.id}`, 'relation map': '#/map' } };
-});
+}, { nav: 'open' });
 
 if (s) {
   const { base, browser, views, dockHash } = s;
