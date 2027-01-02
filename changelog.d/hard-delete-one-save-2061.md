@@ -1,1 +1,0 @@
-- A hard delete of a table or a space is one transaction. When the database refuses it partway, every record, its document history and its files stay and the reply says nothing was saved. Before, the records it had reached were gone for good and the rest were left behind ([[Issue#2061]]).
