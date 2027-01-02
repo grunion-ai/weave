@@ -89,5 +89,34 @@ if (s) {
         await page.close();
       }
     });
+
+    test(`${engine}: Show as link changes the picture under the pointer when one file is written in two ways or twice`, async () => {
+      const page = await (await open()).newPage({ viewport: SIZES.desktop });
+      const short = `/api/files/${there.file.id}`;
+      const full = `/w/other${short}`;
+      const cases = [
+        [[short, full], 0],
+        [[full, short], 1],
+        [[short, full], 1],
+        [[short, short], 1],
+        [[`${short} "a title"`, short], 1],
+      ];
+      try {
+        for (const [written, pick] of cases) {
+          const lines = (linked) => written.map((address, n) => `${n === linked ? '' : '!'}[p${n}](${address})`).join('\n\n') + '\n';
+          there.w.setDoc(there.row.id, lines(-1), 'Notes');
+          await page.goto('about:blank');
+          await page.goto(`${s.base}/w/other/e/${there.row.id}`);
+          const picture = page.locator(`.doc-section[data-doc-field="Notes"] .vditor-ir img[alt="p${pick}"]`);
+          await picture.hover();
+          await page.locator('.wv-file-tools button').click();
+          await eventually(() => stored() !== lines(-1), true);
+          assert.equal(stored().trim(), lines(pick).trim(), `${written.join(' and ')}, picture ${pick}`);
+        }
+      } finally {
+        there.w.setDoc(there.row.id, there.text, 'Notes');
+        await page.close();
+      }
+    });
   }
 }

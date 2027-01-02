@@ -951,11 +951,12 @@ function attachFileTools(host, editor, onInput) {
     if (!target) return;
     const v = editor.getValue();
     const drawn = target.getAttribute('src');
-    const src = v.includes(drawn) ? drawn : drawn.slice(WS_PREFIX.length);
-    const name = (target.tagName === 'IMG' ? target.getAttribute('alt') : target.getAttribute('title')) || 'file';
-    const next = target.tagName === 'IMG'
-      ? v.replace(new RegExp(`!\\[[^\\]]*\\]\\(${escRe(src)}\\)`), `[${name}](${src})`)
-      : v.replace(new RegExp(`<iframe[^>]*src="${escRe(src)}"[^>]*></iframe>`), `[${name}](${src})`);
+    const picture = target.tagName === 'IMG';
+    const name = target.getAttribute(picture ? 'alt' : 'title') || 'file';
+    const written = [drawn, ...(WS_PREFIX && drawn.startsWith(`${WS_PREFIX}/api/files/`) ? [drawn.slice(WS_PREFIX.length)] : [])].map(escRe).join('|');
+    const at = [...host.querySelectorAll(picture ? '.vditor-ir [data-type="img"] img' : 'iframe.wv-file')].filter((t) => t.getAttribute('src') === drawn).indexOf(target);
+    let n = 0;
+    const next = v.replace(new RegExp(picture ? `!\\[[^\\]]*\\]\\(((?:${written})(?:\\s+"[^"]*")?)\\)` : `<iframe[^>]*src="(${written})"[^>]*></iframe>`, 'g'), (was, address) => (n++ === at ? `[${name}](${address})` : was));
     tools.remove(); target = null;
     if (next === v) return;
     editor.setValue(next);
