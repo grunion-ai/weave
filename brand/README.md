@@ -38,8 +38,7 @@ width 3.5 on a 48-unit grid. The under-strand is cut with SVG masks
 Canvas and panel colours for every weave surface: the app, the applet, the
 auth page, mockups, decks and any future design. Cool slate replaced the Kami
 paper-and-navy set on 2026-10-12 (Kyle's pick, option A of three). The strands
-follow the surface: blue + ink on light, both strands blue on dark. Blue + white
-is approved on dark too, and no file uses it yet.
+follow the surface: blue + ink on light, both strands blue on dark.
 
 | Surface | Light | Dark |
 | --- | --- | --- |
@@ -158,9 +157,9 @@ the mark may be drawn in, with the surfaces each version may sit on:
 reads the color behind it, and fails on a pair outside the list or on the wrong
 surface. A mark inside an element with the class `mark-dark` counts as dark. Any
 other ground it cannot read counts as light, so a transparent file made for dark
-surfaces is named under `dark` in the list. The check cannot open GIF, JPG, WebP,
-PDF, ICO or video files: look at the logo in a new one, then name it under
-`cannotRead`.
+surfaces is named under `dark` in the list. The check cannot read GIF, JPG, WebP,
+PDF, ICO or video files, small favicons, or such pictures inside a page: look at
+the logo in a new or changed one, then write its fingerprint under `cannotRead`.
 The list also names the files still to be decided and the files on their way
 out, so neither group can grow. A new version joins the list only after the
 owner of the brand approves it. Blue and white was dropped on Jan 1, 2027: the
