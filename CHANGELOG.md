@@ -2,6 +2,35 @@
 
 weave's tracker (the Development space in the weave workspace) is the changelog of record: every Feature and Issue row carries its evidence. This file is the release-notes digest.
 
+## v0.4.280 (2027-01-01)
+
+- A workflow set to email on every run sends the failed email when a run breaks before it reaches a record, such as at its `where` filter. It used to say nothing. A run that succeeds and matches no record still sends nothing ([[Issue#2140]]).
+- A workflow that emails on every run sends that email for a watched list or an inbound post too, when its steps touch no record: calling an API, starting a run or updating one. It used to say nothing. Try it shows the email ([[Issue#2194]]).
+- A scheduled workflow that a server restart cut off goes on where it stopped. It used to start over and send some records twice, or never reach the rest. Only the request that was out at that moment is sent again, with the same delivery id. A run whose Script changed meanwhile, or that is over seven days old, ends as `failed` ([[Issue#2159]]).
+- Renaming a space keeps the workflows on its tables running. They used to stop with `Setup incomplete` until someone saved them or the server started again ([[Issue#2211]]).
+- Saving a workflow that could never work is refused with the reason. That covers a trigger that could never fire (a status move on a field that is not a status, a field change on a status, relation, document or computed field, or no field at all), and a step that would fail or do nothing on every run (a comment or an appended document with no text, a placeholder set on a computed field, a webhook with a broken url or with a placeholder in it, an `update-run` that changes nothing). A key weave does not know in a trigger, a step or a Script is refused by name, so `filter` in place of `where` no longer runs a rule on every record. A workflow saved before keeps running until its rule is edited ([[Issue#2196]], [[Issue#2197]], [[Issue#2198]], [[Issue#2126]]).
+
+## v0.4.279 (2027-01-01)
+
+- CSV import reads the text a CSV export writes. Currency, percent, unit and thousands separators come back as the number, date ranges come back as ranges, and a hand-written `2026-12-01/2026-12-05` is one too. Dates are read in the field's own format first, so a day-first `5.12.2026` stays December 5; it used to come back as May 12. File, picture, Chip and Card columns are left out and named under `ignored` instead of refusing every row ([[Issue#2154]], [[Issue#2155]], [[Issue#2156]], [[Issue#2127]], [[Issue#2182]]).
+- A form link on the server's main address keeps its draft through sign-in: `/f/<id>?title=x` opens the form with its values filled in, on the workspace that holds it. Before, sign-in dropped the link and landed on the workspace home ([[Issue#1407]]).
+- A hard delete of a table or a space is one transaction. When the database refuses it partway, every record, its document history and its files stay and the reply says nothing was saved. Before, the records it had reached were gone for good and the rest were left behind ([[Issue#2061]]).
+- A call to the sign-in provider or to Clerk Billing whose answer stops halfway ends after ten seconds. Before, a memory cleanup at the wrong moment could drop that limit and leave the sign-in waiting for good. A billing answer that stops halfway counts as no answer; it used to read as no subscription for a minute, which told a paying editor to buy a seat. A provider that answers with a redirect is still refused, and the reply now names the address and the status ([[Issue#1952]]).
+
+## v0.4.278 (2026-12-28)
+
+- A cover upload that fails right after Add a Photo field now shows the shared upload message naming the file and a Retry that works, and a second drop finds the new field instead of asking for it again (Issue #2108).
+- The Files card on a record takes dropped files and carries its own **+ file** button on a desktop, and a file let go anywhere else on the record does nothing instead of opening in a browser tab (Issue #2112).
+
+## v0.4.277 (2026-12-28)
+
+- `weave_activity`, `GET /api/activity` and `weave activity` now read `since` as an ISO 8601 date or timestamp, UTC when it names no zone, and refuse anything else by name, where 'yesterday' answered 0 events and '12/26/2026' answered all of them (Issue #2152).
+- The Automations, Connect an agent and Agent access guides now say that only a running `weave serve` runs the minute tick, so a rule saved over `weave mcp` alone reads Ready while its schedules, polled sources and delivery retries wait for `weave serve` (Issue #2120).
+- **Linked records read as rows on a phone** ([[Feature#428]]): a record's linked table, such as the reports on a task, used to be the desktop grid inside a card, which cut each name short and pushed the other fields off the right edge. On a phone each linked record is now a row like the ones in a table's list: its number, its name on up to two lines, its state and select fields as chips, and the first text field that has a value. The row follows the fields the eye button shows. Tap a row to open the record. The x at the right end of a row unlinks it, with **Undo** as before. **+ New** and **+ Link existing** stay under the rows.
+- A save refused because another process holds the database lock, such as a large import from the command line beside the server, answers `not-saved` (503) with "try again", and the record keeps its old value. Before, the reply was an internal error while the change stayed on the page and was saved by the next write ([[Issue#2132]]).
+- A query or stats filter that names a state or option the field does not have, or text on a number field, answers `hints` naming what the field holds, so zero rows are not read as fact. States and options match without case, as writes do, and a date such as `12/31/2026` compares as the date a write would store ([[Issue#2122]]).
+- The `weave_set_state` description now says it moves an entity along a workflow field, the type `weave_build` takes, where it said multistate field, a type weave refuses (Issue #2153).
+
 ## v0.4.276 (2026-12-28)
 
 - The Automations guide now says a `listener-changed` rule, or a `webhook-inbound` rule without `record`, needs an action even when it emails every run, where it said every such rule needs none and the save was refused (Issue #2147).

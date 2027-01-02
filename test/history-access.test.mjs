@@ -484,3 +484,24 @@ test('trashed fields: a field in the trash stays with the viewers of its table',
   }
   for (const who of WITHIN) assert.deepEqual(has(await reads(who), 'Stage', 'Payer'), ['Stage', 'Payer'], who);
 });
+
+test('weave_activity since takes an ISO 8601 timestamp and refuses anything else by name (Issue #2152)', () => {
+  const w = new Weave();
+  w.createSpace({ name: 'Ops' });
+  const task = w.createTable({ space: 'Ops', name: 'Task' });
+  w.createEntity(task.id, { Name: 'One' });
+  const total = w.activityFeed({ limit: -1 }).total;
+  assert.ok(total > 0);
+  for (const since of ['yesterday', 'banana', '12/26/2026', '2026-13-40']) {
+    assert.throws(() => w.activityFeed({ since }), (err) => err.code === 'invalid' && /\bsince\b/.test(err.message) && /ISO 8601/.test(err.message) && err.message.includes(since), since);
+  }
+  assert.equal(w.activityFeed({ since: '2000-01-01' }).total, total);
+  assert.equal(w.activityFeed({ since: '2000-01-01T00:00:00+02:00' }).total, total);
+  assert.equal(w.activityFeed({ since: '2999-01-01T00:00:00Z' }).total, 0);
+  assert.equal(w.activityFeed({ since: '2999-01-01T00:00' }).total, 0);
+  const at = new Date(Math.floor(Date.parse(w.activityFeed({ limit: 1 }).items[0].ts) / 1000) * 1000);
+  const utc = at.toISOString().replace(/\.\d+/, '');
+  const ahead = new Date(at.getTime() + 3_600_000).toISOString().replace(/\.\d+Z$/, '+01:00');
+  assert.equal(w.activityFeed({ since: ahead }).total, w.activityFeed({ since: utc }).total);
+  assert.ok(w.activityFeed({ since: utc }).total > 0);
+});

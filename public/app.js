@@ -4004,6 +4004,18 @@ function avatarUpload(entityId, fieldName, done) {
     return runUploads(key, [file]);
   };
 }
+function looseUpload(entityId, done) {
+  const key = `${entityId}:files`;
+  let seen = null;
+  uploadState(key).ctl = {
+    send: (file, progress) => streamUpload(`/entities/${entityId}/files`, { entity: entityId, file }, progress),
+    known: () => (seen ??= api('GET', `/entities/${entityId}`).then((e) => new Set((e.files ?? []).map((x) => x.id)), () => null)),
+    found: (file, before) => landedFile(entityId, file, before),
+    refresh: done,
+    choose: () => uploadHostsFor(key).find((n) => n.isConnected)?.querySelector('input[type=file]')?.click(),
+  };
+  return { key, upload: (files) => runUploads(key, [...files]) };
+}
 function avatarPicker(face, { cls, title, upload, onClear = null }) {
   const input = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', style: 'display:none' });
   input.addEventListener('change', () => {
@@ -4503,29 +4515,29 @@ function labeledEditorFor(f, item, db, onSaved, { compact = false, fit = false, 
   }
   return node;
 }
+const dragHasFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
 function fileDropZone(zone, take) {
   let depth = 0;
-  const carriesFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
   const off = () => { depth = 0; zone.classList.remove('is-file-drop'); };
   zone.addEventListener('dragenter', (e) => {
-    if (!carriesFiles(e)) return;
+    if (!dragHasFiles(e)) return;
     e.preventDefault();
     depth += 1;
     zone.classList.add('is-file-drop');
   });
   zone.addEventListener('dragover', (e) => {
-    if (!carriesFiles(e)) return;
+    if (!dragHasFiles(e)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
     zone.classList.add('is-file-drop');
   });
   zone.addEventListener('dragleave', (e) => {
-    if (!carriesFiles(e)) return;
+    if (!dragHasFiles(e)) return;
     depth = Math.max(0, depth - 1);
     if (!depth) off();
   });
   zone.addEventListener('drop', (e) => {
-    if (!carriesFiles(e)) return;
+    if (!dragHasFiles(e)) return;
     e.preventDefault();
     e.stopPropagation();
     off();
@@ -4533,6 +4545,18 @@ function fileDropZone(zone, take) {
     if (files.length) take(files);
   });
   return zone;
+}
+function fileDropGuard(pane) {
+  if (pane.wvFileGuard) return pane;
+  pane.wvFileGuard = true;
+  for (const type of ['dragover', 'drop']) {
+    pane.addEventListener(type, (e) => {
+      if (e.defaultPrevented || !dragHasFiles(e)) return;
+      e.preventDefault();
+      if (type === 'dragover' && e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+    });
+  }
+  return pane;
 }
 
 function optionCreator(db, f, decorate) {
@@ -10690,6 +10714,7 @@ function addFieldDialog(db) {
 }
 
 
+const PHONE_ROW_CHIPS = ['workflow', 'select', 'multiselect'];
 async function relatedGrid(entity, f, onSaved) {
   const target = allTables().find((d) => d.id === f.targetDbId)
     ?? allTables().find((d) => d.qualified === f.targetDb);
@@ -10730,6 +10755,21 @@ async function relatedGrid(entity, f, onSaved) {
         },
       }, iconEl('lucide:x', 'wv-icon wv-icon-xs'));
 
+  const named = nameFieldOf(target)?.name;
+  const rowCfg = phoneRowCore.defaults(cols.map((c) => ({ name: c.name, type: c.type, role: c.name === named ? 'name' : null })), cols.map((c) => c.name));
+  const rowFields = [rowCfg.lead, ...rowCfg.chips].map((n) => cols.find((c) => c.name === n)).filter(Boolean);
+  const rowValues = (c, item) => [item.fields?.[c.name]].flat().filter((v) => fieldValueCell(v) !== '');
+  const rowChip = (c, v) => phoneLeadEl(c.type === 'multiselect' ? { ...c, type: 'select' } : c, { fields: { [c.name]: v } }).firstElementChild;
+  const phoneRowParts = (item) => {
+    const text = rowFields.find((c) => c.type === 'text' && rowValues(c, item).length);
+    return [
+      el('span', { class: 'list-name' }, item.name ?? ''),
+      el('span', { class: 'phone-chips' },
+        ...rowFields.filter((c) => PHONE_ROW_CHIPS.includes(c.type)).flatMap((c) => rowValues(c, item).map((v) => rowChip(c, v)))),
+      text ? el('span', { class: 'phone-text' }, fieldValueCell(item.fields[text.name])) : null,
+    ];
+  };
+
   const view = pickTableView(target);
   const body = el('tbody', {},
     ...(view.layout === 'board' ? [] : rows).map((item) => el('tr', {
@@ -10743,13 +10783,14 @@ async function relatedGrid(entity, f, onSaved) {
       },
     },
       el('td', { class: 'pid-cell' },
-        el('a', { class: 'open-link', href: `#/entity/${item.id}`, title: `Open ${target.term.singular}` }, `#${item.publicId} ↗`)),
+        el('a', { class: 'open-link', href: `#/entity/${item.id}`, title: `Open ${target.term.singular}` }, `#${item.publicId}`, el('span', { class: 'open-arrow' }, ' ↗')),
+        ...phoneRowParts(item)),
       ...cols.map((c) => el('td', {
         dataset: { ftype: c.type },
         class: (isNumCell(c, item) ? 'num' : '')
           + (PICKER_FIELD_TYPES.includes(c.type) ? ' cell-pick' : READONLY_FIELD_TYPES.includes(c.type) ? ' cell-computed' : ''),
       }, labeledEditorFor(c, item, target, onSaved, { compact: true }))),
-      el('td', {}, unlinkButton(item)))),
+      el('td', { class: 'unlink-cell' }, unlinkButton(item)))),
     el('tr', { class: 'add-entity-row' },
       el('td', { colspan: String(colCount) },
         el('button', {
