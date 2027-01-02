@@ -18,6 +18,7 @@ const JOBS = [
   [join(served, "weave-favicon.svg"), join(out, "favicon-48.png"), 48, 48],
   [join(assets, "weave-app-icon.svg"), join(out, "app-icon-512.png"), 512, 512],
   [join(assets, "weave-app-icon.svg"), join(out, "app-icon-180.png"), 180, 180],
+  [join(served, "weave-mark-dark.svg"), join(out, "mark-dark-256.png"), 256, 256],
   [join(assets, "weave-mark-mono-blue.svg"), join(out, "mark-mono-blue-256.png"), 256, 256],
   [join(assets, "weave-lockup-dark.svg"), join(out, "lockup-dark-512.png"), 512, tall("inline", 512)],
   [join(assets, "weave-lockup-stacked-dark.svg"), join(out, "lockup-stacked-dark-512.png"), 512, tall("stacked", 512)],

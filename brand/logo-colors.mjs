@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { join, extname, dirname, relative, sep } from 'node:path';
 
@@ -160,6 +161,19 @@ export function marksInFile(file) {
   const sheets = () => [text, ...readdirSync(dirname(file)).filter((f) => f.endsWith('.css')).map((f) => readFileSync(join(dirname(file), f), 'utf8'))];
   const vars = (name) => { const all = sheets().flatMap((s) => [...s.matchAll(new RegExp(`${name}\\s*:\\s*(#[0-9a-fA-F]{3,6})`, 'g'))].flatMap((m) => hex(m[1], () => null))); return all.length ? [...new Set(all)] : null; };
   return marksInText(text, vars);
+}
+
+const EMBEDDED = /data:image\/(webp|jpe?g|gif|avif|bmp|x-icon)[;,][^"'()\s\\<>]*/g;
+
+export function needsLook(file) {
+  const kind = extname(file).toLowerCase(), small = kind === '.png' && /favicon/i.test(file.split(sep).at(-1));
+  const seen = UNREADABLE.has(kind) || small ? readFileSync(file) : TEXT.has(kind) ? [...readFileSync(file, 'utf8').matchAll(EMBEDDED)].map((m) => m[0]).join('\n') : '';
+  return seen.length ? createHash('sha256').update(seen).digest('hex').slice(0, 12) : null;
+}
+
+export function lookedAt(root, starts, skip) {
+  const files = filesUnder(root, starts, skip, new Set([...TEXT, ...UNREADABLE, '.png']));
+  return Object.fromEntries(files.map((f) => [f, needsLook(join(root, f))]).filter(([, mark]) => mark));
 }
 
 export function filesUnder(root, starts, skip = [], kinds = new Set([...TEXT, '.png'])) {
