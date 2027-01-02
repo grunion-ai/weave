@@ -73,7 +73,7 @@ test('a listener-changed rule compiles with When and Then words, and refuses wha
     assert.throws(() => w.createAutomation(task.id, mirror({ key: '' })), /key/);
     assert.throws(() => w.createAutomation(task.id, mirror({ integration: '' })), /integration/);
     assert.throws(() => w.createAutomation(task.id, mirror({ headers: { Authorization: 'x' } })), /Authorization/);
-    assert.throws(() => w.createAutomation(task.id, { ...mirror(), actions: [{ type: 'add-comment', text: 'x' }] }), /upsert-row or http-request/);
+    assert.throws(() => w.createAutomation(task.id, { ...mirror(), actions: [{ type: 'add-comment', text: 'x' }] }), /its actions are upsert-row, http-request with no response map, start-run or update-run/);
   } finally { await api.close(); }
 });
 

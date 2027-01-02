@@ -2,6 +2,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Weave } from '../../src/engine.js';
 import { startServer } from '../../src/server.js';
+import { holdNavOpen } from './nav.mjs';
+export const navSeed = () => navHeldOpen;
 
 const pw = await import('playwright').catch(() => null);
 const browserType = pw && (pw[process.env.WEAVE_BROWSER || 'chromium'] ?? pw.chromium);
@@ -146,11 +148,17 @@ export async function launch(name, seed = () => {}, options = {}) {
     server?.close();
   });
   const handles = (await seed(weave)) ?? {};
-  ({ server } = await startServer(weave, { port: 0, ...(handles.workspaces ? { workspaces: handles.workspaces } : {}), ...(options.server?.(weave) ?? {}) }));
+  const serving = { ...(handles.workspaces ? { workspaces: handles.workspaces } : {}), ...(options.server?.(weave) ?? {}) };
+  ({ server } = await startServer(weave, { port: 0, ...serving }));
+  if (options.nav === 'open') {
+    navHeldOpen = [weave, ...Object.values(serving.workspaces ?? {})].flatMap((w) => w.listSpaces().map((sp) => sp.id));
+    holdNavOpen(browser, navHeldOpen);
+  }
   const base = `http://127.0.0.1:${server.address().port}`;
   return { weave, server, base, browser, ...handles };
 }
 
+let navHeldOpen = null;
 const THROTTLE = Number(process.env.WEAVE_CPU_THROTTLE) || 0;
 function throttle(browser) {
   const slow = async (page) => {
@@ -191,6 +199,7 @@ export async function engineOf(name) {
     if (THROTTLE) throttle(browser);
     extraEngines.set(name, browser);
   }
+  if (navHeldOpen) holdNavOpen(extraEngines.get(name), navHeldOpen);
   return extraEngines.get(name);
 }
 
