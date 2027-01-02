@@ -1,0 +1,2 @@
+- **A page on a phone keeps the same space on every side** ([[Feature#429]]): the page used to touch the left edge of the screen while it left a gap on the right, top and bottom. It now sits 8 px in from all four sides, on a record, a table, a space and the home page.
+- **A record's name lines up with the text under it on a phone** ([[Feature#429]]): the name used to start 5 px to the right of the section names, field names and document text. They now share one left edge, on a record's own page and on a record opened from a table.

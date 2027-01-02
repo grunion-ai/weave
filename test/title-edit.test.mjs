@@ -33,3 +33,12 @@ test('the shared title declarations live once on .title-edit, never on a context
   const repeats = modifiers.flatMap((r) => SHARED.filter((p) => declares(r.body, p)).map((p) => `${r.selector} ${p}`));
   assert.deepEqual(repeats, []);
 });
+
+test('a record name on a phone starts on the edge the text under it starts on (Feature #429)', () => {
+  const css = read('style.css');
+  const head = cssRules().find((r) => r.selector === '.entity-head textarea.name-edit');
+  assert.match(head.body, /--wv-edit-pad: var\(--wv-nudge\) 4px/, 'the field keeps 4 px of padding inside a 1 px border');
+  const phone = css.match(/@media \(max-width: 719px\) \{ \.entity-head > textarea\.name-edit:first-child \{([^}]*)\}/);
+  assert.ok(phone, 'one phone rule moves a name that leads its row, never one that follows an avatar');
+  assert.match(phone[1], /margin-left: calc\(-1 \* \(var\(--wv-space-4\) \+ var\(--wv-nudge\)\)\)/, 'out by its own padding and border');
+});
